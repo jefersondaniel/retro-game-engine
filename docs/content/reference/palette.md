@@ -10,6 +10,8 @@ The palette is pure data. The renderer stores it, with the mask applied, as a pa
 
 Cloning a palette is cheap: clones share their colors. Build each palette once and clone it for every variant, rather than calling `from_colors` again. Palettes with the same colors count as the same palette however they were built, so a rebuilt one still shares a row; it just costs the time to build.
 
+`Renderer::palette_memory` tells what the rows take: the renderer's palette pages, 256 rows each, and how many rows some variant uses now. A row comes free for another palette when its last variant goes, but pages stay once made, so the pages hold the most rows ever used at once.
+
 ## Use it
 
 The example shows this data or handle in its owner workflow. Retain source handles if your scene must later release or recolor them.
@@ -270,6 +272,183 @@ impl core::panic::RefUnwindSafe for engine::Palette
 
 ```rust
 impl core::panic::UnwindSafe for engine::Palette
+```
+
+```rust
+impl<Q, K> equivalent::Equivalent<K> for Q where Q: core::cmp::Eq + ?core::marker::Sized, K: core::borrow::Borrow<Q> + ?core::marker::Sized
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.Into.html)
+
+```rust
+impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.TryFrom.html)
+
+```rust
+impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.TryInto.html)
+
+```rust
+impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/alloc/borrow/trait.ToOwned.html)
+
+```rust
+impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/any/trait.Any.html)
+
+```rust
+impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/borrow/trait.Borrow.html)
+
+```rust
+impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/borrow/trait.BorrowMut.html)
+
+```rust
+impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.From.html)
+
+```rust
+impl<T> core::convert::From<T> for T
+```
+
+</details>
+
+
+
+<a id="api-engine-3a-3aPaletteMemory"></a>
+
+## API: `engine::PaletteMemory`
+
+```rust
+struct PaletteMemory
+```
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/palette_rows.rs#L36)
+
+Available in the checked configurations: libretro, native, wasm.
+
+What the renderer's palette pages take: every palette variant's palette is
+a row of one, shared by every variant with the same palette and mask.
+Pages stay once made, so `page_bytes` is the most rows ever used at once,
+rounded up to whole pages (ADR 0070).
+
+### Members
+
+| Member | Signature | Description |
+| --- | --- | --- |
+| [engine::PaletteMemory::field::page_bytes](#api-engine-3a-3aPaletteMemory-3a-3afield-3a-3apage-5fbytes) | <code>page_bytes: u64</code> | Bytes of the palette pages. |
+| [engine::PaletteMemory::field::rows_in_use](#api-engine-3a-3aPaletteMemory-3a-3afield-3a-3arows-5fin-5fuse) | <code>rows_in_use: u32</code> | Rows some palette variant uses now. |
+
+<a id="api-engine-3a-3aPaletteMemory-3a-3afield-3a-3apage-5fbytes"></a>
+
+#### `engine::PaletteMemory::field::page_bytes`
+
+```rust
+page_bytes: u64
+```
+
+Bytes of the palette pages.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/palette_rows.rs#L38)
+
+<a id="api-engine-3a-3aPaletteMemory-3a-3afield-3a-3arows-5fin-5fuse"></a>
+
+#### `engine::PaletteMemory::field::rows_in_use`
+
+```rust
+rows_in_use: u32
+```
+
+Rows some palette variant uses now.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/palette_rows.rs#L40)
+
+### Trait implementation inventory
+
+<details>
+<summary>Standard, derived and blanket trait implementations</summary>
+
+Concrete trait arguments are preserved below. Standard and blanket trait semantics are documented in the [Rust standard library](https://doc.rust-lang.org/std/).
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/clone/trait.Clone.html)
+
+```rust
+impl core::clone::Clone for engine::PaletteMemory
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/cmp/trait.Eq.html)
+
+```rust
+impl core::cmp::Eq for engine::PaletteMemory
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/cmp/trait.PartialEq.html)
+
+```rust
+impl core::cmp::PartialEq for engine::PaletteMemory
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/default/trait.Default.html)
+
+```rust
+impl core::default::Default for engine::PaletteMemory
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/fmt/trait.Debug.html)
+
+```rust
+impl core::fmt::Debug for engine::PaletteMemory
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/marker/trait.Copy.html)
+
+```rust
+impl core::marker::Copy for engine::PaletteMemory
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/marker/trait.Send.html)
+
+```rust
+impl core::marker::Send for engine::PaletteMemory
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/marker/trait.Sync.html)
+
+```rust
+impl core::marker::Sync for engine::PaletteMemory
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/marker/trait.Unpin.html)
+
+```rust
+impl core::marker::Unpin for engine::PaletteMemory
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/panic/trait.RefUnwindSafe.html)
+
+```rust
+impl core::panic::RefUnwindSafe for engine::PaletteMemory
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/panic/trait.UnwindSafe.html)
+
+```rust
+impl core::panic::UnwindSafe for engine::PaletteMemory
 ```
 
 ```rust

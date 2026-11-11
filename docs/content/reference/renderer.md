@@ -48,7 +48,7 @@ pub fn create_flag(ctx: &mut FrameContext<'_>) -> anyhow::Result<FlagResources> 
 struct Renderer
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L186)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L189)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -57,6 +57,7 @@ Available in the checked configurations: libretro, native, wasm.
 | Member | Signature | Description |
 | --- | --- | --- |
 | [engine::Renderer::atlas_memory](#api-engine-3a-3aRenderer-3a-3aatlas-5fmemory) | <code>fn atlas_memory(&amp;self, atlas: engine::Atlas) -&gt; engine::Result&lt;engine::AtlasMemory&gt;</code> | What `atlas` takes in memory now, a few sums over its pages. The same bytes go to the GPU once its images are drawn. |
+| [engine::Renderer::atlas_pages](#api-engine-3a-3aRenderer-3a-3aatlas-5fpages) | <code>fn atlas_pages(&amp;self, atlas: engine::Atlas, into: &amp;mut alloc::vec::Vec&lt;engine::AtlasPageMemory&gt;) -&gt; engine::Result&lt;()&gt;</code> | What each page of `atlas` takes and holds, full-color pages first, into `into`, emptied first. Pages are listed in no particular order. |
 | [engine::Renderer::clear_color](#api-engine-3a-3aRenderer-3a-3aclear-5fcolor) | <code>fn clear_color(&amp;self) -&gt; engine::Color</code> | Returns the current background clear color. This is independent of retained item color modulation and blending. |
 | [engine::Renderer::clear_layer_clip](#api-engine-3a-3aRenderer-3a-3aclear-5flayer-5fclip) | <code>fn clear_layer_clip(&amp;mut self, layer: engine::LayerId) -&gt; engine::Result&lt;()&gt;</code> | Removes the layer's clip without changing its transform or the clips of individual items. |
 | [engine::Renderer::clear_mode](#api-engine-3a-3aRenderer-3a-3aclear-5fmode) | <code>fn clear_mode(&amp;self) -&gt; engine::ClearMode</code> | Whether frames start from the clear color or from the frame before. Starts as `ClearMode::Always`. |
@@ -84,12 +85,15 @@ Available in the checked configurations: libretro, native, wasm.
 | [engine::Renderer::font_status](#api-engine-3a-3aRenderer-3a-3afont-5fstatus) | <code>fn font_status(&amp;self, font: engine::Font) -&gt; engine::Result&lt;engine::ResourceStatus&gt;</code> | Reports this font's loading/installing/ready/failed state. Text can already retain a pending font; a failed font does not produce glyphs. |
 | [engine::Renderer::frame_image](#api-engine-3a-3aRenderer-3a-3aframe-5fimage) | <code>fn frame_image(&amp;self) -&gt; engine::FrameImage</code> | Whether cleared frames are drawn into the kept offscreen image too. Starts as `FrameImage::WhenNeeded`. |
 | [engine::Renderer::has_pending_work](#api-engine-3a-3aRenderer-3a-3ahas-5fpending-5fwork) | <code>fn has_pending_work(&amp;self) -&gt; bool</code> | Whether the renderer is still catching up: an image or font that a retained item or a prewarm request uses is still loading, the last render put off a prewarm upload to a later frame, or a source prewarmed this frame has not been uploaded yet. Call it after this frame's [`prewarm`](Self::prewarm) requests; once it is false, everything those requests and the visible part of the retained scene use is on the GPU. Items outside the screen are culled and not uploaded (ADR 0046), though their loading files still count: prewarm what must show the moment it scrolls in. |
+| [engine::Renderer::image_atlas_page](#api-engine-3a-3aRenderer-3a-3aimage-5fatlas-5fpage) | <code>fn image_atlas_page(&amp;self, image: engine::Image) -&gt; core::option::Option&lt;engine::AtlasPageId&gt;</code> | The page of `atlas` a full-color image lies on. `None` for an image not on a page: loading, too large for one (a texture of its own), not in an atlas, or unloaded. An image stays on its page while it lives. |
 | [engine::Renderer::image_dimensions](#api-engine-3a-3aRenderer-3a-3aimage-5fdimensions) | <code>fn image_dimensions(&amp;self, image: engine::Image) -&gt; engine::Result&lt;core::option::Option&lt;(u32, u32)&gt;&gt;</code> | Returns dimensions when CPU image data is available, including installation. Loading or failed resources have no dimensions; stale handles return an error. |
 | [engine::Renderer::image_error](#api-engine-3a-3aRenderer-3a-3aimage-5ferror) | <code>fn image_error(&amp;self, image: engine::Image) -&gt; engine::Result&lt;core::option::Option&lt;alloc::string::String&gt;&gt;</code> | Returns a stored image failure message if present. Use with status for diagnostics rather than polling before ordinary pending-sprite construction. |
 | [engine::Renderer::image_status](#api-engine-3a-3aRenderer-3a-3aimage-5fstatus) | <code>fn image_status(&amp;self, image: engine::Image) -&gt; engine::Result&lt;engine::ResourceStatus&gt;</code> | Reports loading, installation, readiness or stored failure for an image owned by this renderer. Stale or foreign handles fail the query. |
+| [engine::Renderer::indexed_image_atlas_page](#api-engine-3a-3aRenderer-3a-3aindexed-5fimage-5fatlas-5fpage) | <code>fn indexed_image_atlas_page(&amp;self, image: engine::IndexedImage) -&gt; core::option::Option&lt;engine::AtlasPageId&gt;</code> | The page of its atlas an indexed image lies on, as `image_atlas_page`. |
 | [engine::Renderer::max_logical_viewport_size](#api-engine-3a-3aRenderer-3a-3amax-5flogical-5fviewport-5fsize) | <code>fn max_logical_viewport_size(&amp;self) -&gt; engine::UVec2</code> | Reports the currently supported logical size limit used for viewport validation. A host capability refresh can change this limit. |
 | [engine::Renderer::max_texture_size](#api-engine-3a-3aRenderer-3a-3amax-5ftexture-5fsize) | <code>fn max_texture_size(&amp;self) -&gt; u32</code> | The largest texture side the host's GPU accepts. Images larger than this still draw, as tiles (ADR 0030); games that pack or split their own images can size them from it. |
 | [engine::Renderer::measure_text](#api-engine-3a-3aRenderer-3a-3ameasure-5ftext) | <code>fn measure_text(&amp;self, font: engine::Font, font_size_px: u32, text: &amp;str) -&gt; engine::Result&lt;core::option::Option&lt;engine::Vec2&gt;&gt;</code> | The box `text` covers when drawn with `font` at `font_size_px` and no wrapping: the widest line by the line count times the line height, in logical units, before any `scale`. Lines break at `\n`. `None` while the font is loading or after it failed. |
+| [engine::Renderer::palette_memory](#api-engine-3a-3aRenderer-3a-3apalette-5fmemory) | <code>fn palette_memory(&amp;self) -&gt; engine::PaletteMemory</code> | What the palette pages of every palette variant take now (ADR 0070). They belong to the renderer, not to an atlas: every atlas's indexed images draw through them. |
 | [engine::Renderer::palette_variant](#api-engine-3a-3aRenderer-3a-3apalette-5fvariant) | <code>fn palette_variant(&amp;mut self, source: engine::IndexedImage, palette: engine::Palette, policy: engine::MaskPolicy) -&gt; engine::Result&lt;engine::PaletteVariant&gt;</code> | Returns the cached or new variant for source, palette and mask policy. Identical requests alias one entry, and variants with the same palette and policy share one palette row; index and cap checks occur before insertion. |
 | [engine::Renderer::present_color](#api-engine-3a-3aRenderer-3a-3apresent-5fcolor) | <code>fn present_color(&amp;self) -&gt; engine::PresentColor</code> | The color change applied to the whole picture as it is shown. Starts as `PresentColor::identity()`. |
 | [engine::Renderer::present_filter](#api-engine-3a-3aRenderer-3a-3apresent-5ffilter) | <code>fn present_filter(&amp;self) -&gt; engine::PresentFilter</code> | How hosts scale the offscreen image onto the output. Starts as `GameConfig::present_filter`. |
@@ -119,6 +123,8 @@ Available in the checked configurations: libretro, native, wasm.
 | [engine::Renderer::sprite_sheet_image](#api-engine-3a-3aRenderer-3a-3asprite-5fsheet-5fimage) | <code>fn sprite_sheet_image(&amp;self, sheet: engine::SpriteSheet) -&gt; engine::Result&lt;engine::Image&gt;</code> | Returns the image the sprite sheet cuts up after owner/liveness validation. It is the same shared image handle, not newly loaded pixels. |
 | [engine::Renderer::text_size](#api-engine-3a-3aRenderer-3a-3atext-5fsize) | <code>fn text_size(&amp;self, item: engine::ItemId) -&gt; engine::Result&lt;core::option::Option&lt;engine::Vec2&gt;&gt;</code> | The box a retained `Text` item covers from its position, after wrapping at `max_width` and its `scale` (as magnitudes; a mirrored item extends the other way). `None` while its font is loading or after it failed. |
 | [engine::Renderer::texture_budget](#api-engine-3a-3aRenderer-3a-3atexture-5fbudget) | <code>fn texture_budget(&amp;self) -&gt; engine::TextureBudget</code> | How much texture data the host uploads per frame and keeps on the GPU. Starts as `GameConfig::texture_budget`. |
+| [engine::Renderer::try_create_image_in](#api-engine-3a-3aRenderer-3a-3atry-5fcreate-5fimage-5fin) | <code>fn try_create_image_in(&amp;mut self, atlas: engine::Atlas, data: engine::ImageData, most_total_bytes: u64) -&gt; engine::Result&lt;engine::AtlasAdmission&lt;engine::Image, engine::ImageData&gt;&gt;</code> | Add a full-color image to `atlas` as `create_image_in` does, unless the atlas would then take more than `most_total_bytes` (`AtlasMemory::total_bytes`): its pages and its images too large for a page, full-color and indexed together. A place on a page no page has to grow for costs nothing. When the image would go over, nothing changes and its data comes back in `AtlasAdmission::Full`. An atlas already over the limit takes only images that add nothing. |
+| [engine::Renderer::try_create_indexed_image_in](#api-engine-3a-3aRenderer-3a-3atry-5fcreate-5findexed-5fimage-5fin) | <code>fn try_create_indexed_image_in(&amp;mut self, atlas: engine::Atlas, data: engine::IndexedImageData, most_total_bytes: u64) -&gt; engine::Result&lt;engine::AtlasAdmission&lt;engine::IndexedImage, engine::IndexedImageData&gt;&gt;</code> | Add an indexed image to `atlas` as `create_indexed_image_in` does, within `most_total_bytes` as `try_create_image_in` is. |
 | [engine::Renderer::unload_font](#api-engine-3a-3aRenderer-3a-3aunload-5ffont) | <code>fn unload_font(&amp;mut self, font: engine::Font) -&gt; engine::Result&lt;()&gt;</code> | Releases a font and dependent retained text according to owner cleanup semantics. Another copied Font does not keep it alive. |
 | [engine::Renderer::unload_image](#api-engine-3a-3aRenderer-3a-3aunload-5fimage) | <code>fn unload_image(&amp;mut self, image: engine::Image) -&gt; engine::Result&lt;()&gt;</code> | Removes the owned image and cascades cleanup through dependent sprite sheets and retained items, and releases its texture (or its atlas page, once empty) to hosts. Copies of the handle do not retain the image. |
 | [engine::Renderer::unload_image_if_unused](#api-engine-3a-3aRenderer-3a-3aunload-5fimage-5fif-5funused) | <code>fn unload_image_if_unused(&amp;mut self, image: engine::Image) -&gt; engine::Result&lt;bool&gt;</code> | Unload `image` as [`unload_image`](Self::unload_image) does, unless a sprite or mesh still draws it, itself or through one of its sprite regions; hidden ones count, as showing them draws it again. True when it is gone (or was already), false when something draws it, and then nothing changes. |
@@ -148,7 +154,26 @@ impl engine::Renderer
 What `atlas` takes in memory now, a few sums over its pages. The same
 bytes go to the GPU once its images are drawn.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/atlas.rs#L276)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/atlas.rs#L345)
+
+<a id="api-engine-3a-3aRenderer-3a-3aatlas-5fpages"></a>
+
+#### `engine::Renderer::atlas_pages`
+
+```rust
+fn atlas_pages(&self, atlas: engine::Atlas, into: &mut alloc::vec::Vec<engine::AtlasPageMemory>) -> engine::Result<()>
+```
+
+Implementation bounds:
+
+```rust
+impl engine::Renderer
+```
+
+What each page of `atlas` takes and holds, full-color pages first,
+into `into`, emptied first. Pages are listed in no particular order.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/atlas_admission.rs#L117)
 
 <a id="api-engine-3a-3aRenderer-3a-3aclear-5fcolor"></a>
 
@@ -166,7 +191,7 @@ impl engine::Renderer
 
 Returns the current background clear color. This is independent of retained item color modulation and blending.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L271)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L274)
 
 <a id="api-engine-3a-3aRenderer-3a-3aclear-5flayer-5fclip"></a>
 
@@ -184,7 +209,7 @@ impl engine::Renderer
 
 Removes the layer's clip without changing its transform or the clips of individual items.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L490)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L493)
 
 <a id="api-engine-3a-3aRenderer-3a-3aclear-5fmode"></a>
 
@@ -203,7 +228,7 @@ impl engine::Renderer
 Whether frames start from the clear color or from the frame before.
 Starts as `ClearMode::Always`.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L305)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L308)
 
 <a id="api-engine-3a-3aRenderer-3a-3acreate-5fatlas"></a>
 
@@ -223,7 +248,7 @@ An empty atlas. Its texture pages are made as images are added.
 
 Creates an empty atlas: a group of pictures the engine packs into shared textures, so sprites showing them can be drawn together in fewer draw calls. Add pictures with create_image_in, create_indexed_image_in or Assets::load_image_in, and free them all at once with destroy_atlas. Use one atlas per set of pictures that appear and go away together, such as a level, a screen or a character.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/atlas.rs#L95)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/atlas.rs#L96)
 
 <a id="api-engine-3a-3aRenderer-3a-3acreate-5fbitmap-5ffont"></a>
 
@@ -284,7 +309,7 @@ with `unload_image`.
 
 Like create_image, but packs the picture into the atlas instead of giving it a texture of its own. Sprites, sprite sheets and meshes use the returned Image as usual. A picture too large for an atlas page gets its own texture but is still freed with the atlas. Adding a picture to a page that is already on the GPU sends only that picture's area in the next frame, so atlases can grow during play.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/atlas.rs#L109)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/atlas.rs#L110)
 
 <a id="api-engine-3a-3aRenderer-3a-3acreate-5findexed-5fimage"></a>
 
@@ -329,7 +354,7 @@ their palettes.
 
 Like create_indexed_image, but packs the indexed picture into the atlas. Indexed and full-color pictures go on separate pages of the same atlas. Sprites showing any palette variant of the atlas's indexed pictures can be drawn together, whatever their palettes.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/atlas.rs#L123)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/atlas.rs#L143)
 
 <a id="api-engine-3a-3aRenderer-3a-3acreate-5flayer"></a>
 
@@ -347,7 +372,7 @@ impl engine::Renderer
 
 Creates an owner-local layer with the requested ordering priority. Store the returned LayerId for transforms, clipping and scene cleanup.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L416)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L419)
 
 <a id="api-engine-3a-3aRenderer-3a-3acreate-5fmesh"></a>
 
@@ -460,7 +485,7 @@ atlas does nothing.
 
 Frees an atlas and everything in it: its pictures (also those still loading into it), their palette variants and sprite sheets, and the sprites and meshes that show them. The GPU memory is released in the next frame. Destroying an atlas that is already gone does nothing.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/atlas.rs#L170)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/atlas.rs#L215)
 
 <a id="api-engine-3a-3aRenderer-3a-3adestroy-5fitem"></a>
 
@@ -496,7 +521,7 @@ impl engine::Renderer
 
 Removes the layer and all retained items in it. Separately loaded image/font/audio resources still require their own owner cleanup.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L503)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L506)
 
 <a id="api-engine-3a-3aRenderer-3a-3adestroy-5fpalette-5fvariant"></a>
 
@@ -645,7 +670,7 @@ impl engine::Renderer
 Whether cleared frames are drawn into the kept offscreen image too.
 Starts as `FrameImage::WhenNeeded`.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L318)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L321)
 
 <a id="api-engine-3a-3aRenderer-3a-3ahas-5fpending-5fwork"></a>
 
@@ -675,6 +700,26 @@ Sources that failed to load count as done: check asset errors
 separately.
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/pending_work.rs#L110)
+
+<a id="api-engine-3a-3aRenderer-3a-3aimage-5fatlas-5fpage"></a>
+
+#### `engine::Renderer::image_atlas_page`
+
+```rust
+fn image_atlas_page(&self, image: engine::Image) -> core::option::Option<engine::AtlasPageId>
+```
+
+Implementation bounds:
+
+```rust
+impl engine::Renderer
+```
+
+The page of `atlas` a full-color image lies on. `None` for an image
+not on a page: loading, too large for one (a texture of its own), not
+in an atlas, or unloaded. An image stays on its page while it lives.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/atlas_admission.rs#L90)
 
 <a id="api-engine-3a-3aRenderer-3a-3aimage-5fdimensions"></a>
 
@@ -730,6 +775,25 @@ Reports loading, installation, readiness or stored failure for an image owned by
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/resources.rs#L204)
 
+<a id="api-engine-3a-3aRenderer-3a-3aindexed-5fimage-5fatlas-5fpage"></a>
+
+#### `engine::Renderer::indexed_image_atlas_page`
+
+```rust
+fn indexed_image_atlas_page(&self, image: engine::IndexedImage) -> core::option::Option<engine::AtlasPageId>
+```
+
+Implementation bounds:
+
+```rust
+impl engine::Renderer
+```
+
+The page of its atlas an indexed image lies on, as
+`image_atlas_page`.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/atlas_admission.rs#L104)
+
 <a id="api-engine-3a-3aRenderer-3a-3amax-5flogical-5fviewport-5fsize"></a>
 
 #### `engine::Renderer::max_logical_viewport_size`
@@ -746,7 +810,7 @@ impl engine::Renderer
 
 Reports the currently supported logical size limit used for viewport validation. A host capability refresh can change this limit.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L279)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L282)
 
 <a id="api-engine-3a-3aRenderer-3a-3amax-5ftexture-5fsize"></a>
 
@@ -766,7 +830,7 @@ The largest texture side the host's GPU accepts. Images larger than
 this still draw, as tiles (ADR 0030); games that pack or split their
 own images can size them from it.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L286)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L289)
 
 <a id="api-engine-3a-3aRenderer-3a-3ameasure-5ftext"></a>
 
@@ -790,6 +854,26 @@ while the font is loading or after it failed.
 This does not allocate, so a game can measure every frame.
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/text_metrics.rs#L42)
+
+<a id="api-engine-3a-3aRenderer-3a-3apalette-5fmemory"></a>
+
+#### `engine::Renderer::palette_memory`
+
+```rust
+fn palette_memory(&self) -> engine::PaletteMemory
+```
+
+Implementation bounds:
+
+```rust
+impl engine::Renderer
+```
+
+What the palette pages of every palette variant take now (ADR 0070).
+They belong to the renderer, not to an atlas: every atlas's indexed
+images draw through them.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/palette_rows.rs#L331)
 
 <a id="api-engine-3a-3aRenderer-3a-3apalette-5fvariant"></a>
 
@@ -826,7 +910,7 @@ impl engine::Renderer
 The color change applied to the whole picture as it is shown.
 Starts as `PresentColor::identity()`.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L341)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L344)
 
 <a id="api-engine-3a-3aRenderer-3a-3apresent-5ffilter"></a>
 
@@ -845,7 +929,7 @@ impl engine::Renderer
 How hosts scale the offscreen image onto the output. Starts as
 `GameConfig::present_filter`.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L386)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L389)
 
 <a id="api-engine-3a-3aRenderer-3a-3aprewarm"></a>
 
@@ -915,7 +999,7 @@ impl engine::Renderer
 Where hosts rasterize: at the output's resolution or at the logical
 size. Starts as `GameConfig::render_resolution`.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L374)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L377)
 
 <a id="api-engine-3a-3aRenderer-3a-3arepeat-5fframe"></a>
 
@@ -940,7 +1024,7 @@ kept image as it is, and still upload what was prewarmed. Under
 `ClearMode::Always` hosts draw as usual, which shows the same. It
 holds for one render.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L362)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L365)
 
 <a id="api-engine-3a-3aRenderer-3a-3arequired-5fframe-5fimage"></a>
 
@@ -960,7 +1044,7 @@ The image hosts draw this frame into: `Kept` while frames aren't
 cleared or the picture is shown with a color change, whatever
 `frame_image` says.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L332)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L335)
 
 <a id="api-engine-3a-3aRenderer-3a-3aset-5fclear-5fcolor"></a>
 
@@ -978,7 +1062,7 @@ impl engine::Renderer
 
 Changes the background used by subsequent renders. It does not create an item or change the color of existing sprites.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L299)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L302)
 
 <a id="api-engine-3a-3aRenderer-3a-3aset-5fclear-5fmode"></a>
 
@@ -998,7 +1082,7 @@ Stop or resume clearing, from the next rendered frame. `Never` costs
 an offscreen image and, where the render resolution has none, a copy
 to the output each frame; see `ClearMode::Never`.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L312)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L315)
 
 <a id="api-engine-3a-3aRenderer-3a-3aset-5fframe-5fimage"></a>
 
@@ -1018,7 +1102,7 @@ Ask for every frame to be drawn into the kept image (`Kept`), from
 the next rendered frame, before a game stops clearing; see
 `FrameImage::Kept` for its cost.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L325)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L328)
 
 <a id="api-engine-3a-3aRenderer-3a-3aset-5flayer-5fclip"></a>
 
@@ -1036,7 +1120,7 @@ impl engine::Renderer
 
 Assigns a layer- or screen-space clip to the layer. It combines with each item's clip when final scissor bounds are resolved.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L462)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L465)
 
 <a id="api-engine-3a-3aRenderer-3a-3aset-5flayer-5fcolor"></a>
 
@@ -1059,7 +1143,7 @@ rebuilds the layer (ADR 0051).
 
 Replaces the color effect applied to everything on the layer, after each item's own color and before the clamp and blend. It never rebuilds the layer. Fails with StaleHandle for a destroyed layer.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L452)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L455)
 
 <a id="api-engine-3a-3aRenderer-3a-3aset-5flayer-5ftransform"></a>
 
@@ -1077,7 +1161,7 @@ impl engine::Renderer
 
 Replaces the layer transform applied after each item's local transform. Use a camera translation here rather than moving every world item.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L435)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L438)
 
 <a id="api-engine-3a-3aRenderer-3a-3aset-5flayer-5fvisible"></a>
 
@@ -1096,7 +1180,7 @@ impl engine::Renderer
 Show or hide every item on a layer without changing the items' own
 `visible`: an item draws when both it and its layer are visible.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L477)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L480)
 
 <a id="api-engine-3a-3aRenderer-3a-3aset-5flogical-5fviewport"></a>
 
@@ -1114,7 +1198,7 @@ impl engine::Renderer
 
 Validates and applies a logical size/projection change atomically. Current input is already sampled; later frames use the updated mapping.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L293)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L296)
 
 <a id="api-engine-3a-3aRenderer-3a-3aset-5fpresent-5fcolor"></a>
 
@@ -1136,7 +1220,7 @@ render resolution has no offscreen image, anything but the identity
 costs one, and a copy to the output each frame, until the identity
 is back; the image then stays allocated.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L350)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L353)
 
 <a id="api-engine-3a-3aRenderer-3a-3aset-5fpresent-5ffilter"></a>
 
@@ -1154,7 +1238,7 @@ impl engine::Renderer
 
 Switch the filter from the next rendered frame.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L391)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L394)
 
 <a id="api-engine-3a-3aRenderer-3a-3aset-5frender-5fresolution"></a>
 
@@ -1173,7 +1257,7 @@ impl engine::Renderer
 Switch rasterization from the next rendered frame. Games can offer
 both as a display option.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L380)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L383)
 
 <a id="api-engine-3a-3aRenderer-3a-3aset-5ftext"></a>
 
@@ -1216,7 +1300,7 @@ Change the texture budget from the next rendered frame, for example
 to upload faster behind a loading screen and return to the usual
 budget for play.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L412)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L415)
 
 <a id="api-engine-3a-3aRenderer-3a-3asprite-5fregion"></a>
 
@@ -1370,7 +1454,50 @@ impl engine::Renderer
 How much texture data the host uploads per frame and keeps on the
 GPU. Starts as `GameConfig::texture_budget`.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L405)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L408)
+
+<a id="api-engine-3a-3aRenderer-3a-3atry-5fcreate-5fimage-5fin"></a>
+
+#### `engine::Renderer::try_create_image_in`
+
+```rust
+fn try_create_image_in(&mut self, atlas: engine::Atlas, data: engine::ImageData, most_total_bytes: u64) -> engine::Result<engine::AtlasAdmission<engine::Image, engine::ImageData>>
+```
+
+Implementation bounds:
+
+```rust
+impl engine::Renderer
+```
+
+Add a full-color image to `atlas` as `create_image_in` does, unless
+the atlas would then take more than `most_total_bytes`
+(`AtlasMemory::total_bytes`): its pages and its images too large for
+a page, full-color and indexed together. A place on a page no page
+has to grow for costs nothing. When the image would go over, nothing
+changes and its data comes back in `AtlasAdmission::Full`. An atlas
+already over the limit takes only images that add nothing.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/atlas_admission.rs#L65)
+
+<a id="api-engine-3a-3aRenderer-3a-3atry-5fcreate-5findexed-5fimage-5fin"></a>
+
+#### `engine::Renderer::try_create_indexed_image_in`
+
+```rust
+fn try_create_indexed_image_in(&mut self, atlas: engine::Atlas, data: engine::IndexedImageData, most_total_bytes: u64) -> engine::Result<engine::AtlasAdmission<engine::IndexedImage, engine::IndexedImageData>>
+```
+
+Implementation bounds:
+
+```rust
+impl engine::Renderer
+```
+
+Add an indexed image to `atlas` as `create_indexed_image_in` does,
+within `most_total_bytes` as `try_create_image_in` is.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/atlas_admission.rs#L77)
 
 <a id="api-engine-3a-3aRenderer-3a-3aunload-5ffont"></a>
 
@@ -1590,7 +1717,7 @@ impl engine::Renderer
 
 Returns the current logical viewport configuration. It does not report the host's physical drawable dimensions.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L275)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L278)
 
 ### Trait implementation inventory
 

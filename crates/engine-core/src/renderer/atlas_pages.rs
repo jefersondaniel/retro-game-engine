@@ -37,6 +37,12 @@
 //! The allocator numbers its cells and shelves in 16 bits. A page takes at
 //! most `MOST_IMAGES_PER_PAGE` images, so those numbers never run out.
 //!
+//! `insert_within` places an image only where the rows and pages it adds take
+//! at most a given number of bytes, so a game can keep an atlas within a
+//! budget (ADR 0070). It first looks for a cell no page has to grow for, as
+//! `insert` does; when none is within the bytes, nothing changes: no cell is
+//! kept, no page grows or opens, and no texel is written.
+//!
 //! Adding an image bumps the page's revision and logs the image's cell in the
 //! page's `TextureChanges`, so hosts holding the page upload only that cell
 //! (ADR 0045). Writes are copy-on-write, so a snapshot a host still holds
@@ -156,7 +162,22 @@ impl AtlasPages {
     }
 
     /// Copy `texels` (`width` x `height`, row-major) into a page.
+    #[cfg(test)]
     pub(crate) fn insert(&mut self, width: u32, height: u32, texels: &[u8]) -> Result<AtlasSlot> {
+        self.insert_within(width, height, texels, None)?
+            .ok_or_else(|| anyhow::anyhow!("an empty atlas page has no room"))
+    }
+
+    /// As `insert`, where the rows and pages the image adds take at most
+    /// `most_new_bytes`, or anything when `None`. `None` back when no place
+    /// is within them, and then nothing has changed.
+    pub(crate) fn insert_within(
+        &mut self,
+        width: u32,
+        height: u32,
+        texels: &[u8],
+        most_new_bytes: Option<u64>,
+    ) -> Result<Option<AtlasSlot>> {
         anyhow::ensure!(
             self.accepts(width, height),
             "a {width}x{height} image does not fit an atlas page"
@@ -170,11 +191,14 @@ impl AtlasPages {
         );
         let (cell_width, cell_height) = (width + 2 * GUTTER, height + 2 * GUTTER);
         let bytes_per_texel = self.bytes_per_texel;
-        let cell = match self.find_cell(cell_width, cell_height)? {
+        let cell = match self.find_cell(cell_width, cell_height, most_new_bytes)? {
             Some(cell) => cell,
             None => {
+                if most_new_bytes.is_some_and(|most| self.new_page_bytes(cell_height) > most) {
+                    return Ok(None);
+                }
                 let page = self.add_page(cell_height)?;
-                self.allocate_in(page, cell_width, cell_height, true)?
+                self.allocate_in(page, cell_width, cell_height, None)?
                     .ok_or_else(|| anyhow::anyhow!("an empty atlas page has no room"))?
             }
         };
@@ -183,7 +207,7 @@ impl AtlasPages {
             .ok_or_else(|| anyhow::anyhow!("atlas page {} is missing", cell.page))?;
         state.write(bytes_per_texel, cell.x, cell.y, width, height, texels);
         state.images += 1;
-        Ok(AtlasSlot {
+        Ok(Some(AtlasSlot {
             page: cell.page,
             rect: SpriteRegionRect {
                 x: cell.x + GUTTER,
@@ -192,7 +216,7 @@ impl AtlasPages {
                 height,
             },
             allocation: cell.allocation,
-        })
+        }))
     }
 
     /// Forget one image of `slot`'s page, freeing the page when it empties.
@@ -265,6 +289,26 @@ impl AtlasPages {
             .sum()
     }
 
+    /// The texture id of `slot`'s page, which no other page ever has: what
+    /// tells the page apart.
+    pub(crate) fn page_texture_id(&self, slot: AtlasSlot) -> Option<u64> {
+        Some(self.pages.get(slot.page as usize)?.as_ref()?.texture_id)
+    }
+
+    /// What each live page takes, by its texture id: its rows, its cells,
+    /// and how many images it holds.
+    pub(crate) fn page_memory(&self) -> impl Iterator<Item = (u64, u64, u64, u32)> + '_ {
+        let bytes_per_texel = self.bytes_per_texel as u64;
+        self.pages.iter().flatten().map(move |page| {
+            (
+                page.texture_id,
+                u64::from(page.size) * u64::from(page.height) * bytes_per_texel,
+                page.allocator.allocated_space().max(0) as u64 * bytes_per_texel,
+                page.images,
+            )
+        })
+    }
+
     /// Move the texture ids of pages that grew since the last call into
     /// `into`.
     pub(crate) fn take_grown_pages(&mut self, into: &mut Vec<u64>) {
@@ -278,28 +322,37 @@ impl AtlasPages {
 
     /// A cell on a page that takes images: on the first page whose
     /// allocator's pick needs no new rows, else on the first that can grow to
-    /// its pick.
-    fn find_cell(&mut self, width: u32, height: u32) -> Result<Option<Cell>> {
-        for grow in [false, true] {
+    /// its pick adding at most `most_new_bytes` (anything when `None`).
+    fn find_cell(
+        &mut self,
+        width: u32,
+        height: u32,
+        most_new_bytes: Option<u64>,
+    ) -> Result<Option<Cell>> {
+        for growth in [Some(0), most_new_bytes] {
             for page in 0..self.pages.len() as u32 {
-                if let Some(cell) = self.allocate_in(page, width, height, grow)? {
+                if let Some(cell) = self.allocate_in(page, width, height, growth)? {
                     return Ok(Some(cell));
                 }
+            }
+            if most_new_bytes == Some(0) {
+                break;
             }
         }
         Ok(None)
     }
 
     /// A `width` x `height` cell on `page`, growing the page to the cell's
-    /// rows when `grow` allows it. `None` when the page doesn't take images
-    /// (freed, larger than a lowered texture limit, or holding
-    /// `MOST_IMAGES_PER_PAGE`) or has no room.
+    /// rows when that adds at most `most_new_bytes` (anything when `None`).
+    /// `None` when the page doesn't take images (freed, larger than a
+    /// lowered texture limit, or holding `MOST_IMAGES_PER_PAGE`) or has no
+    /// room within them, and then the page is as it was.
     fn allocate_in(
         &mut self,
         page: u32,
         width: u32,
         height: u32,
-        grow: bool,
+        most_new_bytes: Option<u64>,
     ) -> Result<Option<Cell>> {
         let page_size = self.page_size;
         let bytes_per_texel = self.bytes_per_texel;
@@ -319,14 +372,14 @@ impl AtlasPages {
         );
         let rows = y + height;
         if rows > state.height {
-            if !grow {
+            let grown = grown_height(state.height, rows, state.size);
+            let new_bytes =
+                u64::from(state.size) * u64::from(grown - state.height) * bytes_per_texel as u64;
+            if most_new_bytes.is_some_and(|most| new_bytes > most) {
                 state.allocator.deallocate(allocation.id);
                 return Ok(None);
             }
-            if let Err(error) = state.grow(
-                bytes_per_texel,
-                grown_height(state.height, rows, state.size),
-            ) {
+            if let Err(error) = state.grow(bytes_per_texel, grown) {
                 state.allocator.deallocate(allocation.id);
                 return Err(error);
             }
@@ -338,6 +391,12 @@ impl AtlasPages {
             x,
             y,
         }))
+    }
+
+    /// What a new page for a first shelf of `first_height` rows takes.
+    fn new_page_bytes(&self, first_height: u32) -> u64 {
+        let height = grown_height(MIN_PAGE_HEIGHT, first_height, self.page_size);
+        u64::from(self.page_size) * u64::from(height) * self.bytes_per_texel as u64
     }
 
     /// A new page tall enough for a first shelf of `first_height` rows.
@@ -504,6 +563,88 @@ mod tests {
         let c = pages.insert(12, 12, &[0; 144]).unwrap();
         assert_eq!(c.page, 1);
         assert_eq!(pages.page_count(), 2);
+    }
+
+    #[test]
+    fn an_image_goes_in_only_within_the_bytes_it_may_add_and_else_nothing_changes() {
+        // A 64-texel page starts whole: 64 x 64 bytes.
+        let mut pages = pages(64);
+        let a = pages.insert(8, 8, &[1; 64]).unwrap();
+        let bytes = pages.page_bytes();
+        // A cell beside the first needs no new rows: it goes in adding nothing.
+        let b = pages.insert_within(8, 8, &[2; 64], Some(0)).unwrap();
+        assert!(b.is_some_and(|b| b.page == a.page));
+        assert_eq!(pages.page_bytes(), bytes);
+        // One as tall as a page needs a page of its own.
+        let revision = pages.page_texture(a.page).unwrap().revision;
+        let tall = [3; 60 * 62];
+        assert_eq!(pages.insert_within(60, 62, &tall, Some(0)).unwrap(), None);
+        assert_eq!(
+            pages
+                .insert_within(60, 62, &tall, Some(64 * 64 - 1))
+                .unwrap(),
+            None
+        );
+        assert_eq!(pages.page_bytes(), bytes, "no page grew or opened");
+        assert_eq!(pages.page_count(), 1);
+        assert_eq!(
+            pages.page_texture(a.page).unwrap().revision,
+            revision,
+            "no texel written"
+        );
+        let placed = pages.insert_within(60, 62, &tall, Some(64 * 64)).unwrap();
+        assert!(placed.is_some(), "within a whole new page, it opens one");
+        assert_eq!(pages.page_count(), 2);
+        assert_eq!(pages.page_bytes(), bytes + 64 * 64);
+    }
+
+    #[test]
+    fn a_page_grows_for_an_image_only_by_the_rows_it_may_add() {
+        let mut pages = pages(256);
+        let first = pages.insert(8, 8, &[1; 64]).unwrap();
+        let before = pages.page_bytes();
+        assert_eq!(before, 256 * u64::from(MIN_PAGE_HEIGHT));
+        // Its shelf lies below the first one, past the page's 64 rows, so the
+        // page doubles to 128; a new page would take as much.
+        let below = [3; 100 * 60];
+        let growth = 256 * u64::from(MIN_PAGE_HEIGHT);
+        assert_eq!(
+            pages
+                .insert_within(100, 60, &below, Some(growth - 1))
+                .unwrap(),
+            None
+        );
+        assert_eq!(pages.page_bytes(), before);
+        let placed = pages.insert_within(100, 60, &below, Some(growth)).unwrap();
+        let placed = placed.expect("the page may grow by that much");
+        assert_eq!(
+            placed.page, first.page,
+            "it grew rather than opening a page"
+        );
+        assert_eq!(pages.page_bytes(), before + growth);
+        assert_eq!(pages.page_count(), 1);
+    }
+
+    #[test]
+    fn page_ids_and_memory_describe_each_live_page() {
+        let mut pages = pages(64);
+        let a = pages.insert(8, 8, &[1; 64]).unwrap();
+        let b = pages.insert(60, 62, &[2; 60 * 62]).unwrap();
+        let (first, second) = (
+            pages.page_texture_id(a).unwrap(),
+            pages.page_texture_id(b).unwrap(),
+        );
+        assert_ne!(first, second);
+        let memory: Vec<_> = pages.page_memory().collect();
+        assert_eq!(memory.len(), 2);
+        let total: u64 = memory.iter().map(|page| page.1).sum();
+        assert_eq!(total, pages.page_bytes());
+        let cells: u64 = memory.iter().map(|page| page.2).sum();
+        assert_eq!(cells, pages.cell_bytes());
+        assert!(memory.iter().all(|page| page.3 == 1));
+        pages.release(b);
+        assert_eq!(pages.page_texture_id(b), None, "a freed page has no id");
+        assert_eq!(pages.page_memory().count(), 1);
     }
 
     #[test]

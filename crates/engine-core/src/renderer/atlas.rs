@@ -25,6 +25,7 @@ use crate::resources::{
 };
 use crate::{HandleKind, Image, ImageData, Result, StaleHandle};
 
+use super::atlas_admission::AtlasAdmission;
 use super::atlas_pages::AtlasPages;
 use super::indexed::{IndexStorage, IndexedImageState};
 use super::layer_runs::Dependency;
@@ -107,14 +108,33 @@ impl Renderer {
     /// with the atlas's other images. It is freed with the atlas, or alone
     /// with `unload_image`.
     pub fn create_image_in(&mut self, atlas: Atlas, data: ImageData) -> Result<Image> {
+        match self.image_in_within(atlas, data, None)? {
+            AtlasAdmission::Created(image) => Ok(image),
+            AtlasAdmission::Full(_) => unreachable!("an atlas with no limit takes every image"),
+        }
+    }
+
+    /// `create_image_in` with at most `most_new_bytes` added to the atlas
+    /// (anything when `None`).
+    pub(crate) fn image_in_within(
+        &mut self,
+        atlas: Atlas,
+        data: ImageData,
+        most_new_bytes: Option<u64>,
+    ) -> Result<AtlasAdmission<Image, ImageData>> {
         self.ensure_atlas_live(atlas)?;
         self.validate_image_data(&data)?;
-        let payload = self.packed_image_payload(atlas, data)?;
-        Ok(self.owner.with_store_mut(|stores| {
-            let image = stores.insert_ready_image(payload);
-            stores.set_image_atlas(image, atlas);
-            image
-        }))
+        let payload = match self.packed_image_payload_within(atlas, data, most_new_bytes)? {
+            AtlasAdmission::Created(payload) => payload,
+            AtlasAdmission::Full(data) => return Ok(AtlasAdmission::Full(data)),
+        };
+        Ok(AtlasAdmission::Created(self.owner.with_store_mut(
+            |stores| {
+                let image = stores.insert_ready_image(payload);
+                stores.set_image_atlas(image, atlas);
+                image
+            },
+        )))
     }
 
     /// An indexed image packed into `atlas`'s index pages. Sprites of its
@@ -125,29 +145,54 @@ impl Renderer {
         atlas: Atlas,
         data: IndexedImageData,
     ) -> Result<IndexedImage> {
+        match self.indexed_image_in_within(atlas, data, None)? {
+            AtlasAdmission::Created(image) => Ok(image),
+            AtlasAdmission::Full(_) => unreachable!("an atlas with no limit takes every image"),
+        }
+    }
+
+    /// `create_indexed_image_in` with at most `most_new_bytes` added to the
+    /// atlas (anything when `None`).
+    pub(crate) fn indexed_image_in_within(
+        &mut self,
+        atlas: Atlas,
+        data: IndexedImageData,
+        most_new_bytes: Option<u64>,
+    ) -> Result<AtlasAdmission<IndexedImage, IndexedImageData>> {
         self.ensure_atlas_live(atlas)?;
         let texture_id = allocate_texture_id()?;
-        let (width, height, indices) = data.into_parts();
-        let max_index = indices.iter().copied().max().unwrap_or(0);
-        let storage = self.owner.with_store_mut(|stores| {
+        let (width, height) = (data.width(), data.height());
+        let max_index = data.indices().iter().copied().max().unwrap_or(0);
+        let packed = self.owner.with_store_mut(|stores| {
             let pages = &mut stores
                 .atlas_mut(atlas)
                 .expect("the atlas was checked above")
                 .index;
-            if pages.accepts(width, height) {
-                pages
-                    .insert(width, height, &indices)
-                    .map(IndexStorage::Packed)
-            } else {
-                let state = stores
-                    .atlas_mut(atlas)
-                    .expect("the atlas was checked above");
-                state.standalone_bytes += indices.len() as u64;
-                Ok(IndexStorage::Own(std::sync::Arc::from(
-                    indices.into_boxed_slice(),
-                )))
+            if !pages.accepts(width, height) {
+                return Ok(None);
             }
+            pages
+                .insert_within(width, height, data.indices(), most_new_bytes)
+                .map(|slot| Some(slot.map(IndexStorage::Packed)))
         })?;
+        let storage = match packed {
+            Some(Some(storage)) => storage,
+            Some(None) => return Ok(AtlasAdmission::Full(data)),
+            None => {
+                let bytes = data.indices().len() as u64;
+                if most_new_bytes.is_some_and(|most| bytes > most) {
+                    return Ok(AtlasAdmission::Full(data));
+                }
+                self.owner.with_store_mut(|stores| {
+                    stores
+                        .atlas_mut(atlas)
+                        .expect("the atlas was checked above")
+                        .standalone_bytes += bytes;
+                });
+                let (_, _, indices) = data.into_parts();
+                IndexStorage::Own(std::sync::Arc::from(indices.into_boxed_slice()))
+            }
+        };
         self.pages_grew_in(atlas);
         let state = IndexedImageState {
             texture_id,
@@ -158,9 +203,9 @@ impl Renderer {
             atlas: Some(atlas),
             variants: Vec::new(),
         };
-        Ok(self
-            .owner
-            .with_store_mut(|stores| stores.insert_indexed_image(state)))
+        Ok(AtlasAdmission::Created(self.owner.with_store_mut(
+            |stores| stores.insert_indexed_image(state),
+        )))
     }
 
     /// Unload every image in `atlas` (and images still loading into it),
@@ -229,6 +274,20 @@ impl Renderer {
         atlas: Atlas,
         data: ImageData,
     ) -> Result<ImagePayload> {
+        match self.packed_image_payload_within(atlas, data, None)? {
+            AtlasAdmission::Created(payload) => Ok(payload),
+            AtlasAdmission::Full(_) => unreachable!("an atlas with no limit takes every image"),
+        }
+    }
+
+    /// `packed_image_payload` adding at most `most_new_bytes` to the atlas
+    /// (anything when `None`); the data back when it would add more.
+    fn packed_image_payload_within(
+        &mut self,
+        atlas: Atlas,
+        data: ImageData,
+        most_new_bytes: Option<u64>,
+    ) -> Result<AtlasAdmission<ImagePayload, ImageData>> {
         let texture_id = allocate_texture_id()?;
         let (width, height) = data.dimensions();
         self.owner
@@ -236,20 +295,30 @@ impl Renderer {
                 let Some(state) = stores.atlas_mut(atlas) else {
                     // The atlas was destroyed while the image loaded; an image
                     // never outlives its atlas, so this only guards the race.
-                    return Ok(ImagePayload::own(texture_id, data));
+                    return Ok(AtlasAdmission::Created(ImagePayload::own(texture_id, data)));
                 };
                 if !state.color.accepts(width, height) {
-                    state.standalone_bytes += data.pixels().len() as u64;
-                    return Ok(ImagePayload::own(texture_id, data));
+                    let bytes = data.pixels().len() as u64;
+                    if most_new_bytes.is_some_and(|most| bytes > most) {
+                        return Ok(AtlasAdmission::Full(data));
+                    }
+                    state.standalone_bytes += bytes;
+                    return Ok(AtlasAdmission::Created(ImagePayload::own(texture_id, data)));
                 }
-                let slot = state.color.insert(width, height, data.pixels())?;
-                Ok(ImagePayload {
+                let Some(slot) =
+                    state
+                        .color
+                        .insert_within(width, height, data.pixels(), most_new_bytes)?
+                else {
+                    return Ok(AtlasAdmission::Full(data));
+                };
+                Ok(AtlasAdmission::Created(ImagePayload {
                     texture_id,
                     width,
                     height,
                     storage: ImageStorage::Packed { atlas, slot },
                     sampling: ImageSampling::of(&data),
-                })
+                }))
             })
             .inspect(|_| self.pages_grew_in(atlas))
     }

@@ -8,6 +8,8 @@ The palette is pure data. The renderer stores it, with the mask applied, as a pa
 
 Cloning a palette is cheap: clones share their colors. Build each palette once and clone it for every variant, rather than calling `from_colors` again. Palettes with the same colors count as the same palette however they were built, so a rebuilt one still shares a row; it just costs the time to build.
 
+`Renderer::palette_memory` tells what the rows take: the renderer's palette pages, 256 rows each, and how many rows some variant uses now. A row comes free for another palette when its last variant goes, but pages stay once made, so the pages hold the most rows ever used at once.
+
 ## Use it
 
 The example shows this data or handle in its owner workflow. Retain source handles if your scene must later release or recolor them.
@@ -37,6 +39,8 @@ pub fn palette_image(ctx: &mut FrameContext<'_>) -> anyhow::Result<PaletteResour
 <!-- END COMPILED: reference-palette -->
 
 <!-- API: engine::Palette -->
+
+<!-- API: engine::PaletteMemory -->
 
 ## Continue
 

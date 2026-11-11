@@ -8,6 +8,8 @@ Every image gets a texture of its own unless it is created in an atlas. Full-col
 
 `Renderer::destroy_atlas` unloads every image in the atlas, including images still loading into it, their palette variants and sprite sheets, and the sprites and meshes showing them; hosts free the pages on the GPU in the next frame. One image can still leave early with `unload_image` or `unload_indexed_image`, and the next image takes its space; a page whose images are all gone is freed. `Renderer::atlas_memory` tells what an atlas takes, so a game that keeps a cache of pictures can hold it under a budget, freeing old ones with `unload_image_if_unused` or `unload_indexed_image_if_unused`: they free a picture only when no sprite or mesh draws it, hidden ones too.
 
+Such a cache adds pictures with `Renderer::try_create_image_in` or `Renderer::try_create_indexed_image_in`, which add one only while the atlas then takes at most a given number of bytes. When it would take more, nothing changes: `AtlasAdmission::Full` hands the data back, so the cache can free a picture nothing draws and try again without decoding it twice. Freeing a picture frees its cell, but a page's memory goes only with its last picture: `Renderer::atlas_pages` lists what each page takes and holds, and `Renderer::image_atlas_page` and `Renderer::indexed_image_atlas_page` say which page a picture lies on, so the cache can free the pictures of one page to give its memory back.
+
 ## Use it
 
 Group images that are used and freed together: one atlas per level, screen or character. A few large images, such as backgrounds, are better on their own textures. Adding an image to a page already on the GPU uploads only that image's area, so atlases can grow during play; the first image of a new page uploads the whole page.
@@ -53,6 +55,12 @@ pub fn leave_level(ctx: &mut FrameContext<'_>, pictures: LevelPictures) -> anyho
 <!-- API: engine::Atlas -->
 
 <!-- API: engine::AtlasMemory -->
+
+<!-- API: engine::AtlasAdmission -->
+
+<!-- API: engine::AtlasPageId -->
+
+<!-- API: engine::AtlasPageMemory -->
 
 ## Continue
 

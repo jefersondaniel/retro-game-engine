@@ -12,6 +12,7 @@ use super::*;
 use crate::host::{GameAdapter, HostAdapter};
 
 mod atlas;
+mod atlas_admission;
 mod bitmap_font_rendering;
 mod culling;
 mod draw_order;

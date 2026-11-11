@@ -15,6 +15,7 @@ use item_store::{IdMap, ItemStore};
 use mesh::Mesh;
 
 mod atlas;
+mod atlas_admission;
 pub(crate) mod atlas_pages;
 mod color;
 mod draw_order;
@@ -44,6 +45,7 @@ mod tiles;
 mod viewport;
 
 pub use atlas::{Atlas, AtlasMemory};
+pub use atlas_admission::{AtlasAdmission, AtlasPageId, AtlasPageMemory};
 pub use color::{Color, ColorTransform, GrayscaleWeights, LayerColor};
 pub use draw_state::{
     BlendMode, BlendWeight, ClipRect, ItemClip, LayerClip, RenderClipRect, RenderPrimitiveState,
@@ -54,6 +56,7 @@ pub use mesh::{
     MeshGeometry, MeshInit, MeshMutation, MeshSource, MeshVertex, MeshWrap, TextureWrap,
 };
 pub use output_scale::RendererOutputContext;
+pub use palette_rows::PaletteMemory;
 pub(crate) use palette_text::PaletteTextSource;
 pub use primitives::{
     BitmapFontPageTexture, GlyphAtlasTexture, IndexTextureSnapshot, PalettePageTexture, RenderMesh,

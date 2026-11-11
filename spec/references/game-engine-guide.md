@@ -1321,7 +1321,7 @@ let enemy: IndexedImage = renderer.create_indexed_image_in(level, enemy_indices)
 renderer.destroy_atlas(level)?; // unloads every image in it and what shows them
 ```
 
-Images in an atlas are ordinary `Image` / `IndexedImage` handles; sprites, sprite sheets, meshes and palette variants use them as usual, and sprite regions over a packed image offset into its page. An image too large for a page gets a texture of its own that belongs to the atlas. `unload_image` removes one image early, and the next image takes its cell (ADR 0068); a page whose images are all gone is freed. A game that keeps a cache of images under a budget reads `Renderer::atlas_memory` (pages whole, cells in use, standalone images) and frees with `unload_image_if_unused` / `unload_indexed_image_if_unused`, which free only what no sprite or mesh draws, hidden ones included, and say whether they did. `destroy_atlas` removes the images (including ones still loading into it), their variants, sheets and dependent items in one pass, and releases its textures to hosts, which delete them in the next frame. Images of different atlases never share a page, so their sprites batch only within one atlas. Adding an image to a page already on the GPU uploads only its cell, and writing a palette row or rasterizing a glyph uploads only that row or glyph: snapshots of textures that change in place carry an `engine_core::TextureChanges` log, and hosts apply `TextureAction::UploadRegions` with `texSubImage2D` (ADR 0045). The first upload of a page, a texture behind by more than the log keeps, and uploads after context loss send the whole texture; `RenderStats::uploaded_texture_bytes` reports the bytes sent.
+Images in an atlas are ordinary `Image` / `IndexedImage` handles; sprites, sprite sheets, meshes and palette variants use them as usual, and sprite regions over a packed image offset into its page. An image too large for a page gets a texture of its own that belongs to the atlas. `unload_image` removes one image early, and the next image takes its cell (ADR 0068); a page whose images are all gone is freed. A game that keeps a cache of images under a budget reads `Renderer::atlas_memory` (pages whole, cells in use, standalone images) and frees with `unload_image_if_unused` / `unload_indexed_image_if_unused`, which free only what no sprite or mesh draws, hidden ones included, and say whether they did. Such a cache adds with `try_create_image_in` / `try_create_indexed_image_in`, which add an image only while the atlas then takes at most a given number of bytes and otherwise hand the data back with nothing changed, and empties a page to give its memory back by freeing the images `atlas_pages` and `image_atlas_page` / `indexed_image_atlas_page` place on it (ADR 0070); `palette_memory` counts the renderer's shared palette pages. `destroy_atlas` removes the images (including ones still loading into it), their variants, sheets and dependent items in one pass, and releases its textures to hosts, which delete them in the next frame. Images of different atlases never share a page, so their sprites batch only within one atlas. Adding an image to a page already on the GPU uploads only its cell, and writing a palette row or rasterizing a glyph uploads only that row or glyph: snapshots of textures that change in place carry an `engine_core::TextureChanges` log, and hosts apply `TextureAction::UploadRegions` with `texSubImage2D` (ADR 0045). The first upload of a page, a texture behind by more than the log keeps, and uploads after context loss send the whole texture; `RenderStats::uploaded_texture_bytes` reports the bytes sent.
 
 ### 3.4 Creating Sprites
 
@@ -3291,6 +3291,25 @@ impl Renderer {
     pub fn destroy_atlas(&mut self, atlas: Atlas) -> anyhow::Result<()>; // idempotent
     // Pages (whole rows), the cells images take of them, and images too large for a page.
     pub fn atlas_memory(&self, atlas: Atlas) -> anyhow::Result<AtlasMemory>;
+    // Add only while the atlas then takes at most `most_total_bytes`; `Full(data)` changes nothing (ADR 0070).
+    pub fn try_create_image_in(
+        &mut self,
+        atlas: Atlas,
+        data: ImageData,
+        most_total_bytes: u64,
+    ) -> anyhow::Result<AtlasAdmission<Image, ImageData>>;
+    pub fn try_create_indexed_image_in(
+        &mut self,
+        atlas: Atlas,
+        data: IndexedImageData,
+        most_total_bytes: u64,
+    ) -> anyhow::Result<AtlasAdmission<IndexedImage, IndexedImageData>>;
+    // What each page takes and holds, and which page an image lies on.
+    pub fn atlas_pages(&self, atlas: Atlas, into: &mut Vec<AtlasPageMemory>) -> anyhow::Result<()>;
+    pub fn image_atlas_page(&self, image: Image) -> Option<AtlasPageId>;
+    pub fn indexed_image_atlas_page(&self, image: IndexedImage) -> Option<AtlasPageId>;
+    // The renderer's palette pages, shared by every atlas.
+    pub fn palette_memory(&self) -> PaletteMemory;
 
     // --- Sprite sheets (regions of one already-packed image) ---
     pub fn create_sprite_sheet(&mut self, image: Image) -> anyhow::Result<SpriteSheet>;
