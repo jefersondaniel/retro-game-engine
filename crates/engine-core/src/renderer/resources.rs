@@ -14,6 +14,7 @@ use crate::{
     StaleHandle, TtfFontData,
 };
 
+use super::gpu_uses::{GpuCompletion, GpuSubmission};
 use super::indexed::{
     check_palette_indices, IndexStorage, IndexedImageState, PaletteVariantKey, PaletteVariantState,
 };
@@ -112,7 +113,7 @@ impl Renderer {
                 self.palette_rows.retain(row);
                 row
             }
-            None => self.palette_rows.write(&palette, policy)?,
+            None => self.palette_rows.write(&palette, policy, &self.gpu_uses)?,
         };
         let variant = self.owner.with_store_mut(|stores| {
             let state = PaletteVariantState {
@@ -150,7 +151,9 @@ impl Renderer {
                 .ok_or_else(|| stale(HandleKind::IndexedImage, source.debug_id()))?;
             check_palette_indices(indexed, &palette, policy)
         })?;
-        let row = self.palette_rows.acquire(&palette, policy)?;
+        let row = self
+            .palette_rows
+            .acquire(&palette, policy, &self.gpu_uses)?;
         // Draws of the variant carry its row; rebuild the layers that drew
         // with the old one. Other rows of the page did not change.
         if let Some(page) = self.palette_rows.page_texture(old_row) {
@@ -190,7 +193,8 @@ impl Renderer {
         });
         let added = self.owner.with_store(|stores| match stores.font(font) {
             Some(FontState::Ready(FontPayload::Bitmap(data))) => {
-                self.palette_fonts.add(font, data, &mut self.palette_rows)
+                self.palette_fonts
+                    .add(font, data, &mut self.palette_rows, &self.gpu_uses)
             }
             _ => Ok(()),
         });
@@ -506,7 +510,28 @@ impl Renderer {
 
     /// Move the ids of textures freed since the last call into `into`.
     pub(crate) fn take_released_textures(&mut self, into: &mut Vec<u64>) {
+        for &texture in &self.released_textures {
+            self.gpu_uses.forget(texture);
+        }
         into.append(&mut self.released_textures);
+    }
+
+    /// Host-facing: a submission the host made and the textures its draws
+    /// may sample (ADR 0071).
+    pub(crate) fn record_gpu_submission(&mut self, submission: &GpuSubmission<'_>) {
+        self.gpu_uses.record_submission(submission);
+    }
+
+    /// Host-facing: submissions the host's GPU is known to have finished.
+    pub(crate) fn record_gpu_completion(&mut self, completion: GpuCompletion) {
+        self.gpu_uses.record_completion(completion);
+    }
+
+    /// Writes so far that had to go into a texture a submitted frame may
+    /// still be reading, so the GPU may have copied it (ADR 0071): atlas,
+    /// palette and glyph pages all count.
+    pub fn busy_texture_writes(&self) -> u64 {
+        self.gpu_uses.busy_writes() + self.ttf_glyph_cache.busy_page_writes()
     }
 
     /// What a draw with `variant` samples: the index texture holding its

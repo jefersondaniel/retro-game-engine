@@ -66,6 +66,20 @@ impl WindowedContext {
         }
     }
 
+    /// The display's EGL fences, for a context without GL sync objects
+    /// (ADR 0071); `None` where the display has none.
+    pub(crate) fn host_fences(&self) -> Option<Box<dyn engine_glow::HostFences>> {
+        #[cfg(not(target_os = "macos"))]
+        {
+            super::egl_fences::EglFences::new(&self.config.display())
+                .map(|fences| Box::new(fences) as Box<dyn engine_glow::HostFences>)
+        }
+        #[cfg(target_os = "macos")]
+        {
+            None
+        }
+    }
+
     pub(crate) fn has_surface(&self) -> bool {
         self.surface.is_some()
     }

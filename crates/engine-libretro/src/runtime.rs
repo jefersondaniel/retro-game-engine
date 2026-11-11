@@ -275,6 +275,11 @@ impl<G: Game> Session<G> {
         );
         self.resolver.resolve(&mut self.input);
         self.assets.prepare()?;
+        // Images placed from here on may go on pages the GPU finished with
+        // (ADR 0071). The frontend's context is current through `retro_run`.
+        if let Some(gl) = self.gl.as_mut() {
+            unsafe { gl.poll_gpu_completion(&mut self.renderer) };
+        }
         self.assets.prepare_renderer(&mut self.renderer)?;
         self.assets.prepare_audio(&mut self.audio)?;
         self.renderer.prepare()?;

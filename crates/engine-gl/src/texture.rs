@@ -29,6 +29,21 @@ pub enum TextureIdentity {
     BitmapFontPage { font_id: u64, page_id: u32 },
 }
 
+impl TextureIdentity {
+    /// The engine texture id, for the textures engine-core places texels
+    /// in: images and atlas pages, palette pages and glyph pages. Bitmap
+    /// font pages never change once made.
+    pub const fn engine_id(self) -> Option<u64> {
+        match self {
+            Self::Image { id }
+            | Self::IndexedImage { id }
+            | Self::PalettePage { id }
+            | Self::GlyphAtlas { id } => Some(id),
+            Self::BitmapFontPage { .. } => None,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum TextureRevision {
     Static,

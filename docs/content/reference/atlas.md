@@ -62,7 +62,7 @@ pub fn leave_level(ctx: &mut FrameContext<'_>, pictures: LevelPictures) -> anyho
 struct Atlas
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/atlas.rs#L61)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/atlas.rs#L65)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -100,7 +100,7 @@ impl engine::Atlas
 
 Returns a diagnostic identifier for the current generational handle. It is not globally unique across owners and must not be persisted as an asset key.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/atlas.rs#L66)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/atlas.rs#L70)
 
 ### Engine trait implementations
 
@@ -126,7 +126,7 @@ Formats this value for diagnostics. Debug output may expose runtime IDs or metad
 
 [Trait documentation: `core::fmt::Debug`](https://doc.rust-lang.org/stable/core/fmt/trait.Debug.html)
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/atlas.rs#L76)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/atlas.rs#L80)
 
 ### Trait implementation inventory
 
@@ -278,6 +278,7 @@ it under a budget of its own with these (ADR 0068).
 | Member | Signature | Description |
 | --- | --- | --- |
 | [engine::AtlasMemory::field::cell_bytes](#api-engine-3a-3aAtlasMemory-3a-3afield-3a-3acell-5fbytes) | <code>cell_bytes: u64</code> | Bytes of the page cells its images take, each with its one-texel gutter and its shelf's spare rows. What `page_bytes` holds beyond this is free for more images. |
+| [engine::AtlasMemory::field::idle_free_bytes](#api-engine-3a-3aAtlasMemory-3a-3afield-3a-3aidle-5ffree-5fbytes) | <code>idle_free_bytes: u64</code> | The free bytes of the pages no submitted frame may still be reading: room an image can take now without the GPU copying a page (ADR 0071). Busy pages' free bytes are in `page_bytes` but not here. |
 | [engine::AtlasMemory::field::page_bytes](#api-engine-3a-3aAtlasMemory-3a-3afield-3a-3apage-5fbytes) | <code>page_bytes: u64</code> | Bytes of the atlas's pages: every row a page has, its free cells too. A full-color texel takes four bytes, an indexed one one. |
 | [engine::AtlasMemory::field::standalone_bytes](#api-engine-3a-3aAtlasMemory-3a-3afield-3a-3astandalone-5fbytes) | <code>standalone_bytes: u64</code> | Bytes of its images too large for a page, each a texture of its own. |
 | [engine::AtlasMemory::total_bytes](#api-engine-3a-3aAtlasMemory-3a-3atotal-5fbytes) | <code>fn total_bytes(&amp;self) -&gt; u64</code> | Every byte the atlas takes: its pages and its standalone images. |
@@ -295,6 +296,20 @@ gutter and its shelf's spare rows. What `page_bytes` holds beyond this
 is free for more images.
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/atlas.rs#L46)
+
+<a id="api-engine-3a-3aAtlasMemory-3a-3afield-3a-3aidle-5ffree-5fbytes"></a>
+
+#### `engine::AtlasMemory::field::idle_free_bytes`
+
+```rust
+idle_free_bytes: u64
+```
+
+The free bytes of the pages no submitted frame may still be reading:
+room an image can take now without the GPU copying a page (ADR 0071).
+Busy pages' free bytes are in `page_bytes` but not here.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/atlas.rs#L52)
 
 <a id="api-engine-3a-3aAtlasMemory-3a-3afield-3a-3apage-5fbytes"></a>
 
@@ -337,7 +352,7 @@ impl engine::AtlasMemory
 
 Every byte the atlas takes: its pages and its standalone images.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/atlas.rs#L53)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/atlas.rs#L57)
 
 ### Trait implementation inventory
 

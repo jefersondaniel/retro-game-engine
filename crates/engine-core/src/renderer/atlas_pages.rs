@@ -34,6 +34,14 @@
 //! its image and gutter whole; what a freed cell held is left as it was,
 //! since nothing samples it.
 //!
+//! An image goes only on a page the GPU isn't reading (ADR 0071): writing
+//! into a page a submitted frame still samples makes tile-based GPUs copy the
+//! whole page. When every page with room is busy, a new page opens, unless
+//! `MOST_BUSY_PAGES_WITH_ROOM` busy pages could already take the image: then
+//! it goes on the smallest of them, and the copy is counted. That bounds the
+//! space busy pages leave unused, on hosts whose GPU never reports a finished
+//! frame too.
+//!
 //! The allocator numbers its cells and shelves in 16 bits. A page takes at
 //! most `MOST_IMAGES_PER_PAGE` images, so those numbers never run out.
 //!
@@ -56,6 +64,7 @@ use glam::UVec2;
 
 use crate::Result;
 
+use super::gpu_uses::GpuUses;
 use super::texture_id::allocate_texture_id;
 use super::{SpriteRegionRect, TextureChanges};
 
@@ -69,6 +78,11 @@ const GUTTER: u32 = 1;
 /// page holds at most `2 * 32_000 + 256` entries: under the 65,535 its 16-bit
 /// numbers reach.
 const MOST_IMAGES_PER_PAGE: u32 = 32_000;
+
+/// Busy pages that may have room for an image before it goes on one of them
+/// instead of a new page. Each of them leaves its free cells unused while the
+/// GPU reads it, so this bounds what waiting for idle pages wastes.
+const MOST_BUSY_PAGES_WITH_ROOM: usize = 4;
 
 #[derive(Debug)]
 pub(crate) struct AtlasPages {
@@ -164,19 +178,21 @@ impl AtlasPages {
     /// Copy `texels` (`width` x `height`, row-major) into a page.
     #[cfg(test)]
     pub(crate) fn insert(&mut self, width: u32, height: u32, texels: &[u8]) -> Result<AtlasSlot> {
-        self.insert_within(width, height, texels, None)?
+        self.insert_within(width, height, texels, None, &GpuUses::default())?
             .ok_or_else(|| anyhow::anyhow!("an empty atlas page has no room"))
     }
 
     /// As `insert`, where the rows and pages the image adds take at most
-    /// `most_new_bytes`, or anything when `None`. `None` back when no place
-    /// is within them, and then nothing has changed.
+    /// `most_new_bytes`, or anything when `None`, on a page `uses` doesn't
+    /// say is busy where it can. `None` back when no place is within them,
+    /// and then nothing has changed.
     pub(crate) fn insert_within(
         &mut self,
         width: u32,
         height: u32,
         texels: &[u8],
         most_new_bytes: Option<u64>,
+        uses: &GpuUses,
     ) -> Result<Option<AtlasSlot>> {
         anyhow::ensure!(
             self.accepts(width, height),
@@ -191,15 +207,23 @@ impl AtlasPages {
         );
         let (cell_width, cell_height) = (width + 2 * GUTTER, height + 2 * GUTTER);
         let bytes_per_texel = self.bytes_per_texel;
-        let cell = match self.find_cell(cell_width, cell_height, most_new_bytes)? {
+        let cell = match self.find_cell(cell_width, cell_height, most_new_bytes, uses)? {
             Some(cell) => cell,
             None => {
                 if most_new_bytes.is_some_and(|most| self.new_page_bytes(cell_height) > most) {
                     return Ok(None);
                 }
-                let page = self.add_page(cell_height)?;
-                self.allocate_in(page, cell_width, cell_height, None)?
-                    .ok_or_else(|| anyhow::anyhow!("an empty atlas page has no room"))?
+                match self.find_busy_cell(cell_width, cell_height, uses)? {
+                    Some(cell) => {
+                        uses.count_busy_write();
+                        cell
+                    }
+                    None => {
+                        let page = self.add_page(cell_height)?;
+                        self.allocate_in(page, cell_width, cell_height, None)?
+                            .ok_or_else(|| anyhow::anyhow!("an empty atlas page has no room"))?
+                    }
+                }
             }
         };
         let state = self.pages[cell.page as usize]
@@ -289,6 +313,20 @@ impl AtlasPages {
             .sum()
     }
 
+    /// The free bytes in the rows of the pages `uses` doesn't say are busy.
+    pub(crate) fn idle_free_bytes(&self, uses: &GpuUses) -> u64 {
+        self.pages
+            .iter()
+            .flatten()
+            .filter(|page| !uses.is_busy(page.texture_id))
+            .map(|page| {
+                let cells = page.allocator.allocated_space().max(0) as u64;
+                let texels = u64::from(page.size) * u64::from(page.height);
+                texels.saturating_sub(cells) * self.bytes_per_texel as u64
+            })
+            .sum()
+    }
+
     /// The texture id of `slot`'s page, which no other page ever has: what
     /// tells the page apart.
     pub(crate) fn page_texture_id(&self, slot: AtlasSlot) -> Option<u64> {
@@ -320,17 +358,22 @@ impl AtlasPages {
         self.pages.iter().flatten().count()
     }
 
-    /// A cell on a page that takes images: on the first page whose
-    /// allocator's pick needs no new rows, else on the first that can grow to
-    /// its pick adding at most `most_new_bytes` (anything when `None`).
+    /// A cell on a page that takes images and that the GPU isn't reading:
+    /// on the first page whose allocator's pick needs no new rows, else on
+    /// the first that can grow to its pick adding at most `most_new_bytes`
+    /// (anything when `None`).
     fn find_cell(
         &mut self,
         width: u32,
         height: u32,
         most_new_bytes: Option<u64>,
+        uses: &GpuUses,
     ) -> Result<Option<Cell>> {
         for growth in [Some(0), most_new_bytes] {
             for page in 0..self.pages.len() as u32 {
+                if self.page_is_busy(page, uses) {
+                    continue;
+                }
                 if let Some(cell) = self.allocate_in(page, width, height, growth)? {
                     return Ok(Some(cell));
                 }
@@ -340,6 +383,52 @@ impl AtlasPages {
             }
         }
         Ok(None)
+    }
+
+    /// When `MOST_BUSY_PAGES_WITH_ROOM` busy pages have room for the cell
+    /// without growing, the cell on the smallest of them; else `None`, and
+    /// no page has changed.
+    fn find_busy_cell(&mut self, width: u32, height: u32, uses: &GpuUses) -> Result<Option<Cell>> {
+        let mut found: [Option<Cell>; MOST_BUSY_PAGES_WITH_ROOM] = Default::default();
+        let mut count = 0;
+        for page in 0..self.pages.len() as u32 {
+            if count == MOST_BUSY_PAGES_WITH_ROOM {
+                break;
+            }
+            if !self.page_is_busy(page, uses) {
+                continue;
+            }
+            if let Some(cell) = self.allocate_in(page, width, height, Some(0))? {
+                found[count] = Some(cell);
+                count += 1;
+            }
+        }
+        let chosen = (count == MOST_BUSY_PAGES_WITH_ROOM)
+            .then(|| {
+                (0..count).min_by_key(|&index| {
+                    found[index]
+                        .as_ref()
+                        .and_then(|cell| self.pages[cell.page as usize].as_ref())
+                        .map_or(u64::MAX, |page| page.bytes(self.bytes_per_texel))
+                })
+            })
+            .flatten();
+        let mut kept = None;
+        for (index, cell) in found.into_iter().enumerate() {
+            let Some(cell) = cell else { continue };
+            if Some(index) == chosen {
+                kept = Some(cell);
+            } else if let Some(page) = self.pages[cell.page as usize].as_mut() {
+                page.allocator.deallocate(cell.allocation);
+            }
+        }
+        Ok(kept)
+    }
+
+    fn page_is_busy(&self, page: u32, uses: &GpuUses) -> bool {
+        self.pages[page as usize]
+            .as_ref()
+            .is_some_and(|state| uses.is_busy(state.texture_id))
     }
 
     /// A `width` x `height` cell on `page`, growing the page to the cell's
@@ -430,6 +519,11 @@ impl AtlasPages {
 }
 
 impl AtlasPage {
+    /// The bytes of the rows the page has.
+    fn bytes(&self, bytes_per_texel: usize) -> u64 {
+        u64::from(self.size) * u64::from(self.height) * bytes_per_texel as u64
+    }
+
     /// Add zeroed rows at the bottom. Rows are whole, so the texels already
     /// written keep their offsets.
     fn grow(&mut self, texel: usize, height: u32) -> Result<()> {
@@ -520,6 +614,114 @@ mod tests {
         page.pixels[(y * page.width + x) as usize]
     }
 
+    /// `uses` after a submission that sampled `textures`, with nothing known
+    /// finished.
+    fn sampled(uses: &mut GpuUses, serial: u64, textures: &[u64]) {
+        uses.record_submission(&crate::renderer::GpuSubmission {
+            context: 1,
+            serial,
+            textures,
+        });
+    }
+
+    #[test]
+    fn images_go_on_a_new_page_rather_than_one_the_gpu_reads() {
+        let mut pages = pages(64);
+        let mut uses = GpuUses::default();
+        let first = pages.insert(8, 8, &[1; 64]).unwrap();
+        sampled(&mut uses, 1, &[pages.page_texture_id(first).unwrap()]);
+        let second = pages
+            .insert_within(8, 8, &[2; 64], None, &uses)
+            .unwrap()
+            .unwrap();
+        assert_ne!(second.page, first.page, "the first page is busy");
+        assert_eq!(uses.busy_writes(), 0);
+        uses.record_completion(crate::renderer::GpuCompletion {
+            context: 1,
+            finished_through: 1,
+        });
+        let third = pages
+            .insert_within(8, 8, &[3; 64], None, &uses)
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            third.page, first.page,
+            "once finished, the page takes images again"
+        );
+    }
+
+    #[test]
+    fn busy_pages_do_not_grow() {
+        let mut pages = pages(256);
+        let mut uses = GpuUses::default();
+        let first = pages.insert(200, 60, &[1; 200 * 60]).unwrap();
+        sampled(&mut uses, 1, &[pages.page_texture_id(first).unwrap()]);
+        let below = pages
+            .insert_within(200, 60, &[2; 200 * 60], None, &uses)
+            .unwrap()
+            .unwrap();
+        assert_ne!(below.page, first.page);
+        assert_eq!(pages.page_texture(first.page).unwrap().height, 64);
+    }
+
+    #[test]
+    fn once_enough_busy_pages_have_room_an_image_goes_on_the_smallest() {
+        let mut pages = pages(128);
+        let mut uses = GpuUses::default();
+        let mut busy = Vec::new();
+        for page in 0..MOST_BUSY_PAGES_WITH_ROOM {
+            let slot = pages
+                .insert_within(8, 8, &[1; 64], None, &uses)
+                .unwrap()
+                .unwrap();
+            assert_eq!(slot.page as usize, page);
+            busy.push(pages.page_texture_id(slot).unwrap());
+            sampled(&mut uses, page as u64 + 1, &busy);
+        }
+        // Make the first page the tallest, so a copy of another costs less.
+        uses.record_completion(crate::renderer::GpuCompletion {
+            context: 1,
+            finished_through: MOST_BUSY_PAGES_WITH_ROOM as u64,
+        });
+        let tall = pages
+            .insert_within(8, 60, &[1; 480], None, &uses)
+            .unwrap()
+            .unwrap();
+        assert_eq!(tall.page, 0);
+        sampled(&mut uses, 100, &busy);
+        let before = pages.page_count();
+        let placed = pages
+            .insert_within(8, 8, &[2; 64], None, &uses)
+            .unwrap()
+            .unwrap();
+        assert_eq!(pages.page_count(), before, "no new page");
+        assert_eq!(placed.page, 1, "the first short busy page");
+        assert_eq!(uses.busy_writes(), 1);
+        assert_eq!(pages.copy_out(placed).unwrap(), [2; 64]);
+    }
+
+    #[test]
+    fn a_limit_refuses_rather_than_writing_into_a_busy_page() {
+        let mut pages = pages(64);
+        let mut uses = GpuUses::default();
+        let mut busy = Vec::new();
+        for page in 0..MOST_BUSY_PAGES_WITH_ROOM {
+            let slot = pages
+                .insert_within(8, 8, &[1; 64], None, &uses)
+                .unwrap()
+                .unwrap();
+            busy.push(pages.page_texture_id(slot).unwrap());
+            sampled(&mut uses, page as u64 + 1, &busy);
+        }
+        let before = pages.page_bytes();
+        assert_eq!(
+            pages.insert_within(8, 8, &[2; 64], Some(0), &uses).unwrap(),
+            None
+        );
+        assert_eq!(pages.page_bytes(), before);
+        assert_eq!(uses.busy_writes(), 0);
+    }
+
     #[test]
     fn images_keep_their_texels_inside_a_gutter_that_repeats_the_edges() {
         let mut pages = pages(16);
@@ -572,16 +774,23 @@ mod tests {
         let a = pages.insert(8, 8, &[1; 64]).unwrap();
         let bytes = pages.page_bytes();
         // A cell beside the first needs no new rows: it goes in adding nothing.
-        let b = pages.insert_within(8, 8, &[2; 64], Some(0)).unwrap();
+        let b = pages
+            .insert_within(8, 8, &[2; 64], Some(0), &GpuUses::default())
+            .unwrap();
         assert!(b.is_some_and(|b| b.page == a.page));
         assert_eq!(pages.page_bytes(), bytes);
         // One as tall as a page needs a page of its own.
         let revision = pages.page_texture(a.page).unwrap().revision;
         let tall = [3; 60 * 62];
-        assert_eq!(pages.insert_within(60, 62, &tall, Some(0)).unwrap(), None);
         assert_eq!(
             pages
-                .insert_within(60, 62, &tall, Some(64 * 64 - 1))
+                .insert_within(60, 62, &tall, Some(0), &GpuUses::default())
+                .unwrap(),
+            None
+        );
+        assert_eq!(
+            pages
+                .insert_within(60, 62, &tall, Some(64 * 64 - 1), &GpuUses::default())
                 .unwrap(),
             None
         );
@@ -592,7 +801,9 @@ mod tests {
             revision,
             "no texel written"
         );
-        let placed = pages.insert_within(60, 62, &tall, Some(64 * 64)).unwrap();
+        let placed = pages
+            .insert_within(60, 62, &tall, Some(64 * 64), &GpuUses::default())
+            .unwrap();
         assert!(placed.is_some(), "within a whole new page, it opens one");
         assert_eq!(pages.page_count(), 2);
         assert_eq!(pages.page_bytes(), bytes + 64 * 64);
@@ -610,12 +821,14 @@ mod tests {
         let growth = 256 * u64::from(MIN_PAGE_HEIGHT);
         assert_eq!(
             pages
-                .insert_within(100, 60, &below, Some(growth - 1))
+                .insert_within(100, 60, &below, Some(growth - 1), &GpuUses::default())
                 .unwrap(),
             None
         );
         assert_eq!(pages.page_bytes(), before);
-        let placed = pages.insert_within(100, 60, &below, Some(growth)).unwrap();
+        let placed = pages
+            .insert_within(100, 60, &below, Some(growth), &GpuUses::default())
+            .unwrap();
         let placed = placed.expect("the page may grow by that much");
         assert_eq!(
             placed.page, first.page,

@@ -289,7 +289,10 @@ fn revision_changes_upload_in_place_without_changing_resident_identity() {
 /// uploaded earlier in the frame; the newer texture serves it, since
 /// textures that change in place only gain texels.
 #[test]
-fn same_frame_revision_transitions_are_ordered_by_use_ordinal() {
+fn a_texture_drawn_at_two_revisions_uploads_the_newest_before_its_first_draw() {
+    // Draws kept from an earlier frame may want revision 1 while newer ones
+    // want 2. Uploading 2 at the second draw would write into a texture the
+    // frame already sampled (ADR 0071).
     let residency = TextureResidency::new();
     let mut scratch = TextureResidencyScratch::default();
     let batches = [
@@ -308,17 +311,21 @@ fn same_frame_revision_transitions_are_ordered_by_use_ordinal() {
             &mut scratch,
         )
         .expect("plan");
-    let upload_ordinals = plan
+    let uploads = plan
         .actions()
         .iter()
         .filter_map(|action| match action {
-            TextureAction::CreateAndUpload { ordinal, .. }
-            | TextureAction::UploadExisting { ordinal, .. } => Some(ordinal.get()),
+            TextureAction::CreateAndUpload {
+                ordinal, upload, ..
+            }
+            | TextureAction::UploadExisting {
+                ordinal, upload, ..
+            } => Some((ordinal.get(), upload.revision())),
             _ => None,
         })
         .collect::<Vec<_>>();
 
-    assert_eq!(upload_ordinals, vec![0, 1]);
+    assert_eq!(uploads, vec![(0, TextureRevision::Version(2))]);
 }
 
 #[test]
@@ -1048,4 +1055,42 @@ fn released_textures_are_deleted_in_the_next_frame_until_applied() {
         .plan_drawable_batch_frame_into(DrawableFrameIndex::new(4), &[], 0, &policy(), &mut scratch)
         .expect("empty plan");
     assert!(plan.actions().is_empty());
+}
+
+#[test]
+fn a_drawn_texture_takes_its_prewarm_revision_with_it_whatever_the_budget() {
+    // The frame draws revision 1 and prewarms revision 2 of one texture.
+    // Waiting with revision 2 would write it into the texture once this
+    // frame has sampled it (ADR 0071), so it goes now, before the draw.
+    let residency = TextureResidency::new();
+    let mut scratch = TextureResidencyScratch::default();
+    let batches = [
+        glyph_batch(9, 1, TextureFilter::Nearest),
+        glyph_batch(9, 2, TextureFilter::Nearest),
+    ];
+    let policy = policy().with_upload_budget(TextureUploadBudget::bytes_per_frame(0));
+    let plan = residency
+        .plan_drawable_batch_frame_into(
+            DrawableFrameIndex::new(1),
+            &batches,
+            1,
+            &policy,
+            &mut scratch,
+        )
+        .expect("plan");
+    let uploads = plan
+        .actions()
+        .iter()
+        .filter_map(|action| match action {
+            TextureAction::CreateAndUpload {
+                ordinal, upload, ..
+            } => Some((ordinal.get(), upload.revision())),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(uploads, vec![(0, TextureRevision::Version(2))]);
+    assert_eq!(plan.stats().uploads.deferred_uploads, 0);
+    drop(plan);
+    let sampled: Vec<u64> = scratch.sampled_texture_ids().collect();
+    assert_eq!(sampled, [9, 9]);
 }

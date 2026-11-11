@@ -253,6 +253,9 @@ impl<G: Game> WasmRuntime<G> {
         self.drain_load_requests();
         self.off_thread_decoder.pump();
         self.assets.prepare()?;
+        // Images placed from here on may go on pages the GPU finished with
+        // (ADR 0071).
+        self.gl.poll_gpu_completion(&mut self.renderer);
         self.assets.prepare_renderer(&mut self.renderer)?;
         self.assets.prepare_audio(&mut self.audio)?;
         self.renderer.prepare()?;

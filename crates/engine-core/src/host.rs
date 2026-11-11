@@ -7,8 +7,8 @@
 
 use crate::resources::ResourceOwner;
 use crate::{
-    Assets, Audio, AudioBackend, AudioConfig, FrameContext, Game, RenderPrimitive, Renderer,
-    RendererBackendCaps, RendererConfig, Result,
+    Assets, Audio, AudioBackend, AudioConfig, FrameContext, Game, GpuCompletion, GpuSubmission,
+    RenderPrimitive, Renderer, RendererBackendCaps, RendererConfig, Result,
 };
 
 #[doc(hidden)]
@@ -272,6 +272,22 @@ impl RenderPrimitiveScratch {
 #[doc(hidden)]
 pub fn take_released_textures(renderer: &mut Renderer, into: &mut Vec<u64>) {
     renderer.take_released_textures(into);
+}
+
+/// Report a submission the host made, with the ids of every texture its
+/// draws may sample, including the draws of a submission that failed part
+/// way (ADR 0071). Pages that take new texels avoid those textures until the
+/// submission is known finished.
+#[doc(hidden)]
+pub fn record_gpu_submission(renderer: &mut Renderer, submission: &GpuSubmission<'_>) {
+    renderer.record_gpu_submission(submission);
+}
+
+/// Report the submissions the host's GPU is known to have finished, from
+/// its fences. Hosts without fences never call it (ADR 0071).
+#[doc(hidden)]
+pub fn record_gpu_completion(renderer: &mut Renderer, completion: GpuCompletion) {
+    renderer.record_gpu_completion(completion);
 }
 
 /// Whether the game asked this render to show the last frame again

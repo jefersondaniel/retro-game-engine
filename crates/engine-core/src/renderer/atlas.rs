@@ -46,6 +46,10 @@ pub struct AtlasMemory {
     pub cell_bytes: u64,
     /// Bytes of its images too large for a page, each a texture of its own.
     pub standalone_bytes: u64,
+    /// The free bytes of the pages no submitted frame may still be reading:
+    /// room an image can take now without the GPU copying a page (ADR 0071).
+    /// Busy pages' free bytes are in `page_bytes` but not here.
+    pub idle_free_bytes: u64,
 }
 
 impl AtlasMemory {
@@ -163,6 +167,7 @@ impl Renderer {
         let texture_id = allocate_texture_id()?;
         let (width, height) = (data.width(), data.height());
         let max_index = data.indices().iter().copied().max().unwrap_or(0);
+        let uses = &self.gpu_uses;
         let packed = self.owner.with_store_mut(|stores| {
             let pages = &mut stores
                 .atlas_mut(atlas)
@@ -172,7 +177,7 @@ impl Renderer {
                 return Ok(None);
             }
             pages
-                .insert_within(width, height, data.indices(), most_new_bytes)
+                .insert_within(width, height, data.indices(), most_new_bytes, uses)
                 .map(|slot| Some(slot.map(IndexStorage::Packed)))
         })?;
         let storage = match packed {
@@ -290,6 +295,7 @@ impl Renderer {
     ) -> Result<AtlasAdmission<ImagePayload, ImageData>> {
         let texture_id = allocate_texture_id()?;
         let (width, height) = data.dimensions();
+        let uses = &self.gpu_uses;
         self.owner
             .with_store_mut(|stores| {
                 let Some(state) = stores.atlas_mut(atlas) else {
@@ -305,10 +311,13 @@ impl Renderer {
                     state.standalone_bytes += bytes;
                     return Ok(AtlasAdmission::Created(ImagePayload::own(texture_id, data)));
                 }
-                let Some(slot) =
-                    state
-                        .color
-                        .insert_within(width, height, data.pixels(), most_new_bytes)?
+                let Some(slot) = state.color.insert_within(
+                    width,
+                    height,
+                    data.pixels(),
+                    most_new_bytes,
+                    uses,
+                )?
                 else {
                     return Ok(AtlasAdmission::Full(data));
                 };
@@ -350,6 +359,8 @@ impl Renderer {
                 page_bytes: state.color.page_bytes() + state.index.page_bytes(),
                 cell_bytes: state.color.cell_bytes() + state.index.cell_bytes(),
                 standalone_bytes: state.standalone_bytes,
+                idle_free_bytes: state.color.idle_free_bytes(&self.gpu_uses)
+                    + state.index.idle_free_bytes(&self.gpu_uses),
             }
         }))
     }

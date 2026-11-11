@@ -10,7 +10,7 @@ use engine_core::UVec2;
 use engine_gl::{GlCapabilities, GlLimits};
 use js_sys::{Array, Int32Array};
 use wasm_bindgen::JsCast;
-use web_sys::{HtmlCanvasElement, WebGlRenderingContext};
+use web_sys::{HtmlCanvasElement, WebGl2RenderingContext, WebGlRenderingContext};
 
 use crate::browser::{js_error, CanvasOutputLimits};
 
@@ -22,6 +22,9 @@ pub(super) enum ContextRequestPolicy {
 
 pub(super) struct WebGlContext {
     pub(super) gl: WebGlRenderingContext,
+    /// The same context as WebGL 2, when the browser gave one: rendering
+    /// keeps to WebGL 1 calls, and only fences use it (ADR 0071).
+    pub(super) gl2: Option<WebGl2RenderingContext>,
     pub(super) max_texture_size: u32,
     pub(super) output_limits: CanvasOutputLimits,
     pub(super) capabilities: GlCapabilities,
@@ -48,10 +51,13 @@ impl WebGlContext {
                 .get_context(name)
                 .map_err(|error| js_error(&format!("failed to request {name} context"), error))?;
             if let Some(context) = requested {
+                let gl2 = (*name == "webgl2")
+                    .then(|| context.clone().unchecked_into::<WebGl2RenderingContext>());
                 let gl = context.unchecked_into::<WebGlRenderingContext>();
                 let limits = query_webgl_limits(&gl);
                 return Ok(Self {
                     gl,
+                    gl2,
                     max_texture_size: limits.max_texture_size,
                     output_limits: limits.output_limits,
                     capabilities: normalized_webgl_capabilities(),

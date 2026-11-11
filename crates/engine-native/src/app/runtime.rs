@@ -369,7 +369,7 @@ impl<G: Game> NativeRuntime<G> {
         let (windowed, gl_context, context_kind) =
             create_windowed_context(event_loop, config.title, size)
                 .context("native window/OpenGL startup failed")?;
-        let gl = NativeGl::new(gl_context, context_kind)
+        let gl = NativeGl::new(gl_context, context_kind, windowed.host_fences())
             .context("native OpenGL renderer initialization failed")?;
         let backend_caps = gl.backend_caps();
 
@@ -585,6 +585,8 @@ impl<G: Game> NativeRuntime<G> {
                 frame_step.frame
             )
         })?;
+        // Images placed from here on may go on pages the GPU finished with.
+        self.gl.poll_gpu_completion(&mut self.renderer);
         self.assets
             .prepare_renderer(&mut self.renderer)
             .with_context(|| {

@@ -94,6 +94,7 @@ features = [
     "WebGlProgram",
     "WebGlRenderingContext",
     "WebGlShader",
+    "WebGlSync",
     "WebGlTexture",
     "WebGlUniformLocation",
     "Window",

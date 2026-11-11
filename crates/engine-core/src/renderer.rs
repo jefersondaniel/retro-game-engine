@@ -21,6 +21,7 @@ mod color;
 mod draw_order;
 mod draw_state;
 mod extract;
+pub(crate) mod gpu_uses;
 pub mod indexed;
 mod install;
 mod item_store;
@@ -50,6 +51,7 @@ pub use color::{Color, ColorTransform, GrayscaleWeights, LayerColor};
 pub use draw_state::{
     BlendMode, BlendWeight, ClipRect, ItemClip, LayerClip, RenderClipRect, RenderPrimitiveState,
 };
+pub use gpu_uses::{GpuCompletion, GpuSubmission};
 pub use indexed::{IndexedImage, IndexedImageData, MaskPolicy, Palette, PaletteVariant};
 pub use layer_runs::{RenderRun, RunExtraction, RunKey, RunStamp};
 pub use mesh::{
@@ -227,6 +229,8 @@ pub struct Renderer {
     /// Runs of the draw order and the revisions that say when hosts must
     /// extract them again (`layer_runs.rs`).
     runs: layer_runs::RunState,
+    /// Which textures a submitted frame may still be reading (ADR 0071).
+    gpu_uses: gpu_uses::GpuUses,
 }
 
 impl Renderer {
@@ -264,6 +268,7 @@ impl Renderer {
             draw_order: draw_order::DrawOrder::default(),
             pending: pending_work::PendingWork::default(),
             runs: layer_runs::RunState::default(),
+            gpu_uses: gpu_uses::GpuUses::default(),
         })
     }
 

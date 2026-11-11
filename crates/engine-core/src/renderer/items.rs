@@ -176,6 +176,7 @@ impl Renderer {
             init.font,
             init.palette.as_ref(),
             &mut self.palette_rows,
+            &self.gpu_uses,
         )?;
         let (id, insertion_order) = self.next_item();
         let (layer, z) = (init.layer, init.z);
@@ -218,6 +219,7 @@ impl Renderer {
                 new_font,
                 new_palette,
                 &mut self.palette_rows,
+                &self.gpu_uses,
             )?)
         } else {
             None

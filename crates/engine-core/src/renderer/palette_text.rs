@@ -22,6 +22,7 @@ use std::collections::HashMap;
 
 use crate::{BitmapFontData, Font, MaskPolicy, Palette, Result};
 
+use super::gpu_uses::GpuUses;
 use super::indexed::PaletteRow;
 use super::palette_rows::PaletteRows;
 use super::primitives::{IndexTextureSnapshot, RenderTexture};
@@ -60,6 +61,7 @@ impl PaletteFonts {
         font: Font,
         data: &BitmapFontData,
         rows: &mut PaletteRows,
+        uses: &GpuUses,
     ) -> Result<()> {
         let Some(mask) = data.palette_lookup_mask() else {
             return Ok(());
@@ -75,7 +77,7 @@ impl PaletteFonts {
             .filter_map(|page| page.palette_lookup().map(|lookup| (page, lookup)));
         for (page, lookup) in lookup_pages {
             let made = allocate_texture_id().and_then(|id| {
-                let row = rows.acquire(&lookup.palette, mask)?;
+                let row = rows.acquire(&lookup.palette, mask, uses)?;
                 Ok((id, row))
             });
             let (id, row) = match made {
@@ -132,6 +134,7 @@ impl PaletteFonts {
         font: Font,
         palette: Option<&Palette>,
         rows: &mut PaletteRows,
+        uses: &GpuUses,
     ) -> Result<Option<PaletteRow>> {
         let (Some(palette), Some(state)) = (palette, self.fonts.get(&font)) else {
             return Ok(None);
@@ -143,7 +146,7 @@ impl PaletteFonts {
                 state.max_index
             );
         }
-        rows.acquire(palette, state.mask).map(Some)
+        rows.acquire(palette, state.mask, uses).map(Some)
     }
 }
 

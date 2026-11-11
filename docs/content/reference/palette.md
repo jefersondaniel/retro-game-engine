@@ -338,7 +338,7 @@ impl<T> core::convert::From<T> for T
 struct PaletteMemory
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/palette_rows.rs#L36)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/palette_rows.rs#L47)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -364,7 +364,7 @@ page_bytes: u64
 
 Bytes of the palette pages.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/palette_rows.rs#L38)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/palette_rows.rs#L49)
 
 <a id="api-engine-3a-3aPaletteMemory-3a-3afield-3a-3arows-5fin-5fuse"></a>
 
@@ -376,7 +376,7 @@ rows_in_use: u32
 
 Rows some palette variant uses now.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/palette_rows.rs#L40)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/palette_rows.rs#L51)
 
 ### Trait implementation inventory
 

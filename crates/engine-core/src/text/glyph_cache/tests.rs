@@ -13,6 +13,7 @@ use crate::{
 };
 
 use super::*;
+use crate::renderer::gpu_uses::GpuUses;
 
 fn kenney_ttf() -> TtfFontData {
     crate::tests::kenney_ttf()
@@ -291,4 +292,41 @@ fn rejected_text_mutation_preserves_text_font_and_layout() -> crate::Result<()> 
         glyph_page_for_item(&before, item).id
     );
     Ok(())
+}
+
+/// Mark every page the cache has as drawn by a submission nothing says has
+/// finished.
+fn mark_all_busy(cache: &mut TtfGlyphCache, uses: &mut GpuUses, serial: u64) {
+    let ids: Vec<u64> = cache.pages.values().flatten().map(|page| page.id).collect();
+    uses.record_submission(&crate::renderer::GpuSubmission {
+        context: 1,
+        serial,
+        textures: &ids,
+    });
+    cache.mark_busy_pages(uses);
+}
+
+#[test]
+fn glyphs_go_on_a_new_page_rather_than_a_busy_one_within_a_bound() {
+    let mut cache = TtfGlyphCache::new();
+    let mut uses = GpuUses::default();
+    let scale = QuantizedOutputScale::ONE;
+    let (first, _) = cache.reserve_glyph_rect(scale, 10, 10).unwrap();
+    for serial in 1..MOST_BUSY_PAGES_WITH_ROOM as u64 {
+        mark_all_busy(&mut cache, &mut uses, serial);
+        cache.budget = GlyphBuildBudget::default();
+        let (page, _) = cache.reserve_glyph_rect(scale, 10, 10).unwrap();
+        assert_eq!(page, serial as usize, "a new page beside the busy ones");
+    }
+    mark_all_busy(&mut cache, &mut uses, 100);
+    cache.budget = GlyphBuildBudget::default();
+    let pages = cache.total_page_count();
+    let (page, _) = cache.reserve_glyph_rect(scale, 10, 10).unwrap();
+    assert_eq!(
+        cache.total_page_count(),
+        pages,
+        "enough busy pages have room"
+    );
+    assert_eq!(page, first);
+    assert_eq!(cache.busy_page_writes(), 1);
 }

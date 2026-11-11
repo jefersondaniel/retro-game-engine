@@ -105,6 +105,12 @@ impl WindowedContext {
         }
     }
 
+    /// iOS contexts are EAGL, so there are no EGL fences; GLES 3 contexts
+    /// have GL sync objects (ADR 0071).
+    pub(crate) fn host_fences(&self) -> Option<Box<dyn engine_glow::HostFences>> {
+        None
+    }
+
     pub(crate) fn has_surface(&self) -> bool {
         self.active
     }

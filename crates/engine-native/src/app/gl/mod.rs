@@ -12,15 +12,22 @@ mod context;
 #[cfg(target_os = "ios")]
 #[path = "context_ios.rs"]
 mod context;
+#[cfg(not(any(target_os = "ios", target_os = "macos")))]
+mod egl_fences;
 pub(crate) use context::{create_windowed_context, WindowedContext};
 pub(crate) use engine_glow::GlDiagnostics as NativeGlDiagnostics;
 
 pub(crate) struct NativeGl(Option<GlowRenderer>);
 
 impl NativeGl {
-    pub(crate) fn new(gl: glow::Context, context_kind: LibretroGlContext) -> anyhow::Result<Self> {
+    /// `host_fences` serve a context without GL sync objects (ADR 0071).
+    pub(crate) fn new(
+        gl: glow::Context,
+        context_kind: LibretroGlContext,
+        host_fences: Option<Box<dyn engine_glow::HostFences>>,
+    ) -> anyhow::Result<Self> {
         // The only caller has just created and made WindowedContext current.
-        let renderer = unsafe {
+        let mut renderer = unsafe {
             GlowRenderer::new(
                 gl,
                 context_kind,
@@ -28,7 +35,16 @@ impl NativeGl {
                 UVec2::splat(u32::MAX),
             )?
         };
+        if let Some(fences) = host_fences {
+            renderer.offer_host_fences(fences);
+        }
         Ok(Self(Some(renderer)))
+    }
+    /// Tell engine-core which frames the GPU finished, before the game's
+    /// frame places new images (ADR 0071).
+    pub(crate) fn poll_gpu_completion(&mut self, renderer: &mut Renderer) {
+        // The runtime keeps the context current while the renderer lives.
+        unsafe { self.renderer_mut().poll_gpu_completion(renderer) }
     }
     fn renderer(&self) -> &GlowRenderer {
         self.0.as_ref().expect("live native renderer")
