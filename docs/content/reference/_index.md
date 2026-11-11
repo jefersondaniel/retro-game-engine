@@ -25,6 +25,7 @@ Look up a construct by name or subsystem. Each page explains its purpose and use
 - [`engine::AssetRead`](/reference/asset-read/#api-engine-3a-3aAssetRead)
 - [`engine::AssetReadiness`](/reference/asset-readiness/#api-engine-3a-3aAssetReadiness): [Failed](/reference/asset-readiness/#api-engine-3a-3aAssetReadiness-3a-3aFailed), [Failed::field::0](/reference/asset-readiness/#api-engine-3a-3aAssetReadiness-3a-3aFailed-3a-3afield-3a-3a0), [Loading](/reference/asset-readiness/#api-engine-3a-3aAssetReadiness-3a-3aLoading), [Ready](/reference/asset-readiness/#api-engine-3a-3aAssetReadiness-3a-3aReady), [Ready::field::0](/reference/asset-readiness/#api-engine-3a-3aAssetReadiness-3a-3aReady-3a-3afield-3a-3a0)
 - [`engine::AssetSource`](/reference/asset-source/#api-engine-3a-3aAssetSource): [list](/reference/asset-source/#api-engine-3a-3aAssetSource-3a-3alist), [probe](/reference/asset-source/#api-engine-3a-3aAssetSource-3a-3aprobe), [read](/reference/asset-source/#api-engine-3a-3aAssetSource-3a-3aread), [read_range](/reference/asset-source/#api-engine-3a-3aAssetSource-3a-3aread-5frange)
+- [`engine::AssetSourceUnavailable`](/reference/asset-source-unavailable/#api-engine-3a-3aAssetSourceUnavailable): [field::path](/reference/asset-source-unavailable/#api-engine-3a-3aAssetSourceUnavailable-3a-3afield-3a-3apath), [field::source_name](/reference/asset-source-unavailable/#api-engine-3a-3aAssetSourceUnavailable-3a-3afield-3a-3asource-5fname)
 - [`engine::Assets`](/reference/assets/#api-engine-3a-3aAssets): [binary_error](/reference/assets/#api-engine-3a-3aAssets-3a-3abinary-5ferror), [binary_status](/reference/assets/#api-engine-3a-3aAssets-3a-3abinary-5fstatus), [error](/reference/assets/#api-engine-3a-3aAssets-3a-3aerror), [get](/reference/assets/#api-engine-3a-3aAssets-3a-3aget), [list](/reference/assets/#api-engine-3a-3aAssets-3a-3alist), [load](/reference/assets/#api-engine-3a-3aAssets-3a-3aload), [load_audio](/reference/assets/#api-engine-3a-3aAssets-3a-3aload-5faudio), [load_binary](/reference/assets/#api-engine-3a-3aAssets-3a-3aload-5fbinary), [load_binary_range](/reference/assets/#api-engine-3a-3aAssets-3a-3aload-5fbinary-5frange), [load_image](/reference/assets/#api-engine-3a-3aAssets-3a-3aload-5fimage), [load_image_in](/reference/assets/#api-engine-3a-3aAssets-3a-3aload-5fimage-5fin), [load_optional](/reference/assets/#api-engine-3a-3aAssets-3a-3aload-5foptional), [load_optional_binary](/reference/assets/#api-engine-3a-3aAssets-3a-3aload-5foptional-5fbinary), [load_optional_binary_range](/reference/assets/#api-engine-3a-3aAssets-3a-3aload-5foptional-5fbinary-5frange), [load_ttf](/reference/assets/#api-engine-3a-3aAssets-3a-3aload-5fttf), [mount](/reference/assets/#api-engine-3a-3aAssets-3a-3amount), [path_case](/reference/assets/#api-engine-3a-3aAssets-3a-3apath-5fcase), [probe](/reference/assets/#api-engine-3a-3aAssets-3a-3aprobe), [readiness](/reference/assets/#api-engine-3a-3aAssets-3a-3areadiness), [register_boxed](/reference/assets/#api-engine-3a-3aAssets-3a-3aregister-5fboxed), [register_loader](/reference/assets/#api-engine-3a-3aAssets-3a-3aregister-5floader), [status](/reference/assets/#api-engine-3a-3aAssets-3a-3astatus), [take_binary](/reference/assets/#api-engine-3a-3aAssets-3a-3atake-5fbinary), [take_binary_range](/reference/assets/#api-engine-3a-3aAssets-3a-3atake-5fbinary-5frange), [unload](/reference/assets/#api-engine-3a-3aAssets-3a-3aunload), [unload_binary](/reference/assets/#api-engine-3a-3aAssets-3a-3aunload-5fbinary), [unmount](/reference/assets/#api-engine-3a-3aAssets-3a-3aunmount), [user_content_revision](/reference/assets/#api-engine-3a-3aAssets-3a-3auser-5fcontent-5frevision)
 - [`engine::Atlas`](/reference/atlas/#api-engine-3a-3aAtlas): [debug_id](/reference/atlas/#api-engine-3a-3aAtlas-3a-3adebug-5fid)
 - [`engine::AtlasAdmission`](/reference/atlas/#api-engine-3a-3aAtlasAdmission): [Created](/reference/atlas/#api-engine-3a-3aAtlasAdmission-3a-3aCreated), [Created::field::0](/reference/atlas/#api-engine-3a-3aAtlasAdmission-3a-3aCreated-3a-3afield-3a-3a0), [Full](/reference/atlas/#api-engine-3a-3aAtlasAdmission-3a-3aFull), [Full::field::0](/reference/atlas/#api-engine-3a-3aAtlasAdmission-3a-3aFull-3a-3afield-3a-3a0)
@@ -338,6 +339,7 @@ Look up a construct by name or subsystem. Each page explains its purpose and use
 - [`engine::AssetRead`](/reference/asset-read/#api-engine-3a-3aAssetRead)
 - [`engine::AssetReadiness`](/reference/asset-readiness/#api-engine-3a-3aAssetReadiness)
 - [`engine::AssetSource`](/reference/asset-source/#api-engine-3a-3aAssetSource)
+- [`engine::AssetSourceUnavailable`](/reference/asset-source-unavailable/#api-engine-3a-3aAssetSourceUnavailable)
 - [`engine::Assets`](/reference/assets/#api-engine-3a-3aAssets)
 - [`engine::BinaryAsset`](/reference/binary-asset/#api-engine-3a-3aBinaryAsset)
 - [`engine::BinaryAssetData`](/reference/binary-asset-data/#api-engine-3a-3aBinaryAssetData)
@@ -501,6 +503,7 @@ Host seams are classified separately from game operations. Dependency types reta
 - [`engine::decode_sound_data`](/advanced/host-integration/): host. Host loading/transport protocol; games use Assets or implement Loader.
 - [`engine::encoded_audio_sample_rate`](/advanced/host-integration/): hidden. Explicit compiler doc(hidden) export.
 - [`engine::host`](/advanced/host-integration/): host. Host startup/ownership seam; see /advanced/host-integration/.
+- [`engine::host::APP_SOURCE`](/advanced/host-integration/): hidden. Explicit compiler doc(hidden) export.
 - [`engine::host::DecodedImage`](/advanced/host-integration/): hidden. Explicit compiler doc(hidden) export.
 - [`engine::host::GameAdapter`](/advanced/host-integration/): hidden. Explicitly doc(hidden) framework transport, diagnostic or host/test implementation seam; not a game-author reference construct.
 - [`engine::host::HostAdapter`](/advanced/host-integration/): hidden. Explicitly doc(hidden) framework transport, diagnostic or host/test implementation seam; not a game-author reference construct.
@@ -519,6 +522,7 @@ Host seams are classified separately from game operations. Dependency types reta
 - [`engine::host::RuntimeBuilder`](/advanced/host-integration/): host. Host RuntimeBuilder ownership and initialization seam; see /advanced/host-integration/.
 - [`engine::host::RuntimePart`](/advanced/host-integration/): host. Host RuntimeBuilder ownership and initialization seam; see /advanced/host-integration/.
 - [`engine::host::RuntimePartAlreadyTaken`](/advanced/host-integration/): host. Host RuntimeBuilder ownership and initialization seam; see /advanced/host-integration/.
+- [`engine::host::ServedSources`](/advanced/host-integration/): hidden. Explicit compiler doc(hidden) export.
 - [`engine::host::StorageDriver`](/advanced/host-integration/): hidden. Explicit compiler doc(hidden) export.
 - [`engine::host::ThreadExecutor`](/advanced/host-integration/): hidden. Explicit compiler doc(hidden) export.
 - [`engine::host::USER_SOURCE`](/advanced/host-integration/): hidden. Explicit compiler doc(hidden) export.
@@ -563,6 +567,7 @@ Host seams are classified separately from game operations. Dependency types reta
 - [`engine::host::sources::ASSET_INDEX_FILE`](/advanced/host-integration/): hidden. Explicit compiler doc(hidden) export.
 - [`engine::host::sources::AssetIndex`](/advanced/host-integration/): hidden. Explicit compiler doc(hidden) export.
 - [`engine::host::sources::DirectorySource`](/advanced/host-integration/): hidden. Explicit compiler doc(hidden) export.
+- [`engine::host::sources::SubfolderSource`](/advanced/host-integration/): hidden. Explicit compiler doc(hidden) export.
 - [`engine::host::split_source`](/advanced/host-integration/): hidden. Explicit compiler doc(hidden) export.
 - [`engine::host::take_released_textures`](/advanced/host-integration/): hidden. Explicit compiler doc(hidden) export.
 - [`engine::host::take_repeat_request`](/advanced/host-integration/): hidden. Explicit compiler doc(hidden) export.

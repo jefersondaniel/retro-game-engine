@@ -49,6 +49,10 @@ pub enum AssetPathCase {
 /// The source prefix reserved for content the player supplies.
 pub const USER_SOURCE: &str = "user";
 
+/// The source prefix reserved for files shipped with the program, apart from
+/// its content (ADR 0074).
+pub const APP_SOURCE: &str = "app";
+
 pub(crate) fn normalize_root_path(path: &str) -> Result<String> {
     normalize_virtual_path(path, None)
 }

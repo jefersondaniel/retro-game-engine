@@ -420,6 +420,11 @@
       "page": "asset-range-past-end",
       "family": "Loading"
     },
+    "engine::AssetSourceUnavailable": {
+      "audience": "game",
+      "page": "asset-source-unavailable",
+      "family": "Loading"
+    },
     "engine::AssetProbe": {
       "audience": "game",
       "page": "asset-queries",

@@ -2,8 +2,9 @@
 //! case-insensitive lookups (ADR 0039).
 //!
 //! A web server cannot list directories, so listings and case-insensitive
-//! lookups come from `asset-index.txt` at the asset root, fetched once on
-//! first need and shared by every later request. Without an index, probes
+//! lookups come from `asset-index.txt` at each root (the content's, and
+//! `app://`'s), fetched once on first need and shared by every later request
+//! to that root. Without an index, probes
 //! fall back to `HEAD` requests and listings fail with a hint. Exact-case
 //! reads never wait for the index.
 //!
@@ -31,7 +32,7 @@ use wasm_bindgen::{JsCast, JsValue};
 use wasm_bindgen_futures::{future_to_promise, JsFuture};
 use web_sys::{Request, RequestInit, Response};
 
-use super::asset_url;
+use super::WebRoot;
 
 enum IndexSlot {
     Unknown,
@@ -41,7 +42,8 @@ enum IndexSlot {
 }
 
 thread_local! {
-    static INDEX: RefCell<IndexSlot> = const { RefCell::new(IndexSlot::Unknown) };
+    static CONTENT_INDEX: RefCell<IndexSlot> = const { RefCell::new(IndexSlot::Unknown) };
+    static APP_INDEX: RefCell<IndexSlot> = const { RefCell::new(IndexSlot::Unknown) };
     static HELD_BODIES: RefCell<HeldBodies> = RefCell::default();
 }
 
@@ -82,17 +84,25 @@ impl Drop for HeldBody {
     }
 }
 
-/// The origin's asset index, fetched on first use; `None` when the site
-/// has none or it does not parse (logged once).
-pub(super) async fn origin_index() -> Option<Rc<AssetIndex>> {
-    let promise = INDEX.with(|slot| {
+/// The slot holding `root`'s asset index.
+fn index_slot(root: WebRoot) -> &'static std::thread::LocalKey<RefCell<IndexSlot>> {
+    match root {
+        WebRoot::Content => &CONTENT_INDEX,
+        WebRoot::App => &APP_INDEX,
+    }
+}
+
+/// `root`'s asset index, fetched on first use; `None` when the site has none
+/// or it does not parse (logged once).
+pub(super) async fn origin_index(root: WebRoot) -> Option<Rc<AssetIndex>> {
+    let promise = index_slot(root).with(|slot| {
         let mut slot = slot.borrow_mut();
         match &*slot {
             IndexSlot::Ready(index) => Err(index.clone()),
             IndexSlot::Pending(promise) => Ok(promise.clone()),
             IndexSlot::Unknown => {
-                let promise = future_to_promise(async {
-                    Ok(match fetch_text(ASSET_INDEX_FILE).await {
+                let promise = future_to_promise(async move {
+                    Ok(match fetch_text(root, ASSET_INDEX_FILE).await {
                         Some(text) => JsValue::from_str(&text),
                         None => JsValue::NULL,
                     })
@@ -110,7 +120,7 @@ pub(super) async fn origin_index() -> Option<Rc<AssetIndex>> {
         .await
         .ok()
         .and_then(|value| value.as_string());
-    INDEX.with(|slot| {
+    index_slot(root).with(|slot| {
         let mut slot = slot.borrow_mut();
         if let IndexSlot::Ready(index) = &*slot {
             return index.clone();
@@ -118,7 +128,7 @@ pub(super) async fn origin_index() -> Option<Rc<AssetIndex>> {
         let index = text.and_then(|text| match AssetIndex::parse(&text) {
             Ok(index) => Some(Rc::new(index)),
             Err(error) => {
-                engine_core::log::warn!("ignoring the web asset index: {error:#}");
+                engine_core::log::warn!("ignoring the web asset index of {root:?}: {error:#}");
                 None
             }
         });
@@ -129,11 +139,15 @@ pub(super) async fn origin_index() -> Option<Rc<AssetIndex>> {
 
 /// The stored path to fetch for `path`: as written when exact, else
 /// resolved through the index (or as written without one).
-pub(super) async fn resolve(path: &str, case: AssetPathCase) -> anyhow::Result<String> {
+pub(super) async fn resolve(
+    root: WebRoot,
+    path: &str,
+    case: AssetPathCase,
+) -> anyhow::Result<String> {
     if case == AssetPathCase::Exact {
         return Ok(path.to_string());
     }
-    Ok(match origin_index().await {
+    Ok(match origin_index(root).await {
         Some(index) => index
             .resolve(path, case)?
             .map_or_else(|| path.to_string(), str::to_string),
@@ -141,11 +155,15 @@ pub(super) async fn resolve(path: &str, case: AssetPathCase) -> anyhow::Result<S
     })
 }
 
-pub(super) async fn probe(path: &str, case: AssetPathCase) -> anyhow::Result<Option<AssetEntry>> {
-    if let Some(index) = origin_index().await {
+pub(super) async fn probe(
+    root: WebRoot,
+    path: &str,
+    case: AssetPathCase,
+) -> anyhow::Result<Option<AssetEntry>> {
+    if let Some(index) = origin_index(root).await {
         return index.probe(path, case);
     }
-    let response = fetch(path, "HEAD", None).await?;
+    let response = fetch(root, path, "HEAD", None).await?;
     match response.status() {
         200..=299 => {
             let size = content_length(&response).unwrap_or(0);
@@ -157,8 +175,12 @@ pub(super) async fn probe(path: &str, case: AssetPathCase) -> anyhow::Result<Opt
     }
 }
 
-pub(super) async fn list(path: &str, case: AssetPathCase) -> anyhow::Result<Vec<AssetEntry>> {
-    match origin_index().await {
+pub(super) async fn list(
+    root: WebRoot,
+    path: &str,
+    case: AssetPathCase,
+) -> anyhow::Result<Vec<AssetEntry>> {
+    match origin_index(root).await {
         Some(index) => index.list(path, case),
         None => anyhow::bail!(
             "listing web assets needs {ASSET_INDEX_FILE} at the asset root; write it with scripts/asset_index.sh"
@@ -175,19 +197,20 @@ pub(super) fn is_missing_status(status: u16) -> bool {
 /// Bytes `range` of the file stored at `stored`; errors name `path`, as the
 /// game wrote it.
 pub(super) async fn read_range(
+    root: WebRoot,
     stored: &str,
     path: &str,
     range: Range<u64>,
 ) -> anyhow::Result<BinaryAssetData> {
     let last = range.end.max(range.start + 1) - 1;
     let header = format!("bytes={}-{last}", range.start);
-    let mut response = fetch(stored, "GET", Some(&header)).await?;
+    let mut response = fetch(root, stored, "GET", Some(&header)).await?;
     if matches!(response.status(), 206 | 416) && is_compressed(&response) {
-        response = fetch(stored, "GET", None).await?;
+        response = fetch(root, stored, "GET", None).await?;
     }
     let status = response.status();
     if status == 416 {
-        return unsatisfiable_range(stored, path, range, &response).await;
+        return unsatisfiable_range(root, stored, path, range, &response).await;
     }
     if is_missing_status(status) {
         return Err(AssetNotFound::new(path)
@@ -254,6 +277,7 @@ fn whole_reply(
 /// `AssetRangePastEnd`. Telling them apart takes the file's size, from the
 /// reply or else a lookup; without it, the range counts as past the end.
 async fn unsatisfiable_range(
+    root: WebRoot,
     stored: &str,
     path: &str,
     range: Range<u64>,
@@ -264,7 +288,7 @@ async fn unsatisfiable_range(
         .and_then(|sent| sent.total);
     let file_length = match reported {
         Some(total) => Some(total),
-        None => file_size(stored).await,
+        None => file_size(root, stored).await,
     };
     match file_length {
         Some(total) if range.start == total => BinaryAssetData::from_range(
@@ -285,12 +309,12 @@ async fn unsatisfiable_range(
 }
 
 /// The size of the file stored at `path`, from the asset index or a `HEAD`.
-async fn file_size(path: &str) -> Option<u64> {
-    if let Some(index) = origin_index().await {
+async fn file_size(root: WebRoot, path: &str) -> Option<u64> {
+    if let Some(index) = origin_index(root).await {
         let entry = index.probe(path, AssetPathCase::Exact).ok()??;
         return Some(entry.size);
     }
-    let response = fetch(path, "HEAD", None).await.ok()?;
+    let response = fetch(root, path, "HEAD", None).await.ok()?;
     if !response.ok() {
         return None;
     }
@@ -335,8 +359,13 @@ impl ContentRange {
     }
 }
 
-async fn fetch(path: &str, method: &str, range: Option<&str>) -> anyhow::Result<Response> {
-    let url = asset_url(path)?;
+async fn fetch(
+    root: WebRoot,
+    path: &str,
+    method: &str,
+    range: Option<&str>,
+) -> anyhow::Result<Response> {
+    let url = root.url(path)?;
     let init = RequestInit::new();
     init.set_method(method);
     let request = Request::new_with_str_and_init(&url, &init)
@@ -367,8 +396,8 @@ async fn body_array(response: &Response) -> anyhow::Result<Uint8Array> {
     Ok(Uint8Array::new(&buffer))
 }
 
-async fn fetch_text(path: &str) -> Option<String> {
-    let response = fetch(path, "GET", None).await.ok()?;
+async fn fetch_text(root: WebRoot, path: &str) -> Option<String> {
+    let response = fetch(root, path, "GET", None).await.ok()?;
     if !response.ok() {
         return None;
     }

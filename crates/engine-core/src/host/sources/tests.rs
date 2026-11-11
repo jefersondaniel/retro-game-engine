@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use std::ops::Range;
 
 use super::*;
-use crate::host::{serve_request, RuntimeBuilder};
+use crate::host::{serve_request, RuntimeBuilder, ServedSources};
 use crate::{
     AssetEntryKind, AssetListing, AssetProbe, AssetSource, Assets, LoadDeps, ResourceStatus,
 };
@@ -193,7 +193,7 @@ impl AssetSource for MemoryPack {
 fn pump(assets: &mut Assets, channels: &crate::LoadChannels, content: &DirectorySource) {
     while let Ok(request) = channels.requests.try_recv() {
         let deps = LoadDeps::new(request.path.clone(), assets.dependency_requester());
-        let completed = serve_request(&request, content, None, deps);
+        let completed = serve_request(&request, ServedSources::content(content), deps);
         channels.completions.send(completed).unwrap();
     }
     assets.prepare().unwrap();

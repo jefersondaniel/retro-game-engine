@@ -166,6 +166,9 @@ fn components_match(stored: &[&str], wanted: &[&str], case: AssetPathCase) -> bo
 
 #[cfg(not(target_arch = "wasm32"))]
 pub use directory::DirectorySource;
+pub use subfolder::SubfolderSource;
+
+mod subfolder;
 
 #[cfg(not(target_arch = "wasm32"))]
 mod directory {
@@ -352,6 +355,8 @@ mod directory {
     }
 }
 
+#[cfg(test)]
+mod app_source_tests;
 #[cfg(test)]
 mod not_found_tests;
 #[cfg(test)]

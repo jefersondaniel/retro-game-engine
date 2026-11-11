@@ -19,7 +19,7 @@ use std::thread::ThreadId;
 use super::missing_reports::{FailureReport, MissingFile, MissingReports};
 use crate::generic_assets::{self, GenericAssetStore, GenericHandleKey};
 use crate::loading::{dedup_key, resolve_asset_path, LoadDependencyRequester};
-use crate::loading::{split_source, USER_SOURCE};
+use crate::loading::{split_source, APP_SOURCE, USER_SOURCE};
 use crate::resources::{with_registered_store_mut, ResourceOwner, ResourceOwnerId, ResourceStores};
 use crate::{
     Asset, AssetKind, AssetPath, AssetPathCase, AssetSource, BinaryAsset, BinaryAssetData,
@@ -202,6 +202,7 @@ impl AssetLoadShared {
             match source_name {
                 None => RequestSource::Content,
                 Some(USER_SOURCE) => RequestSource::User,
+                Some(APP_SOURCE) => RequestSource::App,
                 Some(name) => {
                     RequestSource::Game(state.mounts.get(name).cloned().ok_or_else(|| {
                         anyhow::anyhow!("no asset source is mounted as {name}://")

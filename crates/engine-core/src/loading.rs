@@ -30,14 +30,14 @@ pub use off_thread::{DecodedImage, ImageDecodeJob};
 pub(crate) use path::{
     dedup_key, normalize_directory_path, normalize_root_path, resolve_asset_path, valid_source_name,
 };
-pub use path::{split_source, AssetPath, AssetPathCase, InvalidAssetPath, USER_SOURCE};
+pub use path::{split_source, AssetPath, AssetPathCase, InvalidAssetPath, APP_SOURCE, USER_SOURCE};
 pub use registry::{
     BoxedLoader, DecoderRegistry, DuplicateLoaderRegistration, Loader, MissingLoader,
 };
 pub use source::{
     check_range_start, complete_query, serve_request, AssetEntry, AssetEntryKind, AssetListing,
-    AssetNotFound, AssetProbe, AssetRangePastEnd, AssetSource, BinaryRange, LoadOperation,
-    RequestSource,
+    AssetNotFound, AssetProbe, AssetRangePastEnd, AssetSource, AssetSourceUnavailable, BinaryRange,
+    LoadOperation, RequestSource, ServedSources,
 };
 
 pub trait ReadSeek: Read + Seek {}
@@ -154,7 +154,8 @@ impl CompletedLoad {
     /// already is one. A source's `AssetNotFound` (ADR 0047) or
     /// `AssetRangePastEnd` (ADR 0048) for the requested path itself is kept
     /// unwrapped, renamed to the path as the game wrote it; one for another
-    /// path (a loader's missing dependency) is wrapped like any failure.
+    /// path (a loader's missing dependency) is wrapped like any failure. An
+    /// `AssetSourceUnavailable` (ADR 0074) is kept for the same reason.
     pub fn failed_error(request: &LoadRequest, error: anyhow::Error) -> Self {
         let requested = |path: &str| path == request.source_path || path == request.path;
         let missing = error
@@ -171,7 +172,11 @@ impl CompletedLoad {
                 ..past_end.clone()
             }
             .into()
-        } else if error.downcast_ref::<AssetLoadFailed>().is_some() {
+        } else if error.downcast_ref::<AssetLoadFailed>().is_some()
+            || error
+                .downcast_ref::<AssetSourceUnavailable>()
+                .is_some_and(|unavailable| requested(&unavailable.path))
+        {
             error
         } else {
             AssetLoadFailed::for_request(request, error).into()

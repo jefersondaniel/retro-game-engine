@@ -355,6 +355,35 @@ pub fn read_record(ctx: &mut FrameContext<'_>, record: BinaryAsset) -> anyhow::R
 }
 // ANCHOR_END: reference-asset-range-past-end
 
+// ANCHOR: reference-asset-source-unavailable
+/// Where a large font's bytes come from.
+pub enum FontBytes {
+    Loading,
+    /// Fetched from the program's files.
+    Fetched(Vec<u8>),
+    /// This host has no program files: use the copy compiled into the game.
+    CompiledIn,
+}
+
+pub fn font_bytes(ctx: &mut FrameContext<'_>, font: BinaryAsset) -> anyhow::Result<FontBytes> {
+    match ctx.assets.binary_status(font)? {
+        ResourceStatus::Ready => Ok(FontBytes::Fetched(ctx.assets.take_binary(font)?)),
+        ResourceStatus::Failed => {
+            let error = ctx
+                .assets
+                .binary_error(font)?
+                .expect("failed loads keep their error");
+            if error.is::<AssetSourceUnavailable>() {
+                Ok(FontBytes::CompiledIn)
+            } else {
+                anyhow::bail!("{error:#}")
+            }
+        }
+        _ => Ok(FontBytes::Loading),
+    }
+}
+// ANCHOR_END: reference-asset-source-unavailable
+
 // ANCHOR: reference-asset-not-found
 /// Looks for a file in several folders, in order: the player's mods first,
 /// then the game's own files. Start with `load_optional_binary` of the first

@@ -3,7 +3,7 @@
 //! `take_binary` hands over the loaded buffer itself.
 
 use super::*;
-use crate::host::{serve_request, RuntimeBuilder};
+use crate::host::{serve_request, RuntimeBuilder, ServedSources};
 use crate::{
     AssetLoadFailed, AssetNotFound, AssetSource, Assets, BinaryAssetData, CompletedLoad, LoadDeps,
     LoadedAsset, ResourceStatus,
@@ -111,7 +111,7 @@ fn pump(assets: &mut Assets, channels: &crate::LoadChannels, content: &Directory
     while let Ok(request) = channels.requests.try_recv() {
         let deps = LoadDeps::new(request.path.clone(), assets.dependency_requester());
         // No `user://` on this host.
-        let completed = serve_request(&request, content, None, deps);
+        let completed = serve_request(&request, ServedSources::content(content), deps);
         channels.completions.send(completed).unwrap();
     }
     assets.prepare().unwrap();

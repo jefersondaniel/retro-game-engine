@@ -14,7 +14,7 @@ use crate::{
 #[doc(hidden)]
 pub use crate::loading::{
     check_range_start, complete_query, serve_request, split_source, DecodedImage, ImageDecodeJob,
-    USER_SOURCE,
+    ServedSources, APP_SOURCE, USER_SOURCE,
 };
 #[doc(hidden)]
 pub use crate::renderer::{RenderRun, RendererOutputContext, RunExtraction, RunKey, RunStamp};
