@@ -28,6 +28,18 @@ const ROW_BYTES: usize = PALETTE_PAGE_SIZE as usize * 4;
 
 type RowKey = (Palette, MaskPolicy);
 
+/// What the renderer's palette pages take: every palette variant's palette is
+/// a row of one, shared by every variant with the same palette and mask.
+/// Pages stay once made, so `page_bytes` is the most rows ever used at once,
+/// rounded up to whole pages (ADR 0070).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct PaletteMemory {
+    /// Bytes of the palette pages.
+    pub page_bytes: u64,
+    /// Rows some palette variant uses now.
+    pub rows_in_use: u32,
+}
+
 #[derive(Debug, Default)]
 pub(crate) struct PaletteRows {
     pages: Vec<PalettePage>,
@@ -119,6 +131,13 @@ impl PaletteRows {
     #[cfg(test)]
     pub(crate) fn page_count(&self) -> usize {
         self.pages.len()
+    }
+
+    pub(crate) fn memory(&self) -> PaletteMemory {
+        PaletteMemory {
+            page_bytes: self.pages.iter().map(|page| page.pixels.len() as u64).sum(),
+            rows_in_use: self.rows.len() as u32,
+        }
     }
 
     fn free_row(&self) -> Option<PaletteRow> {
@@ -238,6 +257,27 @@ mod tests {
     }
 
     #[test]
+    fn memory_counts_whole_pages_and_the_rows_in_use() {
+        let mut rows = PaletteRows::default();
+        assert_eq!(rows.memory(), PaletteMemory::default());
+        let red = rows.acquire(&palette(1.0), MaskPolicy::Opaque).unwrap();
+        let shared = rows.acquire(&palette(1.0), MaskPolicy::Opaque).unwrap();
+        rows.acquire(&palette(0.5), MaskPolicy::Opaque).unwrap();
+        let page = (PALETTE_PAGE_SIZE as usize * ROW_BYTES) as u64;
+        assert_eq!(
+            rows.memory(),
+            PaletteMemory {
+                page_bytes: page,
+                rows_in_use: 2
+            }
+        );
+        rows.release(red);
+        rows.release(shared);
+        assert_eq!(rows.memory().rows_in_use, 1);
+        assert_eq!(rows.memory().page_bytes, page, "pages stay");
+    }
+
+    #[test]
     fn a_full_page_opens_another() {
         let mut rows = PaletteRows::default();
         for index in 0..=PALETTE_PAGE_SIZE {
@@ -281,5 +321,14 @@ mod tests {
             rows.page_texture(row).unwrap().pixels[other_bytes..other_bytes + 4],
             [0, 0, 0, 0]
         );
+    }
+}
+
+impl super::Renderer {
+    /// What the palette pages of every palette variant take now (ADR 0070).
+    /// They belong to the renderer, not to an atlas: every atlas's indexed
+    /// images draw through them.
+    pub fn palette_memory(&self) -> PaletteMemory {
+        self.palette_rows.memory()
     }
 }

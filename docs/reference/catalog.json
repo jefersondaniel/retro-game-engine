@@ -526,6 +526,26 @@
       "page": "atlas",
       "family": "Images"
     },
+    "engine::AtlasAdmission": {
+      "audience": "game",
+      "page": "atlas",
+      "family": "Images"
+    },
+    "engine::AtlasPageId": {
+      "audience": "game",
+      "page": "atlas",
+      "family": "Images"
+    },
+    "engine::AtlasPageMemory": {
+      "audience": "game",
+      "page": "atlas",
+      "family": "Images"
+    },
+    "engine::PaletteMemory": {
+      "audience": "game",
+      "page": "palette",
+      "family": "Images"
+    },
     "engine::ShrinkFilter": {
       "audience": "game",
       "page": "shrink-filter",

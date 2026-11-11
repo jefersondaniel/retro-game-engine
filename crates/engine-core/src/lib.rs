@@ -74,14 +74,15 @@ pub use loading::{
 /// where its platform keeps logs.
 pub use log;
 pub use renderer::{
-    project_logical_clip_to_physical_scissor, project_presentation_pointer, Atlas, AtlasMemory,
-    BitmapFontPageTexture, BlendMode, BlendWeight, ClearMode, ClipRect, Color, ColorTransform,
-    FontMetrics, FrameImage, GlyphAtlasTexture, GrayscaleWeights, HandleKind, ImageInstallStats,
-    IndexTextureSnapshot, IndexedImage, IndexedImageData, InvalidLogicalViewport, ItemClip, ItemId,
-    LayerClip, LayerColor, LayerConfig, LayerId, MaskPolicy, MeshGeometry, MeshInit, MeshMutation,
-    MeshSource, MeshVertex, MeshWrap, Palette, PalettePageTexture, PaletteVariant,
-    PhysicalScissorRect, PointerProjectionInput, PresentColor, PresentFilter, PresentationRect,
-    Projection, ProjectionFit, RenderClipRect, RenderMesh, RenderPrimitive, RenderPrimitiveState,
+    project_logical_clip_to_physical_scissor, project_presentation_pointer, Atlas, AtlasAdmission,
+    AtlasMemory, AtlasPageId, AtlasPageMemory, BitmapFontPageTexture, BlendMode, BlendWeight,
+    ClearMode, ClipRect, Color, ColorTransform, FontMetrics, FrameImage, GlyphAtlasTexture,
+    GrayscaleWeights, HandleKind, ImageInstallStats, IndexTextureSnapshot, IndexedImage,
+    IndexedImageData, InvalidLogicalViewport, ItemClip, ItemId, LayerClip, LayerColor, LayerConfig,
+    LayerId, MaskPolicy, MeshGeometry, MeshInit, MeshMutation, MeshSource, MeshVertex, MeshWrap,
+    Palette, PaletteMemory, PalettePageTexture, PaletteVariant, PhysicalScissorRect,
+    PointerProjectionInput, PresentColor, PresentFilter, PresentationRect, Projection,
+    ProjectionFit, RenderClipRect, RenderMesh, RenderPrimitive, RenderPrimitiveState,
     RenderPrimitiveStats, RenderQuad, RenderResolution, RenderSprite, RenderStats, RenderTexture,
     RenderVertex, Renderer, RendererBackendCaps, RendererConfig, ResourceStatus,
     ScissorProjectionInput, SpriteInit, SpriteMutation, SpriteRegion, SpriteRegionRect,
