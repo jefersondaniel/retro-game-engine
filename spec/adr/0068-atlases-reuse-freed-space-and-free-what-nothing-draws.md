@@ -28,7 +28,9 @@ each cell back and merge free neighbours.
   features; brings `euclid`). Unloading an image gives its cell back for the
   next image; a page whose last image goes is still freed whole. A page keeps
   growing a doubling at a time to the rows its cells need, and an image goes
-  where no page has to grow when one has room.
+  on a page whose allocator places it within its rows when one does. A page
+  takes at most 32,000 images, which keeps the allocator's 16-bit numbering
+  within range.
 - `Renderer::atlas_memory(atlas) -> AtlasMemory { page_bytes, cell_bytes,
   standalone_bytes }`: what the pages take, whole rows; what images' cells
   take of them; and images too large for a page. A game sets its own budget on

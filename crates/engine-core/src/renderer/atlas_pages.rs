@@ -24,10 +24,18 @@
 //!
 //! The allocator spans a whole square page, but takes shelves from the top
 //! down, so the texels only need the rows down to the lowest cell in use. A
-//! page grows to those rows when a cell first needs them, and an image goes
-//! where it needs no new rows when some page has room. A reused cell writes
+//! page grows to those rows when a cell first needs them. Each page offers
+//! the cell its allocator picks, and the image goes on the first page whose
+//! pick needs no new rows, else on the first that can grow to it. The
+//! allocator picks a shelf of about the image's height over a much taller
+//! one, so a short image can open a shelf below a page's rows rather than
+//! take a tall shelf's spare height, as the shelf packer before it did; a
+//! page grows at most five times, from 64 rows to 2048. A reused cell writes
 //! its image and gutter whole; what a freed cell held is left as it was,
 //! since nothing samples it.
+//!
+//! The allocator numbers its cells and shelves in 16 bits. A page takes at
+//! most `MOST_IMAGES_PER_PAGE` images, so those numbers never run out.
 //!
 //! Adding an image bumps the page's revision and logs the image's cell in the
 //! page's `TextureChanges`, so hosts holding the page upload only that cell
@@ -50,6 +58,11 @@ pub(crate) const ATLAS_PAGE_SIZE: u32 = 2048;
 /// Rows a new page starts with, unless its first shelf needs more.
 const MIN_PAGE_HEIGHT: u32 = 64;
 const GUTTER: u32 = 1;
+/// Images one page takes. Its allocator keeps a cell for each image, at most
+/// one free cell between two, and shelves at least 8 rows tall, so a 2048-row
+/// page holds at most `2 * 32_000 + 256` entries: under the 65,535 its 16-bit
+/// numbers reach.
+const MOST_IMAGES_PER_PAGE: u32 = 32_000;
 
 #[derive(Debug)]
 pub(crate) struct AtlasPages {
@@ -263,8 +276,9 @@ impl AtlasPages {
         self.pages.iter().flatten().count()
     }
 
-    /// A cell on a page that takes images: one that needs no new rows when
-    /// some page has room for it, else one that grows its page.
+    /// A cell on a page that takes images: on the first page whose
+    /// allocator's pick needs no new rows, else on the first that can grow to
+    /// its pick.
     fn find_cell(&mut self, width: u32, height: u32) -> Result<Option<Cell>> {
         for grow in [false, true] {
             for page in 0..self.pages.len() as u32 {
@@ -278,7 +292,8 @@ impl AtlasPages {
 
     /// A `width` x `height` cell on `page`, growing the page to the cell's
     /// rows when `grow` allows it. `None` when the page doesn't take images
-    /// (freed, or larger than a lowered texture limit) or has no room.
+    /// (freed, larger than a lowered texture limit, or holding
+    /// `MOST_IMAGES_PER_PAGE`) or has no room.
     fn allocate_in(
         &mut self,
         page: u32,
@@ -290,7 +305,7 @@ impl AtlasPages {
         let bytes_per_texel = self.bytes_per_texel;
         let Some(state) = self.pages[page as usize]
             .as_mut()
-            .filter(|state| state.size <= page_size)
+            .filter(|state| state.size <= page_size && state.images < MOST_IMAGES_PER_PAGE)
         else {
             return Ok(None);
         };
@@ -519,6 +534,38 @@ mod tests {
             3,
             "gutter rewritten"
         );
+    }
+
+    #[test]
+    fn a_page_takes_so_many_images_that_its_allocator_never_runs_out() {
+        let mut pages = pages(ATLAS_PAGE_SIZE);
+        let count = 2 * MOST_IMAGES_PER_PAGE as usize + 6_000;
+        let slots: Vec<_> = (0..count)
+            .map(|index| pages.insert(1, 1, &[index as u8]).unwrap())
+            .collect();
+        assert_eq!(pages.page_count(), 3);
+        assert!(
+            slots.iter().filter(|slot| slot.page == 0).count() <= MOST_IMAGES_PER_PAGE as usize
+        );
+        // Every other image goes, and as many come back into the cells left.
+        for slot in slots.iter().step_by(2) {
+            pages.release(*slot);
+        }
+        let again: Vec<_> = (0..count / 2)
+            .map(|_| pages.insert(1, 1, &[7]).unwrap())
+            .collect();
+        assert_eq!(pages.page_count(), 3, "the freed cells took them");
+        for (index, slot) in slots.iter().enumerate().skip(1).step_by(2) {
+            assert_eq!(
+                pages.copy_out(*slot).unwrap(),
+                [index as u8],
+                "kept image {index}"
+            );
+        }
+        for slot in again.iter().chain(slots.iter().skip(1).step_by(2)) {
+            pages.release(*slot);
+        }
+        assert_eq!(pages.page_count(), 0);
     }
 
     #[test]
