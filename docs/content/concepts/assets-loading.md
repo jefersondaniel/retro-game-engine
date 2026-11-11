@@ -108,7 +108,7 @@ if !ctx.renderer.has_pending_work() {
 
 - an image or font used by a sprite, mesh, text item, or prewarm request is
   still loading;
-- the last frame put off a texture upload to a later frame;
+- the last frame put off a prewarm upload to a later frame;
 - a source prewarmed this frame has not been uploaded yet, which is always
   the case on the loading screen's first frame.
 

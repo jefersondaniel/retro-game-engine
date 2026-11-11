@@ -407,12 +407,13 @@ impl GlowRenderer {
             .texture_residency
             .plan_submission_drawable_batches_into(
                 drawable_frame,
-                batch_frame.batches(),
+                batch_frame,
                 submission_plan.drawable_batches(),
                 &self.texture_policy,
                 &mut self.texture_scratch,
             )?;
         let deferred_texture_uploads = texture_plan.stats().uploads.deferred_uploads;
+        let texture_bytes_over_upload_budget = texture_plan.stats().uploads.over_budget_bytes.get();
         let resident_texture_bytes = texture_plan.stats().resident_bytes;
         #[cfg(feature = "frame-stages")]
         let stage_start = self
@@ -485,6 +486,7 @@ impl GlowRenderer {
             &outcome,
             public_buffer_uploads,
             deferred_texture_uploads,
+            texture_bytes_over_upload_budget,
             resident_texture_bytes,
         ))
     }

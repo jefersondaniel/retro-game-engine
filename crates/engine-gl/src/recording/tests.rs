@@ -85,7 +85,7 @@ fn plan_textures_with_policy<'a>(
     residency
         .plan_submission_drawable_batches_into(
             DrawableFrameIndex::new(drawable_frame),
-            frame.batches(),
+            frame,
             submission.drawable_batches(),
             policy,
             scratch,

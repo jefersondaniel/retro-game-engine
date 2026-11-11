@@ -12,11 +12,15 @@
 /// indexed pixel 1.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TextureBudget {
-    /// Most texture bytes uploaded in one frame. Pictures that do not fit
-    /// wait for a later frame, and what they draw is skipped until then; the
-    /// first upload of a frame always goes through, so a picture larger than
-    /// the budget still appears. Higher values load scenes in fewer frames
-    /// but make the frames that upload slower. Default 8 MiB.
+    /// Texture bytes uploaded in one frame for prewarm requests, after what
+    /// the frame draws. What a frame draws always uploads that frame, over
+    /// this if it must, so nothing drawn is ever missing; the frame takes
+    /// longer instead, and `RenderStats::texture_bytes_over_upload_budget`
+    /// counts the excess (ADR 0069). Prewarm uploads that don't fit wait for
+    /// a later frame, but the first upload of a frame always goes through, so
+    /// a prewarmed picture larger than the budget still uploads. Higher values
+    /// load scenes in fewer frames but make the frames that upload slower.
+    /// Default 8 MiB.
     pub upload_bytes_per_frame: u64,
     /// Most texture bytes kept on the GPU. Beyond it, the textures drawn
     /// least recently are freed and upload again the next time they are

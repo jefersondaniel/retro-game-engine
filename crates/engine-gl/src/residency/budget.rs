@@ -5,9 +5,11 @@
 //! values; hosts build them each frame from the game's
 //! `engine_core::TextureBudget` (ADR 0042), which also owns the defaults.
 //! `UploadAllowance` is the private per-frame counter the planner
-//! spends in draw order. The first upload of a frame is always granted, so a
-//! texture larger than the whole budget still uploads eventually instead of
-//! starving forever.
+//! spends in draw order. A texture a frame draws is always granted, spending
+//! what is left and counting what it goes over (ADR 0069). A prewarm upload is
+//! granted when it fits what is left, or when it is the frame's first upload,
+//! so a texture larger than the whole budget still uploads eventually instead
+//! of starving forever.
 //!
 //! Residents stay on the GPU until their bytes exceed the resident budget;
 //! then `plan_evictions` deletes the least recently drawn ones until the rest
@@ -132,11 +134,32 @@ pub(super) fn plan_evictions(
     Ok(())
 }
 
+/// Whether a frame needs an upload: for a batch it draws, or only for a
+/// prewarm request, which can wait.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum UploadPriority {
+    Required,
+    Speculative,
+}
+
+impl UploadPriority {
+    /// That of the batch at `index` in a frame whose prewarm batches start at
+    /// `first_prewarm_batch`.
+    pub(super) fn of_batch(index: usize, first_prewarm_batch: usize) -> Self {
+        if index < first_prewarm_batch {
+            Self::Required
+        } else {
+            Self::Speculative
+        }
+    }
+}
+
 /// Remaining upload allowance for the frame being planned.
 #[derive(Debug, Clone, Copy)]
 pub(super) struct UploadAllowance {
     remaining_bytes: Option<u64>,
     granted_uploads: u32,
+    over_budget_bytes: u64,
 }
 
 impl UploadAllowance {
@@ -144,20 +167,33 @@ impl UploadAllowance {
         Self {
             remaining_bytes: budget.max_bytes_per_frame,
             granted_uploads: 0,
+            over_budget_bytes: 0,
         }
     }
 
-    /// Grant an upload of `bytes` if it fits, or if nothing was granted yet.
-    pub(super) fn try_grant(&mut self, bytes: u64) -> bool {
+    /// Grant an upload of `bytes`: always when the frame draws it, else if it
+    /// fits what is left or nothing was granted yet.
+    pub(super) fn try_grant(&mut self, bytes: u64, priority: UploadPriority) -> bool {
         let Some(remaining) = self.remaining_bytes else {
             self.granted_uploads += 1;
             return true;
         };
-        if self.granted_uploads > 0 && bytes > remaining {
+        if priority == UploadPriority::Speculative && self.granted_uploads > 0 && bytes > remaining
+        {
             return false;
+        }
+        if priority == UploadPriority::Required {
+            self.over_budget_bytes = self
+                .over_budget_bytes
+                .saturating_add(bytes.saturating_sub(remaining));
         }
         self.remaining_bytes = Some(remaining.saturating_sub(bytes));
         self.granted_uploads += 1;
         true
+    }
+
+    /// Bytes drawn textures uploaded beyond the budget this frame.
+    pub(super) fn over_budget_bytes(&self) -> u64 {
+        self.over_budget_bytes
     }
 }

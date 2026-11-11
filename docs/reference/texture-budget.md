@@ -8,12 +8,15 @@ there (`resident_bytes`, 64 MiB by default). Both count real bytes: a
 1024 x 1024 RGBA picture is 4 MiB, an indexed one 1 MiB.
 
 `GameConfig::texture_budget` sets it at startup, and
-`Renderer::set_texture_budget` changes it from the next frame. A picture
-that does not fit the upload budget waits for a later frame, and so does
-whatever draws it; the first upload of every frame always goes through.
+`Renderer::set_texture_budget` changes it from the next frame. What a
+frame draws always uploads that frame, over the upload budget if it must,
+so nothing drawn is missing; the budget paces prewarm requests, whose
+uploads that don't fit wait for a later frame, and the first upload of
+every frame always goes through.
 Beyond the resident budget, the pictures drawn least recently are freed and
 upload again when next drawn. `RenderStats` shows the effect:
-`deferred_texture_uploads`, `texture_uploads`, and `resident_texture_bytes`.
+`deferred_texture_uploads`, `texture_bytes_over_upload_budget`,
+`texture_uploads`, and `resident_texture_bytes`.
 
 ## Use it
 

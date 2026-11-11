@@ -348,7 +348,7 @@ impl FrameStageSample<'_> {
         text.push_str(
             ",offscreen,audio_queued_before,audio_requested,audio_underrun_samples,audio_dropped_samples,\
              audio_stream_errors,scene_draw_calls,batches,texture_uploads,uploaded_texture_bytes,\
-             deferred_texture_uploads,buffer_uploads,uploaded_vertex_bytes,layers_reused,layers_rebuilt,\
+             deferred_texture_uploads,texture_bytes_over_upload_budget,buffer_uploads,uploaded_vertex_bytes,layers_reused,layers_rebuilt,\
              present_draw_calls,present_buffer_uploads,present_buffer_upload_bytes,total_draw_calls\n",
         );
         let mut previous: Option<&FrameStageRecord> = None;
@@ -411,7 +411,7 @@ fn write_record(text: &mut String, record: &FrameStageRecord, previous: Option<&
     let render = record.render;
     let _ = writeln!(
         text,
-        ",{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{}",
+        ",{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{}",
         u8::from(record.offscreen),
         optional(audio.queued_before.map(u64::from)),
         audio.requested,
@@ -423,6 +423,7 @@ fn write_record(text: &mut String, record: &FrameStageRecord, previous: Option<&
         render.texture_uploads,
         render.uploaded_texture_bytes,
         render.deferred_texture_uploads,
+        render.texture_bytes_over_upload_budget,
         render.buffer_uploads,
         render.uploaded_vertex_bytes,
         render.layers_reused,

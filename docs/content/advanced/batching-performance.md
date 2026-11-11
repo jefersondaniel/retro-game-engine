@@ -164,10 +164,9 @@ half a screen, the engine rebuilds the layer once for the new view.
 
 Two things follow:
 
-- A picture used only off screen uploads when it first comes into view, and
-  a large one can appear a frame late under the
-  [upload budget](#texture-budgets). Prewarm pictures that must show the
-  moment they scroll in
+- A picture used only off screen uploads when it first comes into view, in
+  that frame, which makes the frame slower for a large one. Prewarm pictures
+  that must not slow the frame they scroll in on
   ([Loading screens](/concepts/assets-loading/#loading-screens)).
 - Hiding an item (`visible(false)`) is still how to take an item out of
   view on purpose; `culled_items` counts only what the camera cannot see.
@@ -183,7 +182,8 @@ Two things follow:
 | `primitive_counts.quads`, `.meshes`, `.total` | How many sprites and text letters (quads) and meshes were drawn |
 | `texture_uploads` | Images copied to the GPU in that frame |
 | `uploaded_texture_bytes` | Bytes those copies sent ([below](#textures-that-change-during-play)) |
-| `deferred_texture_uploads` | Images that did not fit this frame's upload allowance and wait for a later frame |
+| `deferred_texture_uploads` | Prewarmed images that did not fit this frame's upload allowance and wait for a later frame |
+| `texture_bytes_over_upload_budget` | Bytes the images this frame drew sent beyond the upload allowance; drawn images always upload, so this is what the frame paid instead of waiting |
 | `resident_texture_bytes` | GPU memory used by textures |
 | `buffer_uploads`, `uploaded_vertex_bytes` | Shape data sent to the GPU, only for the layers rebuilt; 0 when no layer was |
 | `layers_reused`, `layers_rebuilt` | Layers drawn from an earlier frame's copy, and layers built again this frame ([above](#unchanged-layers-cost-nothing)). Layers that share a priority with another layer count once per stretch of drawing order. |
@@ -218,11 +218,12 @@ How to read them:
 
 ## First Appearance Stutters
 
-An image is copied to the GPU the first time it is drawn. To keep frames
-smooth, the engine copies at most 8 MiB per frame by default (the
-[upload budget](#texture-budgets)); a level that shows many new images at
-once has some of them appear a frame or two late. For content that must be
-visible the moment it appears, use a loading screen that **prewarms** it:
+An image is copied to the GPU the first time it is drawn, in that frame, so
+it is never missing: a level that shows many new images at once makes that
+frame slower, and `texture_bytes_over_upload_budget` says by how much it went
+past the [upload budget](#texture-budgets). To keep that cost off frames
+that matter, use a loading screen that **prewarms** the content: prewarm
+uploads are what the budget paces, a few MiB per frame.
 [Loading screens](/concepts/assets-loading/#loading-screens) shows how.
 
 ## Textures That Change During Play
@@ -273,7 +274,7 @@ settings of your game, in a `TextureBudget`:
 
 | Setting | Default | What it limits |
 |---|---|---|
-| `upload_bytes_per_frame` | 8 MiB, two 1024 x 1024 pictures | Picture data copied to the GPU in one frame. What does not fit waits for the next frame, and so does whatever draws it. The first upload of a frame always goes through, so a picture bigger than the budget still appears. |
+| `upload_bytes_per_frame` | 8 MiB, two 1024 x 1024 pictures | Picture data copied to the GPU in one frame for prewarm requests, after what the frame draws. What a frame draws always uploads that frame, over the budget if it must. Prewarm uploads that do not fit wait for the next frame; the first upload of a frame always goes through, so a picture bigger than the budget still makes progress. |
 | `resident_bytes` | 64 MiB | Picture data kept on the GPU. Beyond it, the pictures drawn least recently are dropped, and upload again the next time they are drawn. Pictures drawn this frame are never dropped. |
 
 Both count the bytes the GPU really stores: width x height x 4 for a
@@ -286,7 +287,8 @@ of memory. Change them when the numbers from
 
 | You see | Means | Try |
 |---|---|---|
-| New scenes take many frames to fill in; `deferred_texture_uploads` is often above 0 | The upload budget is the bottleneck | A larger `upload_bytes_per_frame`, or only behind loading screens (below) |
+| Loading screens take many frames; `deferred_texture_uploads` is often above 0 | The upload budget paces the prewarm | A larger `upload_bytes_per_frame`, or only behind loading screens (below) |
+| Frames that show new pictures are slow; `texture_bytes_over_upload_budget` is above 0 | They upload more than the budget, on frames that draw | Prewarm those pictures on a loading screen, or add fewer new pictures per frame |
 | Frames that show new pictures stutter on slow phones | Each upload frame does too much work | A smaller `upload_bytes_per_frame`, and prewarm on a loading screen |
 | `texture_uploads` above 0 while nothing new appears; `resident_texture_bytes` stays at the budget | The scene's pictures do not fit, so they keep being dropped and uploaded again | A larger `resident_bytes`, or smaller pictures (indexed images use a quarter of the memory) |
 | The game targets low-memory phones and also holds a lot of other data | Textures compete with everything else for the same memory | A smaller `resident_bytes` |

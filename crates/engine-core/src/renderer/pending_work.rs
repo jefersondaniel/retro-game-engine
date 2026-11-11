@@ -74,11 +74,12 @@ impl Renderer {
     /// keep them recently used, without drawing anything: its image or its
     /// atlas page, its palette page, or every tile of an image larger than
     /// the maximum texture size. Prewarming one image of an atlas uploads its
-    /// whole page. Real draws get the frame's upload budget first
-    /// (ADR 0020), so a large set takes several frames. Requests last one
-    /// render: repeat them each frame of a loading screen until
+    /// whole page. Prewarm uploads take only what the frame's upload budget
+    /// leaves after its real draws, which always upload (ADR 0069), so a
+    /// large set takes several frames. Requests last one render: repeat them
+    /// each frame of a loading screen until
     /// [`has_pending_work`](Self::has_pending_work) is false, after which
-    /// the first draw of every requested source is not skipped. A source
+    /// the first draw of every requested source uploads nothing. A source
     /// whose image is still loading is uploaded once it arrives.
     pub fn prewarm(&mut self, source: &SpriteSource) {
         self.pending.prewarm.push(source.clone());
@@ -96,7 +97,7 @@ impl Renderer {
 
     /// Whether the renderer is still catching up: an image or font that a
     /// retained item or a prewarm request uses is still loading, the last render put
-    /// off a texture upload to a later frame (so a draw was skipped), or a
+    /// off a prewarm upload to a later frame, or a
     /// source prewarmed this frame has not been uploaded yet. Call it after
     /// this frame's [`prewarm`](Self::prewarm) requests; once it is false,
     /// everything those requests and the visible part of the retained scene

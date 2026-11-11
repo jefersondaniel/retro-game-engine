@@ -571,7 +571,7 @@ fn texture_residency_rejects_invalid_submission_drawable_batch_indices() {
     let error = residency
         .plan_submission_drawable_batches_into(
             DrawableFrameIndex::new(1),
-            frame.batches(),
+            &frame,
             &invalid,
             &TextureResidencyPolicy::default(),
             &mut texture_scratch,
@@ -611,7 +611,7 @@ fn texture_residency_can_plan_only_submission_drawable_batches() {
     let texture_plan = residency
         .plan_submission_drawable_batches_into(
             DrawableFrameIndex::new(1),
-            frame.batches(),
+            &frame,
             submission.drawable_batches(),
             &TextureResidencyPolicy::default(),
             &mut texture_scratch,

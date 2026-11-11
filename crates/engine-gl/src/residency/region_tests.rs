@@ -74,7 +74,8 @@ fn changes(writes: &[(u64, SpriteRegionRect)]) -> TextureChanges {
     changes
 }
 
-/// Plan, apply, and commit one frame; returns the planned actions and stats.
+/// Plan, apply, and commit one frame whose batches all draw; returns the
+/// planned actions and stats.
 fn run_frame(
     residency: &mut TextureResidency,
     scratch: &mut TextureResidencyScratch,
@@ -82,8 +83,27 @@ fn run_frame(
     batches: &[Batch],
     policy: &TextureResidencyPolicy,
 ) -> (Vec<TextureAction>, TextureUploadStats) {
+    run_frame_with_prewarm_from(residency, scratch, frame, batches, batches.len(), policy)
+}
+
+/// As `run_frame`, with the batches from `first_prewarm_batch` on prewarm
+/// requests.
+fn run_frame_with_prewarm_from(
+    residency: &mut TextureResidency,
+    scratch: &mut TextureResidencyScratch,
+    frame: u64,
+    batches: &[Batch],
+    first_prewarm_batch: usize,
+    policy: &TextureResidencyPolicy,
+) -> (Vec<TextureAction>, TextureUploadStats) {
     let plan = residency
-        .plan_drawable_batch_frame_into(DrawableFrameIndex::new(frame), batches, policy, scratch)
+        .plan_drawable_batch_frame_into(
+            DrawableFrameIndex::new(frame),
+            batches,
+            first_prewarm_batch,
+            policy,
+            scratch,
+        )
         .expect("plan");
     let actions = plan.actions().to_vec();
     let stats = plan.stats().uploads;
@@ -234,6 +254,40 @@ fn a_resident_older_than_the_log_floor_uploads_whole() {
 }
 
 #[test]
+fn a_drawn_region_upload_goes_over_the_budget_rather_than_wait() {
+    let mut residency = TextureResidency::new();
+    let mut scratch = TextureResidencyScratch::default();
+    run_frame(
+        &mut residency,
+        &mut scratch,
+        1,
+        &[page(1, 64, 1, TextureChanges::none())],
+        &TextureResidencyPolicy::default(),
+    );
+    // A first-use image earlier in draw order takes this frame's budget, and
+    // the page gained a cell this frame draws.
+    let budget = TextureResidencyPolicy::default()
+        .with_upload_budget(TextureUploadBudget::bytes_per_frame(16 * 16 * 4));
+    let batches = [
+        image(2, 16),
+        page(1, 64, 2, changes(&[(2, rect(0, 0, 8, 8))])),
+    ];
+    let (actions, stats) = run_frame(&mut residency, &mut scratch, 2, &batches, &budget);
+    assert!(matches!(
+        uploads(&actions)[..],
+        [
+            TextureAction::CreateAndUpload { .. },
+            TextureAction::UploadRegions {
+                since: TextureRevision::Version(1),
+                ..
+            }
+        ]
+    ));
+    assert_eq!(stats.deferred_uploads, 0);
+    assert_eq!(stats.over_budget_bytes.get(), 8 * 8 * 4);
+}
+
+#[test]
 fn a_deferred_region_upload_keeps_the_old_revision_and_uploads_next_frame() {
     let mut residency = TextureResidency::new();
     let mut scratch = TextureResidencyScratch::default();
@@ -251,14 +305,17 @@ fn a_deferred_region_upload_keeps_the_old_revision_and_uploads_next_frame() {
         image(2, 16),
         page(1, 64, 2, changes(&[(2, rect(0, 0, 8, 8))])),
     ];
-    let (actions, stats) = run_frame(&mut residency, &mut scratch, 2, &batches, &budget);
+    // The page is only prewarmed: it waits for what the budget leaves.
+    let (actions, stats) =
+        run_frame_with_prewarm_from(&mut residency, &mut scratch, 2, &batches, 1, &budget);
     assert!(matches!(
         uploads(&actions)[..],
         [TextureAction::CreateAndUpload { .. }]
     ));
     assert_eq!(stats.deferred_upload_bytes.get(), 8 * 8 * 4);
 
-    let (actions, stats) = run_frame(&mut residency, &mut scratch, 3, &batches, &budget);
+    let (actions, stats) =
+        run_frame_with_prewarm_from(&mut residency, &mut scratch, 3, &batches, 1, &budget);
     assert!(matches!(
         uploads(&actions)[..],
         [TextureAction::UploadRegions {

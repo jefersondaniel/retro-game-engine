@@ -3,27 +3,32 @@
 //! This module plans pure texture lifecycle actions from `BatchFrame` batches. It
 //! tracks resident identity, upload revisions, sampler state, the resident
 //! byte budget with least-recently-drawn eviction (`budget.rs`, ADR 0030), the
-//! per-frame upload budget (`budget.rs`, ADR 0020), region uploads of
+//! per-frame upload budget (`budget.rs`, ADR 0020, ADR 0069), region uploads of
 //! textures that changed in place (`TextureAction::UploadRegions`, ADR 0045),
 //! and
 //! context-loss cleanup without storing or returning any backend-native
 //! GL/WebGL/libretro handles. Host renderers interpret the action plan through
 //! their platform APIs, skip draws the plan marks as deferred, and then commit
 //! only the side effects that actually succeeded.
+//!
+//! What a frame draws always uploads that frame, over the upload budget if it
+//! must: a frame may come late, but never without a sprite it draws (ADR
+//! 0069). Only prewarm requests, upload-only batches after the drawn ones,
+//! wait for what the budget has left, so only their uses are ever deferred.
 
 use std::collections::{HashMap, HashSet};
 use std::hash::Hash;
 
 use engine_core::TextureFilter;
 
-use crate::batch::Batch;
+use crate::batch::{Batch, BatchFrame};
 use crate::capabilities::GlPlanError;
 use crate::submission::{DrawOrdinal, DrawableBatch};
 use crate::texture::{TextureIdentity, TextureRevision, TextureSize, TextureUploadSource};
 
 mod budget;
 
-use budget::{plan_evictions, UploadAllowance};
+use budget::{plan_evictions, UploadAllowance, UploadPriority};
 pub use budget::{TextureResidentBudget, TextureUploadBudget};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -236,9 +241,14 @@ pub struct TextureUploadStats {
     /// Revision uploads that send only the changed rectangles (ADR 0045).
     pub region_uploads: u32,
     pub reset_rebuild_uploads: u32,
-    /// Textures whose upload did not fit the frame budget; their draws are skipped.
+    /// Prewarm uploads that did not fit what the frame budget left; their
+    /// upload-only draws are skipped, and they upload on a later frame. What a
+    /// frame draws is never deferred (ADR 0069).
     pub deferred_uploads: u32,
     pub deferred_upload_bytes: TextureUploadBytes,
+    /// Bytes the frame's drawn textures uploaded beyond the budget, which they
+    /// may: 0 when the budget held them.
+    pub over_budget_bytes: TextureUploadBytes,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -412,6 +422,8 @@ struct TextureFrameUse {
     upload: TextureUploadSource,
     sampler: SamplerKey,
     ordinal: TextureUseOrdinal,
+    /// Whether a drawn batch samples it, or only a prewarm request.
+    priority: UploadPriority,
 }
 
 #[derive(Debug, Default)]
@@ -473,10 +485,13 @@ impl TextureResidency {
         }
     }
 
+    /// Plan the uploads of `batches`, drawn in order; those from
+    /// `first_prewarm_batch` on are prewarm requests.
     pub fn plan_drawable_batch_frame_into<'a>(
         &self,
         frame: DrawableFrameIndex,
         batches: &[Batch],
+        first_prewarm_batch: usize,
         policy: &TextureResidencyPolicy,
         scratch: &'a mut TextureResidencyScratch,
     ) -> anyhow::Result<TextureActionPlan<'a>> {
@@ -490,17 +505,25 @@ impl TextureResidency {
             )
             .into());
         }
-        if let Err(error) = self.plan_drawable_batch_frame_inner(frame, batches, policy, scratch) {
+        if let Err(error) = self.plan_drawable_batch_frame_inner(
+            frame,
+            batches,
+            first_prewarm_batch,
+            policy,
+            scratch,
+        ) {
             scratch.clear();
             return Err(error);
         }
         Ok(TextureActionPlan { scratch })
     }
 
+    /// Plan the uploads of `batch_frame`'s batches that `drawable_batches`
+    /// submit, its prewarm batches as prewarm requests.
     pub fn plan_submission_drawable_batches_into<'a>(
         &self,
         frame: DrawableFrameIndex,
-        batches: &[Batch],
+        batch_frame: &BatchFrame,
         drawable_batches: &[DrawableBatch],
         policy: &TextureResidencyPolicy,
         scratch: &'a mut TextureResidencyScratch,
@@ -517,7 +540,7 @@ impl TextureResidency {
         }
         if let Err(error) = self.plan_submission_drawable_batches_inner(
             frame,
-            batches,
+            batch_frame,
             drawable_batches,
             policy,
             scratch,
@@ -532,6 +555,7 @@ impl TextureResidency {
         &self,
         frame: DrawableFrameIndex,
         batches: &[Batch],
+        first_prewarm_batch: usize,
         policy: &TextureResidencyPolicy,
         scratch: &mut TextureResidencyScratch,
     ) -> anyhow::Result<()> {
@@ -543,7 +567,7 @@ impl TextureResidency {
 
         clone_residents_into(&self.residents, &mut scratch.planned_residents)?;
         forget_released(&self.released, scratch);
-        collect_uses(batches, scratch)?;
+        collect_uses(batches, first_prewarm_batch, scratch)?;
         plan_usage_actions(
             self.reset_rebuild_pending,
             frame,
@@ -559,7 +583,7 @@ impl TextureResidency {
     fn plan_submission_drawable_batches_inner(
         &self,
         frame: DrawableFrameIndex,
-        batches: &[Batch],
+        batch_frame: &BatchFrame,
         drawable_batches: &[DrawableBatch],
         policy: &TextureResidencyPolicy,
         scratch: &mut TextureResidencyScratch,
@@ -572,7 +596,12 @@ impl TextureResidency {
 
         clone_residents_into(&self.residents, &mut scratch.planned_residents)?;
         forget_released(&self.released, scratch);
-        collect_submission_uses(batches, drawable_batches, scratch)?;
+        collect_submission_uses(
+            batch_frame.batches(),
+            drawable_batches,
+            batch_frame.first_prewarm_batch,
+            scratch,
+        )?;
         plan_usage_actions(
             self.reset_rebuild_pending,
             frame,
@@ -731,7 +760,8 @@ impl TextureActionPlan<'_> {
     }
 
     /// Whether the host must skip this draw because its texture upload was
-    /// deferred by the frame budget. Draw ordinals equal texture use ordinals.
+    /// deferred by the frame budget: only ever a prewarm request's upload-only
+    /// draw. Draw ordinals equal texture use ordinals.
     pub fn is_draw_deferred(&self, draw: DrawOrdinal) -> bool {
         self.is_use_deferred(TextureUseOrdinal::new(draw.get()))
     }
@@ -741,14 +771,19 @@ impl TextureActionPlan<'_> {
     }
 }
 
-fn collect_uses(batches: &[Batch], scratch: &mut TextureResidencyScratch) -> anyhow::Result<()> {
+fn collect_uses(
+    batches: &[Batch],
+    first_prewarm_batch: usize,
+    scratch: &mut TextureResidencyScratch,
+) -> anyhow::Result<()> {
     scratch
         .uses
         .try_reserve(batches.len() * MAX_TEXTURES_PER_BATCH)
         .map_err(|_| GlPlanError::capacity("texture frame uses"))?;
     for (index, batch) in batches.iter().enumerate() {
         let ordinal = TextureUseOrdinal::new(index as u32);
-        collect_one_use(batch, ordinal, scratch);
+        let priority = UploadPriority::of_batch(index, first_prewarm_batch);
+        collect_one_use(batch, ordinal, priority, scratch);
     }
     Ok(())
 }
@@ -756,6 +791,7 @@ fn collect_uses(batches: &[Batch], scratch: &mut TextureResidencyScratch) -> any
 fn collect_submission_uses(
     batches: &[Batch],
     drawable_batches: &[DrawableBatch],
+    first_prewarm_batch: usize,
     scratch: &mut TextureResidencyScratch,
 ) -> anyhow::Result<()> {
     scratch
@@ -769,7 +805,8 @@ fn collect_submission_uses(
                 .ok_or(GlPlanError::InvalidSubmission(
                     "drawable batch index outside batch frame",
                 ))?;
-        collect_one_use(batch, drawable.texture_ordinal(), scratch);
+        let priority = UploadPriority::of_batch(drawable.batch_index().get(), first_prewarm_batch);
+        collect_one_use(batch, drawable.texture_ordinal(), priority, scratch);
     }
     Ok(())
 }
@@ -780,6 +817,7 @@ fn collect_submission_uses(
 fn collect_one_use(
     batch: &Batch,
     ordinal: TextureUseOrdinal,
+    priority: UploadPriority,
     scratch: &mut TextureResidencyScratch,
 ) {
     let uploads = std::iter::once((batch.texture.upload_source(), batch.key.filter)).chain(
@@ -798,6 +836,7 @@ fn collect_one_use(
             upload,
             sampler: SamplerKey::new(filter),
             ordinal,
+            priority,
         });
     }
 }
@@ -809,9 +848,26 @@ fn plan_usage_actions(
     scratch: &mut TextureResidencyScratch,
 ) -> anyhow::Result<()> {
     let mut allowance = UploadAllowance::new(upload_budget);
+    let result = plan_each_use(reset_rebuild_pending, frame, &mut allowance, scratch);
+    scratch.stats.uploads.over_budget_bytes =
+        TextureUploadBytes::new(allowance.over_budget_bytes());
+    result
+}
+
+fn plan_each_use(
+    reset_rebuild_pending: bool,
+    frame: DrawableFrameIndex,
+    allowance: &mut UploadAllowance,
+    scratch: &mut TextureResidencyScratch,
+) -> anyhow::Result<()> {
     for index in 0..scratch.uses.len() {
         let use_record = scratch.uses[index].clone();
-        if scratch.deferred_keys.contains(&use_record.key) {
+        let priority = use_record.priority;
+        // A prewarm use of a texture deferred this frame waits with it; a drawn
+        // use comes before every prewarm use, so none is deferred before it.
+        if priority == UploadPriority::Speculative
+            && scratch.deferred_keys.contains(&use_record.key)
+        {
             scratch.deferred_uses.insert(use_record.ordinal);
             continue;
         }
@@ -847,7 +903,7 @@ fn plan_usage_actions(
             _ => None,
         };
         if let Some((resident, bytes)) = regions {
-            if !allowance.try_grant(bytes) {
+            if !allowance.try_grant(bytes, priority) {
                 scratch.deferred_keys.insert(use_record.key);
                 scratch.deferred_uses.insert(use_record.ordinal);
                 record_deferral(&mut scratch.stats.uploads, bytes);
@@ -878,7 +934,7 @@ fn plan_usage_actions(
             );
         } else if let Some(reason) = upload_reason {
             let bytes = use_record.upload.bytes();
-            if !allowance.try_grant(bytes) {
+            if !allowance.try_grant(bytes, priority) {
                 // Keep the old resident (if any) alive: the key stays live, so
                 // pruning skips it, and the upload is planned again next frame.
                 scratch.deferred_keys.insert(use_record.key);

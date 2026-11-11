@@ -61,7 +61,7 @@ that hold the full history.
 | [0017](0017-game-facing-api-style.md) | Game-facing API style | Accepted |
 | [0018](0018-external-dependencies.md) | External dependency set and policy | Superseded by 0023 |
 | [0019](0019-documentation-site.md) | Documentation site on Zola and Cloudflare Workers | Superseded by 0029 |
-| [0020](0020-per-frame-texture-upload-budget.md) | Per-frame texture upload budget with deferred draws | Superseded by 0042 (who sets the budget only) |
+| [0020](0020-per-frame-texture-upload-budget.md) | Per-frame texture upload budget with deferred draws | Superseded by 0042 (who sets the budget) and 0069 (deferring drawn textures) |
 | [0021](0021-persistent-game-storage.md) | Persistent game storage with pluggable backends | Accepted |
 | [0022](0022-threading-and-workers.md) | Single-threaded game thread with message-passing workers | Accepted |
 | [0023](0023-external-dependencies.md) | External dependency set and policy (serde and postcard) | Superseded by 0025 |
@@ -110,3 +110,4 @@ that hold the full history.
 | [0066](0066-frame-stages-recorded-only-when-compiled-in.md) | Frame stages recorded only when compiled in, and a present quad that stays | Accepted |
 | [0067](0067-the-mix-rate-is-a-request-on-cpal-hosts.md) | The mix rate is a request on cpal hosts | Accepted |
 | [0068](0068-atlases-reuse-freed-space-and-free-what-nothing-draws.md) | Atlases reuse freed space, count their memory, and free only what nothing draws | Accepted |
+| [0069](0069-what-a-frame-draws-always-uploads.md) | What a frame draws always uploads; the budget paces prewarm | Accepted |

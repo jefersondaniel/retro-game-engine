@@ -83,7 +83,7 @@ Available in the checked configurations: libretro, native, wasm.
 | [engine::Renderer::font_metrics](#api-engine-3a-3aRenderer-3a-3afont-5fmetrics) | <code>fn font_metrics(&amp;self, font: engine::Font, font_size_px: u32) -&gt; engine::Result&lt;core::option::Option&lt;engine::FontMetrics&gt;&gt;</code> | `font`'s ascent, descent and line height at `font_size_px`, in logical units, before any `scale`. `None` while the font is loading or after it failed. |
 | [engine::Renderer::font_status](#api-engine-3a-3aRenderer-3a-3afont-5fstatus) | <code>fn font_status(&amp;self, font: engine::Font) -&gt; engine::Result&lt;engine::ResourceStatus&gt;</code> | Reports this font's loading/installing/ready/failed state. Text can already retain a pending font; a failed font does not produce glyphs. |
 | [engine::Renderer::frame_image](#api-engine-3a-3aRenderer-3a-3aframe-5fimage) | <code>fn frame_image(&amp;self) -&gt; engine::FrameImage</code> | Whether cleared frames are drawn into the kept offscreen image too. Starts as `FrameImage::WhenNeeded`. |
-| [engine::Renderer::has_pending_work](#api-engine-3a-3aRenderer-3a-3ahas-5fpending-5fwork) | <code>fn has_pending_work(&amp;self) -&gt; bool</code> | Whether the renderer is still catching up: an image or font that a retained item or a prewarm request uses is still loading, the last render put off a texture upload to a later frame (so a draw was skipped), or a source prewarmed this frame has not been uploaded yet. Call it after this frame's [`prewarm`](Self::prewarm) requests; once it is false, everything those requests and the visible part of the retained scene use is on the GPU. Items outside the screen are culled and not uploaded (ADR 0046), though their loading files still count: prewarm what must show the moment it scrolls in. |
+| [engine::Renderer::has_pending_work](#api-engine-3a-3aRenderer-3a-3ahas-5fpending-5fwork) | <code>fn has_pending_work(&amp;self) -&gt; bool</code> | Whether the renderer is still catching up: an image or font that a retained item or a prewarm request uses is still loading, the last render put off a prewarm upload to a later frame, or a source prewarmed this frame has not been uploaded yet. Call it after this frame's [`prewarm`](Self::prewarm) requests; once it is false, everything those requests and the visible part of the retained scene use is on the GPU. Items outside the screen are culled and not uploaded (ADR 0046), though their loading files still count: prewarm what must show the moment it scrolls in. |
 | [engine::Renderer::image_dimensions](#api-engine-3a-3aRenderer-3a-3aimage-5fdimensions) | <code>fn image_dimensions(&amp;self, image: engine::Image) -&gt; engine::Result&lt;core::option::Option&lt;(u32, u32)&gt;&gt;</code> | Returns dimensions when CPU image data is available, including installation. Loading or failed resources have no dimensions; stale handles return an error. |
 | [engine::Renderer::image_error](#api-engine-3a-3aRenderer-3a-3aimage-5ferror) | <code>fn image_error(&amp;self, image: engine::Image) -&gt; engine::Result&lt;core::option::Option&lt;alloc::string::String&gt;&gt;</code> | Returns a stored image failure message if present. Use with status for diagnostics rather than polling before ordinary pending-sprite construction. |
 | [engine::Renderer::image_status](#api-engine-3a-3aRenderer-3a-3aimage-5fstatus) | <code>fn image_status(&amp;self, image: engine::Image) -&gt; engine::Result&lt;engine::ResourceStatus&gt;</code> | Reports loading, installation, readiness or stored failure for an image owned by this renderer. Stale or foreign handles fail the query. |
@@ -93,7 +93,7 @@ Available in the checked configurations: libretro, native, wasm.
 | [engine::Renderer::palette_variant](#api-engine-3a-3aRenderer-3a-3apalette-5fvariant) | <code>fn palette_variant(&amp;mut self, source: engine::IndexedImage, palette: engine::Palette, policy: engine::MaskPolicy) -&gt; engine::Result&lt;engine::PaletteVariant&gt;</code> | Returns the cached or new variant for source, palette and mask policy. Identical requests alias one entry, and variants with the same palette and policy share one palette row; index and cap checks occur before insertion. |
 | [engine::Renderer::present_color](#api-engine-3a-3aRenderer-3a-3apresent-5fcolor) | <code>fn present_color(&amp;self) -&gt; engine::PresentColor</code> | The color change applied to the whole picture as it is shown. Starts as `PresentColor::identity()`. |
 | [engine::Renderer::present_filter](#api-engine-3a-3aRenderer-3a-3apresent-5ffilter) | <code>fn present_filter(&amp;self) -&gt; engine::PresentFilter</code> | How hosts scale the offscreen image onto the output. Starts as `GameConfig::present_filter`. |
-| [engine::Renderer::prewarm](#api-engine-3a-3aRenderer-3a-3aprewarm) | <code>fn prewarm(&amp;mut self, source: &amp;engine::SpriteSource)</code> | Ask the next render to upload the textures `source` draws from, and keep them recently used, without drawing anything: its image or its atlas page, its palette page, or every tile of an image larger than the maximum texture size. Prewarming one image of an atlas uploads its whole page. Real draws get the frame's upload budget first (ADR 0020), so a large set takes several frames. Requests last one render: repeat them each frame of a loading screen until [`has_pending_work`](Self::has_pending_work) is false, after which the first draw of every requested source is not skipped. A source whose image is still loading is uploaded once it arrives. |
+| [engine::Renderer::prewarm](#api-engine-3a-3aRenderer-3a-3aprewarm) | <code>fn prewarm(&amp;mut self, source: &amp;engine::SpriteSource)</code> | Ask the next render to upload the textures `source` draws from, and keep them recently used, without drawing anything: its image or its atlas page, its palette page, or every tile of an image larger than the maximum texture size. Prewarming one image of an atlas uploads its whole page. Prewarm uploads take only what the frame's upload budget leaves after its real draws, which always upload (ADR 0069), so a large set takes several frames. Requests last one render: repeat them each frame of a loading screen until [`has_pending_work`](Self::has_pending_work) is false, after which the first draw of every requested source uploads nothing. A source whose image is still loading is uploaded once it arrives. |
 | [engine::Renderer::prewarm_mesh](#api-engine-3a-3aRenderer-3a-3aprewarm-5fmesh) | <code>fn prewarm_mesh(&amp;mut self, source: engine::MeshSource, wrap: impl core::convert::Into&lt;engine::MeshWrap&gt;)</code> | Like [`prewarm`](Self::prewarm), for what a mesh of `source` that wraps as `wrap`, with UVs within 0..=1 along any axis it clamps, samples. That can be a texture of its own: a linearly filtered image that repeats samples a copy bordered for its wrap, made and uploaded at its first draw otherwise. Prewarm each wrap a mesh may switch to, so switching while the game runs makes and uploads nothing. |
 | [engine::Renderer::render_resolution](#api-engine-3a-3aRenderer-3a-3arender-5fresolution) | <code>fn render_resolution(&amp;self) -&gt; engine::RenderResolution</code> | Where hosts rasterize: at the output's resolution or at the logical size. Starts as `GameConfig::render_resolution`. |
 | [engine::Renderer::repeat_frame](#api-engine-3a-3aRenderer-3a-3arepeat-5fframe) | <code>fn repeat_frame(&amp;mut self)</code> | Show the last frame again on the next render instead of drawing it, for a frame in which the game changed nothing: its simulation didn't advance, or it is waiting for uploads. Under `ClearMode::Never` drawing it again would draw over the kept image twice, so translucent pictures would build up with the display's rate; hosts present the kept image as it is, and still upload what was prewarmed. Under `ClearMode::Always` hosts draw as usual, which shows the same. It holds for one render. |
@@ -663,7 +663,7 @@ impl engine::Renderer
 
 Whether the renderer is still catching up: an image or font that a
 retained item or a prewarm request uses is still loading, the last render put
-off a texture upload to a later frame (so a draw was skipped), or a
+off a prewarm upload to a later frame, or a
 source prewarmed this frame has not been uploaded yet. Call it after
 this frame's [`prewarm`](Self::prewarm) requests; once it is false,
 everything those requests and the visible part of the retained scene
@@ -674,7 +674,7 @@ what must show the moment it scrolls in.
 Sources that failed to load count as done: check asset errors
 separately.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/pending_work.rs#L109)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/pending_work.rs#L110)
 
 <a id="api-engine-3a-3aRenderer-3a-3aimage-5fdimensions"></a>
 
@@ -865,14 +865,15 @@ Ask the next render to upload the textures `source` draws from, and
 keep them recently used, without drawing anything: its image or its
 atlas page, its palette page, or every tile of an image larger than
 the maximum texture size. Prewarming one image of an atlas uploads its
-whole page. Real draws get the frame's upload budget first
-(ADR 0020), so a large set takes several frames. Requests last one
-render: repeat them each frame of a loading screen until
+whole page. Prewarm uploads take only what the frame's upload budget
+leaves after its real draws, which always upload (ADR 0069), so a
+large set takes several frames. Requests last one render: repeat them
+each frame of a loading screen until
 [`has_pending_work`](Self::has_pending_work) is false, after which
-the first draw of every requested source is not skipped. A source
+the first draw of every requested source uploads nothing. A source
 whose image is still loading is uploaded once it arrives.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/pending_work.rs#L83)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/pending_work.rs#L84)
 
 <a id="api-engine-3a-3aRenderer-3a-3aprewarm-5fmesh"></a>
 
@@ -895,7 +896,7 @@ that repeats samples a copy bordered for its wrap, made and uploaded
 at its first draw otherwise. Prewarm each wrap a mesh may switch to,
 so switching while the game runs makes and uploads nothing.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/pending_work.rs#L93)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/pending_work.rs#L94)
 
 <a id="api-engine-3a-3aRenderer-3a-3arender-5fresolution"></a>
 
