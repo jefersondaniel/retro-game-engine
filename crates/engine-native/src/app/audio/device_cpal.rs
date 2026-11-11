@@ -36,15 +36,14 @@ impl DeviceStream {
     /// a device that can't play the requested rate still plays.
     pub(super) fn choose_format(requested: MixFormat) -> anyhow::Result<MixFormat> {
         let (device, device_label, supported_configs) = default_device_configs()?;
-        if select_supported_output_config(&supported_configs, requested).is_some() {
-            return Ok(requested);
-        }
+        // Only the default config's rate counts: its channels may differ from
+        // the request, and the fallback checks the rate with the requested
+        // channels.
         let preferred_rate = device
             .default_output_config()
             .ok()
-            .filter(|config| config.channels() == requested.channels)
             .map(|config| config.sample_rate());
-        fallback_format(&supported_configs, requested, preferred_rate).ok_or_else(|| {
+        format_for_device(&supported_configs, requested, preferred_rate).ok_or_else(|| {
             audio_startup_error(
                 "select requested output format",
                 Some(&device_label),
@@ -128,6 +127,18 @@ fn default_device_configs(
         )
     })?;
     Ok((device, device_label, supported_configs.collect()))
+}
+
+/// The requested format when a config plays it, else [`fallback_format`].
+fn format_for_device(
+    ranges: &[SupportedStreamConfigRange],
+    requested: MixFormat,
+    preferred_rate: Option<u32>,
+) -> Option<MixFormat> {
+    if select_supported_output_config(ranges, requested).is_some() {
+        return Some(requested);
+    }
+    fallback_format(ranges, requested, preferred_rate)
 }
 
 /// The requested channels at `preferred_rate` when a config plays it, else
@@ -333,6 +344,33 @@ mod tests {
             select_supported_output_config(&ranges, chosen).is_some(),
             "the chosen format opens"
         );
+    }
+
+    #[test]
+    fn the_preferred_rate_counts_when_the_default_config_has_other_channels() {
+        // The device prefers 96 kHz in six channels and plays stereo at 32 or 96 kHz.
+        let ranges = [
+            range(6, 96_000, 96_000, SampleFormat::F32),
+            range(2, 32_000, 32_000, SampleFormat::F32),
+            range(2, 96_000, 96_000, SampleFormat::F32),
+        ];
+        let requested = MixFormat {
+            sample_rate: 44_100,
+            channels: 2,
+        };
+        let chosen = format_for_device(&ranges, requested, Some(96_000)).unwrap();
+        assert_eq!(
+            chosen.sample_rate, 96_000,
+            "the device's rate, not the nearest"
+        );
+        assert_eq!(chosen.channels, 2);
+
+        let playable = MixFormat {
+            sample_rate: 32_000,
+            channels: 2,
+        };
+        let kept = format_for_device(&ranges, playable, Some(96_000)).unwrap();
+        assert_eq!(kept.sample_rate, 32_000, "a rate the device plays is kept");
     }
 
     #[test]
