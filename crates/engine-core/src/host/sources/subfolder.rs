@@ -4,10 +4,11 @@
 use std::ops::Range;
 use std::sync::Arc;
 
-use crate::{AssetEntry, AssetNotFound, AssetSource, BinaryRange, Result};
+use crate::{AssetEntry, AssetNotFound, AssetRangePastEnd, AssetSource, BinaryRange, Result};
 
 /// The files under `folder` of `inner`, by paths relative to that folder.
-/// A missing file is reported with the path the game asked for.
+/// A missing file and a range past a file's end are reported with the path
+/// the game asked for, as every other source reports them.
 pub struct SubfolderSource {
     inner: Arc<dyn AssetSource>,
     folder: String,
@@ -30,12 +31,19 @@ impl SubfolderSource {
         }
     }
 
-    /// `error` with a missing file named as the game wrote it.
+    /// `error` with the file it names as the game wrote it.
     fn as_asked(&self, path: &str, error: anyhow::Error) -> anyhow::Error {
-        match error.downcast_ref::<AssetNotFound>() {
-            Some(missing) => missing.for_path(path).into(),
-            None => error,
+        if let Some(missing) = error.downcast_ref::<AssetNotFound>() {
+            return missing.for_path(path).into();
         }
+        if let Some(past_end) = error.downcast_ref::<AssetRangePastEnd>() {
+            return AssetRangePastEnd {
+                path: path.to_owned(),
+                ..past_end.clone()
+            }
+            .into();
+        }
+        error
     }
 }
 
@@ -79,6 +87,14 @@ mod tests {
                 .ok_or_else(|| AssetNotFound::new(path).into())
         }
 
+        fn read_range(&self, path: &str, range: Range<u64>) -> Result<BinaryRange> {
+            let bytes = self
+                .0
+                .get(path)
+                .ok_or_else(|| anyhow::Error::from(AssetNotFound::new(path)))?;
+            BinaryRange::from_slice(path, bytes, range)
+        }
+
         fn probe(&self, path: &str) -> Result<Option<AssetEntry>> {
             Ok(self
                 .0
@@ -103,6 +119,17 @@ mod tests {
     fn paths_are_read_inside_the_folder() {
         assert_eq!(source().read("fonts/face.ttf").unwrap(), b"face");
         assert!(source().probe("fonts/face.ttf").unwrap().is_some());
+    }
+
+    #[test]
+    fn a_range_past_the_end_is_named_as_asked() {
+        let error = source().read_range("fonts/face.ttf", 5..6).unwrap_err();
+        let past_end = error
+            .downcast_ref::<AssetRangePastEnd>()
+            .expect("past the end");
+        assert_eq!(past_end.path, "fonts/face.ttf");
+        assert_eq!(past_end.range, 5..6);
+        assert_eq!(past_end.file_length, Some(4));
     }
 
     #[test]
