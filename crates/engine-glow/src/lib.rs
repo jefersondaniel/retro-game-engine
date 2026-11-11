@@ -22,6 +22,7 @@ use engine_gl::{
 mod buffers;
 mod capture;
 mod context;
+mod fences;
 #[cfg(feature = "frame-stages")]
 pub mod frame_stages;
 mod present;
@@ -54,6 +55,15 @@ use context::DriverContext;
 use frame_stages::{RendererStage, RendererStages, StageClock};
 use submission::{map_render_stats, submit_commands};
 
+/// Numbers the GPU contexts renderers report submissions for (ADR 0071): a
+/// renderer takes one when made, and a new one when its textures are all
+/// deleted, so engine-core never mixes up serials of two contexts.
+static NEXT_GPU_CONTEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+
+fn next_gpu_context() -> u64 {
+    NEXT_GPU_CONTEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+}
+
 pub struct GlowRenderer {
     gl: glow::Context,
     program: ShaderPrograms,
@@ -81,6 +91,14 @@ pub struct GlowRenderer {
     /// What the last render spent in each stage (`frame-stages` only).
     #[cfg(feature = "frame-stages")]
     stages: RendererStages,
+    /// Which submissions the GPU finished (ADR 0071).
+    fences: fences::GpuFences,
+    /// The context engine-core's submission reports are for, and the serial
+    /// of the last submission.
+    gpu_context: u64,
+    submission_serial: u64,
+    /// The textures the last submission's draws may sample.
+    sampled_textures: Vec<u64>,
     _thread_affinity: std::marker::PhantomData<std::rc::Rc<()>>,
 }
 
@@ -136,7 +154,6 @@ impl GlowRenderer {
             }
         };
         Ok(Self {
-            gl,
             program,
             buffers,
             state: GlState::default(),
@@ -156,8 +173,46 @@ impl GlowRenderer {
             presenter: None,
             #[cfg(feature = "frame-stages")]
             stages: RendererStages::default(),
+            fences: fences::GpuFences::new(&gl),
+            gpu_context: next_gpu_context(),
+            submission_serial: 0,
+            sampled_textures: Vec::new(),
+            gl,
             _thread_affinity: std::marker::PhantomData,
         })
+    }
+
+    /// Tell engine-core which submissions the GPU finished, without waiting.
+    /// Hosts call it before the game's frame, so images placed in that frame
+    /// may go on pages the GPU no longer reads; `render` calls it too.
+    ///
+    /// # Safety
+    /// The context supplied to `new` must be alive and current on this thread.
+    pub unsafe fn poll_gpu_completion(&mut self, renderer: &mut Renderer) {
+        if let Some(finished_through) = self.fences.poll(&self.gl) {
+            engine_core::host::record_gpu_completion(
+                renderer,
+                engine_core::GpuCompletion {
+                    context: self.gpu_context,
+                    finished_through,
+                },
+            );
+        }
+    }
+
+    /// Report the submission `render` just made, and fence it.
+    fn finish_submission(&mut self, renderer: &mut Renderer) {
+        self.submission_serial += 1;
+        engine_core::host::record_gpu_submission(
+            renderer,
+            &engine_core::GpuSubmission {
+                context: self.gpu_context,
+                serial: self.submission_serial,
+                textures: &self.sampled_textures,
+            },
+        );
+        self.sampled_textures.clear();
+        self.fences.insert_after(&self.gl, self.submission_serial);
     }
 
     pub fn backend_caps(&self) -> RendererBackendCaps {
@@ -195,6 +250,7 @@ impl GlowRenderer {
         }
         self.driver
             .validate_frame(physical_output_size, framebuffer)?;
+        self.poll_gpu_completion(renderer);
         if self.driver.is_shared() {
             self.state.invalidate();
             self.textures.invalidate_binding();
@@ -239,6 +295,7 @@ impl GlowRenderer {
             self.program.unbind_attributes(&self.gl);
             self.driver.finish_frame(&self.gl);
         }
+        self.finish_submission(renderer);
         self.clear_frame_scratch();
         if let Ok(stats) = &result {
             renderer.record_render(stats);
@@ -455,6 +512,10 @@ impl GlowRenderer {
         self.layer_cache.commit_uploaded();
         let applied_texture_actions = texture_plan.applied_prefix(outcome.applied_texture_actions);
         drop(texture_plan);
+        // Whatever ran before a failure may still be on the GPU, so the
+        // whole plan's textures are reported (ADR 0071).
+        self.sampled_textures
+            .extend(self.texture_scratch.sampled_texture_ids());
         self.texture_residency
             .commit_applied_texture_actions(&self.texture_scratch, applied_texture_actions);
         if outcome.full_frame_applied {
@@ -511,6 +572,9 @@ impl GlowRenderer {
         self.textures.delete_all_with_current_context(&self.gl);
         self.texture_residency
             .forget_all_after_context_loss(&mut self.texture_scratch);
+        // The textures made from now on are new objects no fence covers.
+        self.fences.delete_all(&self.gl);
+        self.gpu_context = next_gpu_context();
         self.buffers.forget_after_context_loss();
         self.state.invalidate();
         self.program.invalidate_attribute_cache();
@@ -564,6 +628,7 @@ impl GlowRenderer {
         self.textures.delete_all_with_current_context(&self.gl);
         self.buffers.delete_with_current_context(&self.gl);
         self.program.delete_with_current_context(&self.gl);
+        self.fences.delete_all(&self.gl);
         self.gl
     }
 

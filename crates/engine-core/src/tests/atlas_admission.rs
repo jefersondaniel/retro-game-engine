@@ -186,3 +186,29 @@ fn palette_memory_counts_shared_rows_once() -> Result<()> {
     );
     Ok(())
 }
+
+#[test]
+fn an_atlas_may_ask_for_smaller_pages() -> Result<()> {
+    let mut renderer = test_renderer(RendererConfig::default())?;
+    let small = renderer.create_atlas_with(AtlasConfig { page_size: 256 })?;
+    let default = renderer.create_atlas()?;
+    // 300 texels wide: a page of its own at 256, on a page at 2048.
+    for atlas in [small, default] {
+        renderer.create_indexed_image_in(atlas, indexed(300, 8, 1)?)?;
+        renderer.create_indexed_image_in(atlas, indexed(8, 8, 1)?)?;
+    }
+    let small_memory = renderer.atlas_memory(small)?;
+    assert_eq!(small_memory.standalone_bytes, 300 * 8);
+    assert_eq!(
+        small_memory.page_bytes,
+        256 * 64,
+        "one short 256-texel page"
+    );
+    assert_eq!(renderer.atlas_memory(default)?.standalone_bytes, 0);
+    for page_size in [0, 100, 128, 4096] {
+        assert!(renderer
+            .create_atlas_with(AtlasConfig { page_size })
+            .is_err());
+    }
+    Ok(())
+}

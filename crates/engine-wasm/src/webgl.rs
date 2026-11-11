@@ -38,6 +38,7 @@ use crate::browser::CanvasOutputLimits;
 mod buffers;
 mod context;
 mod context_loss;
+mod fences;
 mod frame_target;
 mod present;
 mod shader;
@@ -81,6 +82,22 @@ pub(crate) struct BrowserGl {
     /// logical render resolutions, and while frames are not cleared (ADR
     /// 0040, ADR 0049, ADR 0060).
     presenter: Option<present::LogicalPresenter>,
+    /// Which submissions the GPU finished (ADR 0071).
+    fences: fences::WebGlFences,
+    /// The context engine-core's submission reports are for, and the serial
+    /// of the last submission.
+    gpu_context: u64,
+    submission_serial: u64,
+    /// The textures the last submission's draws may sample.
+    sampled_textures: Vec<u64>,
+}
+
+/// Numbers the GPU contexts renderers report submissions for (ADR 0071): a
+/// new one when the renderer is made and whenever its context comes back.
+static NEXT_GPU_CONTEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+
+fn next_gpu_context() -> u64 {
+    NEXT_GPU_CONTEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -119,6 +136,7 @@ impl BrowserGl {
         let capabilities = context.capabilities;
         let batch_planner = engine_gl::BatchPlanner::new(capabilities)?;
         let (program, buffers) = create_gpu_objects(&context.gl)?;
+        let fences = fences::WebGlFences::new(context.gl2.clone());
 
         Ok(Self {
             context,
@@ -140,6 +158,10 @@ impl BrowserGl {
             texture_scratch: TextureResidencyScratch::new(),
             next_drawable_frame: 0,
             presenter: None,
+            fences,
+            gpu_context: next_gpu_context(),
+            submission_serial: 0,
+            sampled_textures: Vec::new(),
             diagnostics: BrowserGlDiagnostics {
                 webgl_limit_queries: 1,
                 ..BrowserGlDiagnostics::default()
@@ -196,6 +218,39 @@ impl BrowserGl {
         Ok(transition)
     }
 
+    /// Tell engine-core which submissions the GPU finished, without waiting.
+    /// The runtime calls it each tick before the game's frame, so images
+    /// placed in that frame may go on pages the GPU no longer reads.
+    pub(crate) fn poll_gpu_completion(&mut self, renderer: &mut Renderer) {
+        if self.is_context_lost() {
+            return;
+        }
+        if let Some(finished_through) = self.fences.poll() {
+            engine_core::host::record_gpu_completion(
+                renderer,
+                engine_core::GpuCompletion {
+                    context: self.gpu_context,
+                    finished_through,
+                },
+            );
+        }
+    }
+
+    /// Report the submission `render` just made, and fence it.
+    fn finish_submission(&mut self, renderer: &mut Renderer) {
+        self.submission_serial += 1;
+        engine_core::host::record_gpu_submission(
+            renderer,
+            &engine_core::GpuSubmission {
+                context: self.gpu_context,
+                serial: self.submission_serial,
+                textures: &self.sampled_textures,
+            },
+        );
+        self.sampled_textures.clear();
+        self.fences.insert_after(self.submission_serial);
+    }
+
     pub(crate) fn is_context_lost(&self) -> bool {
         self.context_loss.is_lost() || self.context.gl.is_context_lost()
     }
@@ -230,6 +285,7 @@ impl BrowserGl {
                 self.render_inner(renderer, fit, start)
             }
         };
+        self.finish_submission(renderer);
         self.clear_frame_scratch();
         if let Ok(stats) = &result {
             renderer.record_render(stats);
@@ -389,6 +445,10 @@ impl BrowserGl {
         self.layer_cache.commit_uploaded();
         let applied_texture_actions = texture_plan.applied_prefix(outcome.applied_texture_actions);
         drop(texture_plan);
+        // Whatever ran before a failure may still be on the GPU, so the
+        // whole plan's textures are reported (ADR 0071).
+        self.sampled_textures
+            .extend(self.texture_scratch.sampled_texture_ids());
         self.texture_residency
             .commit_applied_texture_actions(&self.texture_scratch, applied_texture_actions);
         if outcome.full_frame_applied {
@@ -478,6 +538,8 @@ impl BrowserGl {
     fn abandon_gpu_objects(&mut self) {
         // Lost with the context; dropping releases the JS references only.
         self.presenter = None;
+        self.fences.forget_all();
+        self.gpu_context = next_gpu_context();
         self.textures.forget_all_after_context_loss();
         self.texture_residency
             .forget_all_after_context_loss(&mut self.texture_scratch);

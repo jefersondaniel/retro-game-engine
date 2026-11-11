@@ -350,6 +350,7 @@ pub(in crate::renderer) fn prepare_text_for_rendering(
             .x
             .min(renderer.backend_caps.max_texture_size.y),
     );
+    renderer.ttf_glyph_cache.mark_busy_pages(&renderer.gpu_uses);
     if renderer.texts.is_empty() {
         renderer.ttf_glyph_cache.finish_frame();
         return;

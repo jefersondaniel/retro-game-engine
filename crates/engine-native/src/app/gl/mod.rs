@@ -30,6 +30,12 @@ impl NativeGl {
         };
         Ok(Self(Some(renderer)))
     }
+    /// Tell engine-core which frames the GPU finished, before the game's
+    /// frame places new images (ADR 0071).
+    pub(crate) fn poll_gpu_completion(&mut self, renderer: &mut Renderer) {
+        // The runtime keeps the context current while the renderer lives.
+        unsafe { self.renderer_mut().poll_gpu_completion(renderer) }
+    }
     fn renderer(&self) -> &GlowRenderer {
         self.0.as_ref().expect("live native renderer")
     }

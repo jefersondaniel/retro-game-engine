@@ -9,11 +9,19 @@
 //! written while text is prepared, each logged in the page's
 //! `TextureChanges` under the version `finish_frame` publishes, so hosts
 //! upload only new glyphs (ADR 0045).
+//!
+//! A glyph goes on a page the GPU isn't reading where it can (ADR 0071), as
+//! writing into a page a submitted frame samples makes tile-based GPUs copy
+//! it: on an idle page with room, else on a new page while the page limits
+//! allow one and fewer than `MOST_BUSY_PAGES_WITH_ROOM` busy pages have room,
+//! else on a busy page. Text so never loses a letter to this, and busy pages
+//! leave at most that many pages' room unused.
 
 use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::sync::Arc;
 
+use crate::renderer::gpu_uses::GpuUses;
 use crate::renderer::output_scale::QuantizedOutputScale;
 use crate::renderer::texture_id::allocate_texture_id;
 use crate::renderer::{GlyphAtlasTexture, SpriteRegionRect, TextureChanges};
@@ -22,6 +30,9 @@ use crate::{FontSmoothing, TtfFontData};
 use super::{GlyphLine, GLYPH_ATLAS_SIZE, GLYPH_PADDING};
 
 const MAX_PAGES_PER_SCALE: usize = 8;
+/// Busy pages with room for a glyph before it goes on one of them instead of
+/// a new page.
+const MOST_BUSY_PAGES_WITH_ROOM: usize = 2;
 /// The least coverage a pixel of an unsmoothed letter needs to be drawn:
 /// half of full coverage (255), so a pixel is drawn when the outline covers
 /// more of it than it leaves out.
@@ -42,6 +53,8 @@ pub(crate) struct TtfGlyphCache {
     /// from them must be extracted again (`layer_runs.rs`). Pages that only
     /// gain letters keep every glyph where it was, so they are not listed.
     dropped_pages: Vec<u64>,
+    /// Glyphs written so far into a page the GPU was reading (ADR 0071).
+    busy_page_writes: u64,
 }
 
 impl fmt::Debug for TtfGlyphCache {
@@ -68,6 +81,7 @@ impl TtfGlyphCache {
             budget: GlyphBuildBudget::default(),
             diagnostics: TtfGlyphCacheDiagnostics::default(),
             dropped_pages: Vec::new(),
+            busy_page_writes: 0,
         }
     }
 
@@ -156,6 +170,19 @@ impl TtfGlyphCache {
             self.current_scale = scale;
             self.prune_inactive_scales();
         }
+    }
+
+    /// Note which pages a submission that may still run samples, before
+    /// this frame's glyphs are placed.
+    pub(crate) fn mark_busy_pages(&mut self, uses: &GpuUses) {
+        for page in self.pages.values_mut().flatten() {
+            page.busy = uses.is_busy(page.id);
+        }
+    }
+
+    /// Glyphs written so far into a page the GPU was reading.
+    pub(crate) fn busy_page_writes(&self) -> u64 {
+        self.busy_page_writes
     }
 
     pub(crate) fn current_scale(&self) -> QuantizedOutputScale {
@@ -326,6 +353,8 @@ impl TtfGlyphCache {
         height: u32,
     ) -> Option<(usize, SpriteRegionRect)> {
         let mut selected = None;
+        let mut busy = None;
+        let mut busy_with_room = 0;
         if let Some(pages) = self.pages.get(&scale) {
             for (index, page) in pages.iter().enumerate() {
                 if let Some(rect) = page.next_allocation(width, height) {
@@ -334,17 +363,32 @@ impl TtfGlyphCache {
                     if needs_dirty_budget && self.budget.remaining_dirty_pages == 0 {
                         continue;
                     }
+                    if page.busy {
+                        busy.get_or_insert((index, rect, needs_dirty_budget));
+                        busy_with_room += 1;
+                        continue;
+                    }
                     selected = Some((index, rect, needs_dirty_budget));
                     break;
                 }
             }
         }
 
+        // No idle page has room: a busy one when enough busy pages have room
+        // or no new page may open.
+        let no_new_page = self.pages.get(&scale).map(Vec::len).unwrap_or_default()
+            >= MAX_PAGES_PER_SCALE
+            || self.total_page_count() >= MAX_TOTAL_PAGES
+            || self.budget.remaining_dirty_pages == 0;
+        if selected.is_none() && (busy_with_room >= MOST_BUSY_PAGES_WITH_ROOM || no_new_page) {
+            selected = busy;
+            if selected.is_some() {
+                self.busy_page_writes += 1;
+            }
+        }
+
         if selected.is_none() {
-            if self.pages.get(&scale).map(Vec::len).unwrap_or_default() >= MAX_PAGES_PER_SCALE
-                || self.total_page_count() >= MAX_TOTAL_PAGES
-                || self.budget.remaining_dirty_pages == 0
-            {
+            if no_new_page {
                 return None;
             }
             let page = GlyphAtlasPage::new(
@@ -461,6 +505,9 @@ pub(crate) struct GlyphAtlasPage {
     row_height: u32,
     version: u64,
     dirty: bool,
+    /// Whether a submission that may still run samples the page
+    /// (`mark_busy_pages`).
+    busy: bool,
     /// Shared with hosts as the page texture. Glyphs are written only while
     /// text is prepared, before extraction hands snapshots out, and hosts
     /// drop snapshots after each render, so writes normally happen in place;
@@ -488,6 +535,7 @@ impl GlyphAtlasPage {
             row_height: 0,
             version: 0,
             dirty: false,
+            busy: false,
             pixels: Arc::from(pixels.into_boxed_slice()),
             changes: TextureChanges::none(),
         }

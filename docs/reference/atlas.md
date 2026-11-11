@@ -14,6 +14,8 @@ Such a cache adds pictures with `Renderer::try_create_image_in` or `Renderer::tr
 
 Group images that are used and freed together: one atlas per level, screen or character. A few large images, such as backgrounds, are better on their own textures. Adding an image to a page already on the GPU uploads only that image's area, so atlases can grow during play; the first image of a new page uploads the whole page.
 
+The GPU may still be drawing earlier frames from a page, and writing into such a page makes tile-based GPUs copy it whole. New images therefore go on pages no frame in flight reads, or on a new page; `AtlasMemory::idle_free_bytes` is the room they can take now. An atlas whose images come and go during play, with pages freed whole to stay within a budget, can ask for smaller pages with `Renderer::create_atlas_with(AtlasConfig { page_size })`: each page then frees less at a time and costs less to copy.
+
 The checked example uses `use engine::prelude::*;`. Functions receiving
 `FrameContext`, layers or handles run inside an initialized game callback; the
 parameters identify setup supplied by the caller.
@@ -53,6 +55,8 @@ pub fn leave_level(ctx: &mut FrameContext<'_>, pictures: LevelPictures) -> anyho
 <!-- END COMPILED: reference-atlas -->
 
 <!-- API: engine::Atlas -->
+
+<!-- API: engine::AtlasConfig -->
 
 <!-- API: engine::AtlasMemory -->
 

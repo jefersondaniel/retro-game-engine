@@ -2190,7 +2190,7 @@
       "kind": "struct",
       "signature": "struct Atlas",
       "docs": "A group of images the engine packs into shared textures and frees\ntogether, such as one level's, one screen's or one character's pictures.",
-      "source": "crates/engine-core/src/renderer/atlas.rs#L61",
+      "source": "crates/engine-core/src/renderer/atlas.rs#L65",
       "dependency": false,
       "members": [
         {
@@ -2200,7 +2200,7 @@
           "kind": "function",
           "signature": "fn debug_id(self) -> u64",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/atlas.rs#L66",
+          "source": "crates/engine-core/src/renderer/atlas.rs#L70",
           "links": {}
         },
         {
@@ -2210,7 +2210,7 @@
           "kind": "trait_function",
           "signature": "fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/atlas.rs#L76",
+          "source": "crates/engine-core/src/renderer/atlas.rs#L80",
           "links": {}
         }
       ],
@@ -2370,6 +2370,117 @@
         "wasm"
       ]
     },
+    "engine::AtlasConfig": {
+      "hidden": false,
+      "symbol": "engine::AtlasConfig",
+      "kind": "struct",
+      "signature": "struct AtlasConfig",
+      "docs": "How an atlas lays out its pages.",
+      "source": "crates/engine-core/src/renderer/atlas.rs#L100",
+      "dependency": false,
+      "members": [
+        {
+          "hidden": false,
+          "impl_context": "impl engine::AtlasConfig",
+          "symbol": "engine::AtlasConfig::DEFAULT_PAGE_SIZE",
+          "kind": "assoc_const",
+          "signature": "const DEFAULT_PAGE_SIZE: u32 = ATLAS_PAGE_SIZE",
+          "docs": "The page side `create_atlas` uses, and the largest an atlas may ask\nfor: 2048 texels.",
+          "source": "crates/engine-core/src/renderer/atlas.rs#L115",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::AtlasConfig",
+          "symbol": "engine::AtlasConfig::SMALLEST_PAGE_SIZE",
+          "kind": "assoc_const",
+          "signature": "const SMALLEST_PAGE_SIZE: u32 = 256",
+          "docs": "The smallest page side an atlas may ask for: 256 texels.",
+          "source": "crates/engine-core/src/renderer/atlas.rs#L117",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::AtlasConfig::field::page_size",
+          "kind": "field",
+          "signature": "page_size: u32",
+          "docs": "Texels on a side of each page, a power of two from\n`AtlasConfig::SMALLEST_PAGE_SIZE` to `AtlasConfig::DEFAULT_PAGE_SIZE`\n(fewer when the GPU's textures can't be that large). Images larger\nthan a page get a texture of their own. Larger pages batch more\nsprites in one draw; smaller ones free less at a time and cost less\nwhen a page must be copied. An atlas whose images come and go during\nplay, pages freed whole to keep it within a budget, may want smaller\npages (ADR 0071).",
+          "source": "crates/engine-core/src/renderer/atlas.rs#L109",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl core::default::Default for engine::AtlasConfig",
+          "symbol": "engine::AtlasConfig::impl::core::default::Default::default",
+          "kind": "trait_function",
+          "signature": "fn default() -> Self",
+          "docs": "",
+          "source": "crates/engine-core/src/renderer/atlas.rs#L121",
+          "links": {}
+        }
+      ],
+      "trait_impls": [
+        "impl core::clone::Clone for engine::AtlasConfig",
+        "impl core::cmp::Eq for engine::AtlasConfig",
+        "impl core::cmp::PartialEq for engine::AtlasConfig",
+        "impl core::default::Default for engine::AtlasConfig",
+        "impl core::fmt::Debug for engine::AtlasConfig",
+        "impl core::marker::Copy for engine::AtlasConfig",
+        "impl core::marker::Send for engine::AtlasConfig",
+        "impl core::marker::Sync for engine::AtlasConfig",
+        "impl core::marker::Unpin for engine::AtlasConfig",
+        "impl core::panic::RefUnwindSafe for engine::AtlasConfig",
+        "impl core::panic::UnwindSafe for engine::AtlasConfig",
+        "impl<Q, K> equivalent::Equivalent<K> for Q where Q: core::cmp::Eq + ?core::marker::Sized, K: core::borrow::Borrow<Q> + ?core::marker::Sized",
+        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>",
+        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>",
+        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>",
+        "impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone",
+        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized",
+        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized",
+        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized",
+        "impl<T> core::convert::From<T> for T"
+      ],
+      "trait_symbols": {
+        "impl core::clone::Clone for engine::AtlasConfig": "core::clone::Clone",
+        "impl core::cmp::Eq for engine::AtlasConfig": "core::cmp::Eq",
+        "impl core::cmp::PartialEq for engine::AtlasConfig": "core::cmp::PartialEq",
+        "impl core::default::Default for engine::AtlasConfig": "core::default::Default",
+        "impl core::fmt::Debug for engine::AtlasConfig": "core::fmt::Debug",
+        "impl core::marker::Copy for engine::AtlasConfig": "core::marker::Copy",
+        "impl core::marker::Send for engine::AtlasConfig": "core::marker::Send",
+        "impl core::marker::Sync for engine::AtlasConfig": "core::marker::Sync",
+        "impl core::marker::Unpin for engine::AtlasConfig": "core::marker::Unpin",
+        "impl core::panic::RefUnwindSafe for engine::AtlasConfig": "core::panic::RefUnwindSafe",
+        "impl core::panic::UnwindSafe for engine::AtlasConfig": "core::panic::UnwindSafe",
+        "impl<Q, K> equivalent::Equivalent<K> for Q where Q: core::cmp::Eq + ?core::marker::Sized, K: core::borrow::Borrow<Q> + ?core::marker::Sized": "equivalent::Equivalent",
+        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>": "core::convert::Into",
+        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>": "core::convert::TryFrom",
+        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>": "core::convert::TryInto",
+        "impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone": "alloc::borrow::ToOwned",
+        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized": "core::any::Any",
+        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized": "core::borrow::Borrow",
+        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized": "core::borrow::BorrowMut",
+        "impl<T> core::convert::From<T> for T": "core::convert::From"
+      },
+      "compiler_trait_exclusions": {
+        "impl core::clone::TrivialClone for engine::AtlasConfig": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::Freeze for engine::AtlasConfig": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::StructuralPartialEq for engine::AtlasConfig": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::UnsafeUnpin for engine::AtlasConfig": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::asserting::Printable for T where T: core::marker::Copy + core::fmt::Debug": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::clone::CloneToUninit for T where T: core::clone::Clone": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::io::size_hint::SizeHint for T where T: ?core::marker::Sized": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::mem::SizedTypeProperties for T": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference."
+      },
+      "aliases": [],
+      "availability": [
+        "libretro",
+        "native",
+        "wasm"
+      ]
+    },
     "engine::AtlasMemory": {
       "hidden": false,
       "symbol": "engine::AtlasMemory",
@@ -2387,6 +2498,16 @@
           "signature": "cell_bytes: u64",
           "docs": "Bytes of the page cells its images take, each with its one-texel\ngutter and its shelf's spare rows. What `page_bytes` holds beyond this\nis free for more images.",
           "source": "crates/engine-core/src/renderer/atlas.rs#L46",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::AtlasMemory::field::idle_free_bytes",
+          "kind": "field",
+          "signature": "idle_free_bytes: u64",
+          "docs": "The free bytes of the pages no submitted frame may still be reading:\nroom an image can take now without the GPU copying a page (ADR 0071).\nBusy pages' free bytes are in `page_bytes` but not here.",
+          "source": "crates/engine-core/src/renderer/atlas.rs#L52",
           "links": {}
         },
         {
@@ -2416,7 +2537,7 @@
           "kind": "function",
           "signature": "fn total_bytes(&self) -> u64",
           "docs": "Every byte the atlas takes: its pages and its standalone images.",
-          "source": "crates/engine-core/src/renderer/atlas.rs#L53",
+          "source": "crates/engine-core/src/renderer/atlas.rs#L57",
           "links": {}
         }
       ],
@@ -9940,6 +10061,187 @@
         "wasm"
       ]
     },
+    "engine::GpuCompletion": {
+      "hidden": false,
+      "symbol": "engine::GpuCompletion",
+      "kind": "struct",
+      "signature": "struct GpuCompletion",
+      "docs": "Every submission of `context` up to `finished_through` is known finished.",
+      "source": "crates/engine-core/src/renderer/gpu_uses.rs#L39",
+      "dependency": false,
+      "members": [
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::GpuCompletion::field::context",
+          "kind": "field",
+          "signature": "context: u64",
+          "docs": "",
+          "source": "crates/engine-core/src/renderer/gpu_uses.rs#L40",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::GpuCompletion::field::finished_through",
+          "kind": "field",
+          "signature": "finished_through: u64",
+          "docs": "",
+          "source": "crates/engine-core/src/renderer/gpu_uses.rs#L41",
+          "links": {}
+        }
+      ],
+      "trait_impls": [
+        "impl core::clone::Clone for engine::GpuCompletion",
+        "impl core::cmp::Eq for engine::GpuCompletion",
+        "impl core::cmp::PartialEq for engine::GpuCompletion",
+        "impl core::fmt::Debug for engine::GpuCompletion",
+        "impl core::marker::Copy for engine::GpuCompletion",
+        "impl core::marker::Send for engine::GpuCompletion",
+        "impl core::marker::Sync for engine::GpuCompletion",
+        "impl core::marker::Unpin for engine::GpuCompletion",
+        "impl core::panic::RefUnwindSafe for engine::GpuCompletion",
+        "impl core::panic::UnwindSafe for engine::GpuCompletion",
+        "impl<Q, K> equivalent::Equivalent<K> for Q where Q: core::cmp::Eq + ?core::marker::Sized, K: core::borrow::Borrow<Q> + ?core::marker::Sized",
+        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>",
+        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>",
+        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>",
+        "impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone",
+        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized",
+        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized",
+        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized",
+        "impl<T> core::convert::From<T> for T"
+      ],
+      "trait_symbols": {
+        "impl core::clone::Clone for engine::GpuCompletion": "core::clone::Clone",
+        "impl core::cmp::Eq for engine::GpuCompletion": "core::cmp::Eq",
+        "impl core::cmp::PartialEq for engine::GpuCompletion": "core::cmp::PartialEq",
+        "impl core::fmt::Debug for engine::GpuCompletion": "core::fmt::Debug",
+        "impl core::marker::Copy for engine::GpuCompletion": "core::marker::Copy",
+        "impl core::marker::Send for engine::GpuCompletion": "core::marker::Send",
+        "impl core::marker::Sync for engine::GpuCompletion": "core::marker::Sync",
+        "impl core::marker::Unpin for engine::GpuCompletion": "core::marker::Unpin",
+        "impl core::panic::RefUnwindSafe for engine::GpuCompletion": "core::panic::RefUnwindSafe",
+        "impl core::panic::UnwindSafe for engine::GpuCompletion": "core::panic::UnwindSafe",
+        "impl<Q, K> equivalent::Equivalent<K> for Q where Q: core::cmp::Eq + ?core::marker::Sized, K: core::borrow::Borrow<Q> + ?core::marker::Sized": "equivalent::Equivalent",
+        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>": "core::convert::Into",
+        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>": "core::convert::TryFrom",
+        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>": "core::convert::TryInto",
+        "impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone": "alloc::borrow::ToOwned",
+        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized": "core::any::Any",
+        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized": "core::borrow::Borrow",
+        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized": "core::borrow::BorrowMut",
+        "impl<T> core::convert::From<T> for T": "core::convert::From"
+      },
+      "compiler_trait_exclusions": {
+        "impl core::clone::TrivialClone for engine::GpuCompletion": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::Freeze for engine::GpuCompletion": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::StructuralPartialEq for engine::GpuCompletion": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::UnsafeUnpin for engine::GpuCompletion": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::asserting::Printable for T where T: core::marker::Copy + core::fmt::Debug": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::clone::CloneToUninit for T where T: core::clone::Clone": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::io::size_hint::SizeHint for T where T: ?core::marker::Sized": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::mem::SizedTypeProperties for T": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference."
+      },
+      "aliases": [],
+      "availability": [
+        "libretro",
+        "native",
+        "wasm"
+      ]
+    },
+    "engine::GpuSubmission": {
+      "hidden": false,
+      "symbol": "engine::GpuSubmission",
+      "kind": "struct",
+      "signature": "struct GpuSubmission<'a>",
+      "docs": "One submission a host made: a serial that grows with every submission\nof `context`, and the ids of the textures its draws may sample (listing\nmore than were drawn is safe).",
+      "source": "crates/engine-core/src/renderer/gpu_uses.rs#L31",
+      "dependency": false,
+      "members": [
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::GpuSubmission::field::context",
+          "kind": "field",
+          "signature": "context: u64",
+          "docs": "",
+          "source": "crates/engine-core/src/renderer/gpu_uses.rs#L32",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::GpuSubmission::field::serial",
+          "kind": "field",
+          "signature": "serial: u64",
+          "docs": "",
+          "source": "crates/engine-core/src/renderer/gpu_uses.rs#L33",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::GpuSubmission::field::textures",
+          "kind": "field",
+          "signature": "textures: &'a [u64]",
+          "docs": "",
+          "source": "crates/engine-core/src/renderer/gpu_uses.rs#L34",
+          "links": {}
+        }
+      ],
+      "trait_impls": [
+        "impl<'a> core::clone::Clone for engine::GpuSubmission<'a>",
+        "impl<'a> core::fmt::Debug for engine::GpuSubmission<'a>",
+        "impl<'a> core::marker::Copy for engine::GpuSubmission<'a>",
+        "impl<'a> core::marker::Send for engine::GpuSubmission<'a>",
+        "impl<'a> core::marker::Sync for engine::GpuSubmission<'a>",
+        "impl<'a> core::marker::Unpin for engine::GpuSubmission<'a>",
+        "impl<'a> core::panic::RefUnwindSafe for engine::GpuSubmission<'a>",
+        "impl<'a> core::panic::UnwindSafe for engine::GpuSubmission<'a>",
+        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>",
+        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>",
+        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>",
+        "impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone",
+        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized",
+        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized",
+        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized",
+        "impl<T> core::convert::From<T> for T"
+      ],
+      "trait_symbols": {
+        "impl<'a> core::clone::Clone for engine::GpuSubmission<'a>": "core::clone::Clone",
+        "impl<'a> core::fmt::Debug for engine::GpuSubmission<'a>": "core::fmt::Debug",
+        "impl<'a> core::marker::Copy for engine::GpuSubmission<'a>": "core::marker::Copy",
+        "impl<'a> core::marker::Send for engine::GpuSubmission<'a>": "core::marker::Send",
+        "impl<'a> core::marker::Sync for engine::GpuSubmission<'a>": "core::marker::Sync",
+        "impl<'a> core::marker::Unpin for engine::GpuSubmission<'a>": "core::marker::Unpin",
+        "impl<'a> core::panic::RefUnwindSafe for engine::GpuSubmission<'a>": "core::panic::RefUnwindSafe",
+        "impl<'a> core::panic::UnwindSafe for engine::GpuSubmission<'a>": "core::panic::UnwindSafe",
+        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>": "core::convert::Into",
+        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>": "core::convert::TryFrom",
+        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>": "core::convert::TryInto",
+        "impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone": "alloc::borrow::ToOwned",
+        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized": "core::any::Any",
+        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized": "core::borrow::Borrow",
+        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized": "core::borrow::BorrowMut",
+        "impl<T> core::convert::From<T> for T": "core::convert::From"
+      },
+      "compiler_trait_exclusions": {
+        "impl<'a> core::clone::TrivialClone for engine::GpuSubmission<'a>": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<'a> core::marker::Freeze for engine::GpuSubmission<'a>": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<'a> core::marker::UnsafeUnpin for engine::GpuSubmission<'a>": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::asserting::Printable for T where T: core::marker::Copy + core::fmt::Debug": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::clone::CloneToUninit for T where T: core::clone::Clone": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::io::size_hint::SizeHint for T where T: ?core::marker::Sized": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::mem::SizedTypeProperties for T": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference."
+      },
+      "aliases": [],
+      "availability": [
+        "libretro",
+        "native",
+        "wasm"
+      ]
+    },
     "engine::GrayscaleWeights": {
       "hidden": false,
       "symbol": "engine::GrayscaleWeights",
@@ -10196,7 +10498,7 @@
       "kind": "enum",
       "signature": "enum HandleKind",
       "docs": "",
-      "source": "crates/engine-core/src/renderer.rs#L172",
+      "source": "crates/engine-core/src/renderer.rs#L174",
       "dependency": false,
       "members": [
         {
@@ -10206,7 +10508,7 @@
           "kind": "variant",
           "signature": "Atlas",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L180",
+          "source": "crates/engine-core/src/renderer.rs#L182",
           "links": {}
         },
         {
@@ -10216,7 +10518,7 @@
           "kind": "variant",
           "signature": "AudioGroup",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L185",
+          "source": "crates/engine-core/src/renderer.rs#L187",
           "links": {}
         },
         {
@@ -10226,7 +10528,7 @@
           "kind": "variant",
           "signature": "BinaryAsset",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L177",
+          "source": "crates/engine-core/src/renderer.rs#L179",
           "links": {}
         },
         {
@@ -10236,7 +10538,7 @@
           "kind": "variant",
           "signature": "Font",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L175",
+          "source": "crates/engine-core/src/renderer.rs#L177",
           "links": {}
         },
         {
@@ -10246,7 +10548,7 @@
           "kind": "variant",
           "signature": "GenericAsset",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L176",
+          "source": "crates/engine-core/src/renderer.rs#L178",
           "links": {}
         },
         {
@@ -10256,7 +10558,7 @@
           "kind": "variant",
           "signature": "Image",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L173",
+          "source": "crates/engine-core/src/renderer.rs#L175",
           "links": {}
         },
         {
@@ -10266,7 +10568,7 @@
           "kind": "variant",
           "signature": "IndexedImage",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L181",
+          "source": "crates/engine-core/src/renderer.rs#L183",
           "links": {}
         },
         {
@@ -10276,7 +10578,7 @@
           "kind": "variant",
           "signature": "Item",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L184",
+          "source": "crates/engine-core/src/renderer.rs#L186",
           "links": {}
         },
         {
@@ -10286,7 +10588,7 @@
           "kind": "variant",
           "signature": "Layer",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L183",
+          "source": "crates/engine-core/src/renderer.rs#L185",
           "links": {}
         },
         {
@@ -10296,7 +10598,7 @@
           "kind": "variant",
           "signature": "PaletteVariant",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L182",
+          "source": "crates/engine-core/src/renderer.rs#L184",
           "links": {}
         },
         {
@@ -10306,7 +10608,7 @@
           "kind": "variant",
           "signature": "Sound",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L174",
+          "source": "crates/engine-core/src/renderer.rs#L176",
           "links": {}
         },
         {
@@ -10316,7 +10618,7 @@
           "kind": "variant",
           "signature": "SpriteRegion",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L179",
+          "source": "crates/engine-core/src/renderer.rs#L181",
           "links": {}
         },
         {
@@ -10326,7 +10628,7 @@
           "kind": "variant",
           "signature": "SpriteSheet",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L178",
+          "source": "crates/engine-core/src/renderer.rs#L180",
           "links": {}
         }
       ],
@@ -12418,7 +12720,7 @@
       "kind": "struct",
       "signature": "struct ItemId",
       "docs": "",
-      "source": "crates/engine-core/src/renderer.rs#L124",
+      "source": "crates/engine-core/src/renderer.rs#L126",
       "dependency": false,
       "members": [
         {
@@ -12428,7 +12730,7 @@
           "kind": "function",
           "signature": "fn from_raw_for_tests(id: u64) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L136",
+          "source": "crates/engine-core/src/renderer.rs#L138",
           "links": {}
         },
         {
@@ -12438,7 +12740,7 @@
           "kind": "function",
           "signature": "fn raw(self) -> u64",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L127",
+          "source": "crates/engine-core/src/renderer.rs#L129",
           "links": {}
         }
       ],
@@ -14581,7 +14883,7 @@
       "kind": "struct",
       "signature": "struct LayerConfig",
       "docs": "",
-      "source": "crates/engine-core/src/renderer.rs#L145",
+      "source": "crates/engine-core/src/renderer.rs#L147",
       "dependency": false,
       "members": [
         {
@@ -14591,7 +14893,7 @@
           "kind": "field",
           "signature": "priority: i32",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L146",
+          "source": "crates/engine-core/src/renderer.rs#L148",
           "links": {}
         },
         {
@@ -14601,7 +14903,7 @@
           "kind": "trait_function",
           "signature": "fn default() -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L150",
+          "source": "crates/engine-core/src/renderer.rs#L152",
           "links": {}
         }
       ],
@@ -14674,7 +14976,7 @@
       "kind": "struct",
       "signature": "struct LayerId",
       "docs": "",
-      "source": "crates/engine-core/src/renderer.rs#L111",
+      "source": "crates/engine-core/src/renderer.rs#L113",
       "dependency": false,
       "members": [
         {
@@ -14684,7 +14986,7 @@
           "kind": "function",
           "signature": "fn raw(self) -> u64",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L114",
+          "source": "crates/engine-core/src/renderer.rs#L116",
           "links": {}
         }
       ],
@@ -17652,7 +17954,7 @@
       "kind": "struct",
       "signature": "struct PaletteMemory",
       "docs": "What the renderer's palette pages take: every palette variant's palette is\na row of one, shared by every variant with the same palette and mask.\nPages stay once made, so `page_bytes` is the most rows ever used at once,\nrounded up to whole pages (ADR 0070).",
-      "source": "crates/engine-core/src/renderer/palette_rows.rs#L36",
+      "source": "crates/engine-core/src/renderer/palette_rows.rs#L47",
       "dependency": false,
       "members": [
         {
@@ -17662,7 +17964,7 @@
           "kind": "field",
           "signature": "page_bytes: u64",
           "docs": "Bytes of the palette pages.",
-          "source": "crates/engine-core/src/renderer/palette_rows.rs#L38",
+          "source": "crates/engine-core/src/renderer/palette_rows.rs#L49",
           "links": {}
         },
         {
@@ -17672,7 +17974,7 @@
           "kind": "field",
           "signature": "rows_in_use: u32",
           "docs": "Rows some palette variant uses now.",
-          "source": "crates/engine-core/src/renderer/palette_rows.rs#L40",
+          "source": "crates/engine-core/src/renderer/palette_rows.rs#L51",
           "links": {}
         }
       ],
@@ -22004,7 +22306,7 @@
       "kind": "struct",
       "signature": "struct Renderer",
       "docs": "",
-      "source": "crates/engine-core/src/renderer.rs#L189",
+      "source": "crates/engine-core/src/renderer.rs#L191",
       "dependency": false,
       "members": [
         {
@@ -22014,7 +22316,7 @@
           "kind": "function",
           "signature": "fn atlas_memory(&self, atlas: engine::Atlas) -> engine::Result<engine::AtlasMemory>",
           "docs": "What `atlas` takes in memory now, a few sums over its pages. The same\nbytes go to the GPU once its images are drawn.",
-          "source": "crates/engine-core/src/renderer/atlas.rs#L345",
+          "source": "crates/engine-core/src/renderer/atlas.rs#L398",
           "links": {}
         },
         {
@@ -22030,11 +22332,21 @@
         {
           "hidden": false,
           "impl_context": "impl engine::Renderer",
+          "symbol": "engine::Renderer::busy_texture_writes",
+          "kind": "function",
+          "signature": "fn busy_texture_writes(&self) -> u64",
+          "docs": "Writes so far that had to go into a texture a submitted frame may\nstill be reading, so the GPU may have copied it (ADR 0071): atlas,\npalette and glyph pages all count.",
+          "source": "crates/engine-core/src/renderer/resources.rs#L533",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::Renderer",
           "symbol": "engine::Renderer::clear_color",
           "kind": "function",
           "signature": "fn clear_color(&self) -> engine::Color",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L274",
+          "source": "crates/engine-core/src/renderer.rs#L279",
           "links": {}
         },
         {
@@ -22044,7 +22356,7 @@
           "kind": "function",
           "signature": "fn clear_layer_clip(&mut self, layer: engine::LayerId) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L493",
+          "source": "crates/engine-core/src/renderer.rs#L498",
           "links": {}
         },
         {
@@ -22054,7 +22366,7 @@
           "kind": "function",
           "signature": "fn clear_mode(&self) -> engine::ClearMode",
           "docs": "Whether frames start from the clear color or from the frame before.\nStarts as `ClearMode::Always`.",
-          "source": "crates/engine-core/src/renderer.rs#L308",
+          "source": "crates/engine-core/src/renderer.rs#L313",
           "links": {}
         },
         {
@@ -22064,7 +22376,17 @@
           "kind": "function",
           "signature": "fn create_atlas(&mut self) -> engine::Result<engine::Atlas>",
           "docs": "An empty atlas. Its texture pages are made as images are added.",
-          "source": "crates/engine-core/src/renderer/atlas.rs#L96",
+          "source": "crates/engine-core/src/renderer/atlas.rs#L130",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::Renderer",
+          "symbol": "engine::Renderer::create_atlas_with",
+          "kind": "function",
+          "signature": "fn create_atlas_with(&mut self, config: engine::AtlasConfig) -> engine::Result<engine::Atlas>",
+          "docs": "An empty atlas whose pages are laid out as `config` says.",
+          "source": "crates/engine-core/src/renderer/atlas.rs#L135",
           "links": {}
         },
         {
@@ -22074,7 +22396,7 @@
           "kind": "function",
           "signature": "fn create_bitmap_font(&mut self, data: engine::BitmapFontData) -> engine::Result<engine::Font>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/resources.rs#L185",
+          "source": "crates/engine-core/src/renderer/resources.rs#L188",
           "links": {}
         },
         {
@@ -22084,7 +22406,7 @@
           "kind": "function",
           "signature": "fn create_image(&mut self, data: engine::ImageData) -> engine::Result<engine::Image>",
           "docs": "An image with a texture of its own. To draw many small images in few\ndraws, create them in an `Atlas` instead (`create_image_in`).",
-          "source": "crates/engine-core/src/renderer/resources.rs#L48",
+          "source": "crates/engine-core/src/renderer/resources.rs#L49",
           "links": {}
         },
         {
@@ -22094,7 +22416,7 @@
           "kind": "function",
           "signature": "fn create_image_in(&mut self, atlas: engine::Atlas, data: engine::ImageData) -> engine::Result<engine::Image>",
           "docs": "A full-color image packed into `atlas`'s pages, so its sprites batch\nwith the atlas's other images. It is freed with the atlas, or alone\nwith `unload_image`.",
-          "source": "crates/engine-core/src/renderer/atlas.rs#L110",
+          "source": "crates/engine-core/src/renderer/atlas.rs#L158",
           "links": {}
         },
         {
@@ -22104,7 +22426,7 @@
           "kind": "function",
           "signature": "fn create_indexed_image(&mut self, data: engine::IndexedImageData) -> engine::Result<engine::IndexedImage>",
           "docs": "An indexed image with a texture of its own, whatever its size; one\nlarger than the maximum texture size draws as tiles. To batch many\nsmall indexed images, create them in an `Atlas` instead\n(`create_indexed_image_in`, ADR 0043).",
-          "source": "crates/engine-core/src/renderer/resources.rs#L60",
+          "source": "crates/engine-core/src/renderer/resources.rs#L61",
           "links": {}
         },
         {
@@ -22114,7 +22436,7 @@
           "kind": "function",
           "signature": "fn create_indexed_image_in(&mut self, atlas: engine::Atlas, data: engine::IndexedImageData) -> engine::Result<engine::IndexedImage>",
           "docs": "An indexed image packed into `atlas`'s index pages. Sprites of its\npalette variants batch with the atlas's other indexed images, whatever\ntheir palettes.",
-          "source": "crates/engine-core/src/renderer/atlas.rs#L143",
+          "source": "crates/engine-core/src/renderer/atlas.rs#L191",
           "links": {}
         },
         {
@@ -22124,7 +22446,7 @@
           "kind": "function",
           "signature": "fn create_layer(&mut self, config: engine::LayerConfig) -> engine::Result<engine::LayerId>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L419",
+          "source": "crates/engine-core/src/renderer.rs#L424",
           "links": {}
         },
         {
@@ -22174,7 +22496,7 @@
           "kind": "function",
           "signature": "fn create_ttf_font(&mut self, data: engine::TtfFontData) -> engine::Result<engine::Font>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/resources.rs#L179",
+          "source": "crates/engine-core/src/renderer/resources.rs#L182",
           "links": {}
         },
         {
@@ -22184,7 +22506,7 @@
           "kind": "function",
           "signature": "fn destroy_atlas(&mut self, atlas: engine::Atlas) -> engine::Result<()>",
           "docs": "Unload every image in `atlas` (and images still loading into it),\ntheir palette variants and sprite sheets, and the sprites and meshes\nshowing them, then free its pages. Destroying a destroyed or foreign\natlas does nothing.",
-          "source": "crates/engine-core/src/renderer/atlas.rs#L215",
+          "source": "crates/engine-core/src/renderer/atlas.rs#L264",
           "links": {}
         },
         {
@@ -22194,7 +22516,7 @@
           "kind": "function",
           "signature": "fn destroy_item(&mut self, item: engine::ItemId) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/items.rs#L275",
+          "source": "crates/engine-core/src/renderer/items.rs#L277",
           "links": {}
         },
         {
@@ -22204,7 +22526,7 @@
           "kind": "function",
           "signature": "fn destroy_layer(&mut self, layer: engine::LayerId) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L506",
+          "source": "crates/engine-core/src/renderer.rs#L511",
           "links": {}
         },
         {
@@ -22214,7 +22536,7 @@
           "kind": "function",
           "signature": "fn destroy_palette_variant(&mut self, variant: engine::PaletteVariant) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/resources.rs#L423",
+          "source": "crates/engine-core/src/renderer/resources.rs#L427",
           "links": {}
         },
         {
@@ -22224,7 +22546,7 @@
           "kind": "function",
           "signature": "fn destroy_palette_variant_if_unused(&mut self, variant: engine::PaletteVariant) -> engine::Result<bool>",
           "docs": "Destroy `variant` as [`destroy_palette_variant`](Self::destroy_palette_variant)\ndoes, unless a sprite or mesh still draws it. True when it is gone (or\nwas already), false when something draws it, and then nothing changes.",
-          "source": "crates/engine-core/src/renderer/resources.rs#L399",
+          "source": "crates/engine-core/src/renderer/resources.rs#L403",
           "links": {
             "Self::destroy_palette_variant": "engine::Renderer::destroy_palette_variant"
           }
@@ -22256,7 +22578,7 @@
           "kind": "function",
           "signature": "fn font_error(&self, font: engine::Font) -> engine::Result<core::option::Option<alloc::string::String>>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/resources.rs#L247",
+          "source": "crates/engine-core/src/renderer/resources.rs#L251",
           "links": {}
         },
         {
@@ -22276,7 +22598,7 @@
           "kind": "function",
           "signature": "fn font_status(&self, font: engine::Font) -> engine::Result<engine::ResourceStatus>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/resources.rs#L236",
+          "source": "crates/engine-core/src/renderer/resources.rs#L240",
           "links": {}
         },
         {
@@ -22286,7 +22608,7 @@
           "kind": "function",
           "signature": "fn frame_image(&self) -> engine::FrameImage",
           "docs": "Whether cleared frames are drawn into the kept offscreen image too.\nStarts as `FrameImage::WhenNeeded`.",
-          "source": "crates/engine-core/src/renderer.rs#L321",
+          "source": "crates/engine-core/src/renderer.rs#L326",
           "links": {}
         },
         {
@@ -22318,7 +22640,7 @@
           "kind": "function",
           "signature": "fn image_dimensions(&self, image: engine::Image) -> engine::Result<core::option::Option<(u32, u32)>>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/resources.rs#L215",
+          "source": "crates/engine-core/src/renderer/resources.rs#L219",
           "links": {}
         },
         {
@@ -22328,7 +22650,7 @@
           "kind": "function",
           "signature": "fn image_error(&self, image: engine::Image) -> engine::Result<core::option::Option<alloc::string::String>>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/resources.rs#L225",
+          "source": "crates/engine-core/src/renderer/resources.rs#L229",
           "links": {}
         },
         {
@@ -22348,7 +22670,7 @@
           "kind": "function",
           "signature": "fn image_status(&self, image: engine::Image) -> engine::Result<engine::ResourceStatus>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/resources.rs#L204",
+          "source": "crates/engine-core/src/renderer/resources.rs#L208",
           "links": {}
         },
         {
@@ -22368,7 +22690,7 @@
           "kind": "function",
           "signature": "fn max_logical_viewport_size(&self) -> engine::UVec2",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L282",
+          "source": "crates/engine-core/src/renderer.rs#L287",
           "links": {}
         },
         {
@@ -22378,7 +22700,7 @@
           "kind": "function",
           "signature": "fn max_texture_size(&self) -> u32",
           "docs": "The largest texture side the host's GPU accepts. Images larger than\nthis still draw, as tiles (ADR 0030); games that pack or split their\nown images can size them from it.",
-          "source": "crates/engine-core/src/renderer.rs#L289",
+          "source": "crates/engine-core/src/renderer.rs#L294",
           "links": {}
         },
         {
@@ -22398,7 +22720,7 @@
           "kind": "function",
           "signature": "fn palette_memory(&self) -> engine::PaletteMemory",
           "docs": "What the palette pages of every palette variant take now (ADR 0070).\nThey belong to the renderer, not to an atlas: every atlas's indexed\nimages draw through them.",
-          "source": "crates/engine-core/src/renderer/palette_rows.rs#L331",
+          "source": "crates/engine-core/src/renderer/palette_rows.rs#L436",
           "links": {}
         },
         {
@@ -22408,7 +22730,7 @@
           "kind": "function",
           "signature": "fn palette_variant(&mut self, source: engine::IndexedImage, palette: engine::Palette, policy: engine::MaskPolicy) -> engine::Result<engine::PaletteVariant>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/resources.rs#L78",
+          "source": "crates/engine-core/src/renderer/resources.rs#L79",
           "links": {}
         },
         {
@@ -22418,7 +22740,7 @@
           "kind": "function",
           "signature": "fn prepare(&mut self) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L538",
+          "source": "crates/engine-core/src/renderer.rs#L543",
           "links": {}
         },
         {
@@ -22428,7 +22750,7 @@
           "kind": "function",
           "signature": "fn present_color(&self) -> engine::PresentColor",
           "docs": "The color change applied to the whole picture as it is shown.\nStarts as `PresentColor::identity()`.",
-          "source": "crates/engine-core/src/renderer.rs#L344",
+          "source": "crates/engine-core/src/renderer.rs#L349",
           "links": {}
         },
         {
@@ -22438,7 +22760,7 @@
           "kind": "function",
           "signature": "fn present_filter(&self) -> engine::PresentFilter",
           "docs": "How hosts scale the offscreen image onto the output. Starts as\n`GameConfig::present_filter`.",
-          "source": "crates/engine-core/src/renderer.rs#L389",
+          "source": "crates/engine-core/src/renderer.rs#L394",
           "links": {}
         },
         {
@@ -22472,7 +22794,7 @@
           "kind": "function",
           "signature": "fn rebuild_gpu_state_from_cpu_mirrors(&mut self) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L542",
+          "source": "crates/engine-core/src/renderer.rs#L547",
           "links": {}
         },
         {
@@ -22492,7 +22814,7 @@
           "kind": "function",
           "signature": "fn render(&mut self) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L546",
+          "source": "crates/engine-core/src/renderer.rs#L551",
           "links": {}
         },
         {
@@ -22502,7 +22824,7 @@
           "kind": "function",
           "signature": "fn render_primitives(&mut self) -> alloc::vec::Vec<engine::RenderPrimitive>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L568",
+          "source": "crates/engine-core/src/renderer.rs#L573",
           "links": {}
         },
         {
@@ -22512,7 +22834,7 @@
           "kind": "function",
           "signature": "fn render_primitives_into(&mut self, primitives: &mut alloc::vec::Vec<engine::RenderPrimitive>)",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L582",
+          "source": "crates/engine-core/src/renderer.rs#L587",
           "links": {}
         },
         {
@@ -22522,7 +22844,7 @@
           "kind": "function",
           "signature": "fn render_quads(&mut self) -> alloc::vec::Vec<engine::RenderQuad>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L556",
+          "source": "crates/engine-core/src/renderer.rs#L561",
           "links": {}
         },
         {
@@ -22532,7 +22854,7 @@
           "kind": "function",
           "signature": "fn render_quads_into(&mut self, quads: &mut alloc::vec::Vec<engine::RenderQuad>)",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L563",
+          "source": "crates/engine-core/src/renderer.rs#L568",
           "links": {}
         },
         {
@@ -22542,7 +22864,7 @@
           "kind": "function",
           "signature": "fn render_resolution(&self) -> engine::RenderResolution",
           "docs": "Where hosts rasterize: at the output's resolution or at the logical\nsize. Starts as `GameConfig::render_resolution`.",
-          "source": "crates/engine-core/src/renderer.rs#L377",
+          "source": "crates/engine-core/src/renderer.rs#L382",
           "links": {}
         },
         {
@@ -22552,7 +22874,7 @@
           "kind": "function",
           "signature": "fn render_sprites(&self) -> alloc::vec::Vec<engine::RenderSprite>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L551",
+          "source": "crates/engine-core/src/renderer.rs#L556",
           "links": {}
         },
         {
@@ -22562,7 +22884,7 @@
           "kind": "function",
           "signature": "fn repeat_frame(&mut self)",
           "docs": "Show the last frame again on the next render instead of drawing it,\nfor a frame in which the game changed nothing: its simulation didn't\nadvance, or it is waiting for uploads. Under `ClearMode::Never`\ndrawing it again would draw over the kept image twice, so translucent\npictures would build up with the display's rate; hosts present the\nkept image as it is, and still upload what was prewarmed. Under\n`ClearMode::Always` hosts draw as usual, which shows the same. It\nholds for one render.",
-          "source": "crates/engine-core/src/renderer.rs#L365",
+          "source": "crates/engine-core/src/renderer.rs#L370",
           "links": {}
         },
         {
@@ -22572,7 +22894,7 @@
           "kind": "function",
           "signature": "fn required_frame_image(&self) -> engine::FrameImage",
           "docs": "The image hosts draw this frame into: `Kept` while frames aren't\ncleared or the picture is shown with a color change, whatever\n`frame_image` says.",
-          "source": "crates/engine-core/src/renderer.rs#L335",
+          "source": "crates/engine-core/src/renderer.rs#L340",
           "links": {}
         },
         {
@@ -22582,7 +22904,7 @@
           "kind": "function",
           "signature": "fn set_clear_color(&mut self, color: engine::Color)",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L302",
+          "source": "crates/engine-core/src/renderer.rs#L307",
           "links": {}
         },
         {
@@ -22592,7 +22914,7 @@
           "kind": "function",
           "signature": "fn set_clear_mode(&mut self, mode: engine::ClearMode)",
           "docs": "Stop or resume clearing, from the next rendered frame. `Never` costs\nan offscreen image and, where the render resolution has none, a copy\nto the output each frame; see `ClearMode::Never`.",
-          "source": "crates/engine-core/src/renderer.rs#L315",
+          "source": "crates/engine-core/src/renderer.rs#L320",
           "links": {}
         },
         {
@@ -22602,7 +22924,7 @@
           "kind": "function",
           "signature": "fn set_frame_image(&mut self, image: engine::FrameImage)",
           "docs": "Ask for every frame to be drawn into the kept image (`Kept`), from\nthe next rendered frame, before a game stops clearing; see\n`FrameImage::Kept` for its cost.",
-          "source": "crates/engine-core/src/renderer.rs#L328",
+          "source": "crates/engine-core/src/renderer.rs#L333",
           "links": {}
         },
         {
@@ -22612,7 +22934,7 @@
           "kind": "function",
           "signature": "fn set_layer_clip(&mut self, layer: engine::LayerId, clip: engine::LayerClip) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L465",
+          "source": "crates/engine-core/src/renderer.rs#L470",
           "links": {}
         },
         {
@@ -22622,7 +22944,7 @@
           "kind": "function",
           "signature": "fn set_layer_color(&mut self, layer: engine::LayerId, color: engine::LayerColor) -> engine::Result<()>",
           "docs": "Apply a color effect to everything on a layer: fade it to black or\nwhite, tint it, or fade it out. Like `set_layer_transform`, this\nchanges a value the graphics chip reads as it draws, so it never\nrebuilds the layer (ADR 0051).",
-          "source": "crates/engine-core/src/renderer.rs#L455",
+          "source": "crates/engine-core/src/renderer.rs#L460",
           "links": {}
         },
         {
@@ -22632,7 +22954,7 @@
           "kind": "function",
           "signature": "fn set_layer_transform(&mut self, layer: engine::LayerId, transform: engine::Transform2D) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L438",
+          "source": "crates/engine-core/src/renderer.rs#L443",
           "links": {}
         },
         {
@@ -22642,7 +22964,7 @@
           "kind": "function",
           "signature": "fn set_layer_visible(&mut self, layer: engine::LayerId, visible: bool) -> engine::Result<()>",
           "docs": "Show or hide every item on a layer without changing the items' own\n`visible`: an item draws when both it and its layer are visible.",
-          "source": "crates/engine-core/src/renderer.rs#L480",
+          "source": "crates/engine-core/src/renderer.rs#L485",
           "links": {}
         },
         {
@@ -22652,7 +22974,7 @@
           "kind": "function",
           "signature": "fn set_logical_viewport(&mut self, viewport: engine::ViewportConfig) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L296",
+          "source": "crates/engine-core/src/renderer.rs#L301",
           "links": {}
         },
         {
@@ -22662,7 +22984,7 @@
           "kind": "function",
           "signature": "fn set_present_color(&mut self, color: engine::PresentColor)",
           "docs": "Change the whole picture as it is shown, from the next rendered\nframe, without changing what was drawn; see `PresentColor`. Where the\nrender resolution has no offscreen image, anything but the identity\ncosts one, and a copy to the output each frame, until the identity\nis back; the image then stays allocated.",
-          "source": "crates/engine-core/src/renderer.rs#L353",
+          "source": "crates/engine-core/src/renderer.rs#L358",
           "links": {}
         },
         {
@@ -22672,7 +22994,7 @@
           "kind": "function",
           "signature": "fn set_present_filter(&mut self, filter: engine::PresentFilter)",
           "docs": "Switch the filter from the next rendered frame.",
-          "source": "crates/engine-core/src/renderer.rs#L394",
+          "source": "crates/engine-core/src/renderer.rs#L399",
           "links": {}
         },
         {
@@ -22682,7 +23004,7 @@
           "kind": "function",
           "signature": "fn set_render_resolution(&mut self, resolution: engine::RenderResolution)",
           "docs": "Switch rasterization from the next rendered frame. Games can offer\nboth as a display option.",
-          "source": "crates/engine-core/src/renderer.rs#L383",
+          "source": "crates/engine-core/src/renderer.rs#L388",
           "links": {}
         },
         {
@@ -22692,7 +23014,7 @@
           "kind": "function",
           "signature": "fn set_text(&mut self, item: engine::ItemId, text: &str) -> engine::Result<()>",
           "docs": "Write `text` in a text item by copying it into the item's own string,\nthe way a Bevy `Text` is changed in place. Once that string has grown\nto a text's length, changing it allocates nothing, which suits a timer\nor a score that changes every second. The item is laid out again only\nwhen the text differs. `update_text` with `TextMutation::text` takes an\nowned `String` instead.",
-          "source": "crates/engine-core/src/renderer/items.rs#L261",
+          "source": "crates/engine-core/src/renderer/items.rs#L263",
           "links": {}
         },
         {
@@ -22702,7 +23024,7 @@
           "kind": "function",
           "signature": "fn set_texture_budget(&mut self, budget: engine::TextureBudget)",
           "docs": "Change the texture budget from the next rendered frame, for example\nto upload faster behind a loading screen and return to the usual\nbudget for play.",
-          "source": "crates/engine-core/src/renderer.rs#L415",
+          "source": "crates/engine-core/src/renderer.rs#L420",
           "links": {}
         },
         {
@@ -22722,7 +23044,7 @@
           "kind": "function",
           "signature": "fn sprite_region_error(&self, region: engine::SpriteRegion) -> engine::Result<core::option::Option<alloc::string::String>>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/resources.rs#L277",
+          "source": "crates/engine-core/src/renderer/resources.rs#L281",
           "links": {}
         },
         {
@@ -22732,7 +23054,7 @@
           "kind": "function",
           "signature": "fn sprite_region_rect(&self, region: engine::SpriteRegion) -> engine::Result<engine::SpriteRegionRect>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/resources.rs#L290",
+          "source": "crates/engine-core/src/renderer/resources.rs#L294",
           "links": {}
         },
         {
@@ -22742,7 +23064,7 @@
           "kind": "function",
           "signature": "fn sprite_region_status(&self, region: engine::SpriteRegion) -> engine::Result<engine::ResourceStatus>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/resources.rs#L263",
+          "source": "crates/engine-core/src/renderer/resources.rs#L267",
           "links": {}
         },
         {
@@ -22764,7 +23086,7 @@
           "kind": "function",
           "signature": "fn sprite_sheet_image(&self, sheet: engine::SpriteSheet) -> engine::Result<engine::Image>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/resources.rs#L256",
+          "source": "crates/engine-core/src/renderer/resources.rs#L260",
           "links": {}
         },
         {
@@ -22784,7 +23106,7 @@
           "kind": "function",
           "signature": "fn texture_budget(&self) -> engine::TextureBudget",
           "docs": "How much texture data the host uploads per frame and keeps on the\nGPU. Starts as `GameConfig::texture_budget`.",
-          "source": "crates/engine-core/src/renderer.rs#L408",
+          "source": "crates/engine-core/src/renderer.rs#L413",
           "links": {}
         },
         {
@@ -22814,7 +23136,7 @@
           "kind": "function",
           "signature": "fn unload_font(&mut self, font: engine::Font) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/resources.rs#L446",
+          "source": "crates/engine-core/src/renderer/resources.rs#L450",
           "links": {}
         },
         {
@@ -22824,7 +23146,7 @@
           "kind": "function",
           "signature": "fn unload_image(&mut self, image: engine::Image) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/resources.rs#L297",
+          "source": "crates/engine-core/src/renderer/resources.rs#L301",
           "links": {}
         },
         {
@@ -22834,7 +23156,7 @@
           "kind": "function",
           "signature": "fn unload_image_if_unused(&mut self, image: engine::Image) -> engine::Result<bool>",
           "docs": "Unload `image` as [`unload_image`](Self::unload_image) does, unless a\nsprite or mesh still draws it, itself or through one of its sprite\nregions; hidden ones count, as showing them draws it again. True when\nit is gone (or was already), false when something draws it, and then\nnothing changes.\n\nA game that frees images during play, such as a cache of animation\nframes under a memory budget, points the items that showed one at\nanother source first. Asking this way, a mistake keeps the image\ninstead of removing what draws it. Nothing is walked to answer, so\nfreeing many images in one frame costs little.",
-          "source": "crates/engine-core/src/renderer/resources.rs#L375",
+          "source": "crates/engine-core/src/renderer/resources.rs#L379",
           "links": {
             "Self::unload_image": "engine::Renderer::unload_image"
           }
@@ -22846,7 +23168,7 @@
           "kind": "function",
           "signature": "fn unload_indexed_image(&mut self, image: engine::IndexedImage) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/resources.rs#L332",
+          "source": "crates/engine-core/src/renderer/resources.rs#L336",
           "links": {}
         },
         {
@@ -22856,7 +23178,7 @@
           "kind": "function",
           "signature": "fn unload_indexed_image_if_unused(&mut self, image: engine::IndexedImage) -> engine::Result<bool>",
           "docs": "Unload `image` as [`unload_indexed_image`](Self::unload_indexed_image)\ndoes, with its palette variants, unless a sprite or mesh still draws\none of them. True when it is gone (or was already), false when\nsomething draws one, and then nothing changes. As\n[`unload_image_if_unused`](Self::unload_image_if_unused).",
-          "source": "crates/engine-core/src/renderer/resources.rs#L388",
+          "source": "crates/engine-core/src/renderer/resources.rs#L392",
           "links": {
             "Self::unload_image_if_unused": "engine::Renderer::unload_image_if_unused",
             "Self::unload_indexed_image": "engine::Renderer::unload_indexed_image"
@@ -22889,7 +23211,7 @@
           "kind": "function",
           "signature": "fn update_palette_variant(&mut self, variant: engine::PaletteVariant, palette: engine::Palette) -> engine::Result<()>",
           "docs": "Give `variant` (and every copy of its handle) a new palette. The\nvariant moves to the new palette's row; other variants that shared\nits old palette keep it.",
-          "source": "crates/engine-core/src/renderer/resources.rs#L135",
+          "source": "crates/engine-core/src/renderer/resources.rs#L136",
           "links": {}
         },
         {
@@ -22909,7 +23231,7 @@
           "kind": "function",
           "signature": "fn update_text(&mut self, item: engine::ItemId, mutation: engine::TextMutation) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/items.rs#L189",
+          "source": "crates/engine-core/src/renderer/items.rs#L190",
           "links": {}
         },
         {
@@ -22919,7 +23241,7 @@
           "kind": "function",
           "signature": "fn viewport(&self) -> engine::ViewportConfig",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L278",
+          "source": "crates/engine-core/src/renderer.rs#L283",
           "links": {}
         }
       ],
@@ -22954,7 +23276,7 @@
         "impl<T> core::convert::From<T> for T": "core::convert::From"
       },
       "compiler_trait_exclusions": {
-        "impl core::marker::Freeze for engine::Renderer": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl !core::marker::Freeze for engine::Renderer": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
         "impl core::marker::UnsafeUnpin for engine::Renderer": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
         "impl<T> core::io::size_hint::SizeHint for T where T: ?core::marker::Sized": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
         "impl<T> core::mem::SizedTypeProperties for T": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference."
@@ -22972,7 +23294,7 @@
       "kind": "struct",
       "signature": "struct RendererBackendCaps",
       "docs": "",
-      "source": "crates/engine-core/src/renderer.rs#L728",
+      "source": "crates/engine-core/src/renderer.rs#L733",
       "dependency": false,
       "members": [
         {
@@ -22982,7 +23304,7 @@
           "kind": "field",
           "signature": "max_logical_viewport_size: engine::UVec2",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L730",
+          "source": "crates/engine-core/src/renderer.rs#L735",
           "links": {}
         },
         {
@@ -22992,7 +23314,7 @@
           "kind": "field",
           "signature": "max_texture_size: engine::UVec2",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L729",
+          "source": "crates/engine-core/src/renderer.rs#L734",
           "links": {}
         },
         {
@@ -23002,7 +23324,7 @@
           "kind": "trait_function",
           "signature": "fn default() -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L734",
+          "source": "crates/engine-core/src/renderer.rs#L739",
           "links": {}
         }
       ],
@@ -23075,7 +23397,7 @@
       "kind": "struct",
       "signature": "struct RendererConfig",
       "docs": "",
-      "source": "crates/engine-core/src/renderer.rs#L711",
+      "source": "crates/engine-core/src/renderer.rs#L716",
       "dependency": false,
       "members": [
         {
@@ -23085,7 +23407,7 @@
           "kind": "field",
           "signature": "backend_caps: engine::RendererBackendCaps",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L714",
+          "source": "crates/engine-core/src/renderer.rs#L719",
           "links": {}
         },
         {
@@ -23095,7 +23417,7 @@
           "kind": "field",
           "signature": "clear_color: engine::Color",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L713",
+          "source": "crates/engine-core/src/renderer.rs#L718",
           "links": {}
         },
         {
@@ -23105,7 +23427,7 @@
           "kind": "field",
           "signature": "viewport: engine::ViewportConfig",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L712",
+          "source": "crates/engine-core/src/renderer.rs#L717",
           "links": {}
         },
         {
@@ -23115,7 +23437,7 @@
           "kind": "trait_function",
           "signature": "fn default() -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L718",
+          "source": "crates/engine-core/src/renderer.rs#L723",
           "links": {}
         }
       ],
@@ -23290,7 +23612,7 @@
       "kind": "enum",
       "signature": "enum ResourceStatus",
       "docs": "",
-      "source": "crates/engine-core/src/renderer.rs#L156",
+      "source": "crates/engine-core/src/renderer.rs#L158",
       "dependency": false,
       "members": [
         {
@@ -23300,7 +23622,7 @@
           "kind": "variant",
           "signature": "Failed",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L160",
+          "source": "crates/engine-core/src/renderer.rs#L162",
           "links": {}
         },
         {
@@ -23310,7 +23632,7 @@
           "kind": "variant",
           "signature": "Installing",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L158",
+          "source": "crates/engine-core/src/renderer.rs#L160",
           "links": {}
         },
         {
@@ -23320,7 +23642,7 @@
           "kind": "variant",
           "signature": "Loading",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L157",
+          "source": "crates/engine-core/src/renderer.rs#L159",
           "links": {}
         },
         {
@@ -23330,7 +23652,7 @@
           "kind": "variant",
           "signature": "Ready",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L159",
+          "source": "crates/engine-core/src/renderer.rs#L161",
           "links": {}
         },
         {
@@ -23340,7 +23662,7 @@
           "kind": "variant",
           "signature": "Stale",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L161",
+          "source": "crates/engine-core/src/renderer.rs#L163",
           "links": {}
         }
       ],
@@ -25493,7 +25815,7 @@
       "kind": "struct",
       "signature": "struct StaleHandle",
       "docs": "",
-      "source": "crates/engine-core/src/renderer.rs#L166",
+      "source": "crates/engine-core/src/renderer.rs#L168",
       "dependency": false,
       "members": [
         {
@@ -25503,7 +25825,7 @@
           "kind": "field",
           "signature": "id: u64",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L168",
+          "source": "crates/engine-core/src/renderer.rs#L170",
           "links": {}
         },
         {
@@ -25513,7 +25835,7 @@
           "kind": "field",
           "signature": "kind: engine::HandleKind",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L167",
+          "source": "crates/engine-core/src/renderer.rs#L169",
           "links": {}
         }
       ],
@@ -30444,7 +30766,7 @@
       "kind": "struct",
       "signature": "struct GameAdapter<G: engine::Game>",
       "docs": "",
-      "source": "crates/engine-core/src/host.rs#L361",
+      "source": "crates/engine-core/src/host.rs#L377",
       "dependency": false,
       "members": [
         {
@@ -30454,7 +30776,7 @@
           "kind": "function",
           "signature": "fn game(&self) -> &G",
           "docs": "",
-          "source": "crates/engine-core/src/host.rs#L370",
+          "source": "crates/engine-core/src/host.rs#L386",
           "links": {}
         },
         {
@@ -30464,7 +30786,7 @@
           "kind": "function",
           "signature": "fn game_mut(&mut self) -> &mut G",
           "docs": "",
-          "source": "crates/engine-core/src/host.rs#L374",
+          "source": "crates/engine-core/src/host.rs#L390",
           "links": {}
         },
         {
@@ -30474,7 +30796,7 @@
           "kind": "trait_function",
           "signature": "fn frame(&mut self, ctx: &mut engine::FrameContext<'_>) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/host.rs#L380",
+          "source": "crates/engine-core/src/host.rs#L396",
           "links": {}
         },
         {
@@ -30484,7 +30806,7 @@
           "kind": "trait_function",
           "signature": "fn on_graphics_reset(&mut self, ctx: &mut engine::FrameContext<'_>) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/host.rs#L384",
+          "source": "crates/engine-core/src/host.rs#L400",
           "links": {}
         },
         {
@@ -30494,7 +30816,7 @@
           "kind": "function",
           "signature": "fn new(ctx: &mut engine::FrameContext<'_>) -> engine::Result<Self>",
           "docs": "",
-          "source": "crates/engine-core/src/host.rs#L366",
+          "source": "crates/engine-core/src/host.rs#L382",
           "links": {}
         }
       ],
@@ -30518,7 +30840,7 @@
       "kind": "trait",
       "signature": "trait HostAdapter",
       "docs": "",
-      "source": "crates/engine-core/src/host.rs#L355",
+      "source": "crates/engine-core/src/host.rs#L371",
       "dependency": false,
       "members": [
         {
@@ -30528,7 +30850,7 @@
           "kind": "function",
           "signature": "fn frame(&mut self, ctx: &mut engine::FrameContext<'_>) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/host.rs#L356",
+          "source": "crates/engine-core/src/host.rs#L372",
           "links": {}
         },
         {
@@ -30538,7 +30860,7 @@
           "kind": "function",
           "signature": "fn on_graphics_reset(&mut self, ctx: &mut engine::FrameContext<'_>) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/host.rs#L357",
+          "source": "crates/engine-core/src/host.rs#L373",
           "links": {}
         }
       ],
@@ -31884,7 +32206,7 @@
       "kind": "function",
       "signature": "fn begin_render_frame(renderer: &mut engine::Renderer, context: engine::host::RendererOutputContext, runs: &mut alloc::vec::Vec<engine::host::RenderRun>)",
       "docs": "Start a frame of run-by-run extraction (ADR 0044): rebuild the draw order\nif needed, prepare text glyphs, and list the frame's runs in draw order.\nHosts compare each run's key and stamp with what they cached, call\n`extract_run_into` for runs that changed, then `extract_prewarm_into`.",
-      "source": "crates/engine-core/src/host.rs#L291",
+      "source": "crates/engine-core/src/host.rs#L307",
       "dependency": false,
       "members": [],
       "trait_impls": [],
@@ -32116,7 +32438,7 @@
       "kind": "function",
       "signature": "fn extract_prewarm_into(renderer: &mut engine::Renderer, primitives: &mut alloc::vec::Vec<engine::RenderPrimitive>)",
       "docs": "Append this frame's prewarm requests as upload-only primitives\n(ADR 0033); call after every run, so real draws get the upload budget\nfirst.",
-      "source": "crates/engine-core/src/host.rs#L316",
+      "source": "crates/engine-core/src/host.rs#L332",
       "dependency": false,
       "members": [],
       "trait_impls": [],
@@ -32135,7 +32457,7 @@
       "kind": "function",
       "signature": "fn extract_render_primitives_into(renderer: &mut engine::Renderer, context: engine::host::RendererOutputContext, scratch: &mut engine::host::RenderPrimitiveScratch)",
       "docs": "Extracts ordered render primitives into host-owned scratch storage, with\nevery layer transform baked into positions.\n\nThis clears previous scratch elements before filling and retains allocation\ncapacity for reuse. Extraction may perform bounded TTF glyph preparation\nbefore primitive emission, so host renderers should treat this as\nrender-phase work and clear scratch contents after consuming the slice.",
-      "source": "crates/engine-core/src/host.rs#L328",
+      "source": "crates/engine-core/src/host.rs#L344",
       "dependency": false,
       "members": [],
       "trait_impls": [],
@@ -32154,7 +32476,7 @@
       "kind": "function",
       "signature": "fn extract_run_into(renderer: &mut engine::Renderer, index: usize, context: engine::host::RendererOutputContext, primitives: &mut alloc::vec::Vec<engine::RenderPrimitive>) -> engine::host::RunExtraction",
       "docs": "Append run `index` of the last `begin_render_frame` list to `primitives`\n(which this does not clear), culled (ADR 0046), and return the transform\nhosts apply to its positions on the GPU and how many items it culled.",
-      "source": "crates/engine-core/src/host.rs#L303",
+      "source": "crates/engine-core/src/host.rs#L319",
       "dependency": false,
       "members": [],
       "trait_impls": [],
@@ -32669,6 +32991,44 @@
         "wasm"
       ]
     },
+    "engine::host::record_gpu_completion": {
+      "hidden": true,
+      "symbol": "engine::host::record_gpu_completion",
+      "kind": "function",
+      "signature": "fn record_gpu_completion(renderer: &mut engine::Renderer, completion: engine::GpuCompletion)",
+      "docs": "Report the submissions the host's GPU is known to have finished, from\nits fences. Hosts without fences never call it (ADR 0071).",
+      "source": "crates/engine-core/src/host.rs#L289",
+      "dependency": false,
+      "members": [],
+      "trait_impls": [],
+      "trait_symbols": {},
+      "compiler_trait_exclusions": {},
+      "aliases": [],
+      "availability": [
+        "libretro",
+        "native",
+        "wasm"
+      ]
+    },
+    "engine::host::record_gpu_submission": {
+      "hidden": true,
+      "symbol": "engine::host::record_gpu_submission",
+      "kind": "function",
+      "signature": "fn record_gpu_submission(renderer: &mut engine::Renderer, submission: &engine::GpuSubmission<'_>)",
+      "docs": "Report a submission the host made, with the ids of every texture its\ndraws may sample, including the draws of a submission that failed part\nway (ADR 0071). Pages that take new texels avoid those textures until the\nsubmission is known finished.",
+      "source": "crates/engine-core/src/host.rs#L282",
+      "dependency": false,
+      "members": [],
+      "trait_impls": [],
+      "trait_symbols": {},
+      "compiler_trait_exclusions": {},
+      "aliases": [],
+      "availability": [
+        "libretro",
+        "native",
+        "wasm"
+      ]
+    },
     "engine::host::refresh_renderer_backend_caps_for_reset": {
       "hidden": true,
       "symbol": "engine::host::refresh_renderer_backend_caps_for_reset",
@@ -32694,7 +33054,7 @@
       "kind": "function",
       "signature": "fn render_primitives_for_host(renderer: &mut engine::Renderer, context: engine::host::RendererOutputContext) -> alloc::vec::Vec<engine::RenderPrimitive>",
       "docs": "Allocating convenience wrapper for tests and transitional host code.\n\nHost render loops should own `RenderPrimitiveScratch` and call\n`extract_render_primitives_into` instead.",
-      "source": "crates/engine-core/src/host.rs#L345",
+      "source": "crates/engine-core/src/host.rs#L361",
       "dependency": false,
       "members": [],
       "trait_impls": [],
@@ -33458,7 +33818,7 @@
       "kind": "function",
       "signature": "fn take_repeat_request(renderer: &mut engine::Renderer) -> bool",
       "docs": "Whether the game asked this render to show the last frame again\n(`Renderer::repeat_frame`), clearing the request. Hosts honour it only\nwhile frames aren't cleared and their kept image holds the last frame\n(ADR 0060); every render takes it, so it never outlives one.",
-      "source": "crates/engine-core/src/host.rs#L282",
+      "source": "crates/engine-core/src/host.rs#L298",
       "dependency": false,
       "members": [],
       "trait_impls": [],

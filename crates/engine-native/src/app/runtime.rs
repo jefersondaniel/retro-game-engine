@@ -585,6 +585,8 @@ impl<G: Game> NativeRuntime<G> {
                 frame_step.frame
             )
         })?;
+        // Images placed from here on may go on pages the GPU finished with.
+        self.gl.poll_gpu_completion(&mut self.renderer);
         self.assets
             .prepare_renderer(&mut self.renderer)
             .with_context(|| {

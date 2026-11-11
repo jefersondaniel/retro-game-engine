@@ -15,6 +15,14 @@
 //! must: a frame may come late, but never without a sprite it draws (ADR
 //! 0069). Only prewarm requests, upload-only batches after the drawn ones,
 //! wait for what the budget has left, so only their uses are ever deferred.
+//!
+//! A texture's upload goes before its first use in the frame, carrying the
+//! newest revision any use of it wants (ADR 0071). A draw kept from an
+//! earlier frame may want an older revision than a later draw does; were the
+//! upload placed at the later draw, the frame would sample the texture and
+//! then write into it, which tile-based GPUs pay for with a copy of the whole
+//! texture. A drawn use makes the whole upload required, prewarm texels
+//! included, so none of it waits for a later frame either.
 
 use std::collections::{HashMap, HashSet};
 use std::hash::Hash;
@@ -316,6 +324,9 @@ pub struct TextureResidencyScratch {
     deferred_keys: HashSet<ResidentTextureKey>,
     /// Use ordinals whose draws hosts must skip this frame.
     deferred_uses: HashSet<TextureUseOrdinal>,
+    /// Each texture's first use this frame and the use wanting its newest
+    /// revision (`plan_each_use`).
+    first_uses: HashMap<ResidentTextureKey, FirstUse>,
     pending_frame: Option<DrawableFrameIndex>,
     stats: TextureResidencyStats,
 }
@@ -370,6 +381,7 @@ impl TextureResidencyScratch {
         self.eviction_candidates.clear();
         self.deferred_keys.clear();
         self.deferred_uses.clear();
+        self.first_uses.clear();
         self.pending_frame = None;
         self.stats = TextureResidencyStats::default();
     }
@@ -382,8 +394,19 @@ impl TextureResidencyScratch {
         self.eviction_candidates = Vec::new();
         self.deferred_keys = HashSet::new();
         self.deferred_uses = HashSet::new();
+        self.first_uses = HashMap::new();
         self.pending_frame = None;
         self.stats = TextureResidencyStats::default();
+    }
+
+    /// The engine ids of the textures the planned frame's draws and prewarm
+    /// requests sample, some more than once. Hosts report them with each
+    /// submission (ADR 0071), whether or not it was applied whole: a draw
+    /// that ran before a failure may still be on the GPU.
+    pub fn sampled_texture_ids(&self) -> impl Iterator<Item = u64> + '_ {
+        self.uses
+            .iter()
+            .filter_map(|use_record| use_record.key.identity().engine_id())
     }
 
     pub fn capacities(&self) -> TextureResidencyScratchCapacities {
@@ -413,6 +436,15 @@ struct ResidentTexture {
 
 /// A resident not drawn this frame: when it was last drawn, its bytes, key.
 type EvictionCandidate = (DrawableFrameIndex, u64, ResidentTextureKey);
+
+/// Where a texture is first used in a frame (`index` into the frame's uses),
+/// which use wants its newest revision, and whether a drawn batch uses it.
+#[derive(Debug, Clone, Copy)]
+struct FirstUse {
+    index: usize,
+    newest: usize,
+    drawn: bool,
+}
 
 #[derive(Debug, Clone)]
 struct TextureFrameUse {
@@ -860,8 +892,22 @@ fn plan_each_use(
     allowance: &mut UploadAllowance,
     scratch: &mut TextureResidencyScratch,
 ) -> anyhow::Result<()> {
+    find_first_uses(scratch)?;
     for index in 0..scratch.uses.len() {
-        let use_record = scratch.uses[index].clone();
+        let mut use_record = scratch.uses[index].clone();
+        let first = scratch.first_uses.get(&use_record.key).copied();
+        let is_first = first.is_some_and(|first| first.index == index);
+        if let Some(first) = first.filter(|_| is_first) {
+            // The upload goes here, before the texture's first draw, with
+            // what its newest use wants.
+            let newest = &scratch.uses[first.newest];
+            use_record.revision = newest.revision;
+            use_record.size = newest.size;
+            use_record.upload = newest.upload.clone();
+            if first.drawn {
+                use_record.priority = UploadPriority::Required;
+            }
+        }
         let priority = use_record.priority;
         // A prewarm use of a texture deferred this frame waits with it; a drawn
         // use comes before every prewarm use, so none is deferred before it.
@@ -879,10 +925,11 @@ fn plan_each_use(
                 TextureUploadReason::FirstUse
             }),
             // A draw kept from an earlier frame may want an older revision
-            // than the resident's; the newer one serves it.
+            // than the resident's; the newer one serves it. After its first
+            // use the texture already has the frame's newest revision.
             Some(resident)
                 if !resident.revision.covers(use_record.revision)
-                    || resident.size != use_record.size =>
+                    || (is_first && resident.size != use_record.size) =>
             {
                 Some(TextureUploadReason::RevisionChanged)
             }
@@ -988,6 +1035,35 @@ fn plan_each_use(
             if let Some(resident) = scratch.planned_residents.get_mut(&use_record.key) {
                 resident.sampler = Some(use_record.sampler);
             }
+        }
+    }
+    Ok(())
+}
+
+/// Note, for each texture the frame uses, its first use, the use wanting
+/// its newest revision, and whether a drawn batch uses it.
+fn find_first_uses(scratch: &mut TextureResidencyScratch) -> anyhow::Result<()> {
+    scratch.first_uses.clear();
+    scratch
+        .first_uses
+        .try_reserve(scratch.uses.len())
+        .map_err(|_| GlPlanError::capacity("first texture uses"))?;
+    for (index, use_record) in scratch.uses.iter().enumerate() {
+        let drawn = use_record.priority == UploadPriority::Required;
+        let first = scratch
+            .first_uses
+            .entry(use_record.key)
+            .or_insert(FirstUse {
+                index,
+                newest: index,
+                drawn,
+            });
+        first.drawn |= drawn;
+        if !scratch.uses[first.newest]
+            .revision
+            .covers(use_record.revision)
+        {
+            first.newest = index;
         }
     }
     Ok(())

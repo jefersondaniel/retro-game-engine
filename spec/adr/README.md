@@ -112,3 +112,4 @@ that hold the full history.
 | [0068](0068-atlases-reuse-freed-space-and-free-what-nothing-draws.md) | Atlases reuse freed space, count their memory, and free only what nothing draws | Accepted |
 | [0069](0069-what-a-frame-draws-always-uploads.md) | What a frame draws always uploads; the budget paces prewarm | Accepted |
 | [0070](0070-adding-to-an-atlas-within-a-limit.md) | Adding to an atlas within a limit, and what each page holds | Accepted |
+| [0071](0071-no-writes-into-textures-the-gpu-may-be-reading.md) | No writes into textures the GPU may still be reading | Accepted |

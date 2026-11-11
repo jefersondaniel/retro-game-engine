@@ -11,6 +11,12 @@
 //! frame (ADR 0045).
 //!
 //! Pages stay allocated once created (256 KiB each); freed rows are reused.
+//! A row goes on a page the GPU isn't reading where it can (ADR 0071), as
+//! writing into a page a submitted frame samples makes tile-based GPUs copy
+//! it. When only busy pages have free rows, a new page opens unless
+//! `MOST_BUSY_PAGES_WITH_FREE_ROWS` of them already do: then the row goes on
+//! one of those, and the copy is counted. So there are at most that many
+//! pages more than the rows in use need.
 //! A row's key is the only place the renderer keeps a palette, so each
 //! distinct palette and policy is stored once however many variants use it.
 
@@ -19,12 +25,17 @@ use std::sync::Arc;
 
 use crate::Result;
 
+use super::gpu_uses::GpuUses;
 use super::indexed::{palette_row_texels, MaskPolicy, Palette, PaletteRow};
 use super::primitives::{PalettePageTexture, PALETTE_PAGE_SIZE};
 use super::texture_id::allocate_texture_id;
 use super::{SpriteRegionRect, TextureChanges};
 
 const ROW_BYTES: usize = PALETTE_PAGE_SIZE as usize * 4;
+
+/// Busy pages with free rows before a new row goes on one of them instead
+/// of a new page.
+const MOST_BUSY_PAGES_WITH_FREE_ROWS: usize = 2;
 
 type RowKey = (Palette, MaskPolicy);
 
@@ -66,13 +77,18 @@ impl PaletteRows {
 
     /// The row holding `palette` under `policy`, writing a free row if no
     /// variant uses that palette yet.
-    pub(crate) fn acquire(&mut self, palette: &Palette, policy: MaskPolicy) -> Result<PaletteRow> {
+    pub(crate) fn acquire(
+        &mut self,
+        palette: &Palette,
+        policy: MaskPolicy,
+        uses: &GpuUses,
+    ) -> Result<PaletteRow> {
         match self.find(palette, policy) {
             Some(row) => {
                 self.retain(row);
                 Ok(row)
             }
-            None => self.write(palette, policy),
+            None => self.write(palette, policy, uses),
         }
     }
 
@@ -82,9 +98,14 @@ impl PaletteRows {
     }
 
     /// Take a free row for a palette that has none, with one user.
-    pub(crate) fn write(&mut self, palette: &Palette, policy: MaskPolicy) -> Result<PaletteRow> {
+    pub(crate) fn write(
+        &mut self,
+        palette: &Palette,
+        policy: MaskPolicy,
+        uses: &GpuUses,
+    ) -> Result<PaletteRow> {
         let key = (palette.clone(), policy);
-        let row = match self.free_row() {
+        let row = match self.free_row(uses) {
             Some(row) => row,
             None => {
                 self.pages.push(PalettePage::new()?);
@@ -140,8 +161,10 @@ impl PaletteRows {
         }
     }
 
-    fn free_row(&self) -> Option<PaletteRow> {
-        self.pages.iter().enumerate().find_map(|(page, state)| {
+    /// A free row on a page the GPU isn't reading, else on a busy page when
+    /// `MOST_BUSY_PAGES_WITH_FREE_ROWS` busy pages have one, else `None`.
+    fn free_row(&self, uses: &GpuUses) -> Option<PaletteRow> {
+        let free_in = |page: usize, state: &PalettePage| {
             state
                 .users
                 .iter()
@@ -150,7 +173,24 @@ impl PaletteRows {
                     page: page as u32,
                     row: row as u32,
                 })
-        })
+        };
+        let mut busy_with_free_rows = 0;
+        let mut first_busy = None;
+        for (page, state) in self.pages.iter().enumerate() {
+            let Some(row) = free_in(page, state) else {
+                continue;
+            };
+            if !uses.is_busy(state.texture_id) {
+                return Some(row);
+            }
+            busy_with_free_rows += 1;
+            first_busy.get_or_insert(row);
+        }
+        if busy_with_free_rows < MOST_BUSY_PAGES_WITH_FREE_ROWS {
+            return None;
+        }
+        uses.count_busy_write();
+        first_busy
     }
 }
 
@@ -201,12 +241,45 @@ mod tests {
     }
 
     #[test]
+    fn rows_go_on_a_new_page_rather_than_one_the_gpu_reads_within_a_bound() {
+        let mut rows = PaletteRows::default();
+        let mut uses = GpuUses::default();
+        let mut sampled = Vec::new();
+        for page in 0..MOST_BUSY_PAGES_WITH_FREE_ROWS {
+            let row = rows
+                .acquire(&palette(page as f32 / 8.0), MaskPolicy::Opaque, &uses)
+                .unwrap();
+            assert_eq!(row.page as usize, page, "the pages before are busy");
+            sampled.push(rows.page_texture(row).unwrap().id);
+            uses.record_submission(&crate::renderer::GpuSubmission {
+                context: 1,
+                serial: page as u64 + 1,
+                textures: &sampled,
+            });
+        }
+        let row = rows
+            .acquire(&palette(0.9), MaskPolicy::Opaque, &uses)
+            .unwrap();
+        assert_eq!(rows.page_count(), MOST_BUSY_PAGES_WITH_FREE_ROWS);
+        assert_eq!(row.page, 0);
+        assert_eq!(uses.busy_writes(), 1);
+    }
+
+    #[test]
     fn equal_palettes_share_a_row_and_masks_do_not() {
         let mut rows = PaletteRows::default();
-        let a = rows.acquire(&palette(1.0), MaskPolicy::Opaque).unwrap();
-        let b = rows.acquire(&palette(1.0), MaskPolicy::Opaque).unwrap();
+        let a = rows
+            .acquire(&palette(1.0), MaskPolicy::Opaque, &GpuUses::default())
+            .unwrap();
+        let b = rows
+            .acquire(&palette(1.0), MaskPolicy::Opaque, &GpuUses::default())
+            .unwrap();
         let c = rows
-            .acquire(&palette(1.0), MaskPolicy::Index0Transparent)
+            .acquire(
+                &palette(1.0),
+                MaskPolicy::Index0Transparent,
+                &GpuUses::default(),
+            )
             .unwrap();
         assert_eq!(a, b);
         assert_ne!(a, c);
@@ -224,10 +297,18 @@ mod tests {
         let a = Palette::with_hash(colors(1.0), 7);
         let b = Palette::with_hash(colors(0.5), 7);
         let again = Palette::with_hash(colors(1.0), 7);
-        let a_row = rows.acquire(&a, MaskPolicy::Opaque).unwrap();
-        let b_row = rows.acquire(&b, MaskPolicy::Opaque).unwrap();
+        let a_row = rows
+            .acquire(&a, MaskPolicy::Opaque, &GpuUses::default())
+            .unwrap();
+        let b_row = rows
+            .acquire(&b, MaskPolicy::Opaque, &GpuUses::default())
+            .unwrap();
         assert_ne!(a_row, b_row);
-        assert_eq!(rows.acquire(&again, MaskPolicy::Opaque).unwrap(), a_row);
+        assert_eq!(
+            rows.acquire(&again, MaskPolicy::Opaque, &GpuUses::default())
+                .unwrap(),
+            a_row
+        );
     }
 
     #[test]
@@ -244,14 +325,21 @@ mod tests {
     #[test]
     fn rows_are_reused_only_after_their_last_user_releases_them() {
         let mut rows = PaletteRows::default();
-        let first = rows.acquire(&palette(1.0), MaskPolicy::Opaque).unwrap();
-        rows.acquire(&palette(1.0), MaskPolicy::Opaque).unwrap();
+        let first = rows
+            .acquire(&palette(1.0), MaskPolicy::Opaque, &GpuUses::default())
+            .unwrap();
+        rows.acquire(&palette(1.0), MaskPolicy::Opaque, &GpuUses::default())
+            .unwrap();
         rows.release(first);
-        let other = rows.acquire(&palette(0.5), MaskPolicy::Opaque).unwrap();
+        let other = rows
+            .acquire(&palette(0.5), MaskPolicy::Opaque, &GpuUses::default())
+            .unwrap();
         assert_ne!(other, first, "the first row still has a user");
         rows.release(first);
         let revision = rows.page_texture(first).unwrap().revision;
-        let reused = rows.acquire(&palette(0.25), MaskPolicy::Opaque).unwrap();
+        let reused = rows
+            .acquire(&palette(0.25), MaskPolicy::Opaque, &GpuUses::default())
+            .unwrap();
         assert_eq!(reused, first);
         assert_eq!(rows.page_texture(first).unwrap().revision, revision + 1);
     }
@@ -260,9 +348,14 @@ mod tests {
     fn memory_counts_whole_pages_and_the_rows_in_use() {
         let mut rows = PaletteRows::default();
         assert_eq!(rows.memory(), PaletteMemory::default());
-        let red = rows.acquire(&palette(1.0), MaskPolicy::Opaque).unwrap();
-        let shared = rows.acquire(&palette(1.0), MaskPolicy::Opaque).unwrap();
-        rows.acquire(&palette(0.5), MaskPolicy::Opaque).unwrap();
+        let red = rows
+            .acquire(&palette(1.0), MaskPolicy::Opaque, &GpuUses::default())
+            .unwrap();
+        let shared = rows
+            .acquire(&palette(1.0), MaskPolicy::Opaque, &GpuUses::default())
+            .unwrap();
+        rows.acquire(&palette(0.5), MaskPolicy::Opaque, &GpuUses::default())
+            .unwrap();
         let page = (PALETTE_PAGE_SIZE as usize * ROW_BYTES) as u64;
         assert_eq!(
             rows.memory(),
@@ -281,8 +374,12 @@ mod tests {
     fn a_full_page_opens_another() {
         let mut rows = PaletteRows::default();
         for index in 0..=PALETTE_PAGE_SIZE {
-            rows.acquire(&palette(index as f32 / 512.0), MaskPolicy::Opaque)
-                .unwrap();
+            rows.acquire(
+                &palette(index as f32 / 512.0),
+                MaskPolicy::Opaque,
+                &GpuUses::default(),
+            )
+            .unwrap();
         }
         assert_eq!(rows.page_count(), 2);
     }
@@ -290,9 +387,13 @@ mod tests {
     #[test]
     fn row_writes_are_logged_and_neighbouring_rows_merge() {
         let mut rows = PaletteRows::default();
-        let first = rows.acquire(&palette(1.0), MaskPolicy::Opaque).unwrap();
+        let first = rows
+            .acquire(&palette(1.0), MaskPolicy::Opaque, &GpuUses::default())
+            .unwrap();
         let start = rows.page_texture(first).unwrap().revision;
-        let second = rows.acquire(&palette(0.5), MaskPolicy::Opaque).unwrap();
+        let second = rows
+            .acquire(&palette(0.5), MaskPolicy::Opaque, &GpuUses::default())
+            .unwrap();
         assert_eq!(second.row, first.row + 1);
         let page = rows.page_texture(second).unwrap();
         let regions: Vec<_> = page.changes.since(start - 1).unwrap().collect();
@@ -310,9 +411,13 @@ mod tests {
     #[test]
     fn a_held_snapshot_is_not_mutated() {
         let mut rows = PaletteRows::default();
-        let row = rows.acquire(&palette(1.0), MaskPolicy::Opaque).unwrap();
+        let row = rows
+            .acquire(&palette(1.0), MaskPolicy::Opaque, &GpuUses::default())
+            .unwrap();
         let held = rows.page_texture(row).unwrap();
-        let other = rows.acquire(&palette(0.5), MaskPolicy::Opaque).unwrap();
+        let other = rows
+            .acquire(&palette(0.5), MaskPolicy::Opaque, &GpuUses::default())
+            .unwrap();
         let other_bytes = other.row as usize * ROW_BYTES;
         assert!(held.pixels[other_bytes..other_bytes + 4]
             .iter()

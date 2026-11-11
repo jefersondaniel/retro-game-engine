@@ -526,6 +526,11 @@
       "page": "atlas",
       "family": "Images"
     },
+    "engine::AtlasConfig": {
+      "audience": "game",
+      "page": "atlas",
+      "family": "Images"
+    },
     "engine::AtlasAdmission": {
       "audience": "game",
       "page": "atlas",
@@ -1346,6 +1351,14 @@
       "audience": "game",
       "page": "texture-wrap",
       "family": "Geometry"
+    },
+    "engine::GpuCompletion": {
+      "audience": "host",
+      "reason": "Host GPU submission and fence reports; game callbacks never see them (ADR 0071)."
+    },
+    "engine::GpuSubmission": {
+      "audience": "host",
+      "reason": "Host GPU submission and fence reports; game callbacks never see them (ADR 0071)."
     }
   },
   "members": {
