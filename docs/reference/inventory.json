@@ -10714,7 +10714,7 @@
       "kind": "struct",
       "signature": "struct ImageInstallStats",
       "docs": "",
-      "source": "crates/engine-core/src/renderer/stats.rs#L79",
+      "source": "crates/engine-core/src/renderer/stats.rs#L83",
       "dependency": false,
       "members": [
         {
@@ -10724,7 +10724,7 @@
           "kind": "field",
           "signature": "installed_bytes: u64",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/stats.rs#L81",
+          "source": "crates/engine-core/src/renderer/stats.rs#L85",
           "links": {}
         },
         {
@@ -10734,7 +10734,7 @@
           "kind": "field",
           "signature": "installed_images: u32",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/stats.rs#L80",
+          "source": "crates/engine-core/src/renderer/stats.rs#L84",
           "links": {}
         }
       ],
@@ -21121,7 +21121,7 @@
           "kind": "field",
           "signature": "buffer_uploads: u32",
           "docs": "Number of backend buffer upload actions applied during the render attempt.",
-          "source": "crates/engine-core/src/renderer/stats.rs#L55",
+          "source": "crates/engine-core/src/renderer/stats.rs#L59",
           "links": {}
         },
         {
@@ -21131,7 +21131,7 @@
           "kind": "field",
           "signature": "culled_items: u32",
           "docs": "Items not drawn because nothing of them can show: they lie outside\nthe screen or their clip, or their clips leave nothing (ADR 0046).\nOn layers whose transform the GPU applies, items up to half a screen\nbeyond the edges are still drawn and not counted, so the layer can\nmove without being extracted again. Hidden items are not counted.",
-          "source": "crates/engine-core/src/renderer/stats.rs#L74",
+          "source": "crates/engine-core/src/renderer/stats.rs#L78",
           "links": {}
         },
         {
@@ -21140,7 +21140,7 @@
           "symbol": "engine::RenderStats::field::deferred_texture_uploads",
           "kind": "field",
           "signature": "deferred_texture_uploads: u32",
-          "docs": "Number of textures whose upload was deferred to a later frame by the\nhost's per-frame upload budget, prewarm requests included. Draws\nusing them were skipped. Loading screens should ask\n`Renderer::has_pending_work` instead, which also covers sources still\nloading and requests made this frame.",
+          "docs": "Number of prewarm uploads deferred to a later frame by the per-frame\nupload budget. What a frame draws is never deferred: it uploads that\nframe, over the budget if it must (ADR 0069). Loading screens should ask\n`Renderer::has_pending_work` instead, which also covers sources still\nloading and requests made this frame.",
           "source": "crates/engine-core/src/renderer/stats.rs#L49",
           "links": {}
         },
@@ -21161,7 +21161,7 @@
           "kind": "field",
           "signature": "layers_rebuilt: u32",
           "docs": "Layers built again this frame because an item on them, or a picture\nthey show, changed. Changing one item rebuilds its whole layer;\nmoving the layer itself with `set_layer_transform` does not.",
-          "source": "crates/engine-core/src/renderer/stats.rs#L68",
+          "source": "crates/engine-core/src/renderer/stats.rs#L72",
           "links": {}
         },
         {
@@ -21171,7 +21171,7 @@
           "kind": "field",
           "signature": "layers_reused: u32",
           "docs": "Layers drawn from what an earlier frame built, because nothing on\nthem changed; they cost almost nothing. Layers that share a priority\nwith another layer can count as several parts.",
-          "source": "crates/engine-core/src/renderer/stats.rs#L64",
+          "source": "crates/engine-core/src/renderer/stats.rs#L68",
           "links": {}
         },
         {
@@ -21191,6 +21191,16 @@
           "kind": "field",
           "signature": "resident_texture_bytes: u64",
           "docs": "Bytes of GPU texture memory resident after the render, counted per\nformat (an index texel is one byte). Hosts keep it under a resident\nbudget by evicting the least recently drawn textures (ADR 0030).",
+          "source": "crates/engine-core/src/renderer/stats.rs#L57",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::RenderStats::field::texture_bytes_over_upload_budget",
+          "kind": "field",
+          "signature": "texture_bytes_over_upload_budget: u64",
+          "docs": "Bytes the textures this frame draws uploaded beyond the per-frame\nupload budget, which they may so that nothing drawn is missing. 0 when\nthe budget held them; a frame that went over may have taken longer.",
           "source": "crates/engine-core/src/renderer/stats.rs#L53",
           "links": {}
         },
@@ -21221,7 +21231,7 @@
           "kind": "field",
           "signature": "uploaded_vertex_bytes: u32",
           "docs": "Bytes of shape data (the corners of sprites, letters and meshes)\nsent to the GPU. A layer that changed sends only itself, and layers\nthat did not change send nothing, so this is 0 when nothing changed\nor only layers moved (ADR 0044, ADR 0052).",
-          "source": "crates/engine-core/src/renderer/stats.rs#L60",
+          "source": "crates/engine-core/src/renderer/stats.rs#L64",
           "links": {}
         }
       ],
@@ -21906,8 +21916,8 @@
           "symbol": "engine::Renderer::has_pending_work",
           "kind": "function",
           "signature": "fn has_pending_work(&self) -> bool",
-          "docs": "Whether the renderer is still catching up: an image or font that a\nretained item or a prewarm request uses is still loading, the last render put\noff a texture upload to a later frame (so a draw was skipped), or a\nsource prewarmed this frame has not been uploaded yet. Call it after\nthis frame's [`prewarm`](Self::prewarm) requests; once it is false,\neverything those requests and the visible part of the retained scene\nuse is on the GPU. Items outside the screen are culled and not\nuploaded (ADR 0046), though their loading files still count: prewarm\nwhat must show the moment it scrolls in.\n\nSources that failed to load count as done: check asset errors\nseparately.",
-          "source": "crates/engine-core/src/renderer/pending_work.rs#L109",
+          "docs": "Whether the renderer is still catching up: an image or font that a\nretained item or a prewarm request uses is still loading, the last render put\noff a prewarm upload to a later frame, or a\nsource prewarmed this frame has not been uploaded yet. Call it after\nthis frame's [`prewarm`](Self::prewarm) requests; once it is false,\neverything those requests and the visible part of the retained scene\nuse is on the GPU. Items outside the screen are culled and not\nuploaded (ADR 0046), though their loading files still count: prewarm\nwhat must show the moment it scrolls in.\n\nSources that failed to load count as done: check asset errors\nseparately.",
+          "source": "crates/engine-core/src/renderer/pending_work.rs#L110",
           "links": {
             "Self::prewarm": "engine::Renderer::prewarm"
           }
@@ -22028,8 +22038,8 @@
           "symbol": "engine::Renderer::prewarm",
           "kind": "function",
           "signature": "fn prewarm(&mut self, source: &engine::SpriteSource)",
-          "docs": "Ask the next render to upload the textures `source` draws from, and\nkeep them recently used, without drawing anything: its image or its\natlas page, its palette page, or every tile of an image larger than\nthe maximum texture size. Prewarming one image of an atlas uploads its\nwhole page. Real draws get the frame's upload budget first\n(ADR 0020), so a large set takes several frames. Requests last one\nrender: repeat them each frame of a loading screen until\n[`has_pending_work`](Self::has_pending_work) is false, after which\nthe first draw of every requested source is not skipped. A source\nwhose image is still loading is uploaded once it arrives.",
-          "source": "crates/engine-core/src/renderer/pending_work.rs#L83",
+          "docs": "Ask the next render to upload the textures `source` draws from, and\nkeep them recently used, without drawing anything: its image or its\natlas page, its palette page, or every tile of an image larger than\nthe maximum texture size. Prewarming one image of an atlas uploads its\nwhole page. Prewarm uploads take only what the frame's upload budget\nleaves after its real draws, which always upload (ADR 0069), so a\nlarge set takes several frames. Requests last one render: repeat them\neach frame of a loading screen until\n[`has_pending_work`](Self::has_pending_work) is false, after which\nthe first draw of every requested source uploads nothing. A source\nwhose image is still loading is uploaded once it arrives.",
+          "source": "crates/engine-core/src/renderer/pending_work.rs#L84",
           "links": {
             "Self::has_pending_work": "engine::Renderer::has_pending_work"
           }
@@ -22041,7 +22051,7 @@
           "kind": "function",
           "signature": "fn prewarm_mesh(&mut self, source: engine::MeshSource, wrap: impl core::convert::Into<engine::MeshWrap>)",
           "docs": "Like [`prewarm`](Self::prewarm), for what a mesh of `source` that\nwraps as `wrap`, with UVs within 0..=1 along any axis it clamps,\nsamples. That can be a texture of its own: a linearly filtered image\nthat repeats samples a copy bordered for its wrap, made and uploaded\nat its first draw otherwise. Prewarm each wrap a mesh may switch to,\nso switching while the game runs makes and uploads nothing.",
-          "source": "crates/engine-core/src/renderer/pending_work.rs#L93",
+          "source": "crates/engine-core/src/renderer/pending_work.rs#L94",
           "links": {
             "Self::prewarm": "engine::Renderer::prewarm"
           }
@@ -22063,7 +22073,7 @@
           "kind": "function",
           "signature": "fn record_render(&mut self, stats: &engine::RenderStats)",
           "docs": "Host-facing: report the render that consumed the last extraction.\nHosts call it after every render that extracted primitives; a render\nthat failed before reporting keeps `has_pending_work` true.",
-          "source": "crates/engine-core/src/renderer/pending_work.rs#L139",
+          "source": "crates/engine-core/src/renderer/pending_work.rs#L140",
           "links": {}
         },
         {
@@ -27639,7 +27649,7 @@
           "kind": "assoc_const",
           "signature": "const DEFAULT_RESIDENT_BYTES: u64",
           "docs": "Default resident budget: a busy 2D scene with room to spare on\nphones with 1 GB of memory.",
-          "source": "crates/engine-core/src/renderer/texture_budget.rs#L34",
+          "source": "crates/engine-core/src/renderer/texture_budget.rs#L38",
           "links": {}
         },
         {
@@ -27649,7 +27659,7 @@
           "kind": "assoc_const",
           "signature": "const DEFAULT_UPLOAD_BYTES_PER_FRAME: u64",
           "docs": "Default upload budget: two 1024 x 1024 RGBA pictures per frame.",
-          "source": "crates/engine-core/src/renderer/texture_budget.rs#L31",
+          "source": "crates/engine-core/src/renderer/texture_budget.rs#L35",
           "links": {}
         },
         {
@@ -27659,7 +27669,7 @@
           "kind": "field",
           "signature": "resident_bytes: u64",
           "docs": "Most texture bytes kept on the GPU. Beyond it, the textures drawn\nleast recently are freed and upload again the next time they are\ndrawn; textures drawn this frame are never freed. Higher values avoid\nre-uploads but use more GPU memory, which phones have little of.\nDefault 64 MiB.",
-          "source": "crates/engine-core/src/renderer/texture_budget.rs#L26",
+          "source": "crates/engine-core/src/renderer/texture_budget.rs#L30",
           "links": {}
         },
         {
@@ -27668,8 +27678,8 @@
           "symbol": "engine::TextureBudget::field::upload_bytes_per_frame",
           "kind": "field",
           "signature": "upload_bytes_per_frame: u64",
-          "docs": "Most texture bytes uploaded in one frame. Pictures that do not fit\nwait for a later frame, and what they draw is skipped until then; the\nfirst upload of a frame always goes through, so a picture larger than\nthe budget still appears. Higher values load scenes in fewer frames\nbut make the frames that upload slower. Default 8 MiB.",
-          "source": "crates/engine-core/src/renderer/texture_budget.rs#L20",
+          "docs": "Texture bytes uploaded in one frame for prewarm requests, after what\nthe frame draws. What a frame draws always uploads that frame, over\nthis if it must, so nothing drawn is ever missing; the frame takes\nlonger instead, and `RenderStats::texture_bytes_over_upload_budget`\ncounts the excess (ADR 0069). Prewarm uploads that don't fit wait for\na later frame, but the first upload of a frame always goes through, so\na prewarmed picture larger than the budget still uploads. Higher values\nload scenes in fewer frames but make the frames that upload slower.\nDefault 8 MiB.",
+          "source": "crates/engine-core/src/renderer/texture_budget.rs#L24",
           "links": {}
         },
         {
@@ -27679,7 +27689,7 @@
           "kind": "trait_function",
           "signature": "fn default() -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/texture_budget.rs#L38",
+          "source": "crates/engine-core/src/renderer/texture_budget.rs#L42",
           "links": {}
         }
       ],

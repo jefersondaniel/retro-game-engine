@@ -238,7 +238,7 @@ impl Host {
             .residency
             .plan_submission_drawable_batches_into(
                 DrawableFrameIndex::new(self.frame),
-                batch_frame.batches(),
+                batch_frame,
                 submission.drawable_batches(),
                 &TextureResidencyPolicy::default(),
                 &mut self.texture_scratch,

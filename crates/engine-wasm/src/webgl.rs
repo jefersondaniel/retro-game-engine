@@ -354,7 +354,7 @@ impl BrowserGl {
             .texture_residency
             .plan_submission_drawable_batches_into(
                 drawable_frame,
-                batch_frame.batches(),
+                batch_frame,
                 submission_plan.drawable_batches(),
                 &self.texture_policy,
                 &mut self.texture_scratch,
@@ -422,6 +422,7 @@ impl BrowserGl {
             &outcome,
             public_buffer_uploads,
             texture_plan_stats.uploads.deferred_uploads,
+            texture_plan_stats.uploads.over_budget_bytes.get(),
             texture_plan_stats.resident_bytes,
         ))
     }
@@ -689,6 +690,7 @@ fn map_render_stats(
     outcome: &SubmitOutcome,
     buffer_uploads: u32,
     deferred_texture_uploads: u32,
+    texture_bytes_over_upload_budget: u64,
     resident_texture_bytes: u64,
 ) -> RenderStats {
     RenderStats {
@@ -702,6 +704,7 @@ fn map_render_stats(
         texture_uploads: outcome.texture_uploads,
         uploaded_texture_bytes: outcome.texture_upload_bytes,
         deferred_texture_uploads,
+        texture_bytes_over_upload_budget,
         resident_texture_bytes,
         buffer_uploads,
         uploaded_vertex_bytes: batch_stats.uploaded_vertex_bytes,
@@ -753,7 +756,7 @@ mod tests {
             ..SubmitOutcome::default()
         };
 
-        let stats = map_render_stats(batch_stats, &outcome, 2, 3, 4096);
+        let stats = map_render_stats(batch_stats, &outcome, 2, 3, 512, 4096);
 
         assert_eq!(stats.primitive_counts.quads, 3);
         assert_eq!(stats.primitive_counts.meshes, 2);

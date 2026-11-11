@@ -152,6 +152,7 @@ pub(super) fn map_render_stats(
     outcome: &SubmitOutcome,
     buffer_uploads: u32,
     deferred_texture_uploads: u32,
+    texture_bytes_over_upload_budget: u64,
     resident_texture_bytes: u64,
 ) -> RenderStats {
     RenderStats {
@@ -165,6 +166,7 @@ pub(super) fn map_render_stats(
         texture_uploads: outcome.texture_uploads,
         uploaded_texture_bytes: outcome.texture_upload_bytes,
         deferred_texture_uploads,
+        texture_bytes_over_upload_budget,
         resident_texture_bytes,
         buffer_uploads,
         uploaded_vertex_bytes: batch_stats.uploaded_vertex_bytes,

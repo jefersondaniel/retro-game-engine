@@ -41,12 +41,16 @@ pub struct RenderStats {
     /// what changed: a picture added to an atlas page, a palette's row, a
     /// letter of text shown for the first time (ADR 0045).
     pub uploaded_texture_bytes: u64,
-    /// Number of textures whose upload was deferred to a later frame by the
-    /// host's per-frame upload budget, prewarm requests included. Draws
-    /// using them were skipped. Loading screens should ask
+    /// Number of prewarm uploads deferred to a later frame by the per-frame
+    /// upload budget. What a frame draws is never deferred: it uploads that
+    /// frame, over the budget if it must (ADR 0069). Loading screens should ask
     /// `Renderer::has_pending_work` instead, which also covers sources still
     /// loading and requests made this frame.
     pub deferred_texture_uploads: u32,
+    /// Bytes the textures this frame draws uploaded beyond the per-frame
+    /// upload budget, which they may so that nothing drawn is missing. 0 when
+    /// the budget held them; a frame that went over may have taken longer.
+    pub texture_bytes_over_upload_budget: u64,
     /// Bytes of GPU texture memory resident after the render, counted per
     /// format (an index texel is one byte). Hosts keep it under a resident
     /// budget by evicting the least recently drawn textures (ADR 0030).

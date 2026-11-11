@@ -1,8 +1,11 @@
-//! Per-frame texture upload budget tests (ADR 0020).
+//! Per-frame texture upload budget tests (ADR 0020, ADR 0069).
 //!
-//! Cover draw-order granting, the always-one-upload rule, per-use deferral of
-//! later uses of the same texture, pacing across frames (including reset
-//! rebuilds), and that deferred residents are kept rather than pruned.
+//! What a frame draws always uploads, over the budget if it must, and the
+//! overrun is counted. Prewarm requests are paced: they cover draw-order
+//! granting, the always-one-upload rule, per-use deferral of later uses of the
+//! same texture, pacing across frames (including reset rebuilds), and that
+//! deferred residents are kept rather than pruned. Most tests plan prewarm-only
+//! frames (`run_frame`); `run_drawn_frame` plans frames whose batches draw.
 
 use super::*;
 
@@ -80,8 +83,8 @@ fn uploads(actions: &[TextureAction]) -> Vec<u32> {
         .collect()
 }
 
-/// Plan, apply every action, and commit one frame. Returns uploaded ordinals
-/// and deferred ordinals.
+/// Plan, apply every action, and commit one frame of prewarm requests only.
+/// Returns uploaded ordinals and deferred ordinals.
 fn run_frame(
     residency: &mut TextureResidency,
     scratch: &mut TextureResidencyScratch,
@@ -89,8 +92,38 @@ fn run_frame(
     batches: &[Batch],
     policy: &TextureResidencyPolicy,
 ) -> (Vec<u32>, Vec<u32>, TextureUploadStats) {
+    run_frame_with_prewarm_from(residency, scratch, frame, batches, 0, policy)
+}
+
+/// As `run_frame`, for a frame whose batches all draw.
+fn run_drawn_frame(
+    residency: &mut TextureResidency,
+    scratch: &mut TextureResidencyScratch,
+    frame: u64,
+    batches: &[Batch],
+    policy: &TextureResidencyPolicy,
+) -> (Vec<u32>, Vec<u32>, TextureUploadStats) {
+    run_frame_with_prewarm_from(residency, scratch, frame, batches, batches.len(), policy)
+}
+
+/// As `run_frame`, for a frame whose prewarm batches start at
+/// `first_prewarm_batch`.
+fn run_frame_with_prewarm_from(
+    residency: &mut TextureResidency,
+    scratch: &mut TextureResidencyScratch,
+    frame: u64,
+    batches: &[Batch],
+    first_prewarm_batch: usize,
+    policy: &TextureResidencyPolicy,
+) -> (Vec<u32>, Vec<u32>, TextureUploadStats) {
     let plan = residency
-        .plan_drawable_batch_frame_into(DrawableFrameIndex::new(frame), batches, policy, scratch)
+        .plan_drawable_batch_frame_into(
+            DrawableFrameIndex::new(frame),
+            batches,
+            first_prewarm_batch,
+            policy,
+            scratch,
+        )
         .expect("plan");
     let uploaded = uploads(plan.actions());
     let deferred = (0..batches.len() as u32)
@@ -103,6 +136,64 @@ fn run_frame(
     residency.commit_planned_frame(scratch);
     residency.discard_unapplied_texture_actions(scratch);
     (uploaded, deferred, stats)
+}
+
+#[test]
+fn what_a_frame_draws_uploads_over_the_budget_and_the_overrun_is_counted() {
+    let mut residency = TextureResidency::new();
+    let mut scratch = TextureResidencyScratch::default();
+    let batches = [image(1, 16), image(2, 16), image(3, 16)];
+
+    let (uploaded, deferred, stats) =
+        run_drawn_frame(&mut residency, &mut scratch, 1, &batches, &budget(SMALL));
+
+    assert_eq!(uploaded, vec![0, 1, 2]);
+    assert!(deferred.is_empty(), "nothing drawn waits");
+    assert_eq!(stats.deferred_uploads, 0);
+    assert_eq!(stats.over_budget_bytes.get(), 2 * SMALL);
+
+    let (_, _, within) = run_drawn_frame(&mut residency, &mut scratch, 2, &batches, &budget(SMALL));
+    assert_eq!(
+        within.over_budget_bytes.get(),
+        0,
+        "resident: nothing to upload"
+    );
+}
+
+#[test]
+fn prewarm_waits_for_what_drawn_uploads_leave() {
+    let mut residency = TextureResidency::new();
+    let mut scratch = TextureResidencyScratch::default();
+    // Two drawn textures, then two prewarm requests.
+    let batches = [image(1, 16), image(2, 16), image(3, 16), image(4, 16)];
+    let policy = budget(3 * SMALL);
+
+    let (uploaded, deferred, stats) =
+        run_frame_with_prewarm_from(&mut residency, &mut scratch, 1, &batches, 2, &policy);
+    assert_eq!(uploaded, vec![0, 1, 2]);
+    assert_eq!(deferred, vec![3]);
+    assert_eq!(stats.over_budget_bytes.get(), 0);
+
+    // Drawn uploads that spend the whole budget leave none, not even the
+    // first-upload exception, to prewarm.
+    let more = [image(5, 16), image(6, 16), image(7, 16), image(8, 16)];
+    let (uploaded, deferred, stats) =
+        run_frame_with_prewarm_from(&mut residency, &mut scratch, 2, &more, 3, &budget(SMALL));
+    assert_eq!(uploaded, vec![0, 1, 2]);
+    assert_eq!(deferred, vec![3]);
+    assert_eq!(stats.over_budget_bytes.get(), 2 * SMALL);
+}
+
+#[test]
+fn a_drawn_texture_also_prewarmed_uploads_once_for_its_draw() {
+    let mut residency = TextureResidency::new();
+    let mut scratch = TextureResidencyScratch::default();
+    let batches = [image(1, 16), image(1, 16)];
+
+    let (uploaded, deferred, _) =
+        run_frame_with_prewarm_from(&mut residency, &mut scratch, 1, &batches, 1, &budget(1));
+    assert_eq!(uploaded, vec![0]);
+    assert!(deferred.is_empty());
 }
 
 #[test]
@@ -297,7 +388,13 @@ fn draw_ordinal_lookup_matches_use_ordinal() {
     let batches = [image(1, 16), image(2, 16)];
     let policy = budget(SMALL);
     let plan = residency
-        .plan_drawable_batch_frame_into(DrawableFrameIndex::new(1), &batches, &policy, &mut scratch)
+        .plan_drawable_batch_frame_into(
+            DrawableFrameIndex::new(1),
+            &batches,
+            0,
+            &policy,
+            &mut scratch,
+        )
         .expect("plan");
 
     assert!(!plan.is_draw_deferred(DrawOrdinal::new(0)));

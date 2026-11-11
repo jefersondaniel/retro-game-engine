@@ -1,6 +1,6 @@
 # 0020. Per-frame texture upload budget with deferred draws
 
-- Status: Superseded by [0042](0042-game-set-texture-budgets.md) (who sets the budget only; the pacing rules stand)
+- Status: Superseded by [0042](0042-game-set-texture-budgets.md) (who sets the budget) and [0069](0069-what-a-frame-draws-always-uploads.md) (deferring what a frame draws); its pacing of other uploads stands
 - Date: 2026-10-29
 
 ## Context

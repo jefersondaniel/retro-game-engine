@@ -43,7 +43,13 @@ fn reused_residency_treats_equal_local_ids_from_new_owner_as_first_use() {
 
     let first = [image_batch_with_identity(first_id, TextureFilter::Nearest)];
     let plan = residency
-        .plan_drawable_batch_frame_into(DrawableFrameIndex::new(1), &first, &policy(), &mut scratch)
+        .plan_drawable_batch_frame_into(
+            DrawableFrameIndex::new(1),
+            &first,
+            first.len(),
+            &policy(),
+            &mut scratch,
+        )
         .expect("first owner plan");
     let applied = plan.all_actions_applied();
     drop(plan);
@@ -55,6 +61,7 @@ fn reused_residency_treats_equal_local_ids_from_new_owner_as_first_use() {
         .plan_drawable_batch_frame_into(
             DrawableFrameIndex::new(2),
             &second,
+            second.len(),
             &policy(),
             &mut scratch,
         )
@@ -143,6 +150,7 @@ fn first_use_creates_uploads_and_sets_sampler() {
         .plan_drawable_batch_frame_into(
             DrawableFrameIndex::new(1),
             &batches,
+            batches.len(),
             &policy(),
             &mut scratch,
         )
@@ -207,6 +215,7 @@ fn stable_second_frame_has_no_upload_or_sampler_actions() {
         .plan_drawable_batch_frame_into(
             DrawableFrameIndex::new(1),
             &batches,
+            batches.len(),
             &policy(),
             &mut scratch,
         )
@@ -221,6 +230,7 @@ fn stable_second_frame_has_no_upload_or_sampler_actions() {
         .plan_drawable_batch_frame_into(
             DrawableFrameIndex::new(2),
             &batches,
+            batches.len(),
             &policy(),
             &mut scratch,
         )
@@ -236,7 +246,13 @@ fn revision_changes_upload_in_place_without_changing_resident_identity() {
 
     let first = [palette_batch(9, 1, TextureFilter::Nearest)];
     let plan = residency
-        .plan_drawable_batch_frame_into(DrawableFrameIndex::new(1), &first, &policy(), &mut scratch)
+        .plan_drawable_batch_frame_into(
+            DrawableFrameIndex::new(1),
+            &first,
+            first.len(),
+            &policy(),
+            &mut scratch,
+        )
         .expect("first plan");
     let key = match &plan.actions()[0] {
         TextureAction::CreateAndUpload { key, .. } => *key,
@@ -253,6 +269,7 @@ fn revision_changes_upload_in_place_without_changing_resident_identity() {
         .plan_drawable_batch_frame_into(
             DrawableFrameIndex::new(2),
             &second,
+            second.len(),
             &policy(),
             &mut scratch,
         )
@@ -286,6 +303,7 @@ fn same_frame_revision_transitions_are_ordered_by_use_ordinal() {
         .plan_drawable_batch_frame_into(
             DrawableFrameIndex::new(1),
             &batches,
+            batches.len(),
             &policy(),
             &mut scratch,
         )
@@ -309,7 +327,13 @@ fn alternating_filters_emit_ordered_sampler_actions_without_uploads() {
     let mut scratch = TextureResidencyScratch::default();
     let first = [image_batch(7, TextureFilter::Nearest)];
     let plan = residency
-        .plan_drawable_batch_frame_into(DrawableFrameIndex::new(1), &first, &policy(), &mut scratch)
+        .plan_drawable_batch_frame_into(
+            DrawableFrameIndex::new(1),
+            &first,
+            first.len(),
+            &policy(),
+            &mut scratch,
+        )
         .expect("first plan");
     let count = plan.all_actions_applied();
     drop(plan);
@@ -326,6 +350,7 @@ fn alternating_filters_emit_ordered_sampler_actions_without_uploads() {
         .plan_drawable_batch_frame_into(
             DrawableFrameIndex::new(2),
             &batches,
+            batches.len(),
             &policy(),
             &mut scratch,
         )
@@ -361,7 +386,13 @@ fn run_frame(
     policy: &TextureResidencyPolicy,
 ) -> Vec<ResidentTextureKey> {
     let plan = residency
-        .plan_drawable_batch_frame_into(DrawableFrameIndex::new(frame), batches, policy, scratch)
+        .plan_drawable_batch_frame_into(
+            DrawableFrameIndex::new(frame),
+            batches,
+            batches.len(),
+            policy,
+            scratch,
+        )
         .expect("plan");
     let deleted = plan
         .actions()
@@ -493,6 +524,7 @@ fn resident_bytes_count_index_textures_at_one_byte_per_texel() {
         .plan_drawable_batch_frame_into(
             DrawableFrameIndex::new(1),
             &[indexed],
+            1,
             &TextureResidencyPolicy::new(TextureResidentBudget::unlimited()),
             &mut scratch,
         )
@@ -511,6 +543,7 @@ fn non_monotonic_committed_drawable_frames_are_rejected() {
         .plan_drawable_batch_frame_into(
             DrawableFrameIndex::new(2),
             &batches,
+            batches.len(),
             &policy(),
             &mut scratch,
         )
@@ -525,6 +558,7 @@ fn non_monotonic_committed_drawable_frames_are_rejected() {
         .plan_drawable_batch_frame_into(
             DrawableFrameIndex::new(2),
             &batches,
+            batches.len(),
             &policy(),
             &mut scratch,
         )
@@ -544,6 +578,7 @@ fn delete_actions_commit_per_successful_backend_delete() {
         .plan_drawable_batch_frame_into(
             DrawableFrameIndex::new(1),
             &batches,
+            batches.len(),
             &policy(),
             &mut scratch,
         )
@@ -559,6 +594,7 @@ fn delete_actions_commit_per_successful_backend_delete() {
         .plan_drawable_batch_frame_into(
             DrawableFrameIndex::new(2),
             &[],
+            0,
             &budget_policy(0),
             &mut scratch,
         )
@@ -576,6 +612,7 @@ fn delete_actions_commit_per_successful_backend_delete() {
         .plan_drawable_batch_frame_into(
             DrawableFrameIndex::new(3),
             &[],
+            0,
             &budget_policy(0),
             &mut scratch,
         )
@@ -597,6 +634,7 @@ fn skipped_surface_does_not_age_residents() {
         .plan_drawable_batch_frame_into(
             DrawableFrameIndex::new(1),
             &batches,
+            batches.len(),
             &policy(),
             &mut scratch,
         )
@@ -612,7 +650,7 @@ fn skipped_surface_does_not_age_residents() {
     }
 
     let plan = residency
-        .plan_drawable_batch_frame_into(DrawableFrameIndex::new(2), &[], &policy(), &mut scratch)
+        .plan_drawable_batch_frame_into(DrawableFrameIndex::new(2), &[], 0, &policy(), &mut scratch)
         .expect("post skip");
     assert!(plan.actions().is_empty());
 }
@@ -627,6 +665,7 @@ fn applied_upload_commits_even_when_later_draw_fails() {
         .plan_drawable_batch_frame_into(
             DrawableFrameIndex::new(1),
             &batches,
+            batches.len(),
             &policy(),
             &mut scratch,
         )
@@ -641,6 +680,7 @@ fn applied_upload_commits_even_when_later_draw_fails() {
         .plan_drawable_batch_frame_into(
             DrawableFrameIndex::new(2),
             &batches,
+            batches.len(),
             &policy(),
             &mut scratch,
         )
@@ -665,6 +705,7 @@ fn context_loss_forget_forces_recreate_upload() {
         .plan_drawable_batch_frame_into(
             DrawableFrameIndex::new(1),
             &batches,
+            batches.len(),
             &policy(),
             &mut scratch,
         )
@@ -683,6 +724,7 @@ fn context_loss_forget_forces_recreate_upload() {
         .plan_drawable_batch_frame_into(
             DrawableFrameIndex::new(2),
             &batches,
+            batches.len(),
             &policy(),
             &mut scratch,
         )
@@ -704,7 +746,7 @@ fn reset_rebuild_reason_survives_empty_drawable_frame() {
 
     residency.forget_all_after_context_loss(&mut scratch);
     let empty = residency
-        .plan_drawable_batch_frame_into(DrawableFrameIndex::new(1), &[], &policy(), &mut scratch)
+        .plan_drawable_batch_frame_into(DrawableFrameIndex::new(1), &[], 0, &policy(), &mut scratch)
         .expect("empty reset frame");
     assert!(empty.actions().is_empty());
     drop(empty);
@@ -715,6 +757,7 @@ fn reset_rebuild_reason_survives_empty_drawable_frame() {
         .plan_drawable_batch_frame_into(
             DrawableFrameIndex::new(2),
             &batches,
+            batches.len(),
             &policy(),
             &mut scratch,
         )
@@ -748,6 +791,7 @@ fn scratch_clear_releases_upload_payloads() {
         .plan_drawable_batch_frame_into(
             DrawableFrameIndex::new(1),
             &batches,
+            batches.len(),
             &policy(),
             &mut scratch,
         )
@@ -773,6 +817,7 @@ fn warmed_stable_same_texture_scene_plans_without_allocations() {
         .plan_drawable_batch_frame_into(
             DrawableFrameIndex::new(1),
             &batches,
+            batches.len(),
             &policy(),
             &mut scratch,
         )
@@ -787,6 +832,7 @@ fn warmed_stable_same_texture_scene_plans_without_allocations() {
         .plan_drawable_batch_frame_into(
             DrawableFrameIndex::new(2),
             &batches,
+            batches.len(),
             &policy(),
             &mut scratch,
         )
@@ -801,6 +847,7 @@ fn warmed_stable_same_texture_scene_plans_without_allocations() {
             .plan_drawable_batch_frame_into(
                 DrawableFrameIndex::new(3),
                 &batches,
+                batches.len(),
                 &policy(),
                 &mut scratch,
             )
@@ -830,7 +877,13 @@ fn warmed_alternating_filter_scene_plans_without_allocations() {
 
     let warm = [image_batch(7, TextureFilter::Nearest)];
     let plan = residency
-        .plan_drawable_batch_frame_into(DrawableFrameIndex::new(1), &warm, &policy(), &mut scratch)
+        .plan_drawable_batch_frame_into(
+            DrawableFrameIndex::new(1),
+            &warm,
+            warm.len(),
+            &policy(),
+            &mut scratch,
+        )
         .expect("warm plan");
     let count = plan.all_actions_applied();
     drop(plan);
@@ -842,6 +895,7 @@ fn warmed_alternating_filter_scene_plans_without_allocations() {
         .plan_drawable_batch_frame_into(
             DrawableFrameIndex::new(2),
             &batches,
+            batches.len(),
             &policy(),
             &mut scratch,
         )
@@ -857,6 +911,7 @@ fn warmed_alternating_filter_scene_plans_without_allocations() {
             .plan_drawable_batch_frame_into(
                 DrawableFrameIndex::new(3),
                 &batches,
+                batches.len(),
                 &policy(),
                 &mut scratch,
             )
@@ -881,6 +936,7 @@ fn many_texture_eviction_frame_uses_retained_scratch() {
         .plan_drawable_batch_frame_into(
             DrawableFrameIndex::new(1),
             &batches,
+            batches.len(),
             &policy(),
             &mut scratch,
         )
@@ -896,6 +952,7 @@ fn many_texture_eviction_frame_uses_retained_scratch() {
             .plan_drawable_batch_frame_into(
                 DrawableFrameIndex::new(2),
                 &[],
+                0,
                 &budget_policy(0),
                 &mut scratch,
             )
@@ -914,6 +971,7 @@ fn a_frame_that_frees_a_texture_uploads_another_before_its_draw() {
         .plan_drawable_batch_frame_into(
             DrawableFrameIndex::new(1),
             &[image_batch(7, TextureFilter::Nearest)],
+            1,
             &policy(),
             &mut scratch,
         )
@@ -928,6 +986,7 @@ fn a_frame_that_frees_a_texture_uploads_another_before_its_draw() {
         .plan_drawable_batch_frame_into(
             DrawableFrameIndex::new(2),
             &[image_batch(8, TextureFilter::Nearest)],
+            1,
             &policy(),
             &mut scratch,
         )
@@ -951,6 +1010,7 @@ fn released_textures_are_deleted_in_the_next_frame_until_applied() {
         .plan_drawable_batch_frame_into(
             DrawableFrameIndex::new(1),
             &[image_batch(7, TextureFilter::Nearest)],
+            1,
             &policy(),
             &mut scratch,
         )
@@ -967,6 +1027,7 @@ fn released_textures_are_deleted_in_the_next_frame_until_applied() {
             .plan_drawable_batch_frame_into(
                 DrawableFrameIndex::new(frame),
                 &[],
+                0,
                 &policy(),
                 &mut scratch,
             )
@@ -984,7 +1045,7 @@ fn released_textures_are_deleted_in_the_next_frame_until_applied() {
     }
     assert!(!residency.contains(key));
     let plan = residency
-        .plan_drawable_batch_frame_into(DrawableFrameIndex::new(4), &[], &policy(), &mut scratch)
+        .plan_drawable_batch_frame_into(DrawableFrameIndex::new(4), &[], 0, &policy(), &mut scratch)
         .expect("empty plan");
     assert!(plan.actions().is_empty());
 }
