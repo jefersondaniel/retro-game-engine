@@ -505,7 +505,7 @@ fn font_lacks_glyph(payload: &FontPayload, ch: char) -> bool {
         return false;
     }
     match payload {
-        FontPayload::Ttf(font_data) => !font_data.face().has_glyph(ch),
+        FontPayload::Ttf(font_data) => !font_data.has_glyph(ch),
         FontPayload::Bitmap(font_data) => font_data.glyph(ch).is_none(),
     }
 }
@@ -522,7 +522,7 @@ pub(crate) struct LineMetrics {
 pub(crate) fn line_metrics(payload: &FontPayload, font_size: u32) -> LineMetrics {
     match payload {
         FontPayload::Ttf(font_data) => {
-            let metrics = font_data.face().line_metrics(font_size as f32);
+            let metrics = font_data.line_metrics(font_size as f32);
             LineMetrics {
                 ascent: metrics.ascent,
                 line_height: metrics.new_line_size,
@@ -544,7 +544,7 @@ pub(crate) fn font_metrics(payload: &FontPayload, font_size: u32) -> crate::Font
     let LineMetrics { line_height, .. } = line_metrics(payload, font_size);
     match payload {
         FontPayload::Ttf(font_data) => {
-            let metrics = font_data.face().line_metrics(font_size as f32);
+            let metrics = font_data.line_metrics(font_size as f32);
             crate::FontMetrics {
                 ascent: metrics.ascent,
                 descent: metrics.descent,
@@ -663,9 +663,9 @@ fn measure_ttf_text(font_data: &TtfFontData, text: &str, font_size: u32) -> f32 
     let mut width = 0.0;
     for ch in text.chars() {
         let kerning = last
-            .and_then(|left| font_data.face().horizontal_kern(left, ch, font_size))
+            .and_then(|left| font_data.horizontal_kern(left, ch, font_size))
             .unwrap_or(0.0);
-        width += kerning + font_data.face().advance_width(ch, font_size);
+        width += kerning + font_data.advance_width(ch, font_size);
         last = Some(ch);
     }
     width

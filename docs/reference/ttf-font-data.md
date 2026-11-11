@@ -37,6 +37,12 @@ they are given. `from_static` reads a font compiled into the program, such as
 one included with `include_bytes!`, without copying it. OpenType fonts with
 PostScript outlines (`.otf`) read the same way.
 
+`with_fallback(&other)` draws the characters a font lacks with `other`, at the
+same size and on the same baseline; lines keep the first font's height and
+smoothing, and only letters of one face kern together. Several fallbacks are
+searched in the order added. A parsed fallback is shared, not copied, so one
+large face, such as a Japanese one, can back every font of a game.
+
 <!-- API: engine::TtfFontData -->
 
 ## Continue

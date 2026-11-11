@@ -8852,7 +8852,7 @@
       "kind": "enum",
       "signature": "enum FontSmoothing",
       "docs": "How a TrueType font's letter edges are drawn.",
-      "source": "crates/engine-core/src/font/ttf.rs#L31",
+      "source": "crates/engine-core/src/font/ttf.rs#L33",
       "dependency": false,
       "members": [
         {
@@ -8862,7 +8862,7 @@
           "kind": "variant",
           "signature": "AntiAliased",
           "docs": "Edge pixels are partly transparent, by how much of each the letter's\noutline covers.",
-          "source": "crates/engine-core/src/font/ttf.rs#L35",
+          "source": "crates/engine-core/src/font/ttf.rs#L37",
           "links": {}
         },
         {
@@ -8872,7 +8872,7 @@
           "kind": "variant",
           "signature": "None",
           "docs": "Every pixel is either fully drawn or not drawn: hard edges, as old\ngames and pixel-art text draw them.",
-          "source": "crates/engine-core/src/font/ttf.rs#L38",
+          "source": "crates/engine-core/src/font/ttf.rs#L40",
           "links": {}
         }
       ],
@@ -28789,7 +28789,7 @@
       "kind": "struct",
       "signature": "struct TtfFontData",
       "docs": "",
-      "source": "crates/engine-core/src/font/ttf.rs#L42",
+      "source": "crates/engine-core/src/font/ttf.rs#L44",
       "dependency": false,
       "members": [
         {
@@ -28799,7 +28799,7 @@
           "kind": "function",
           "signature": "fn font_smoothing(&self) -> engine::FontSmoothing",
           "docs": "",
-          "source": "crates/engine-core/src/font/ttf.rs#L83",
+          "source": "crates/engine-core/src/font/ttf.rs#L108",
           "links": {}
         },
         {
@@ -28809,7 +28809,7 @@
           "kind": "function",
           "signature": "fn from_bytes(bytes: impl core::convert::AsRef<[u8]>) -> engine::Result<Self>",
           "docs": "Parse a TrueType font, or the first face of a TrueType collection.",
-          "source": "crates/engine-core/src/font/ttf.rs#L49",
+          "source": "crates/engine-core/src/font/ttf.rs#L53",
           "links": {}
         },
         {
@@ -28819,7 +28819,7 @@
           "kind": "function",
           "signature": "fn from_collection(bytes: impl core::convert::AsRef<[u8]>, face_index: u32) -> engine::Result<Self>",
           "docs": "Parse face `face_index` (from 0) of a TrueType collection (`.ttc`).\nA plain `.ttf` file has only face 0.",
-          "source": "crates/engine-core/src/font/ttf.rs#L55",
+          "source": "crates/engine-core/src/font/ttf.rs#L59",
           "links": {}
         },
         {
@@ -28829,7 +28829,7 @@
           "kind": "function",
           "signature": "fn from_static(bytes: &'static [u8]) -> engine::Result<Self>",
           "docs": "Parse a font compiled into the program, such as one included with\n`include_bytes!`, without copying it: its glyphs are read from the\nprogram's own data.",
-          "source": "crates/engine-core/src/font/ttf.rs#L62",
+          "source": "crates/engine-core/src/font/ttf.rs#L66",
           "links": {}
         },
         {
@@ -28839,7 +28839,7 @@
           "kind": "trait_function",
           "signature": "fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result",
           "docs": "",
-          "source": "crates/engine-core/src/font/ttf.rs#L93",
+          "source": "crates/engine-core/src/font/ttf.rs#L169",
           "links": {}
         },
         {
@@ -28849,7 +28849,17 @@
           "kind": "function",
           "signature": "fn smoothing(self, smoothing: engine::FontSmoothing) -> Self",
           "docs": "Draw the font's letters with `smoothing`. A font keeps it for life:\nto draw the same file both ways, create two fonts.",
-          "source": "crates/engine-core/src/font/ttf.rs#L78",
+          "source": "crates/engine-core/src/font/ttf.rs#L103",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::TtfFontData",
+          "symbol": "engine::TtfFontData::with_fallback",
+          "kind": "function",
+          "signature": "fn with_fallback(self, fallback: &engine::TtfFontData) -> Self",
+          "docs": "Draw the characters this font has no glyph for with `fallback`, at\nthe same size and on the same baseline, after any fallbacks added\nbefore. `fallback`'s own fallbacks follow it. Lines keep this font's\nheight, ascent and smoothing, kerning applies only between two\nletters of one face, and a character no face has draws this font's\nmissing glyph. Faces are shared, not copied: one parsed fallback can\nserve many fonts.",
+          "source": "crates/engine-core/src/font/ttf.rs#L88",
           "links": {}
         }
       ],

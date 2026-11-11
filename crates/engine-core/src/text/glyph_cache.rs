@@ -291,7 +291,7 @@ impl TtfGlyphCache {
         }
 
         let raster_size = font_size as f32 * scale.as_f32();
-        let metrics = font_data.face().metrics(ch, raster_size);
+        let metrics = font_data.metrics(ch, raster_size);
         let scale_f = scale.as_f32();
         let mut glyph = CachedGlyph {
             advance_width: metrics.advance_width / scale_f,
@@ -322,7 +322,7 @@ impl TtfGlyphCache {
             return false;
         };
 
-        let (_metrics, mut bitmap) = font_data.face().rasterize(ch, raster_size);
+        let (_metrics, mut bitmap) = font_data.rasterize(ch, raster_size);
         if font_data.font_smoothing() == FontSmoothing::None {
             harden_edges(&mut bitmap);
         }

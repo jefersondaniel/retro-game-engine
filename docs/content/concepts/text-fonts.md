@@ -177,7 +177,7 @@ TrueType letters with hard edges.
 |---|---|
 | Latin, Greek, and Cyrillic alphabets, Chinese, Japanese, and Korean characters | Scripts whose letters change shape by position: Arabic, Hebrew right-to-left text, Devanagari, Thai |
 | Kerning (letter pairs fitted together) | Several fonts in one text item, bold or colored words inside a line |
-| Wrapping at spaces | Falling back to another font for missing letters: a letter the font lacks shows the font's placeholder or blank space, and the engine logs a warning naming it |
+| Wrapping at spaces, and fallback TrueType fonts for letters a font lacks (`TtfFontData::with_fallback`) | Letters no font has: they show the font's placeholder or blank space, and the engine logs a warning naming them |
 
 A big new set of characters, such as a first screen of Japanese dialogue, can
 take a frame or two to appear while the engine prepares the letters. Show it
