@@ -70,7 +70,8 @@ use super::gpu_uses::GpuUses;
 use super::texture_id::allocate_texture_id;
 use super::{SpriteRegionRect, TextureChanges};
 
-/// Side of an atlas page, unless the maximum texture size is smaller.
+/// Side of an atlas page, unless the atlas asks for another
+/// (`AtlasConfig::page_size`) or the maximum texture size is smaller.
 pub(crate) const ATLAS_PAGE_SIZE: u32 = 2048;
 /// Rows a new page starts with, unless its first shelf needs more.
 const MIN_PAGE_HEIGHT: u32 = 64;
@@ -89,6 +90,9 @@ const MOST_BUSY_PAGES_WITH_ROOM: usize = 4;
 #[derive(Debug)]
 pub(crate) struct AtlasPages {
     bytes_per_texel: usize,
+    /// The side the atlas asked for, and the side new pages have: that,
+    /// unless the maximum texture size is smaller.
+    requested_page_size: u32,
     page_size: u32,
     /// `None` marks a page whose images were all unloaded; new pages reuse
     /// the slot.
@@ -157,10 +161,22 @@ struct Cell {
 }
 
 impl AtlasPages {
+    #[cfg(test)]
     pub(crate) fn new(bytes_per_texel: usize, max_texture_size: UVec2) -> Self {
+        Self::with_page_size(bytes_per_texel, ATLAS_PAGE_SIZE, max_texture_size)
+    }
+
+    /// Pages `requested_page_size` texels on a side, or the maximum texture
+    /// size when smaller.
+    pub(crate) fn with_page_size(
+        bytes_per_texel: usize,
+        requested_page_size: u32,
+        max_texture_size: UVec2,
+    ) -> Self {
         Self {
             bytes_per_texel,
-            page_size: page_size(max_texture_size),
+            requested_page_size,
+            page_size: page_size(requested_page_size, max_texture_size),
             pages: Vec::new(),
             grown: Vec::new(),
         }
@@ -168,7 +184,7 @@ impl AtlasPages {
 
     /// New pages use the new size; existing pages keep theirs.
     pub(crate) fn set_max_texture_size(&mut self, max_texture_size: UVec2) {
-        self.page_size = page_size(max_texture_size);
+        self.page_size = page_size(self.requested_page_size, max_texture_size);
     }
 
     /// Whether an image fits a page with its gutter. Larger images get a
@@ -602,10 +618,8 @@ fn grown_height(current: u32, needed: u32, max: u32) -> u32 {
     height.min(max)
 }
 
-fn page_size(max_texture_size: UVec2) -> u32 {
-    ATLAS_PAGE_SIZE
-        .min(max_texture_size.x)
-        .min(max_texture_size.y)
+fn page_size(requested: u32, max_texture_size: UVec2) -> u32 {
+    requested.min(max_texture_size.x).min(max_texture_size.y)
 }
 
 #[cfg(test)]

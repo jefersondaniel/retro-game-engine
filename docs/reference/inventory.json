@@ -2370,6 +2370,117 @@
         "wasm"
       ]
     },
+    "engine::AtlasConfig": {
+      "hidden": false,
+      "symbol": "engine::AtlasConfig",
+      "kind": "struct",
+      "signature": "struct AtlasConfig",
+      "docs": "How an atlas lays out its pages.",
+      "source": "crates/engine-core/src/renderer/atlas.rs#L100",
+      "dependency": false,
+      "members": [
+        {
+          "hidden": false,
+          "impl_context": "impl engine::AtlasConfig",
+          "symbol": "engine::AtlasConfig::DEFAULT_PAGE_SIZE",
+          "kind": "assoc_const",
+          "signature": "const DEFAULT_PAGE_SIZE: u32 = ATLAS_PAGE_SIZE",
+          "docs": "The page side `create_atlas` uses, and the largest an atlas may ask\nfor: 2048 texels.",
+          "source": "crates/engine-core/src/renderer/atlas.rs#L115",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::AtlasConfig",
+          "symbol": "engine::AtlasConfig::SMALLEST_PAGE_SIZE",
+          "kind": "assoc_const",
+          "signature": "const SMALLEST_PAGE_SIZE: u32 = 256",
+          "docs": "The smallest page side an atlas may ask for: 256 texels.",
+          "source": "crates/engine-core/src/renderer/atlas.rs#L117",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::AtlasConfig::field::page_size",
+          "kind": "field",
+          "signature": "page_size: u32",
+          "docs": "Texels on a side of each page, a power of two from\n`AtlasConfig::SMALLEST_PAGE_SIZE` to `AtlasConfig::DEFAULT_PAGE_SIZE`\n(fewer when the GPU's textures can't be that large). Images larger\nthan a page get a texture of their own. Larger pages batch more\nsprites in one draw; smaller ones free less at a time and cost less\nwhen a page must be copied. An atlas whose images come and go during\nplay, pages freed whole to keep it within a budget, may want smaller\npages (ADR 0071).",
+          "source": "crates/engine-core/src/renderer/atlas.rs#L109",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl core::default::Default for engine::AtlasConfig",
+          "symbol": "engine::AtlasConfig::impl::core::default::Default::default",
+          "kind": "trait_function",
+          "signature": "fn default() -> Self",
+          "docs": "",
+          "source": "crates/engine-core/src/renderer/atlas.rs#L121",
+          "links": {}
+        }
+      ],
+      "trait_impls": [
+        "impl core::clone::Clone for engine::AtlasConfig",
+        "impl core::cmp::Eq for engine::AtlasConfig",
+        "impl core::cmp::PartialEq for engine::AtlasConfig",
+        "impl core::default::Default for engine::AtlasConfig",
+        "impl core::fmt::Debug for engine::AtlasConfig",
+        "impl core::marker::Copy for engine::AtlasConfig",
+        "impl core::marker::Send for engine::AtlasConfig",
+        "impl core::marker::Sync for engine::AtlasConfig",
+        "impl core::marker::Unpin for engine::AtlasConfig",
+        "impl core::panic::RefUnwindSafe for engine::AtlasConfig",
+        "impl core::panic::UnwindSafe for engine::AtlasConfig",
+        "impl<Q, K> equivalent::Equivalent<K> for Q where Q: core::cmp::Eq + ?core::marker::Sized, K: core::borrow::Borrow<Q> + ?core::marker::Sized",
+        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>",
+        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>",
+        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>",
+        "impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone",
+        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized",
+        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized",
+        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized",
+        "impl<T> core::convert::From<T> for T"
+      ],
+      "trait_symbols": {
+        "impl core::clone::Clone for engine::AtlasConfig": "core::clone::Clone",
+        "impl core::cmp::Eq for engine::AtlasConfig": "core::cmp::Eq",
+        "impl core::cmp::PartialEq for engine::AtlasConfig": "core::cmp::PartialEq",
+        "impl core::default::Default for engine::AtlasConfig": "core::default::Default",
+        "impl core::fmt::Debug for engine::AtlasConfig": "core::fmt::Debug",
+        "impl core::marker::Copy for engine::AtlasConfig": "core::marker::Copy",
+        "impl core::marker::Send for engine::AtlasConfig": "core::marker::Send",
+        "impl core::marker::Sync for engine::AtlasConfig": "core::marker::Sync",
+        "impl core::marker::Unpin for engine::AtlasConfig": "core::marker::Unpin",
+        "impl core::panic::RefUnwindSafe for engine::AtlasConfig": "core::panic::RefUnwindSafe",
+        "impl core::panic::UnwindSafe for engine::AtlasConfig": "core::panic::UnwindSafe",
+        "impl<Q, K> equivalent::Equivalent<K> for Q where Q: core::cmp::Eq + ?core::marker::Sized, K: core::borrow::Borrow<Q> + ?core::marker::Sized": "equivalent::Equivalent",
+        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>": "core::convert::Into",
+        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>": "core::convert::TryFrom",
+        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>": "core::convert::TryInto",
+        "impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone": "alloc::borrow::ToOwned",
+        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized": "core::any::Any",
+        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized": "core::borrow::Borrow",
+        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized": "core::borrow::BorrowMut",
+        "impl<T> core::convert::From<T> for T": "core::convert::From"
+      },
+      "compiler_trait_exclusions": {
+        "impl core::clone::TrivialClone for engine::AtlasConfig": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::Freeze for engine::AtlasConfig": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::StructuralPartialEq for engine::AtlasConfig": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::UnsafeUnpin for engine::AtlasConfig": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::asserting::Printable for T where T: core::marker::Copy + core::fmt::Debug": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::clone::CloneToUninit for T where T: core::clone::Clone": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::io::size_hint::SizeHint for T where T: ?core::marker::Sized": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::mem::SizedTypeProperties for T": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference."
+      },
+      "aliases": [],
+      "availability": [
+        "libretro",
+        "native",
+        "wasm"
+      ]
+    },
     "engine::AtlasMemory": {
       "hidden": false,
       "symbol": "engine::AtlasMemory",
@@ -22205,7 +22316,7 @@
           "kind": "function",
           "signature": "fn atlas_memory(&self, atlas: engine::Atlas) -> engine::Result<engine::AtlasMemory>",
           "docs": "What `atlas` takes in memory now, a few sums over its pages. The same\nbytes go to the GPU once its images are drawn.",
-          "source": "crates/engine-core/src/renderer/atlas.rs#L354",
+          "source": "crates/engine-core/src/renderer/atlas.rs#L398",
           "links": {}
         },
         {
@@ -22265,7 +22376,17 @@
           "kind": "function",
           "signature": "fn create_atlas(&mut self) -> engine::Result<engine::Atlas>",
           "docs": "An empty atlas. Its texture pages are made as images are added.",
-          "source": "crates/engine-core/src/renderer/atlas.rs#L100",
+          "source": "crates/engine-core/src/renderer/atlas.rs#L130",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::Renderer",
+          "symbol": "engine::Renderer::create_atlas_with",
+          "kind": "function",
+          "signature": "fn create_atlas_with(&mut self, config: engine::AtlasConfig) -> engine::Result<engine::Atlas>",
+          "docs": "An empty atlas whose pages are laid out as `config` says.",
+          "source": "crates/engine-core/src/renderer/atlas.rs#L135",
           "links": {}
         },
         {
@@ -22295,7 +22416,7 @@
           "kind": "function",
           "signature": "fn create_image_in(&mut self, atlas: engine::Atlas, data: engine::ImageData) -> engine::Result<engine::Image>",
           "docs": "A full-color image packed into `atlas`'s pages, so its sprites batch\nwith the atlas's other images. It is freed with the atlas, or alone\nwith `unload_image`.",
-          "source": "crates/engine-core/src/renderer/atlas.rs#L114",
+          "source": "crates/engine-core/src/renderer/atlas.rs#L158",
           "links": {}
         },
         {
@@ -22315,7 +22436,7 @@
           "kind": "function",
           "signature": "fn create_indexed_image_in(&mut self, atlas: engine::Atlas, data: engine::IndexedImageData) -> engine::Result<engine::IndexedImage>",
           "docs": "An indexed image packed into `atlas`'s index pages. Sprites of its\npalette variants batch with the atlas's other indexed images, whatever\ntheir palettes.",
-          "source": "crates/engine-core/src/renderer/atlas.rs#L147",
+          "source": "crates/engine-core/src/renderer/atlas.rs#L191",
           "links": {}
         },
         {
@@ -22385,7 +22506,7 @@
           "kind": "function",
           "signature": "fn destroy_atlas(&mut self, atlas: engine::Atlas) -> engine::Result<()>",
           "docs": "Unload every image in `atlas` (and images still loading into it),\ntheir palette variants and sprite sheets, and the sprites and meshes\nshowing them, then free its pages. Destroying a destroyed or foreign\natlas does nothing.",
-          "source": "crates/engine-core/src/renderer/atlas.rs#L220",
+          "source": "crates/engine-core/src/renderer/atlas.rs#L264",
           "links": {}
         },
         {

@@ -16,6 +16,8 @@ Such a cache adds pictures with `Renderer::try_create_image_in` or `Renderer::tr
 
 Group images that are used and freed together: one atlas per level, screen or character. A few large images, such as backgrounds, are better on their own textures. Adding an image to a page already on the GPU uploads only that image's area, so atlases can grow during play; the first image of a new page uploads the whole page.
 
+The GPU may still be drawing earlier frames from a page, and writing into such a page makes tile-based GPUs copy it whole. New images therefore go on pages no frame in flight reads, or on a new page; `AtlasMemory::idle_free_bytes` is the room they can take now. An atlas whose images come and go during play, with pages freed whole to stay within a budget, can ask for smaller pages with `Renderer::create_atlas_with(AtlasConfig { page_size })`: each page then frees less at a time and costs less to copy.
+
 The checked example uses `use engine::prelude::*;`. Functions receiving
 `FrameContext`, layers or handles run inside an initialized game callback; the
 parameters identify setup supplied by the caller.
@@ -199,6 +201,239 @@ impl core::panic::RefUnwindSafe for engine::Atlas
 
 ```rust
 impl core::panic::UnwindSafe for engine::Atlas
+```
+
+```rust
+impl<Q, K> equivalent::Equivalent<K> for Q where Q: core::cmp::Eq + ?core::marker::Sized, K: core::borrow::Borrow<Q> + ?core::marker::Sized
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.Into.html)
+
+```rust
+impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.TryFrom.html)
+
+```rust
+impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.TryInto.html)
+
+```rust
+impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/alloc/borrow/trait.ToOwned.html)
+
+```rust
+impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/any/trait.Any.html)
+
+```rust
+impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/borrow/trait.Borrow.html)
+
+```rust
+impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/borrow/trait.BorrowMut.html)
+
+```rust
+impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.From.html)
+
+```rust
+impl<T> core::convert::From<T> for T
+```
+
+</details>
+
+
+
+<a id="api-engine-3a-3aAtlasConfig"></a>
+
+## API: `engine::AtlasConfig`
+
+```rust
+struct AtlasConfig
+```
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/atlas.rs#L100)
+
+Available in the checked configurations: libretro, native, wasm.
+
+How an atlas lays out its pages.
+
+### Members
+
+| Member | Signature | Description |
+| --- | --- | --- |
+| [engine::AtlasConfig::DEFAULT_PAGE_SIZE](#api-engine-3a-3aAtlasConfig-3a-3aDEFAULT-5fPAGE-5fSIZE) | <code>const DEFAULT_PAGE_SIZE: u32 = ATLAS_PAGE_SIZE</code> | The page side `create_atlas` uses, and the largest an atlas may ask for: 2048 texels. |
+| [engine::AtlasConfig::SMALLEST_PAGE_SIZE](#api-engine-3a-3aAtlasConfig-3a-3aSMALLEST-5fPAGE-5fSIZE) | <code>const SMALLEST_PAGE_SIZE: u32 = 256</code> | The smallest page side an atlas may ask for: 256 texels. |
+| [engine::AtlasConfig::field::page_size](#api-engine-3a-3aAtlasConfig-3a-3afield-3a-3apage-5fsize) | <code>page_size: u32</code> | Texels on a side of each page, a power of two from `AtlasConfig::SMALLEST_PAGE_SIZE` to `AtlasConfig::DEFAULT_PAGE_SIZE` (fewer when the GPU's textures can't be that large). Images larger than a page get a texture of their own. Larger pages batch more sprites in one draw; smaller ones free less at a time and cost less when a page must be copied. An atlas whose images come and go during play, pages freed whole to keep it within a budget, may want smaller pages (ADR 0071). |
+
+<a id="api-engine-3a-3aAtlasConfig-3a-3aDEFAULT-5fPAGE-5fSIZE"></a>
+
+#### `engine::AtlasConfig::DEFAULT_PAGE_SIZE`
+
+```rust
+const DEFAULT_PAGE_SIZE: u32 = ATLAS_PAGE_SIZE
+```
+
+Implementation bounds:
+
+```rust
+impl engine::AtlasConfig
+```
+
+The page side `create_atlas` uses, and the largest an atlas may ask
+for: 2048 texels.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/atlas.rs#L115)
+
+<a id="api-engine-3a-3aAtlasConfig-3a-3aSMALLEST-5fPAGE-5fSIZE"></a>
+
+#### `engine::AtlasConfig::SMALLEST_PAGE_SIZE`
+
+```rust
+const SMALLEST_PAGE_SIZE: u32 = 256
+```
+
+Implementation bounds:
+
+```rust
+impl engine::AtlasConfig
+```
+
+The smallest page side an atlas may ask for: 256 texels.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/atlas.rs#L117)
+
+<a id="api-engine-3a-3aAtlasConfig-3a-3afield-3a-3apage-5fsize"></a>
+
+#### `engine::AtlasConfig::field::page_size`
+
+```rust
+page_size: u32
+```
+
+Texels on a side of each page, a power of two from
+`AtlasConfig::SMALLEST_PAGE_SIZE` to `AtlasConfig::DEFAULT_PAGE_SIZE`
+(fewer when the GPU's textures can't be that large). Images larger
+than a page get a texture of their own. Larger pages batch more
+sprites in one draw; smaller ones free less at a time and cost less
+when a page must be copied. An atlas whose images come and go during
+play, pages freed whole to keep it within a budget, may want smaller
+pages (ADR 0071).
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/atlas.rs#L109)
+
+### Engine trait implementations
+
+| Member | Signature | Description |
+| --- | --- | --- |
+| [engine::AtlasConfig::impl::core::default::Default::default](#api-engine-3a-3aAtlasConfig-3a-3aimpl-3a-3acore-3a-3adefault-3a-3aDefault-3a-3adefault) | <code>fn default() -&gt; Self</code> | Implementation of [core::default::Default](https://doc.rust-lang.org/stable/core/default/trait.Default.html). |
+
+<a id="api-engine-3a-3aAtlasConfig-3a-3aimpl-3a-3acore-3a-3adefault-3a-3aDefault-3a-3adefault"></a>
+
+#### `engine::AtlasConfig::impl::core::default::Default::default`
+
+```rust
+fn default() -> Self
+```
+
+Implementation bounds:
+
+```rust
+impl core::default::Default for engine::AtlasConfig
+```
+
+
+
+[Trait documentation: `core::default::Default`](https://doc.rust-lang.org/stable/core/default/trait.Default.html)
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/atlas.rs#L121)
+
+### Trait implementation inventory
+
+<details>
+<summary>Standard, derived and blanket trait implementations</summary>
+
+Concrete trait arguments are preserved below. Standard and blanket trait semantics are documented in the [Rust standard library](https://doc.rust-lang.org/std/).
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/clone/trait.Clone.html)
+
+```rust
+impl core::clone::Clone for engine::AtlasConfig
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/cmp/trait.Eq.html)
+
+```rust
+impl core::cmp::Eq for engine::AtlasConfig
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/cmp/trait.PartialEq.html)
+
+```rust
+impl core::cmp::PartialEq for engine::AtlasConfig
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/default/trait.Default.html)
+
+```rust
+impl core::default::Default for engine::AtlasConfig
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/fmt/trait.Debug.html)
+
+```rust
+impl core::fmt::Debug for engine::AtlasConfig
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/marker/trait.Copy.html)
+
+```rust
+impl core::marker::Copy for engine::AtlasConfig
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/marker/trait.Send.html)
+
+```rust
+impl core::marker::Send for engine::AtlasConfig
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/marker/trait.Sync.html)
+
+```rust
+impl core::marker::Sync for engine::AtlasConfig
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/marker/trait.Unpin.html)
+
+```rust
+impl core::marker::Unpin for engine::AtlasConfig
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/panic/trait.RefUnwindSafe.html)
+
+```rust
+impl core::panic::RefUnwindSafe for engine::AtlasConfig
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/panic/trait.UnwindSafe.html)
+
+```rust
+impl core::panic::UnwindSafe for engine::AtlasConfig
 ```
 
 ```rust

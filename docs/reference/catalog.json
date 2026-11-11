@@ -526,6 +526,11 @@
       "page": "atlas",
       "family": "Images"
     },
+    "engine::AtlasConfig": {
+      "audience": "game",
+      "page": "atlas",
+      "family": "Images"
+    },
     "engine::AtlasAdmission": {
       "audience": "game",
       "page": "atlas",

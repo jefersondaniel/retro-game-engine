@@ -63,6 +63,7 @@ Available in the checked configurations: libretro, native, wasm.
 | [engine::Renderer::clear_layer_clip](#api-engine-3a-3aRenderer-3a-3aclear-5flayer-5fclip) | <code>fn clear_layer_clip(&amp;mut self, layer: engine::LayerId) -&gt; engine::Result&lt;()&gt;</code> | Removes the layer's clip without changing its transform or the clips of individual items. |
 | [engine::Renderer::clear_mode](#api-engine-3a-3aRenderer-3a-3aclear-5fmode) | <code>fn clear_mode(&amp;self) -&gt; engine::ClearMode</code> | Whether frames start from the clear color or from the frame before. Starts as `ClearMode::Always`. |
 | [engine::Renderer::create_atlas](#api-engine-3a-3aRenderer-3a-3acreate-5fatlas) | <code>fn create_atlas(&amp;mut self) -&gt; engine::Result&lt;engine::Atlas&gt;</code> | An empty atlas. Its texture pages are made as images are added. |
+| [engine::Renderer::create_atlas_with](#api-engine-3a-3aRenderer-3a-3acreate-5fatlas-5fwith) | <code>fn create_atlas_with(&amp;mut self, config: engine::AtlasConfig) -&gt; engine::Result&lt;engine::Atlas&gt;</code> | An empty atlas whose pages are laid out as `config` says. |
 | [engine::Renderer::create_bitmap_font](#api-engine-3a-3aRenderer-3a-3acreate-5fbitmap-5ffont) | <code>fn create_bitmap_font(&amp;mut self, data: engine::BitmapFontData) -&gt; engine::Result&lt;engine::Font&gt;</code> | Installs built bitmap-font data after checking each page against current texture limits. It does not parse an external bitmap-font metadata format. |
 | [engine::Renderer::create_image](#api-engine-3a-3aRenderer-3a-3acreate-5fimage) | <code>fn create_image(&amp;mut self, data: engine::ImageData) -&gt; engine::Result&lt;engine::Image&gt;</code> | An image with a texture of its own. To draw many small images in few draws, create them in an `Atlas` instead (`create_image_in`). |
 | [engine::Renderer::create_image_in](#api-engine-3a-3aRenderer-3a-3acreate-5fimage-5fin) | <code>fn create_image_in(&amp;mut self, atlas: engine::Atlas, data: engine::ImageData) -&gt; engine::Result&lt;engine::Image&gt;</code> | A full-color image packed into `atlas`'s pages, so its sprites batch with the atlas's other images. It is freed with the atlas, or alone with `unload_image`. |
@@ -155,7 +156,7 @@ impl engine::Renderer
 What `atlas` takes in memory now, a few sums over its pages. The same
 bytes go to the GPU once its images are drawn.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/atlas.rs#L354)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/atlas.rs#L398)
 
 <a id="api-engine-3a-3aRenderer-3a-3aatlas-5fpages"></a>
 
@@ -269,7 +270,25 @@ An empty atlas. Its texture pages are made as images are added.
 
 Creates an empty atlas: a group of pictures the engine packs into shared textures, so sprites showing them can be drawn together in fewer draw calls. Add pictures with create_image_in, create_indexed_image_in or Assets::load_image_in, and free them all at once with destroy_atlas. Use one atlas per set of pictures that appear and go away together, such as a level, a screen or a character.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/atlas.rs#L100)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/atlas.rs#L130)
+
+<a id="api-engine-3a-3aRenderer-3a-3acreate-5fatlas-5fwith"></a>
+
+#### `engine::Renderer::create_atlas_with`
+
+```rust
+fn create_atlas_with(&mut self, config: engine::AtlasConfig) -> engine::Result<engine::Atlas>
+```
+
+Implementation bounds:
+
+```rust
+impl engine::Renderer
+```
+
+An empty atlas whose pages are laid out as `config` says.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/atlas.rs#L135)
 
 <a id="api-engine-3a-3aRenderer-3a-3acreate-5fbitmap-5ffont"></a>
 
@@ -330,7 +349,7 @@ with `unload_image`.
 
 Like create_image, but packs the picture into the atlas instead of giving it a texture of its own. Sprites, sprite sheets and meshes use the returned Image as usual. A picture too large for an atlas page gets its own texture but is still freed with the atlas. Adding a picture to a page that is already on the GPU sends only that picture's area in the next frame, so atlases can grow during play.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/atlas.rs#L114)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/atlas.rs#L158)
 
 <a id="api-engine-3a-3aRenderer-3a-3acreate-5findexed-5fimage"></a>
 
@@ -375,7 +394,7 @@ their palettes.
 
 Like create_indexed_image, but packs the indexed picture into the atlas. Indexed and full-color pictures go on separate pages of the same atlas. Sprites showing any palette variant of the atlas's indexed pictures can be drawn together, whatever their palettes.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/atlas.rs#L147)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/atlas.rs#L191)
 
 <a id="api-engine-3a-3aRenderer-3a-3acreate-5flayer"></a>
 
@@ -506,7 +525,7 @@ atlas does nothing.
 
 Frees an atlas and everything in it: its pictures (also those still loading into it), their palette variants and sprite sheets, and the sprites and meshes that show them. The GPU memory is released in the next frame. Destroying an atlas that is already gone does nothing.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/atlas.rs#L220)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/atlas.rs#L264)
 
 <a id="api-engine-3a-3aRenderer-3a-3adestroy-5fitem"></a>
 

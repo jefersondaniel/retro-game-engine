@@ -26,7 +26,7 @@ use crate::resources::{
 use crate::{HandleKind, Image, ImageData, Result, StaleHandle};
 
 use super::atlas_admission::AtlasAdmission;
-use super::atlas_pages::AtlasPages;
+use super::atlas_pages::{AtlasPages, ATLAS_PAGE_SIZE};
 use super::indexed::{IndexStorage, IndexedImageState};
 use super::layer_runs::Dependency;
 use super::texture_id::allocate_texture_id;
@@ -95,14 +95,58 @@ impl StoreHandle for Atlas {
     }
 }
 
+/// How an atlas lays out its pages.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AtlasConfig {
+    /// Texels on a side of each page, a power of two from
+    /// `AtlasConfig::SMALLEST_PAGE_SIZE` to `AtlasConfig::DEFAULT_PAGE_SIZE`
+    /// (fewer when the GPU's textures can't be that large). Images larger
+    /// than a page get a texture of their own. Larger pages batch more
+    /// sprites in one draw; smaller ones free less at a time and cost less
+    /// when a page must be copied. An atlas whose images come and go during
+    /// play, pages freed whole to keep it within a budget, may want smaller
+    /// pages (ADR 0071).
+    pub page_size: u32,
+}
+
+impl AtlasConfig {
+    /// The page side `create_atlas` uses, and the largest an atlas may ask
+    /// for: 2048 texels.
+    pub const DEFAULT_PAGE_SIZE: u32 = ATLAS_PAGE_SIZE;
+    /// The smallest page side an atlas may ask for: 256 texels.
+    pub const SMALLEST_PAGE_SIZE: u32 = 256;
+}
+
+impl Default for AtlasConfig {
+    fn default() -> Self {
+        Self {
+            page_size: Self::DEFAULT_PAGE_SIZE,
+        }
+    }
+}
+
 impl Renderer {
     /// An empty atlas. Its texture pages are made as images are added.
     pub fn create_atlas(&mut self) -> Result<Atlas> {
+        self.create_atlas_with(AtlasConfig::default())
+    }
+
+    /// An empty atlas whose pages are laid out as `config` says.
+    pub fn create_atlas_with(&mut self, config: AtlasConfig) -> Result<Atlas> {
+        anyhow::ensure!(
+            config.page_size.is_power_of_two()
+                && (AtlasConfig::SMALLEST_PAGE_SIZE..=AtlasConfig::DEFAULT_PAGE_SIZE)
+                    .contains(&config.page_size),
+            "an atlas page size must be a power of two from {} to {}, not {}",
+            AtlasConfig::SMALLEST_PAGE_SIZE,
+            AtlasConfig::DEFAULT_PAGE_SIZE,
+            config.page_size,
+        );
         let max = self.backend_caps.max_texture_size;
         Ok(self.owner.with_store_mut(|stores| {
             stores.insert_atlas(AtlasState {
-                color: AtlasPages::new(4, max),
-                index: AtlasPages::new(1, max),
+                color: AtlasPages::with_page_size(4, config.page_size, max),
+                index: AtlasPages::with_page_size(1, config.page_size, max),
                 standalone_bytes: 0,
             })
         }))

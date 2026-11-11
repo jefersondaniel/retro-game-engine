@@ -45,7 +45,7 @@ pub(crate) mod texture_id;
 mod tiles;
 mod viewport;
 
-pub use atlas::{Atlas, AtlasMemory};
+pub use atlas::{Atlas, AtlasConfig, AtlasMemory};
 pub use atlas_admission::{AtlasAdmission, AtlasPageId, AtlasPageMemory};
 pub use color::{Color, ColorTransform, GrayscaleWeights, LayerColor};
 pub use draw_state::{

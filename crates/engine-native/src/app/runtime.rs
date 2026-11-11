@@ -369,7 +369,7 @@ impl<G: Game> NativeRuntime<G> {
         let (windowed, gl_context, context_kind) =
             create_windowed_context(event_loop, config.title, size)
                 .context("native window/OpenGL startup failed")?;
-        let gl = NativeGl::new(gl_context, context_kind, windowed.host_fences())
+        let gl = NativeGl::new(gl_context, context_kind)
             .context("native OpenGL renderer initialization failed")?;
         let backend_caps = gl.backend_caps();
 

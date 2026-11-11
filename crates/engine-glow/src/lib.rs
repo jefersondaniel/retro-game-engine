@@ -39,7 +39,6 @@ use state::GlState;
 use textures::GlTextures;
 
 pub use context::ContextOwnership;
-pub use fences::HostFences;
 
 /// What a frame's drawing starts from.
 #[derive(Clone, Copy)]
@@ -181,19 +180,6 @@ impl GlowRenderer {
             gl,
             _thread_affinity: std::marker::PhantomData,
         })
-    }
-
-    /// Give the renderer the host's fences, used when the context has no GL
-    /// sync objects (a GLES 2 context, whose host may have
-    /// `EGL_KHR_fence_sync`). With neither, nothing is reported finished
-    /// (ADR 0071).
-    pub fn offer_host_fences(&mut self, fences: Box<dyn HostFences>) {
-        self.fences.offer_host_fences(fences);
-    }
-
-    /// Whether the renderer can tell when the GPU finished a frame.
-    pub fn has_fences(&self) -> bool {
-        self.fences.has_fences()
     }
 
     /// Tell engine-core which submissions the GPU finished, without waiting.

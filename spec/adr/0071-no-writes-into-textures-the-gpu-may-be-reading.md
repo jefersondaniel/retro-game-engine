@@ -51,14 +51,15 @@ which the GLES 2 TV stick above has.
   renderer inserts one after each submission and polls it without waiting.
   Hosts poll before the game's frame (`poll_gpu_completion`), and the
   renderer polls again when it renders. A signalled fence reports its
-  serial (`host::record_gpu_completion`). The sources, in order:
-  - GL sync objects on GL 3.2, `GL_ARB_sync` and GLES 3.0;
-  - `HostFences` from the host where the context has no sync objects: the
-    native host gives `EGL_KHR_fence_sync` fences for its EGL displays;
-  - WebGL 2 `fenceSync` in the browser, seen signalled on a later
-    animation frame.
-  At most four fences wait at once, and a later fence covers the frames in
-  between. A fence that can't be made or read reports nothing.
+  serial (`host::record_gpu_completion`). Fences are GL sync objects on
+  GL 3.2, `GL_ARB_sync` and GLES 3.0, and WebGL 2 `fenceSync` in the
+  browser, seen signalled on a later animation frame. At most four fences
+  wait at once, and a later fence covers the frames in between. A fence
+  that can't be made reports nothing.
+- **No EGL fences.** On the Mali-450 stick, an `EGL_KHR_fence_sync` fence
+  after each frame made every frame wait about 4 ms more inside the
+  present pass: 1281 frames in 30 s instead of 1559. GLES 2 contexts
+  therefore have no fences.
 - **Busy textures.** A texture is busy while a submission that sampled it
   isn't known to be finished. Without fences nothing is known to finish,
   so a texture stays busy from its first draw on. Nothing guesses the depth
@@ -77,6 +78,10 @@ which the GLES 2 TV stick above has.
   a busy page. A cache then frees a page and tries again, which costs no
   copy. `AtlasMemory::idle_free_bytes` gives the free bytes of the pages no
   frame is reading, the room an image can take now.
+- **An atlas may ask for smaller pages.** `Renderer::create_atlas_with(
+  AtlasConfig { page_size })` takes a power of two from 256 to 2048 texels;
+  `create_atlas` keeps 2048. Smaller pages free less at a time when a cache
+  empties them, and cost less in the writes that still go into a busy page.
 - **Uploads come before a texture's first draw.** The residency plan puts
   each texture's upload at its first use in the frame, with the newest
   revision any use wants. If a drawn batch uses the texture, the whole
@@ -96,6 +101,24 @@ which the GLES 2 TV stick above has.
   frame's upload budget.
 - Standalone images are unchanged: each is a texture of its own, written
   once when made.
-- Page size is unchanged (2048 texels). An atlas that streams many images
-  may still want smaller pages, as eviction by page then frees less at a
-  time. That is not decided here.
+- The default page size is unchanged (2048 texels).
+
+## Measurements
+
+The same 30 s of a fight on the GLES 2 Mali-450 stick, from its first tick,
+with a sprite cache of 32 MiB that fills during play. Intervals over 25 ms
+count as late.
+
+| Build | Frames | Late | Worst | Peak resident |
+|---|---|---|---|---|
+| Before, 2048-texel pages | 1219 | 207 | 77 ms | 291 MB |
+| Before, 512-texel pages | 1560 | 4 | 35 ms | 254 MB |
+| This, EGL fences, 2048 | 1281 | 64 | 52 ms | 234 MB |
+| This, no fences, 2048 | 1559 | 31 | 60 ms | 274 MB |
+| This, no fences, 512 | 1564 | 5 | 31 ms | 228 MB |
+
+On a GLES 3 Adreno 308 phone with GL sync fences and 512-texel pages: 1793
+frames, none late, and 9 writes into busy pages. On a GLES 3.1 Mali-T720
+phone, which runs that fight at about 43 frames a second either way, GL sync
+fences cut writes into busy pages from 224 to 7 and changed no frame time
+beyond noise.
