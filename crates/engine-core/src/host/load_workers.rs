@@ -16,7 +16,7 @@ use std::sync::{Arc, Mutex};
 use std::thread::{Builder as ThreadBuilder, JoinHandle};
 use std::time::Duration;
 
-use crate::loading::serve_request;
+use crate::loading::{serve_request, ServedSources};
 use crate::{
     AssetSource, CompletedLoadTx, LoadDependencyRequester, LoadDeps, LoadRequestRx, Result,
 };
@@ -32,6 +32,18 @@ pub struct HostSources {
     pub content: Arc<dyn AssetSource>,
     /// `user://`, where the host has player content.
     pub user: Option<Arc<dyn AssetSource>>,
+    /// `app://`, where the host has files shipped with the program.
+    pub app: Option<Arc<dyn AssetSource>>,
+}
+
+impl HostSources {
+    fn served(&self) -> ServedSources<'_> {
+        ServedSources {
+            content: self.content.as_ref(),
+            user: self.user.as_deref(),
+            app: self.app.as_deref(),
+        }
+    }
 }
 
 pub struct LoadWorkerPool {
@@ -96,8 +108,7 @@ impl LoadWorkerPool {
                         };
                         let completed = serve_request(
                             &request,
-                            sources.content.as_ref(),
-                            sources.user.as_deref(),
+                            sources.served(),
                             LoadDeps::new(request.path.clone(), Arc::clone(&deps)),
                         );
                         if completions.send(completed).is_err() {
@@ -182,6 +193,7 @@ mod tests {
         let sources = HostSources {
             content: Arc::new(DirectorySource::new(".", AssetPathCase::Exact)),
             user: None,
+            app: None,
         };
         let result = LoadWorkerPool::start_after(
             || -> Result<()> {

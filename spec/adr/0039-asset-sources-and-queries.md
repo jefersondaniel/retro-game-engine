@@ -49,6 +49,8 @@ game, so the engine should not pick one.
   `Assets::user_content_revision()` changes after each import.
 - Overrides for the game's own content: desktop `--content <dir>` or
   `RGE_CONTENT_DIR`; web `<meta name="rge-asset-base" content="...">`.
+- `app://`, files shipped beside the program, came later
+  ([0074](0074-program-files-app-source.md)).
 - Libretro reads and decodes on two load threads, joined on unload, like
   native; the frame thread no longer blocks on loads.
 

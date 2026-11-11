@@ -83,7 +83,7 @@ impl PartReader {
 struct BinaryRange
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L100)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L116)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -119,7 +119,7 @@ bytes: alloc::vec::Vec<u8>
 
 The bytes, which can begin before and end after the requested range.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L104)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L120)
 
 <a id="api-engine-3a-3aBinaryRange-3a-3afield-3a-3afile-5flength"></a>
 
@@ -132,7 +132,7 @@ file_length: core::option::Option<u64>
 The file's size in bytes, when the source could tell. A cross-origin
 web server may hide it.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L107)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L123)
 
 <a id="api-engine-3a-3aBinaryRange-3a-3afield-3a-3astart"></a>
 
@@ -144,7 +144,7 @@ start: u64
 
 Where `bytes` starts in the file.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L102)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L118)
 
 <a id="api-engine-3a-3aBinaryRange-3a-3afrom-5fslice"></a>
 
@@ -165,7 +165,7 @@ source that keeps the file in memory. A range starting past the end
 is an `AssetRangePastEnd` error naming `path`; one starting exactly at
 the end is empty.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L134)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L150)
 
 <a id="api-engine-3a-3aBinaryRange-3a-3aget"></a>
 
@@ -185,7 +185,7 @@ The part of the file in `range`, or `None` when these bytes do not
 reach it. A range past the end of the file is shortened, when the
 file's size is known.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L157)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L173)
 
 <a id="api-engine-3a-3aBinaryRange-3a-3ais-5fwhole-5ffile"></a>
 
@@ -204,7 +204,7 @@ impl engine::BinaryRange
 Whether `bytes` is the whole file. `false` when the file's size is
 unknown.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L150)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L166)
 
 <a id="api-engine-3a-3aBinaryRange-3a-3anew"></a>
 
@@ -223,7 +223,7 @@ impl engine::BinaryRange
 `bytes` starting at offset `start` of a file of unknown size. Sources
 that know the size add it with [`Self::with_file_length`](/reference/binary-range/#api-engine-3a-3aBinaryRange-3a-3awith-5ffile-5flength).
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L113)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L129)
 
 <a id="api-engine-3a-3aBinaryRange-3a-3awhole-5ffile"></a>
 
@@ -241,7 +241,7 @@ impl engine::BinaryRange
 
 A whole file.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L122)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L138)
 
 <a id="api-engine-3a-3aBinaryRange-3a-3awith-5ffile-5flength"></a>
 
@@ -259,7 +259,7 @@ impl engine::BinaryRange
 
 Record the file's size in bytes.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L143)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L159)
 
 ### Trait implementation inventory
 

@@ -7,9 +7,10 @@
 //! returns decoded completions to `Assets` without blocking the game frame.
 //! Ranged reads, probes, listings, and case-insensitive lookups on the origin
 //! live in `loader/origin.rs`; sources the game mounts run on the same
-//! budgeted queue, since their calls are synchronous.
+//! budgeted queue, since their calls are synchronous. `app://` is fetched
+//! like the content, from its own root (`loader/web_root.rs`, ADR 0074).
 
-use engine_core::host::{complete_query, serve_request};
+use engine_core::host::{complete_query, serve_request, ServedSources};
 use engine_core::{
     decode_load_request_with_deps, AssetEntry, AssetListing, AssetNotFound, AssetPathCase,
     AssetProbe, AssetSource, BinaryAssetData, CompletedLoad, CompletedLoadTx,
@@ -26,9 +27,11 @@ use crate::diagnostics::Diagnostics;
 mod decode_queue;
 mod off_thread;
 mod origin;
+mod web_root;
 
 pub(crate) use decode_queue::DecodeScheduler;
 pub(crate) use off_thread::OffThreadDecoder;
+use web_root::WebRoot;
 
 const MAX_DIAGNOSTIC_FIELD_CHARS: usize = 192;
 
@@ -47,8 +50,9 @@ pub(crate) fn spawn_load(
     let case = settings.case;
     spawn_local(async move {
         let context = LoadDiagnosticContext::from_request(&request);
-        match &request.source {
-            RequestSource::Content => {}
+        let root = match &request.source {
+            RequestSource::Content => WebRoot::Content,
+            RequestSource::App => WebRoot::App,
             RequestSource::Game(_) => {
                 serve_game_source(
                     request,
@@ -74,21 +78,21 @@ pub(crate) fn spawn_load(
                 }
                 return;
             }
-        }
+        };
         let path = request.source_path.clone();
         let completed = match request.operation.clone() {
             LoadOperation::Read => None,
             LoadOperation::Probe => Some(complete_query(
                 &request,
-                origin::probe(&path, case).await.map(AssetProbe::new),
+                origin::probe(root, &path, case).await.map(AssetProbe::new),
             )),
             LoadOperation::List => Some(complete_query(
                 &request,
-                origin::list(&path, case).await.map(AssetListing::new),
+                origin::list(root, &path, case).await.map(AssetListing::new),
             )),
             LoadOperation::ReadRange(range) => {
-                let data = match origin::resolve(&path, case).await {
-                    Ok(stored) => origin::read_range(&stored, &path, range).await,
+                let data = match origin::resolve(root, &path, case).await {
+                    Ok(stored) => origin::read_range(root, &stored, &path, range).await,
                     Err(error) => Err(error),
                 };
                 Some(complete_query(&request, data))
@@ -105,7 +109,7 @@ pub(crate) fn spawn_load(
             deliver(&completions, completed, &diagnostics);
             return;
         }
-        let path = match origin::resolve(&path, case).await {
+        let path = match origin::resolve(root, &path, case).await {
             Ok(path) => path,
             Err(error) => {
                 deliver(
@@ -117,7 +121,7 @@ pub(crate) fn spawn_load(
             }
         };
         if should_stream_from_url(&request) {
-            let completed = match streamed_sound_completion(&request, &path) {
+            let completed = match streamed_sound_completion(&request, root, &path) {
                 Ok(completed) => completed,
                 Err(error) => {
                     diagnostics.asset_decode_failed(format_load_stage_failure(
@@ -131,7 +135,7 @@ pub(crate) fn spawn_load(
             deliver(&completions, completed, &diagnostics);
             return;
         }
-        match fetch_asset_bytes(&path).await {
+        match fetch_asset_bytes(root, &path).await {
             Ok(bytes) => {
                 let (request, bytes, completions) = if OffThreadDecoder::handles(&request) {
                     match off_thread.submit(request, bytes, context.clone(), completions) {
@@ -229,7 +233,7 @@ fn serve_game_source(
 ) {
     decode_scheduler.push(Box::new(move || {
         let deps = LoadDeps::new(request.path.clone(), dependency_requester);
-        let completed = serve_request(&request, &NoContent, None, deps);
+        let completed = serve_request(&request, ServedSources::content(&NoContent), deps);
         deliver(&completions, completed, &diagnostics);
     }));
 }
@@ -300,18 +304,22 @@ fn should_stream_from_url(request: &LoadRequest) -> bool {
             .is_some_and(|extension| extension.eq_ignore_ascii_case("mp3"))
 }
 
-fn streamed_sound_completion(request: &LoadRequest, path: &str) -> anyhow::Result<CompletedLoad> {
+fn streamed_sound_completion(
+    request: &LoadRequest,
+    root: WebRoot,
+    path: &str,
+) -> anyhow::Result<CompletedLoad> {
     Ok(CompletedLoad {
         id: request.id,
         result: Ok(LoadedAsset::Sound(SoundData::streamed_url(
-            asset_url(path)?,
+            root.url(path)?,
             "audio/mpeg",
         )?)),
     })
 }
 
-async fn fetch_asset_bytes(path: &str) -> Result<Vec<u8>, FetchFailure> {
-    let url = asset_url(path).map_err(|error| FetchFailure {
+async fn fetch_asset_bytes(root: WebRoot, path: &str) -> Result<Vec<u8>, FetchFailure> {
+    let url = root.url(path).map_err(|error| FetchFailure {
         stage: FetchFailureStage::UrlValidation,
         url: None,
         status: None,
@@ -363,52 +371,6 @@ async fn fetch_asset_bytes(path: &str) -> Result<Vec<u8>, FetchFailure> {
         error: format!("{error:?}"),
     })?;
     Ok(Uint8Array::new(&buffer).to_vec())
-}
-
-/// Where the game's content is served: `<meta name="rge-asset-base"
-/// content="...">` on the page (for a game under a URL subpath or on
-/// another host), else the origin root. Read once.
-fn asset_base() -> String {
-    thread_local! {
-        static BASE: String = web_sys::window()
-            .and_then(|window| window.document())
-            .and_then(|document| {
-                document
-                    .query_selector("meta[name=\"rge-asset-base\"]")
-                    .ok()
-                    .flatten()
-            })
-            .and_then(|meta| meta.get_attribute("content"))
-            .filter(|base| !base.is_empty())
-            .map(|base| if base.ends_with('/') { base } else { format!("{base}/") })
-            .unwrap_or_else(|| "/".to_string());
-    }
-    BASE.with(String::clone)
-}
-
-fn asset_url(path: &str) -> anyhow::Result<String> {
-    asset_url_under(asset_base(), path)
-}
-
-fn asset_url_under(base: String, path: &str) -> anyhow::Result<String> {
-    if path.starts_with('/') || path.contains("://") {
-        anyhow::bail!("asset paths must be workspace-relative, got {path:?}");
-    }
-    if path.split('/').any(|segment| segment == "..") {
-        anyhow::bail!("asset paths may not contain '..', got {path:?}");
-    }
-    // Virtual names are literal filenames, not pre-escaped URLs. Encode UTF-8
-    // bytes while preserving only path separators and URI-unreserved bytes.
-    let mut url = base;
-    for byte in path.bytes() {
-        if byte.is_ascii_alphanumeric() || matches!(byte, b'/' | b'-' | b'_' | b'.' | b'~') {
-            url.push(char::from(byte));
-        } else {
-            use std::fmt::Write;
-            write!(&mut url, "%{byte:02X}").expect("writing to String cannot fail");
-        }
-    }
-    Ok(url)
 }
 
 #[derive(Debug, Clone)]
@@ -566,31 +528,6 @@ fn fetch_action_hint(failure: &FetchFailure) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn asset_urls_preserve_literal_virtual_names() {
-        assert_eq!(
-            asset_url_under("/".into(), "assets/icon#1?.png").unwrap(),
-            "/assets/icon%231%3F.png"
-        );
-        assert_eq!(
-            asset_url_under("/".into(), "assets/100% café.png").unwrap(),
-            "/assets/100%25%20caf%C3%A9.png"
-        );
-        assert_eq!(
-            asset_url_under("/".into(), "assets/%2e%2e/x.bin").unwrap(),
-            "/assets/%252e%252e/x.bin"
-        );
-        assert_eq!(
-            asset_url_under("/".into(), "assets/a-b_c.~.png").unwrap(),
-            "/assets/a-b_c.~.png"
-        );
-        assert!(asset_url_under("/".into(), "../escape.png").is_err());
-        assert_eq!(
-            asset_url_under("/games/castle/".into(), "mods/a.json").unwrap(),
-            "/games/castle/mods/a.json"
-        );
-    }
 
     fn context(path: &str) -> LoadDiagnosticContext {
         LoadDiagnosticContext {

@@ -9,6 +9,11 @@
 //! listings, and case-insensitive lookups use the packaged `asset-index.txt`
 //! when present.
 //!
+//! `app://` holds files shipped with the program, apart from its content
+//! (ADR 0074): desktop `--app-dir <dir>` / `RGE_APP_DIR`, else the
+//! executable's directory; iOS the bundle's `app/` folder; Android the APK's
+//! `assets/app/` folder.
+//!
 //! `user://` is a directory the player can copy files into: desktop
 //! `--user-content <dir>` / `RGE_USER_CONTENT`, else `user-content/` in the
 //! working directory; iOS the app's `Documents` (shared through Finder and
@@ -23,12 +28,52 @@ use engine_core::{AssetPathCase, AssetSource};
 /// The sources native load workers serve.
 pub(crate) fn host_sources(case: AssetPathCase) -> anyhow::Result<HostSources> {
     use engine_core::host::sources::DirectorySource;
+    let content = content_source(case)?;
     Ok(HostSources {
-        content: content_source(case)?,
+        app: Some(app_source(&content, case)),
+        content,
         user: user_root()
             .map(|root| Arc::new(DirectorySource::new(root, case)) as Arc<dyn AssetSource>),
     })
 }
+
+/// The folder of the program's package that holds `app://` on Android and
+/// iOS.
+#[cfg(any(target_os = "android", target_os = "ios"))]
+const APP_FOLDER: &str = "app";
+
+/// `app://`: the APK's `assets/app/` and the bundle's `app/` share their
+/// package with the content, so they are a folder of it.
+#[cfg(any(target_os = "android", target_os = "ios"))]
+fn app_source(content: &Arc<dyn AssetSource>, _case: AssetPathCase) -> Arc<dyn AssetSource> {
+    use engine_core::host::sources::SubfolderSource;
+    Arc::new(SubfolderSource::new(Arc::clone(content), APP_FOLDER))
+}
+
+/// `app://` on desktop: `--app-dir <dir>`, else `RGE_APP_DIR`, else the
+/// executable's directory, where a packaged game keeps its files.
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+fn app_source(_content: &Arc<dyn AssetSource>, case: AssetPathCase) -> Arc<dyn AssetSource> {
+    use engine_core::host::sources::DirectorySource;
+    let (root, hint) = match launch_option(APP_FLAG, APP_VARIABLE) {
+        Some(root) => (root, ", set by --app-dir or RGE_APP_DIR"),
+        None => (
+            std::env::current_exe()
+                .ok()
+                .and_then(|executable| executable.parent().map(std::path::PathBuf::from))
+                .unwrap_or_default(),
+            ", the executable's directory, as neither --app-dir nor RGE_APP_DIR is set",
+        ),
+    };
+    Arc::new(DirectorySource::new(root, case).with_hint(hint))
+}
+
+/// The flag that names the desktop `app://` root.
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+const APP_FLAG: &str = "--app-dir";
+/// The environment variable that names it when the flag is absent.
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+const APP_VARIABLE: &str = "RGE_APP_DIR";
 
 /// `flag <value>`, `flag=<value>`, or the environment variable `env`.
 #[cfg(not(any(target_os = "android", target_os = "ios")))]

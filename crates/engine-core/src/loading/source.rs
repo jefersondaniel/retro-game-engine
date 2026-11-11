@@ -61,6 +61,22 @@ impl AssetNotFound {
     }
 }
 
+/// An `app://` path on a host without program files, such as libretro
+/// (ADR 0074).
+///
+/// Unlike [`AssetNotFound`], it says nothing about the file: no file under
+/// that source can load on this host. A game that ships a file both ways,
+/// compiled in on some hosts and fetched on others, can tell
+/// `error.is::<AssetSourceUnavailable>()` apart from a broken deployment.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("asset {path:?} can't load: this host has no {source_name}:// files")]
+pub struct AssetSourceUnavailable {
+    /// The path, with its source prefix.
+    pub path: String,
+    /// The source's name, without `://`.
+    pub source_name: String,
+}
+
 /// A ranged read started past the end of its file (ADR 0048).
 ///
 /// A failed `load_binary_range` holds this error instead of
@@ -360,6 +376,8 @@ pub enum RequestSource {
     Content,
     /// `user://`.
     User,
+    /// `app://`: files shipped with the program.
+    App,
     /// A source the game mounted.
     Game(Arc<dyn AssetSource>),
 }
@@ -369,22 +387,46 @@ impl std::fmt::Debug for RequestSource {
         match self {
             Self::Content => f.write_str("Content"),
             Self::User => f.write_str("User"),
+            Self::App => f.write_str("App"),
             Self::Game(_) => f.write_str("Game"),
         }
     }
 }
 
-/// Answer `request` with blocking calls on `content`, `user` (when the host
-/// has a user directory), or the request's own game source.
+/// The blocking sources a host answers requests from.
+#[derive(Clone, Copy)]
+pub struct ServedSources<'a> {
+    /// The game's own content.
+    pub content: &'a dyn AssetSource,
+    /// `user://`, when the host keeps player content.
+    pub user: Option<&'a dyn AssetSource>,
+    /// `app://`, when the host has files shipped with the program.
+    pub app: Option<&'a dyn AssetSource>,
+}
+
+impl<'a> ServedSources<'a> {
+    /// Content only: no `user://` or `app://`.
+    pub fn content(content: &'a dyn AssetSource) -> Self {
+        Self {
+            content,
+            user: None,
+            app: None,
+        }
+    }
+}
+
+/// Answer `request` with blocking calls on one of `sources`, or the
+/// request's own game source. A request for a source the host lacks fails
+/// with [`AssetSourceUnavailable`] for `app://`, and [`AssetNotFound`] for
+/// `user://`, as before `app://` existed.
 pub fn serve_request(
     request: &LoadRequest,
-    content: &dyn AssetSource,
-    user: Option<&dyn AssetSource>,
+    sources: ServedSources<'_>,
     deps: LoadDeps,
 ) -> CompletedLoad {
     let source: &dyn AssetSource = match &request.source {
-        RequestSource::Content => content,
-        RequestSource::User => match user {
+        RequestSource::Content => sources.content,
+        RequestSource::User => match sources.user {
             Some(user) => user,
             None => {
                 return CompletedLoad::failed_error(
@@ -392,6 +434,19 @@ pub fn serve_request(
                     AssetNotFound::new(request.source_path.as_str())
                         .hint("this host has no user:// content")
                         .into(),
+                )
+            }
+        },
+        RequestSource::App => match sources.app {
+            Some(app) => app,
+            None => {
+                return CompletedLoad::failed_error(
+                    request,
+                    AssetSourceUnavailable {
+                        path: request.path.clone(),
+                        source_name: super::APP_SOURCE.to_string(),
+                    }
+                    .into(),
                 )
             }
         },

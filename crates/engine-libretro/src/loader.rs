@@ -6,7 +6,9 @@
 //! `.rge` marker (or the frontend's system directory without content),
 //! served by `DirectorySource`. `user://` is `<system dir>/<storage id>/`,
 //! where players put their own content; games without a storage id have
-//! none.
+//! none. A core is one library with nothing shipped beside it, so there is
+//! no `app://` (ADR 0074): such a request fails with
+//! `AssetSourceUnavailable`, and a game compiles those files in instead.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -25,6 +27,7 @@ pub(crate) fn host_sources(
         user: user_root.map(|root| {
             Arc::new(DirectorySource::new(root, case)) as Arc<dyn engine_core::AssetSource>
         }),
+        app: None,
     }
 }
 

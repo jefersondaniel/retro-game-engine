@@ -3,7 +3,7 @@
 //! required load reusing a quiet miss still are.
 
 use super::*;
-use crate::host::{serve_request, RuntimeBuilder};
+use crate::host::{serve_request, RuntimeBuilder, ServedSources};
 use crate::{AssetNotFound, AssetSource, Assets, LoadChannels, LoadDeps, ResourceStatus};
 
 struct TempDir(std::path::PathBuf);
@@ -70,7 +70,7 @@ impl Host {
     fn pump(&mut self) {
         while let Ok(request) = self.channels.requests.try_recv() {
             let deps = LoadDeps::new(request.path.clone(), self.assets.dependency_requester());
-            let completed = serve_request(&request, &self.content, None, deps);
+            let completed = serve_request(&request, ServedSources::content(&self.content), deps);
             self.channels.completions.send(completed).unwrap();
         }
         self.assets.prepare().unwrap();

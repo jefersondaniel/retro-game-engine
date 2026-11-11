@@ -115,3 +115,4 @@ that hold the full history.
 | [0071](0071-no-writes-into-textures-the-gpu-may-be-reading.md) | No writes into textures the GPU may still be reading | Accepted |
 | [0072](0072-truetype-outlines-read-when-drawn.md) | TrueType outlines read when a glyph is drawn | Accepted |
 | [0073](0073-truetype-fallback-faces.md) | TrueType fonts draw missing characters from fallback faces | Accepted |
+| [0074](0074-program-files-app-source.md) | `app://`: files shipped beside the program | Accepted |

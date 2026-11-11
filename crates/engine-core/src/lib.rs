@@ -65,10 +65,10 @@ pub use loading::{
     decode_font_data, decode_image_data, decode_load_request, decode_load_request_with_deps,
     decode_sound_data, AssetEntry, AssetEntryKind, AssetKind, AssetListing, AssetLoadFailed,
     AssetNotFound, AssetPath, AssetPathCase, AssetProbe, AssetRangePastEnd, AssetSource,
-    BinaryRange, BoxedLoader, CompletedLoad, CompletedLoadTx, DecoderRegistry,
-    DuplicateLoaderRegistration, InvalidAssetPath, LoadChannels, LoadDependencyRequester, LoadDeps,
-    LoadOperation, LoadRequest, LoadRequestRx, LoadedAsset, Loader, LoaderRoute, MissingLoader,
-    ReadSeek, RequestSource, StreamPayload,
+    AssetSourceUnavailable, BinaryRange, BoxedLoader, CompletedLoad, CompletedLoadTx,
+    DecoderRegistry, DuplicateLoaderRegistration, InvalidAssetPath, LoadChannels,
+    LoadDependencyRequester, LoadDeps, LoadOperation, LoadRequest, LoadRequestRx, LoadedAsset,
+    Loader, LoaderRoute, MissingLoader, ReadSeek, RequestSource, StreamPayload,
 };
 /// The `log` facade: log with `engine::log::warn!(...)` and the host shows it
 /// where its platform keeps logs.

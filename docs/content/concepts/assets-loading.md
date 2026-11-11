@@ -182,9 +182,10 @@ Every asset path names a **source**, chosen by its prefix:
 |---|---|---|
 | `sprites/hero.png` (no prefix) | The game's content | You, when you ship the game |
 | `user://levels/castle/level.pak` | Player content | The player |
+| `app://fonts/japanese.ttf` | Program files | You, beside the program |
 | `pack://title.png` | A source your game mounted | Your code, for example from a zip file |
 
-Every `load_*` call, probe, listing, and ranged read accepts all three, so
+Every `load_*` call, probe, listing, and ranged read accepts all of them, so
 the rest of the game does not care where a file came from.
 
 **Game content** is what you ship. Each host serves it from its natural
@@ -196,6 +197,29 @@ browser game served under a subpath sets
 `<meta name="rge-asset-base" content="/my-game/">`.
 
 **Player content** (`user://`) has a section of its own below.
+
+### Program files: `app://`
+
+Some files belong to the program rather than to the content it plays: a
+large font for one language, a sound bank only some screens use. Compiling
+them in makes every download carry them, even for players who never see
+them. `app://` names files shipped beside the program instead, so a browser
+fetches one only when the game asks for it:
+
+| Host | `app://` is |
+|---|---|
+| Desktop | The executable's folder; `--app-dir <dir>` or `RGE_APP_DIR` picks another |
+| iOS | `app/` in the `.app` bundle |
+| Android | `assets/app/` in the APK |
+| Browser | The page's own folder; `<meta name="rge-app-base" content="pkg/">` picks another |
+| Libretro | None: a core is one library |
+
+On libretro an `app://` load fails with
+[AssetSourceUnavailable](/reference/asset-source-unavailable/) rather than
+`AssetNotFound`, so a game can fall back to a copy it compiled in only where
+the host can't have the file, and still notice a build that forgot one.
+A browser answers `app://` listings and case-insensitive lookups from an
+`asset-index.txt` of its own, like the content's.
 
 ## Writing Paths
 

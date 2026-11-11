@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 
 use super::*;
-use crate::host::{serve_request, RuntimeBuilder};
+use crate::host::{serve_request, RuntimeBuilder, ServedSources};
 use crate::{
     AssetRangePastEnd, AssetSource, Assets, BinaryAsset, BinaryAssetData, BinaryAssetTaken,
     BinaryRange, HeldFile, LoadDeps, ResourceStatus,
@@ -68,7 +68,7 @@ impl Loads {
     fn pump(&mut self, content: &dyn AssetSource) {
         while let Ok(request) = self.channels.requests.try_recv() {
             let deps = LoadDeps::new(request.path.clone(), self.assets.dependency_requester());
-            let completed = serve_request(&request, content, None, deps);
+            let completed = serve_request(&request, ServedSources::content(content), deps);
             self.channels.completions.send(completed).unwrap();
         }
         self.assets.prepare().unwrap();

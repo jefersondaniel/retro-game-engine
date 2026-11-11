@@ -173,7 +173,7 @@ List the entries directly inside directory `path` (`""` or
 `"user://"` for a source's root), sorted by name. Each call is a
 fresh query; a missing directory fails the handle.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/assets/sources.rs#L58)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/assets/sources.rs#L66)
 
 <a id="api-engine-3a-3aAssets-3a-3aload"></a>
 
@@ -256,7 +256,7 @@ source with no `read_range` of its own); `take_binary_range` hands
 over everything that was fetched, so the next range need not fetch
 the file again.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/assets/sources.rs#L74)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/assets/sources.rs#L82)
 
 <a id="api-engine-3a-3aAssets-3a-3aload-5fimage"></a>
 
@@ -362,7 +362,7 @@ impl engine::Assets
 looks in: a missing file is not a warning. See
 [`load_optional`](Self::load_optional).
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/assets/sources.rs#L81)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/assets/sources.rs#L89)
 
 <a id="api-engine-3a-3aAssets-3a-3aload-5fttf"></a>
 
@@ -401,7 +401,7 @@ the same name. Names are two or more lowercase letters, digits, or
 `-`; `user` and URL schemes are reserved. Loads already started keep
 the source they started with.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/assets/sources.rs#L30)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/assets/sources.rs#L38)
 
 <a id="api-engine-3a-3aAssets-3a-3apath-5fcase"></a>
 
@@ -419,7 +419,7 @@ impl engine::Assets
 
 How hosts match path case (`GameConfig::asset_path_case`).
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/assets/sources.rs#L105)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/assets/sources.rs#L113)
 
 <a id="api-engine-3a-3aAssets-3a-3aprobe"></a>
 
@@ -438,7 +438,7 @@ impl engine::Assets
 Ask whether a file or directory exists at `path`, and its size. Each
 call is a fresh query; `unload` the handle once read.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/assets/sources.rs#L51)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/assets/sources.rs#L59)
 
 <a id="api-engine-3a-3aAssets-3a-3areadiness"></a>
 
@@ -617,7 +617,7 @@ impl engine::Assets
 Stop serving `name://`. Later loads from it fail; handles already
 loaded stay. Returns whether a source was mounted under that name.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/assets/sources.rs#L45)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/assets/sources.rs#L53)
 
 <a id="api-engine-3a-3aAssets-3a-3auser-5fcontent-5frevision"></a>
 
@@ -639,7 +639,7 @@ dropped on the game. Keep the last value you saw and list `user://`
 again when it differs. It starts at 0 and never changes on hosts
 where players copy files into a folder themselves.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/assets/sources.rs#L114)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/assets/sources.rs#L122)
 
 ### Engine trait implementations
 

@@ -1032,6 +1032,12 @@
     "block": "reference-asset-range-past-end"
   },
   {
+    "page": "docs/reference/asset-source-unavailable.md",
+    "source": "docs/snippets/reference-core/src/lib.rs",
+    "anchor": "reference-asset-source-unavailable",
+    "block": "reference-asset-source-unavailable"
+  },
+  {
     "page": "docs/reference/asset-not-found.md",
     "source": "docs/snippets/reference-core/src/lib.rs",
     "anchor": "reference-asset-not-found",

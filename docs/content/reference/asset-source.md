@@ -65,7 +65,7 @@ pub fn load_from_pack(ctx: &mut FrameContext<'_>, pack: MemoryPack) -> anyhow::R
 trait AssetSource: core::marker::Send + core::marker::Sync + 'static
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L317)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L333)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -98,7 +98,7 @@ fn list(&self, path: &str) -> engine::Result<alloc::vec::Vec<engine::AssetEntry>
 The entries directly inside directory `path`. A missing directory is
 an `AssetNotFound` error.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L340)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L356)
 
 <a id="api-engine-3a-3aAssetSource-3a-3aprobe"></a>
 
@@ -110,7 +110,7 @@ fn probe(&self, path: &str) -> engine::Result<core::option::Option<engine::Asset
 
 The entry at `path`, or `None` when there is nothing there.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L336)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L352)
 
 <a id="api-engine-3a-3aAssetSource-3a-3aread"></a>
 
@@ -122,7 +122,7 @@ fn read(&self, path: &str) -> engine::Result<alloc::vec::Vec<u8>>
 
 The whole file. A missing file is an `AssetNotFound` error.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L319)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L335)
 
 <a id="api-engine-3a-3aAssetSource-3a-3aread-5frange"></a>
 
@@ -142,7 +142,7 @@ game can use the rest instead of paying for another whole read.
 Override it when the source can read part of a file directly, such as
 by seeking.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L330)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L346)
 
 
 

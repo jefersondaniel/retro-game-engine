@@ -12,7 +12,7 @@ use std::sync::Arc;
 
 use super::MissingFile;
 use crate::loading::{
-    normalize_directory_path, normalize_root_path, valid_source_name, USER_SOURCE,
+    normalize_directory_path, normalize_root_path, valid_source_name, APP_SOURCE, USER_SOURCE,
 };
 use crate::{
     AssetListing, AssetPathCase, AssetProbe, AssetSource, Assets, BinaryAsset, BinaryAssetData,
@@ -20,7 +20,15 @@ use crate::{
 };
 
 /// Prefixes that would read as URLs; never mountable.
-const RESERVED_SOURCES: &[&str] = &[USER_SOURCE, "http", "https", "file", "data", "blob"];
+const RESERVED_SOURCES: &[&str] = &[
+    USER_SOURCE,
+    APP_SOURCE,
+    "http",
+    "https",
+    "file",
+    "data",
+    "blob",
+];
 
 impl Assets {
     /// Serve `name://...` paths from `source`, replacing an earlier mount of
