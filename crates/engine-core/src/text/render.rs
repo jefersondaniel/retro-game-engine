@@ -81,7 +81,7 @@ pub(crate) fn render_text_primitives(
                     FontPayload::Ttf(font_data) => last
                         .and_then(|left| {
                             font_data
-                                .font()
+                                .face()
                                 .horizontal_kern(left, ch, text.font_size as f32)
                         })
                         .unwrap_or(0.0),

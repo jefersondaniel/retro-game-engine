@@ -305,10 +305,6 @@ impl core::panic::RefUnwindSafe for engine::StoredEntries
 impl core::panic::UnwindSafe for engine::StoredEntries
 ```
 
-```rust
-impl<Q, K> equivalent::Equivalent<K> for Q where Q: core::cmp::Eq + ?core::marker::Sized, K: core::borrow::Borrow<Q> + ?core::marker::Sized
-```
-
 [Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.Into.html)
 
 ```rust
@@ -578,10 +574,6 @@ impl core::panic::UnwindSafe for engine::StorageChanges
 impl<'a> core::iter::IntoIterator for &'a engine::StorageChanges
 ```
 
-```rust
-impl<Q, K> equivalent::Equivalent<K> for Q where Q: core::cmp::Eq + ?core::marker::Sized, K: core::borrow::Borrow<Q> + ?core::marker::Sized
-```
-
 [Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.Into.html)
 
 ```rust
@@ -796,10 +788,6 @@ impl core::panic::RefUnwindSafe for engine::StorageChange
 
 ```rust
 impl core::panic::UnwindSafe for engine::StorageChange
-```
-
-```rust
-impl<Q, K> equivalent::Equivalent<K> for Q where Q: core::cmp::Eq + ?core::marker::Sized, K: core::borrow::Borrow<Q> + ?core::marker::Sized
 ```
 
 [Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.Into.html)

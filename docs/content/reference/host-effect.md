@@ -514,10 +514,6 @@ impl core::panic::RefUnwindSafe for engine::HostEffect
 impl core::panic::UnwindSafe for engine::HostEffect
 ```
 
-```rust
-impl<Q, K> equivalent::Equivalent<K> for Q where Q: core::cmp::Eq + ?core::marker::Sized, K: core::borrow::Borrow<Q> + ?core::marker::Sized
-```
-
 [Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.Into.html)
 
 ```rust
@@ -685,10 +681,6 @@ impl core::panic::RefUnwindSafe for engine::UserContentImport
 impl core::panic::UnwindSafe for engine::UserContentImport
 ```
 
-```rust
-impl<Q, K> equivalent::Equivalent<K> for Q where Q: core::cmp::Eq + ?core::marker::Sized, K: core::borrow::Borrow<Q> + ?core::marker::Sized
-```
-
 [Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.Into.html)
 
 ```rust
@@ -852,10 +844,6 @@ impl core::panic::RefUnwindSafe for engine::FrameStageSampling
 
 ```rust
 impl core::panic::UnwindSafe for engine::FrameStageSampling
-```
-
-```rust
-impl<Q, K> equivalent::Equivalent<K> for Q where Q: core::cmp::Eq + ?core::marker::Sized, K: core::borrow::Borrow<Q> + ?core::marker::Sized
 ```
 
 [Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.Into.html)

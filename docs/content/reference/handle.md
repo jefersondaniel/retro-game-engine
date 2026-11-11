@@ -179,10 +179,6 @@ Hashes the typed key including its owner identity for use in game-side lookup co
 
 Concrete trait arguments are preserved below. Standard and blanket trait semantics are documented in the [Rust standard library](https://doc.rust-lang.org/std/).
 
-```rust
-impl<Q, K> equivalent::Equivalent<K> for Q where Q: core::cmp::Eq + ?core::marker::Sized, K: core::borrow::Borrow<Q> + ?core::marker::Sized
-```
-
 [Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.Into.html)
 
 ```rust

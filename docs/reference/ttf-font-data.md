@@ -4,7 +4,7 @@ title = "TtfFontData"
 
 `TtfFontData` holds validated TrueType font bytes as pure framework data. Load it generically when parsing or storing CPU data, or use load_ttf for the ordinary renderer-installed Font route. A `.ttc` collection packs several faces (say, regular and bold) in one file: `from_bytes` and `load_ttf` use the first, and `TtfFontData::from_collection(bytes, index)` picks another.
 
-Creating a Font from the data does not pre-rasterize every possible glyph. The renderer manages glyph work as text is used. Font size, alignment and sampling belong to text configuration rather than the underlying byte payload.
+Parsing reads only what laying out text needs: which glyph each character draws, advances, kerning pairs and line metrics. A glyph's outline is read from the font's bytes when the renderer first draws it at a size, so a font of tens of thousands of glyphs, such as a Japanese one, costs about its file size in memory. Font size, alignment and sampling belong to text configuration rather than the underlying byte payload.
 
 ## Use it
 
@@ -32,7 +32,10 @@ pub fn install_second_face(ctx: &mut FrameContext<'_>, bytes: Vec<u8>) -> anyhow
 
 `from_bytes` and `load_ttf` read `.ttf` files and the first face of a TrueType
 collection (`.ttc`). `from_collection(bytes, index)` picks another face; load
-the bytes with `load_binary` and install the face as above.
+the bytes with `load_binary` and install the face as above. Both copy the bytes
+they are given. `from_static` reads a font compiled into the program, such as
+one included with `include_bytes!`, without copying it. OpenType fonts with
+PostScript outlines (`.otf`) read the same way.
 
 <!-- API: engine::TtfFontData -->
 

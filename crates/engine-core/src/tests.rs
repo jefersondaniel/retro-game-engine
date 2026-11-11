@@ -30,6 +30,7 @@ mod prewarm;
 mod render_extraction_scratch;
 mod sprite_sheet;
 mod text_metrics;
+mod truetype_outlines;
 mod unload_if_unused;
 mod viewport_mutation;
 
@@ -75,17 +76,17 @@ fn kerning_fixture(font_size: f32) -> Option<(TtfFontData, char, char, f32)> {
     for (_name, bytes) in kenney_ttf_fonts() {
         let data = TtfFontData::from_bytes(*bytes).expect("Kenney test font should parse");
         for left in CANDIDATES.chars() {
-            let left_metrics = data.font().metrics(left, font_size);
+            let left_metrics = data.face().metrics(left, font_size);
             if left_metrics.width == 0 || left_metrics.height == 0 {
                 continue;
             }
             for right in CANDIDATES.chars() {
-                let right_metrics = data.font().metrics(right, font_size);
+                let right_metrics = data.face().metrics(right, font_size);
                 if right_metrics.width == 0 || right_metrics.height == 0 {
                     continue;
                 }
                 let kerning = data
-                    .font()
+                    .face()
                     .horizontal_kern(left, right, font_size)
                     .unwrap_or(0.0);
                 if kerning.abs() > 0.01 {
@@ -492,8 +493,8 @@ fn text_kerning_uses_available_font_pairs_in_measurement_and_placement() -> Resu
     let Some((font_data, left, right, kerning)) = kerning_fixture(font_size as f32) else {
         return Ok(());
     };
-    let left_metrics = font_data.font().metrics(left, font_size as f32);
-    let right_metrics = font_data.font().metrics(right, font_size as f32);
+    let left_metrics = font_data.face().metrics(left, font_size as f32);
+    let right_metrics = font_data.face().metrics(right, font_size as f32);
     let expected_width = left_metrics.advance_width + kerning + right_metrics.advance_width;
     let expected_delta =
         left_metrics.advance_width + kerning + right_metrics.xmin as f32 - left_metrics.xmin as f32;

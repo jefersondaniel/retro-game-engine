@@ -85,7 +85,7 @@ fn ttc_faces_load_by_index() -> Result<()> {
     let collection = collection_of(&[KENNEY_FUTURE, KENNEY_PIXEL]);
     let future = TtfFontData::from_bytes(KENNEY_FUTURE)?;
     let pixel = TtfFontData::from_bytes(KENNEY_PIXEL)?;
-    let advance = |data: &TtfFontData| data.font().metrics('A', 24.0).advance_width;
+    let advance = |data: &TtfFontData| data.face().metrics('A', 24.0).advance_width;
     assert_ne!(advance(&future), advance(&pixel));
 
     assert_eq!(
@@ -106,8 +106,8 @@ fn built_in_font_decoder_accepts_ttc() -> Result<()> {
     let data = decode_font_data("fonts/pair.TTC", collection)?;
     let pixel = TtfFontData::from_bytes(KENNEY_PIXEL)?;
     assert_eq!(
-        data.font().metrics('A', 24.0).advance_width,
-        pixel.font().metrics('A', 24.0).advance_width
+        data.face().metrics('A', 24.0).advance_width,
+        pixel.face().metrics('A', 24.0).advance_width
     );
     Ok(())
 }

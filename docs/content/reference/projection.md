@@ -163,10 +163,6 @@ impl core::panic::RefUnwindSafe for engine::Projection
 impl core::panic::UnwindSafe for engine::Projection
 ```
 
-```rust
-impl<Q, K> equivalent::Equivalent<K> for Q where Q: core::cmp::Eq + ?core::marker::Sized, K: core::borrow::Borrow<Q> + ?core::marker::Sized
-```
-
 [Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.Into.html)
 
 ```rust
@@ -396,10 +392,6 @@ impl core::panic::RefUnwindSafe for engine::RenderResolution
 impl core::panic::UnwindSafe for engine::RenderResolution
 ```
 
-```rust
-impl<Q, K> equivalent::Equivalent<K> for Q where Q: core::cmp::Eq + ?core::marker::Sized, K: core::borrow::Borrow<Q> + ?core::marker::Sized
-```
-
 [Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.Into.html)
 
 ```rust
@@ -575,10 +567,6 @@ impl core::panic::RefUnwindSafe for engine::PresentFilter
 
 ```rust
 impl core::panic::UnwindSafe for engine::PresentFilter
-```
-
-```rust
-impl<Q, K> equivalent::Equivalent<K> for Q where Q: core::cmp::Eq + ?core::marker::Sized, K: core::borrow::Borrow<Q> + ?core::marker::Sized
 ```
 
 [Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.Into.html)
@@ -781,10 +769,6 @@ impl core::panic::RefUnwindSafe for engine::ClearMode
 impl core::panic::UnwindSafe for engine::ClearMode
 ```
 
-```rust
-impl<Q, K> equivalent::Equivalent<K> for Q where Q: core::cmp::Eq + ?core::marker::Sized, K: core::borrow::Borrow<Q> + ?core::marker::Sized
-```
-
 [Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.Into.html)
 
 ```rust
@@ -966,10 +950,6 @@ impl core::panic::RefUnwindSafe for engine::FrameImage
 
 ```rust
 impl core::panic::UnwindSafe for engine::FrameImage
-```
-
-```rust
-impl<Q, K> equivalent::Equivalent<K> for Q where Q: core::cmp::Eq + ?core::marker::Sized, K: core::borrow::Borrow<Q> + ?core::marker::Sized
 ```
 
 [Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.Into.html)
