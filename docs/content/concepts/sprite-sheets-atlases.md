@@ -113,8 +113,14 @@ ctx.renderer.destroy_atlas(level)?;
   side, less on GPUs that accept less. A picture too big for a page gets a
   texture of its own that still belongs to the atlas and goes with it.
 - **One image can leave early.** `unload_image` removes one picture from an
-  atlas; its space comes back when every picture on its page is gone, or
-  when the atlas is destroyed.
+  atlas, and the next picture added takes its space. A page is freed when
+  every picture on it is gone, or when the atlas is destroyed.
+- **An atlas can be a cache.** A game that shows more pictures over time
+  than it can keep, such as the frames of a long animation, keeps the ones
+  it shows in an atlas under a budget: `atlas_memory` says what the atlas
+  takes, and `unload_image_if_unused` frees an old picture only when nothing
+  draws it. Point a hidden sprite at another picture before freeing the one
+  it showed, since showing it again would draw it.
 
 ## Which One To Use
 

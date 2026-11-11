@@ -36,11 +36,11 @@ these come next.
 ### Atlas Compaction
 
 - Status: Open
-- Source: [ADR 0043](adr/0043-explicit-atlases.md), `crates/engine-core/src/renderer/atlas_pages.rs`
-- Deferred because: Pages are shelf-packed, and an image unloaded on its own frees its space only when its whole page empties. Games group images by lifetime and free them with `destroy_atlas`, which frees every page at once, so holes only matter for long-lived atlases.
-- Revisit when: A game unloads single images from a long-lived atlas during play and its pages keep growing.
+- Source: [ADR 0043](adr/0043-explicit-atlases.md), [ADR 0068](adr/0068-atlases-reuse-freed-space-and-free-what-nothing-draws.md), `crates/engine-core/src/renderer/atlas_pages.rs`
+- Deferred because: ADR 0068 made unloaded cells reusable, so pages level off instead of growing. Under churn the cells left free are scattered: a cache capped by `AtlasMemory::page_bytes` holds about half its cap in images (median 0.45–0.52 over 59 large real sprite sets, worst 0.25), against 0.71 when a set is packed at once. Moving the live images of a sparse page into other pages' free cells would close that gap, at the cost of copies and region uploads during play, and of layers drawing from the moved images being extracted again.
+- Revisit when: A game's cache is limited by memory and measured to miss for want of space that this would give.
 - Notes:
-  - Reuse holes (a free list per shelf, or repacking a page's live images into a new page between frames).
+  - Moving an image changes only its slot: items name images, not texels, so the game needs no change.
   - The first image of a new page uploads the whole page, including rows not used yet. Creating the texture empty and uploading only the used rows would make that smaller ([ADR 0045](adr/0045-region-texture-uploads.md) uploads only the cells added to pages already resident).
   - All pages of a large atlas upload in the first frames after loading, paced by the upload budget, so some sprites appear a frame or two late unless the game prewarms them (ADR 0033).
   - A page whose new revision does not fit a frame's upload budget is deferred (rare since region uploads are small), and every draw from that page (atlas page or palette page) is skipped for that frame, not only the draws of the image or palette that changed. Glyph atlas pages already behave this way (ADR 0020). Options: draw unchanged regions and rows from the stale resident, or grant revision uploads of pages drawn this frame ahead of first uses.

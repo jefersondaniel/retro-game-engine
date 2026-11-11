@@ -31,6 +31,29 @@ use super::layer_runs::Dependency;
 use super::texture_id::allocate_texture_id;
 use super::{IndexedImage, IndexedImageData, MeshSource, PaletteVariant, Renderer, SpriteSource};
 
+/// What an atlas takes in memory: its pages, whole, and the images too large
+/// for a page. A game that unloads images from an atlas during play can keep
+/// it under a budget of its own with these (ADR 0068).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct AtlasMemory {
+    /// Bytes of the atlas's pages: every row a page has, its free cells too.
+    /// A full-color texel takes four bytes, an indexed one one.
+    pub page_bytes: u64,
+    /// Bytes of the page cells its images take, each with its one-texel
+    /// gutter and its shelf's spare rows. What `page_bytes` holds beyond this
+    /// is free for more images.
+    pub cell_bytes: u64,
+    /// Bytes of its images too large for a page, each a texture of its own.
+    pub standalone_bytes: u64,
+}
+
+impl AtlasMemory {
+    /// Every byte the atlas takes: its pages and its standalone images.
+    pub fn total_bytes(&self) -> u64 {
+        self.page_bytes + self.standalone_bytes
+    }
+}
+
 /// A group of images the engine packs into shared textures and frees
 /// together, such as one level's, one screen's or one character's pictures.
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
@@ -75,6 +98,7 @@ impl Renderer {
             stores.insert_atlas(AtlasState {
                 color: AtlasPages::new(4, max),
                 index: AtlasPages::new(1, max),
+                standalone_bytes: 0,
             })
         }))
     }
@@ -115,6 +139,10 @@ impl Renderer {
                     .insert(width, height, &indices)
                     .map(IndexStorage::Packed)
             } else {
+                let state = stores
+                    .atlas_mut(atlas)
+                    .expect("the atlas was checked above");
+                state.standalone_bytes += indices.len() as u64;
                 Ok(IndexStorage::Own(std::sync::Arc::from(
                     indices.into_boxed_slice(),
                 )))
@@ -128,6 +156,7 @@ impl Renderer {
             max_index,
             storage,
             atlas: Some(atlas),
+            variants: Vec::new(),
         };
         Ok(self
             .owner
@@ -210,6 +239,7 @@ impl Renderer {
                     return Ok(ImagePayload::own(texture_id, data));
                 };
                 if !state.color.accepts(width, height) {
+                    state.standalone_bytes += data.pixels().len() as u64;
                     return Ok(ImagePayload::own(texture_id, data));
                 }
                 let slot = state.color.insert(width, height, data.pixels())?;
@@ -239,6 +269,30 @@ impl Renderer {
         for page in grown {
             self.dependency_changed(Dependency::Texture(page));
         }
+    }
+
+    /// What `atlas` takes in memory now, a few sums over its pages. The same
+    /// bytes go to the GPU once its images are drawn.
+    pub fn atlas_memory(&self, atlas: Atlas) -> Result<AtlasMemory> {
+        self.ensure_atlas_live(atlas)?;
+        Ok(self.owner.with_store(|stores| {
+            let state = stores.atlas(atlas).expect("the atlas was checked above");
+            AtlasMemory {
+                page_bytes: state.color.page_bytes() + state.index.page_bytes(),
+                cell_bytes: state.color.cell_bytes() + state.index.cell_bytes(),
+                standalone_bytes: state.standalone_bytes,
+            }
+        }))
+    }
+
+    /// Forget the bytes of an image of `atlas` that had a texture of its
+    /// own, as it is unloaded.
+    pub(crate) fn forget_standalone_bytes(&mut self, atlas: Atlas, bytes: u64) {
+        self.owner.with_store_mut(|stores| {
+            if let Some(state) = stores.atlas_mut(atlas) {
+                state.standalone_bytes = state.standalone_bytes.saturating_sub(bytes);
+            }
+        });
     }
 
     pub(crate) fn ensure_atlas_live(&self, atlas: Atlas) -> Result<()> {

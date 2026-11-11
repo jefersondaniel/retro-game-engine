@@ -284,6 +284,9 @@ pub(crate) struct IndexedImageState {
     /// The atlas the image belongs to and is freed with, if any. An image
     /// too large for an atlas page still belongs to it with storage `Own`.
     pub(crate) atlas: Option<Atlas>,
+    /// Its palette variants, which go with it, so unloading it finds them
+    /// without walking every variant.
+    pub(crate) variants: Vec<PaletteVariant>,
 }
 
 /// Where an indexed image's indices live.

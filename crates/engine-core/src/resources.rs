@@ -339,6 +339,20 @@ impl ResourceStores {
         self.sprite_sheets.remove(sheet.index())
     }
 
+    /// Whether a sprite sheet cuts `image`, without collecting them.
+    pub(crate) fn has_sprite_sheet_of(&self, image: Image) -> bool {
+        self.sprite_sheets
+            .iter()
+            .any(|(_, sheet)| sheet.image == image)
+    }
+
+    /// The sprite regions cut from `image`.
+    pub(crate) fn sprite_regions_of(&self, image: Image) -> &[SpriteRegion] {
+        self.sprite_regions_by_image
+            .get(&image)
+            .map_or(&[], Vec::as_slice)
+    }
+
     pub(crate) fn sprite_sheet_handles(&self) -> Vec<SpriteSheet> {
         self.sprite_sheets
             .iter()
@@ -504,7 +518,12 @@ impl ResourceStores {
     }
 
     pub(crate) fn insert_palette_variant(&mut self, state: PaletteVariantState) -> PaletteVariant {
-        PaletteVariant::from_index(self.owner, self.palette_variants.insert(state))
+        let source = state.source;
+        let variant = PaletteVariant::from_index(self.owner, self.palette_variants.insert(state));
+        if let Some(image) = self.indexed_images.get_mut(source.index()) {
+            image.variants.push(variant);
+        }
+        variant
     }
 
     pub(crate) fn palette_variant(&self, variant: PaletteVariant) -> Option<&PaletteVariantState> {
@@ -536,20 +555,11 @@ impl ResourceStores {
             if state.cached {
                 self.palette_variant_cache.remove(&state.cache_key());
             }
+            if let Some(image) = self.indexed_images.get_mut(state.source.index()) {
+                image.variants.retain(|&kept| kept != variant);
+            }
         }
         removed
-    }
-
-    pub(crate) fn palette_variants_for_indexed_image(
-        &self,
-        image: IndexedImage,
-    ) -> Vec<PaletteVariant> {
-        self.palette_variants
-            .iter()
-            .filter_map(|(index, variant)| {
-                (variant.source == image).then(|| PaletteVariant::from_index(self.owner, index))
-            })
-            .collect()
     }
 
     /// Every palette variant of any of `images`, in one pass.
@@ -654,6 +664,9 @@ impl ImagePayload {
 pub(crate) struct AtlasState {
     pub(crate) color: AtlasPages,
     pub(crate) index: AtlasPages,
+    /// Bytes of the images too large for a page, each a texture of its own
+    /// that belongs to the atlas.
+    pub(crate) standalone_bytes: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

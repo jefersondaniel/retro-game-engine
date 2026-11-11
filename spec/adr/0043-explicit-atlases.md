@@ -1,6 +1,6 @@
 # 0043. Images get their own texture; atlases are explicit
 
-- Status: Accepted
+- Status: Superseded by [0068](0068-atlases-reuse-freed-space-and-free-what-nothing-draws.md) (how an unloaded image's space returns only); the rest stands
 - Date: 2026-11-01
 - Supersedes: the placement rule of [0030](0030-gpu-palettes-atlases-and-large-images.md) (indexed images up to 512 pixels go into shared index atlas pages); the rest of 0030 stands
 

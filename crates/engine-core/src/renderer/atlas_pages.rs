@@ -12,12 +12,22 @@
 //! few small pictures so takes a few hundred KiB instead of a whole page
 //! (16 MiB for a 2048-pixel full-color page).
 //!
-//! Pages are shelf-packed: each image goes on the shelf whose height wastes
-//! least, or opens a new shelf. Each image is surrounded by a one-texel gutter
-//! that repeats its edge texels, so a sample that rounds just past the image's
-//! edge reads the edge, as clamp-to-edge sampling of a texture of its own
-//! would. Unloading one image frees its space only when its whole page
-//! empties; reusing holes is deferred (backlog: Atlas Compaction).
+//! Pages are shelf-packed by `etagere`'s `AtlasAllocator` (ADR 0068), the
+//! allocator WebRender packs its texture cache with. Each image takes a cell
+//! on the shelf that fits it best, and unloading it gives the cell back:
+//! neighbouring free cells merge, and so do empty shelves, so a game that
+//! unloads images during play reuses the space instead of growing pages. A
+//! page whose last image goes is freed whole. Each image is surrounded by a
+//! one-texel gutter that repeats its edge texels, so a sample that rounds
+//! just past the image's edge reads the edge, as clamp-to-edge sampling of a
+//! texture of its own would.
+//!
+//! The allocator spans a whole square page, but takes shelves from the top
+//! down, so the texels only need the rows down to the lowest cell in use. A
+//! page grows to those rows when a cell first needs them, and an image goes
+//! where it needs no new rows when some page has room. A reused cell writes
+//! its image and gutter whole; what a freed cell held is left as it was,
+//! since nothing samples it.
 //!
 //! Adding an image bumps the page's revision and logs the image's cell in the
 //! page's `TextureChanges`, so hosts holding the page upload only that cell
@@ -27,6 +37,7 @@
 
 use std::sync::Arc;
 
+use etagere::{AllocId, AtlasAllocator};
 use glam::UVec2;
 
 use crate::Result;
@@ -52,11 +63,13 @@ pub(crate) struct AtlasPages {
     grown: Vec<u64>,
 }
 
-/// Where an image lies in an atlas: its page and its texels in the page.
+/// Where an image lies in an atlas: its page, its texels in the page, and
+/// the cell its page's allocator gave it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct AtlasSlot {
     pub(crate) page: u32,
     pub(crate) rect: SpriteRegionRect,
+    allocation: AllocId,
 }
 
 /// A page's texels as hosts upload them.
@@ -70,7 +83,6 @@ pub(crate) struct PageTexture {
     pub(crate) changes: TextureChanges,
 }
 
-#[derive(Debug)]
 struct AtlasPage {
     texture_id: u64,
     revision: u64,
@@ -82,17 +94,31 @@ struct AtlasPage {
     /// The cells written by revision, so hosts upload only new images
     /// (ADR 0045).
     changes: TextureChanges,
-    shelves: Vec<Shelf>,
-    /// Top of the space below the last shelf.
-    next_shelf_y: u32,
+    /// The cells of the whole square page, in use and free.
+    allocator: AtlasAllocator,
     images: u32,
 }
 
-#[derive(Debug)]
-struct Shelf {
+impl std::fmt::Debug for AtlasPage {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("AtlasPage")
+            .field("texture_id", &self.texture_id)
+            .field("revision", &self.revision)
+            .field("size", &self.size)
+            .field("height", &self.height)
+            .field("images", &self.images)
+            .field("allocated_space", &self.allocator.allocated_space())
+            .finish_non_exhaustive()
+    }
+}
+
+/// A cell a page's allocator gave, at (`x`, `y`) in the page.
+struct Cell {
+    page: u32,
+    allocation: AllocId,
+    x: u32,
     y: u32,
-    height: u32,
-    next_x: u32,
 }
 
 impl AtlasPages {
@@ -131,32 +157,28 @@ impl AtlasPages {
         );
         let (cell_width, cell_height) = (width + 2 * GUTTER, height + 2 * GUTTER);
         let bytes_per_texel = self.bytes_per_texel;
-        let (page, x, y) = match self.find_space(cell_width, cell_height)? {
-            Some(space) => space,
+        let cell = match self.find_cell(cell_width, cell_height)? {
+            Some(cell) => cell,
             None => {
                 let page = self.add_page(cell_height)?;
-                let space = self.pages[page as usize]
-                    .as_mut()
-                    .map(|state| state.open_shelf(bytes_per_texel, cell_width, cell_height))
-                    .transpose()?
-                    .flatten()
-                    .ok_or_else(|| anyhow::anyhow!("an empty atlas page has no room"))?;
-                (page, space.0, space.1)
+                self.allocate_in(page, cell_width, cell_height, true)?
+                    .ok_or_else(|| anyhow::anyhow!("an empty atlas page has no room"))?
             }
         };
-        let state = self.pages[page as usize]
+        let state = self.pages[cell.page as usize]
             .as_mut()
-            .ok_or_else(|| anyhow::anyhow!("atlas page {page} is missing"))?;
-        state.write(bytes_per_texel, x, y, width, height, texels);
+            .ok_or_else(|| anyhow::anyhow!("atlas page {} is missing", cell.page))?;
+        state.write(bytes_per_texel, cell.x, cell.y, width, height, texels);
         state.images += 1;
         Ok(AtlasSlot {
-            page,
+            page: cell.page,
             rect: SpriteRegionRect {
-                x: x + GUTTER,
-                y: y + GUTTER,
+                x: cell.x + GUTTER,
+                y: cell.y + GUTTER,
                 width,
                 height,
             },
+            allocation: cell.allocation,
         })
     }
 
@@ -166,6 +188,7 @@ impl AtlasPages {
     pub(crate) fn release(&mut self, slot: AtlasSlot) -> Option<u64> {
         let entry = self.pages.get_mut(slot.page as usize)?;
         let page = entry.as_mut()?;
+        page.allocator.deallocate(slot.allocation);
         page.images = page.images.saturating_sub(1);
         if page.images > 0 {
             return None;
@@ -206,6 +229,29 @@ impl AtlasPages {
         Some(texels)
     }
 
+    /// Bytes the pages' texels take, every row a page has whether its cells
+    /// are in use or not: what the atlas costs in memory, and in GPU memory
+    /// once uploaded.
+    pub(crate) fn page_bytes(&self) -> u64 {
+        self.pages
+            .iter()
+            .flatten()
+            .map(|page| u64::from(page.size) * u64::from(page.height) * self.bytes_per_texel as u64)
+            .sum()
+    }
+
+    /// Bytes of the cells images take, their gutters and the rounding of
+    /// shelf heights included.
+    pub(crate) fn cell_bytes(&self) -> u64 {
+        self.pages
+            .iter()
+            .flatten()
+            .map(|page| {
+                page.allocator.allocated_space().max(0) as u64 * self.bytes_per_texel as u64
+            })
+            .sum()
+    }
+
     /// Move the texture ids of pages that grew since the last call into
     /// `into`.
     pub(crate) fn take_grown_pages(&mut self, into: &mut Vec<u64>) {
@@ -217,56 +263,66 @@ impl AtlasPages {
         self.pages.iter().flatten().count()
     }
 
-    /// The best existing shelf for a cell, or a new shelf on some page.
-    fn find_space(&mut self, width: u32, height: u32) -> Result<Option<(u32, u32, u32)>> {
-        let mut best: Option<(u32, usize, u32)> = None;
-        for (page_index, page) in self.pages.iter().enumerate() {
-            // Pages made before a reset lowered the texture limit stop
-            // taking images; they would only draw through tiles.
-            let Some(page) = page.as_ref().filter(|page| page.size <= self.page_size) else {
-                continue;
-            };
-            for (shelf_index, shelf) in page.shelves.iter().enumerate() {
-                if shelf.height < height || page.size - shelf.next_x < width {
-                    continue;
-                }
-                let waste = shelf.height - height;
-                if best.is_none_or(|(_, _, best_waste)| waste < best_waste) {
-                    best = Some((page_index as u32, shelf_index, waste));
+    /// A cell on a page that takes images: one that needs no new rows when
+    /// some page has room for it, else one that grows its page.
+    fn find_cell(&mut self, width: u32, height: u32) -> Result<Option<Cell>> {
+        for grow in [false, true] {
+            for page in 0..self.pages.len() as u32 {
+                if let Some(cell) = self.allocate_in(page, width, height, grow)? {
+                    return Ok(Some(cell));
                 }
             }
         }
-        // A shelf much taller than the cell wastes its page; prefer a new
-        // shelf when one fits.
-        let acceptable = best.filter(|&(_, _, waste)| waste <= height / 4);
-        if let Some((page, shelf, _)) = acceptable {
-            return Ok(Some(self.take_shelf_space(page, shelf, width)));
-        }
-        let page_size = self.page_size;
-        let bytes_per_texel = self.bytes_per_texel;
-        for (page_index, page) in self.pages.iter_mut().enumerate() {
-            let Some(page) = page.as_mut().filter(|page| page.size <= page_size) else {
-                continue;
-            };
-            let rows = page.height;
-            if let Some((x, y)) = page.open_shelf(bytes_per_texel, width, height)? {
-                if page.height != rows {
-                    self.grown.push(page.texture_id);
-                }
-                return Ok(Some((page_index as u32, x, y)));
-            }
-        }
-        Ok(best.map(|(page, shelf, _)| self.take_shelf_space(page, shelf, width)))
+        Ok(None)
     }
 
-    fn take_shelf_space(&mut self, page: u32, shelf: usize, width: u32) -> (u32, u32, u32) {
-        let state = self.pages[page as usize]
+    /// A `width` x `height` cell on `page`, growing the page to the cell's
+    /// rows when `grow` allows it. `None` when the page doesn't take images
+    /// (freed, or larger than a lowered texture limit) or has no room.
+    fn allocate_in(
+        &mut self,
+        page: u32,
+        width: u32,
+        height: u32,
+        grow: bool,
+    ) -> Result<Option<Cell>> {
+        let page_size = self.page_size;
+        let bytes_per_texel = self.bytes_per_texel;
+        let Some(state) = self.pages[page as usize]
             .as_mut()
-            .expect("find_space only returns live pages");
-        let shelf = &mut state.shelves[shelf];
-        let x = shelf.next_x;
-        shelf.next_x += width;
-        (page, x, shelf.y)
+            .filter(|state| state.size <= page_size)
+        else {
+            return Ok(None);
+        };
+        let Some(allocation) = state.allocator.allocate(cell_size(width, height)) else {
+            return Ok(None);
+        };
+        // Cells lie inside the square page, whose side fits a u16.
+        let (x, y) = (
+            allocation.rectangle.min.x as u32,
+            allocation.rectangle.min.y as u32,
+        );
+        let rows = y + height;
+        if rows > state.height {
+            if !grow {
+                state.allocator.deallocate(allocation.id);
+                return Ok(None);
+            }
+            if let Err(error) = state.grow(
+                bytes_per_texel,
+                grown_height(state.height, rows, state.size),
+            ) {
+                state.allocator.deallocate(allocation.id);
+                return Err(error);
+            }
+            self.grown.push(state.texture_id);
+        }
+        Ok(Some(Cell {
+            page,
+            allocation: allocation.id,
+            x,
+            y,
+        }))
     }
 
     /// A new page tall enough for a first shelf of `first_height` rows.
@@ -283,8 +339,7 @@ impl AtlasPages {
             height,
             pixels: Arc::from(pixels.into_boxed_slice()),
             changes: TextureChanges::none(),
-            shelves: Vec::new(),
-            next_shelf_y: 0,
+            allocator: AtlasAllocator::new(cell_size(self.page_size, self.page_size)),
             images: 0,
         };
         match self.pages.iter().position(Option::is_none) {
@@ -301,26 +356,6 @@ impl AtlasPages {
 }
 
 impl AtlasPage {
-    /// Open a shelf for a cell below the existing ones, taking its space and
-    /// growing the page when the shelf needs more rows.
-    fn open_shelf(&mut self, texel: usize, width: u32, height: u32) -> Result<Option<(u32, u32)>> {
-        if self.size - self.next_shelf_y < height || self.size < width {
-            return Ok(None);
-        }
-        let needed = self.next_shelf_y + height;
-        if needed > self.height {
-            self.grow(texel, grown_height(self.height, needed, self.size))?;
-        }
-        let y = self.next_shelf_y;
-        self.next_shelf_y += height;
-        self.shelves.push(Shelf {
-            y,
-            height,
-            next_x: width,
-        });
-        Ok(Some((0, y)))
-    }
-
     /// Add zeroed rows at the bottom. Rows are whole, so the texels already
     /// written keep their offsets.
     fn grow(&mut self, texel: usize, height: u32) -> Result<()> {
@@ -374,6 +409,12 @@ impl AtlasPage {
             },
         );
     }
+}
+
+/// The allocator's size of a cell or page. Pages are at most
+/// `ATLAS_PAGE_SIZE` on a side, so their sides fit its `i32`s.
+fn cell_size(width: u32, height: u32) -> etagere::Size {
+    etagere::size2(width as i32, height as i32)
 }
 
 /// `current` doubled until it holds `needed` rows, at most `max`.
@@ -444,13 +485,104 @@ mod tests {
         let b = pages.insert(4, 4, &[0; 16]).unwrap();
         assert_eq!((b.page, b.rect.y), (a.page, a.rect.y));
         assert_eq!(b.rect.x, a.rect.x + 6);
-        // A much shorter image opens its own shelf below.
-        let c = pages.insert(2, 1, &[0; 2]).unwrap();
-        assert_eq!(c.rect.y, 7);
-        // 14 rows are not enough for another 6-row shelf after 6 + 3 rows.
-        let d = pages.insert(12, 12, &[0; 144]).unwrap();
-        assert_eq!(d.page, 1);
+        // 12 rows are left under their 8-row shelf, too few for a 14-row cell.
+        let c = pages.insert(12, 12, &[0; 144]).unwrap();
+        assert_eq!(c.page, 1);
         assert_eq!(pages.page_count(), 2);
+    }
+
+    #[test]
+    fn an_unloaded_image_leaves_its_cell_to_the_next() {
+        let mut pages = pages(64);
+        let a = pages.insert(10, 10, &[1; 100]).unwrap();
+        let b = pages.insert(10, 10, &[2; 100]).unwrap();
+        let bytes = pages.page_bytes();
+        assert_eq!(pages.release(a), None, "the page still holds b");
+        let before = pages.page_texture(0).unwrap().revision;
+        let c = pages.insert(10, 10, &[3; 100]).unwrap();
+        assert_eq!((c.page, c.rect), (a.page, a.rect));
+        assert_eq!(pages.page_bytes(), bytes, "no new rows");
+        assert_eq!(pages.copy_out(c).unwrap(), [3; 100]);
+        assert_eq!(pages.copy_out(b).unwrap(), [2; 100]);
+        // The reused cell uploads whole, its gutter too.
+        let page = pages.page_texture(0).unwrap();
+        let regions: Vec<_> = page.changes.since(before).unwrap().collect();
+        let cell = SpriteRegionRect {
+            x: c.rect.x - 1,
+            y: c.rect.y - 1,
+            width: 12,
+            height: 12,
+        };
+        assert_eq!(regions, [cell]);
+        assert_eq!(
+            texel(&pages, 0, c.rect.x - 1, c.rect.y - 1),
+            3,
+            "gutter rewritten"
+        );
+    }
+
+    #[test]
+    fn an_image_goes_where_no_page_has_to_grow() {
+        let mut pages = pages(64);
+        // The first page's rows are taken by a 62-row cell; the second starts short.
+        let tall = pages.insert(30, 60, &[0; 1_800]).unwrap();
+        let wide = pages.insert(60, 10, &[0; 600]).unwrap();
+        assert_eq!((tall.page, wide.page), (0, 1));
+        let rows = pages.page_texture(1).unwrap().height;
+        // A short image fits beside the tall one without new rows there.
+        let short = pages.insert(10, 10, &[0; 100]).unwrap();
+        assert_eq!(short.page, 0);
+        assert_eq!(pages.page_texture(1).unwrap().height, rows);
+    }
+
+    /// A small deterministic generator, for churn the same on every run.
+    struct Lcg(u64);
+
+    impl Lcg {
+        fn below(&mut self, bound: u32) -> u32 {
+            self.0 = self
+                .0
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            ((self.0 >> 33) % u64::from(bound)) as u32
+        }
+    }
+
+    #[test]
+    fn churn_reuses_space_instead_of_growing() {
+        // 150 images of 4 to 203 texels a side live at once, one going and one
+        // coming each step. Over 300,000 steps their pages stay one whole 2048
+        // page, about half of it in cells, and a short second page that comes
+        // and goes; 30,000 steps show the same.
+        const LIVE: usize = 150;
+        const STEPS: usize = 30_000;
+        const WARM_UP: usize = 3_000;
+        let mut pages = pages(ATLAS_PAGE_SIZE);
+        let mut random = Lcg(7);
+        let mut live = Vec::with_capacity(LIVE);
+        let mut most = [0; 2];
+        for step in 0..STEPS {
+            if live.len() < LIVE {
+                let (width, height) = (4 + random.below(200), 4 + random.below(200));
+                let texels = vec![0; (width * height) as usize];
+                live.push(pages.insert(width, height, &texels).unwrap());
+            } else {
+                let index = random.below(LIVE as u32) as usize;
+                pages.release(live.swap_remove(index));
+            }
+            if step >= WARM_UP {
+                let half = usize::from(step >= (WARM_UP + STEPS) / 2);
+                most[half] = most[half].max(pages.page_bytes());
+            }
+        }
+        let whole_page = u64::from(ATLAS_PAGE_SIZE) * u64::from(ATLAS_PAGE_SIZE);
+        assert!(most[1] <= most[0], "no growth: {most:?}");
+        assert!(most[1] < 2 * whole_page, "under two pages: {most:?}");
+        for slot in live.drain(..) {
+            pages.release(slot);
+        }
+        assert_eq!(pages.page_count(), 0);
+        assert_eq!(pages.page_bytes(), 0);
     }
 
     #[test]
@@ -529,13 +661,12 @@ mod tests {
         let first = atlas.insert(2, 2, &[7; 4]).unwrap();
         let page = atlas.page_texture(0).unwrap();
         assert_eq!((page.width, page.height), (256, MIN_PAGE_HEIGHT));
-        // Each wide image takes a 62-row shelf of its own: below the first
-        // 4-row shelf, the second shelf ends at row 128 and the third at 190.
+        // Each wide image takes a 64-row shelf of its own, below the first
+        // one's 8 rows: the second image's cell ends at row 70, the third's at
+        // row 134.
         atlas.insert(200, 60, &[1; 12_000]).unwrap();
         assert_eq!(atlas.page_texture(0).unwrap().height, 128);
         atlas.insert(200, 60, &[2; 12_000]).unwrap();
-        assert_eq!(atlas.page_texture(0).unwrap().height, 128);
-        atlas.insert(200, 60, &[3; 12_000]).unwrap();
         let grown = atlas.page_texture(0).unwrap();
         assert_eq!(grown.height, 256);
         assert!(grown.revision > page.revision);

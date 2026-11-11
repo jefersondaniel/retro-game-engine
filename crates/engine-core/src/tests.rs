@@ -29,6 +29,7 @@ mod prewarm;
 mod render_extraction_scratch;
 mod sprite_sheet;
 mod text_metrics;
+mod unload_if_unused;
 mod viewport_mutation;
 
 struct TestGame {
