@@ -28941,12 +28941,22 @@
         },
         {
           "hidden": false,
+          "impl_context": "impl engine::TtfFontData",
+          "symbol": "engine::TtfFontData::has_glyph",
+          "kind": "function",
+          "signature": "fn has_glyph(&self, ch: char) -> bool",
+          "docs": "Whether this font or one of its fallbacks has a glyph for `ch`: one\nmap lookup per face. A game can ask it once of the text it will\nwrite, to tell whether a fallback is needed before loading one.",
+          "source": "crates/engine-core/src/font/ttf.rs#L129",
+          "links": {}
+        },
+        {
+          "hidden": false,
           "impl_context": "impl core::fmt::Debug for engine::TtfFontData",
           "symbol": "engine::TtfFontData::impl::core::fmt::Debug::fmt",
           "kind": "trait_function",
           "signature": "fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result",
           "docs": "",
-          "source": "crates/engine-core/src/font/ttf.rs#L169",
+          "source": "crates/engine-core/src/font/ttf.rs#L171",
           "links": {}
         },
         {
@@ -33770,8 +33780,8 @@
       "symbol": "engine::host::sources::SubfolderSource",
       "kind": "struct",
       "signature": "struct SubfolderSource",
-      "docs": "The files under `folder` of `inner`, by paths relative to that folder.\nA missing file is reported with the path the game asked for.",
-      "source": "crates/engine-core/src/host/sources/subfolder.rs#L11",
+      "docs": "The files under `folder` of `inner`, by paths relative to that folder.\nA missing file and a range past a file's end are reported with the path\nthe game asked for, as every other source reports them.",
+      "source": "crates/engine-core/src/host/sources/subfolder.rs#L12",
       "dependency": false,
       "members": [
         {
@@ -33781,7 +33791,7 @@
           "kind": "trait_function",
           "signature": "fn list(&self, path: &str) -> engine::Result<alloc::vec::Vec<engine::AssetEntry>>",
           "docs": "",
-          "source": "crates/engine-core/src/host/sources/subfolder.rs#L59",
+          "source": "crates/engine-core/src/host/sources/subfolder.rs#L67",
           "links": {}
         },
         {
@@ -33791,7 +33801,7 @@
           "kind": "trait_function",
           "signature": "fn probe(&self, path: &str) -> engine::Result<core::option::Option<engine::AssetEntry>>",
           "docs": "",
-          "source": "crates/engine-core/src/host/sources/subfolder.rs#L55",
+          "source": "crates/engine-core/src/host/sources/subfolder.rs#L63",
           "links": {}
         },
         {
@@ -33801,7 +33811,7 @@
           "kind": "trait_function",
           "signature": "fn read(&self, path: &str) -> engine::Result<alloc::vec::Vec<u8>>",
           "docs": "",
-          "source": "crates/engine-core/src/host/sources/subfolder.rs#L43",
+          "source": "crates/engine-core/src/host/sources/subfolder.rs#L51",
           "links": {}
         },
         {
@@ -33811,7 +33821,7 @@
           "kind": "trait_function",
           "signature": "fn read_range(&self, path: &str, range: core::ops::Range<u64>) -> engine::Result<engine::BinaryRange>",
           "docs": "",
-          "source": "crates/engine-core/src/host/sources/subfolder.rs#L49",
+          "source": "crates/engine-core/src/host/sources/subfolder.rs#L57",
           "links": {}
         },
         {
@@ -33821,7 +33831,7 @@
           "kind": "function",
           "signature": "fn new(inner: alloc::sync::Arc<dyn engine::AssetSource>, folder: impl core::convert::Into<alloc::string::String>) -> Self",
           "docs": "`folder` is a path in `inner`, without a trailing `/`.",
-          "source": "crates/engine-core/src/host/sources/subfolder.rs#L18",
+          "source": "crates/engine-core/src/host/sources/subfolder.rs#L19",
           "links": {}
         }
       ],
