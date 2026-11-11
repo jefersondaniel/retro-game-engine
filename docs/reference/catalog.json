@@ -2224,7 +2224,7 @@
     "engine::ViewportConfig::fit_to_physical_output": "Computes how this logical viewport fits a supplied physical size. This pure calculation does not resize host output or mutate Renderer.",
     "engine::InvalidLogicalViewport::ZeroSize": "Reports a logical width or height of zero. The existing runtime viewport is preserved when a change is rejected.",
     "engine::InvalidLogicalViewport::ExceedsMaximum": "Reports dimensions beyond the supported logical limit. Compare the requested and maximum payloads to choose an acceptable size.",
-    "engine::TtfFontData::from_bytes": "Parses and validates TrueType bytes into pure retained font data. Errors occur before a renderer Font is created; this does not rasterize every glyph.",
+    "engine::TtfFontData::from_bytes": "Parses and validates TrueType bytes into pure retained font data. Errors occur before a renderer Font is created; glyph outlines are read when a glyph is first drawn.",
     "engine::TextOptions::align": "Chooses horizontal text alignment while preserving width/snap/filter options. Layout uses the label's width context rather than a host window alignment API.",
     "engine::TextOptions::max_width": "Selects a logical-pixel wrapping width. It is a layout limit, not a clip rectangle that hides overflowing glyph pixels.",
     "engine::TextOptions::no_max_width": "Removes the wrapping width so lines are no longer constrained by this option. Explicit newline content still separates lines.",

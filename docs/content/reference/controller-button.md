@@ -387,10 +387,6 @@ impl core::panic::RefUnwindSafe for engine::ControllerButton
 impl core::panic::UnwindSafe for engine::ControllerButton
 ```
 
-```rust
-impl<Q, K> equivalent::Equivalent<K> for Q where Q: core::cmp::Eq + ?core::marker::Sized, K: core::borrow::Borrow<Q> + ?core::marker::Sized
-```
-
 [Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.Into.html)
 
 ```rust
@@ -643,10 +639,6 @@ impl core::panic::RefUnwindSafe for engine::ControllerAxis
 
 ```rust
 impl core::panic::UnwindSafe for engine::ControllerAxis
-```
-
-```rust
-impl<Q, K> equivalent::Equivalent<K> for Q where Q: core::cmp::Eq + ?core::marker::Sized, K: core::borrow::Borrow<Q> + ?core::marker::Sized
 ```
 
 [Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.Into.html)

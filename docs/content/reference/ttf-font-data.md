@@ -6,7 +6,7 @@ generated_by = "docs-generator"
 
 `TtfFontData` holds validated TrueType font bytes as pure framework data. Load it generically when parsing or storing CPU data, or use load_ttf for the ordinary renderer-installed Font route. A `.ttc` collection packs several faces (say, regular and bold) in one file: `from_bytes` and `load_ttf` use the first, and `TtfFontData::from_collection(bytes, index)` picks another.
 
-Creating a Font from the data does not pre-rasterize every possible glyph. The renderer manages glyph work as text is used. Font size, alignment and sampling belong to text configuration rather than the underlying byte payload.
+Parsing reads only what laying out text needs: which glyph each character draws, advances, kerning pairs and line metrics. A glyph's outline is read from the font's bytes when the renderer first draws it at a size, so a font of tens of thousands of glyphs, such as a Japanese one, costs about its file size in memory. Font size, alignment and sampling belong to text configuration rather than the underlying byte payload.
 
 ## Use it
 
@@ -34,7 +34,10 @@ pub fn install_second_face(ctx: &mut FrameContext<'_>, bytes: Vec<u8>) -> anyhow
 
 `from_bytes` and `load_ttf` read `.ttf` files and the first face of a TrueType
 collection (`.ttc`). `from_collection(bytes, index)` picks another face; load
-the bytes with `load_binary` and install the face as above.
+the bytes with `load_binary` and install the face as above. Both copy the bytes
+they are given. `from_static` reads a font compiled into the program, such as
+one included with `include_bytes!`, without copying it. OpenType fonts with
+PostScript outlines (`.otf`) read the same way.
 
 <a id="api-engine-3a-3aTtfFontData"></a>
 
@@ -44,7 +47,7 @@ the bytes with `load_binary` and install the face as above.
 struct TtfFontData
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/font/ttf.rs#L27)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/font/ttf.rs#L42)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -55,6 +58,7 @@ Available in the checked configurations: libretro, native, wasm.
 | [engine::TtfFontData::font_smoothing](#api-engine-3a-3aTtfFontData-3a-3afont-5fsmoothing) | <code>fn font_smoothing(&amp;self) -&gt; engine::FontSmoothing</code> | Reports how this font's letter edges are drawn: smoothed by coverage or hard-edged. A font keeps its smoothing for life. |
 | [engine::TtfFontData::from_bytes](#api-engine-3a-3aTtfFontData-3a-3afrom-5fbytes) | <code>fn from_bytes(bytes: impl core::convert::AsRef&lt;[u8]&gt;) -&gt; engine::Result&lt;Self&gt;</code> | Parse a TrueType font, or the first face of a TrueType collection. |
 | [engine::TtfFontData::from_collection](#api-engine-3a-3aTtfFontData-3a-3afrom-5fcollection) | <code>fn from_collection(bytes: impl core::convert::AsRef&lt;[u8]&gt;, face_index: u32) -&gt; engine::Result&lt;Self&gt;</code> | Parse face `face_index` (from 0) of a TrueType collection (`.ttc`). A plain `.ttf` file has only face 0. |
+| [engine::TtfFontData::from_static](#api-engine-3a-3aTtfFontData-3a-3afrom-5fstatic) | <code>fn from_static(bytes: &amp;'static [u8]) -&gt; engine::Result&lt;Self&gt;</code> | Parse a font compiled into the program, such as one included with `include_bytes!`, without copying it: its glyphs are read from the program's own data. |
 | [engine::TtfFontData::smoothing](#api-engine-3a-3aTtfFontData-3a-3asmoothing) | <code>fn smoothing(self, smoothing: engine::FontSmoothing) -&gt; Self</code> | Draw the font's letters with `smoothing`. A font keeps it for life: to draw the same file both ways, create two fonts. |
 
 <a id="api-engine-3a-3aTtfFontData-3a-3afont-5fsmoothing"></a>
@@ -73,7 +77,7 @@ impl engine::TtfFontData
 
 Reports how this font's letter edges are drawn: smoothed by coverage or hard-edged. A font keeps its smoothing for life.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/font/ttf.rs#L61)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/font/ttf.rs#L83)
 
 <a id="api-engine-3a-3aTtfFontData-3a-3afrom-5fbytes"></a>
 
@@ -91,9 +95,9 @@ impl engine::TtfFontData
 
 Parse a TrueType font, or the first face of a TrueType collection.
 
-Parses and validates TrueType bytes into pure retained font data. Errors occur before a renderer Font is created; this does not rasterize every glyph.
+Parses and validates TrueType bytes into pure retained font data. Errors occur before a renderer Font is created; glyph outlines are read when a glyph is first drawn.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/font/ttf.rs#L34)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/font/ttf.rs#L49)
 
 <a id="api-engine-3a-3aTtfFontData-3a-3afrom-5fcollection"></a>
 
@@ -112,7 +116,27 @@ impl engine::TtfFontData
 Parse face `face_index` (from 0) of a TrueType collection (`.ttc`).
 A plain `.ttf` file has only face 0.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/font/ttf.rs#L40)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/font/ttf.rs#L55)
+
+<a id="api-engine-3a-3aTtfFontData-3a-3afrom-5fstatic"></a>
+
+#### `engine::TtfFontData::from_static`
+
+```rust
+fn from_static(bytes: &'static [u8]) -> engine::Result<Self>
+```
+
+Implementation bounds:
+
+```rust
+impl engine::TtfFontData
+```
+
+Parse a font compiled into the program, such as one included with
+`include_bytes!`, without copying it: its glyphs are read from the
+program's own data.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/font/ttf.rs#L62)
 
 <a id="api-engine-3a-3aTtfFontData-3a-3asmoothing"></a>
 
@@ -131,7 +155,7 @@ impl engine::TtfFontData
 Draw the font's letters with `smoothing`. A font keeps it for life:
 to draw the same file both ways, create two fonts.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/font/ttf.rs#L56)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/font/ttf.rs#L78)
 
 ### Engine trait implementations
 
@@ -157,7 +181,7 @@ Formats this value for diagnostics. Debug output may expose runtime IDs or metad
 
 [Trait documentation: `core::fmt::Debug`](https://doc.rust-lang.org/stable/core/fmt/trait.Debug.html)
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/font/ttf.rs#L71)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/font/ttf.rs#L93)
 
 ### Trait implementation inventory
 

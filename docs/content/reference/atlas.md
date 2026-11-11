@@ -203,10 +203,6 @@ impl core::panic::RefUnwindSafe for engine::Atlas
 impl core::panic::UnwindSafe for engine::Atlas
 ```
 
-```rust
-impl<Q, K> equivalent::Equivalent<K> for Q where Q: core::cmp::Eq + ?core::marker::Sized, K: core::borrow::Borrow<Q> + ?core::marker::Sized
-```
-
 [Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.Into.html)
 
 ```rust
@@ -436,10 +432,6 @@ impl core::panic::RefUnwindSafe for engine::AtlasConfig
 impl core::panic::UnwindSafe for engine::AtlasConfig
 ```
 
-```rust
-impl<Q, K> equivalent::Equivalent<K> for Q where Q: core::cmp::Eq + ?core::marker::Sized, K: core::borrow::Borrow<Q> + ?core::marker::Sized
-```
-
 [Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.Into.html)
 
 ```rust
@@ -660,10 +652,6 @@ impl core::panic::RefUnwindSafe for engine::AtlasMemory
 
 ```rust
 impl core::panic::UnwindSafe for engine::AtlasMemory
-```
-
-```rust
-impl<Q, K> equivalent::Equivalent<K> for Q where Q: core::cmp::Eq + ?core::marker::Sized, K: core::borrow::Borrow<Q> + ?core::marker::Sized
 ```
 
 [Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.Into.html)
@@ -980,14 +968,6 @@ impl core::panic::RefUnwindSafe for engine::AtlasPageId
 impl core::panic::UnwindSafe for engine::AtlasPageId
 ```
 
-```rust
-impl<Q, K> equivalent::Comparable<K> for Q where Q: core::cmp::Ord + ?core::marker::Sized, K: core::borrow::Borrow<Q> + ?core::marker::Sized
-```
-
-```rust
-impl<Q, K> equivalent::Equivalent<K> for Q where Q: core::cmp::Eq + ?core::marker::Sized, K: core::borrow::Borrow<Q> + ?core::marker::Sized
-```
-
 [Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.Into.html)
 
 ```rust
@@ -1178,10 +1158,6 @@ impl core::panic::RefUnwindSafe for engine::AtlasPageMemory
 
 ```rust
 impl core::panic::UnwindSafe for engine::AtlasPageMemory
-```
-
-```rust
-impl<Q, K> equivalent::Equivalent<K> for Q where Q: core::cmp::Eq + ?core::marker::Sized, K: core::borrow::Borrow<Q> + ?core::marker::Sized
 ```
 
 [Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.Into.html)

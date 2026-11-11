@@ -54,7 +54,7 @@ that hold the full history.
 | [0010](0010-gl-family-baseline.md) | WebGL1/GLES2-compatible GL-family baseline | Superseded by 0026 |
 | [0011](0011-logical-viewport-and-coordinates.md) | Logical viewport, projection, and coordinate conventions | Accepted |
 | [0012](0012-indexed-images-cpu-palettes.md) | Indexed images become CPU-converted palette variants | Superseded by 0030 |
-| [0013](0013-text-rendering.md) | One `Font`/`Text` path for TTF and bitmap fonts | Accepted |
+| [0013](0013-text-rendering.md) | One `Font`/`Text` path for TTF and bitmap fonts | Accepted; fonts read as 0072 says |
 | [0014](0014-direct-call-audio.md) | Direct-call audio over a host-owned `AudioBackend` | Superseded by 0034 |
 | [0015](0015-audio-formats-and-budgets.md) | Built-in audio formats, resident budget, and streaming | Superseded by 0035 |
 | [0016](0016-portable-input.md) | Portable player input and controller mapping | Superseded by 0036 |
@@ -113,3 +113,4 @@ that hold the full history.
 | [0069](0069-what-a-frame-draws-always-uploads.md) | What a frame draws always uploads; the budget paces prewarm | Accepted |
 | [0070](0070-adding-to-an-atlas-within-a-limit.md) | Adding to an atlas within a limit, and what each page holds | Accepted |
 | [0071](0071-no-writes-into-textures-the-gpu-may-be-reading.md) | No writes into textures the GPU may still be reading | Accepted |
+| [0072](0072-truetype-outlines-read-when-drawn.md) | TrueType outlines read when a glyph is drawn | Accepted |

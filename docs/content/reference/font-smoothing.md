@@ -27,7 +27,7 @@ parameters identify setup supplied by the caller.
 enum FontSmoothing
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/font/ttf.rs#L16)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/font/ttf.rs#L31)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -51,7 +51,7 @@ AntiAliased
 Edge pixels are partly transparent, by how much of each the letter's
 outline covers.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/font/ttf.rs#L20)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/font/ttf.rs#L35)
 
 <a id="api-engine-3a-3aFontSmoothing-3a-3aNone"></a>
 
@@ -64,7 +64,7 @@ None
 Every pixel is either fully drawn or not drawn: hard edges, as old
 games and pixel-art text draw them.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/font/ttf.rs#L23)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/font/ttf.rs#L38)
 
 ### Trait implementation inventory
 
@@ -137,10 +137,6 @@ impl core::panic::RefUnwindSafe for engine::FontSmoothing
 
 ```rust
 impl core::panic::UnwindSafe for engine::FontSmoothing
-```
-
-```rust
-impl<Q, K> equivalent::Equivalent<K> for Q where Q: core::cmp::Eq + ?core::marker::Sized, K: core::borrow::Borrow<Q> + ?core::marker::Sized
 ```
 
 [Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.Into.html)

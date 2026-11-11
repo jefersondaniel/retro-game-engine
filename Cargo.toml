@@ -38,13 +38,13 @@ license = "MIT OR Apache-2.0"
 version = "0.4.0"
 
 [workspace.dependencies]
+ab_glyph_rasterizer = { version = "0.1.10", default-features = false, features = ["std"] }
 anyhow = "1.0"
 engine-core = { path = "crates/engine-core" }
 engine-gl = { path = "crates/engine-gl" }
 engine-glow = { path = "crates/engine-glow" }
 engine-audio = { path = "crates/engine-audio" }
 etagere = { version = "0.3", default-features = false }
-fontdue = "0.9"
 glam = { version = "0.30", default-features = false, features = ["std", "scalar-math", "serde"] }
 glow = "0.17"
 glutin = "0.32"
@@ -55,6 +55,7 @@ log = "0.4"
 puremp3 = "0.1"
 quick-xml = { version = "0.38", default-features = false }
 raw-window-handle = "0.6"
+skrifa = { version = "0.40", default-features = false, features = ["std"] }
 thiserror = "1.0"
 thunderdome = "0.6"
 winit = "0.30"
