@@ -31,6 +31,7 @@ mod render_extraction_scratch;
 mod sprite_sheet;
 mod text_metrics;
 mod truetype_outlines;
+mod truetype_tables;
 mod unload_if_unused;
 mod viewport_mutation;
 

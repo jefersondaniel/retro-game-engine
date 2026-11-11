@@ -18,13 +18,15 @@ use std::fmt;
 use std::sync::Arc;
 
 use skrifa::instance::{LocationRef, Size};
-use skrifa::raw::tables::kern::SubtableKind;
 use skrifa::raw::TableProvider;
 use skrifa::{FontRef, GlyphId, MetadataProvider};
 
 use crate::Result;
 
 mod outline;
+mod tables;
+
+use tables::{character_map, Kerning};
 
 /// How a TrueType font's letter edges are drawn.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -161,9 +163,7 @@ pub(crate) struct TrueTypeFace {
     glyphs: HashMap<char, MappedGlyph>,
     /// The glyph drawn for a character the face lacks.
     missing: MappedGlyph,
-    /// The pairs of the first horizontal kerning table of the `kern` table,
-    /// keyed by left glyph in the high half and right glyph in the low one.
-    kerning: HashMap<u32, i16>,
+    kerning: Kerning,
 }
 
 impl TrueTypeFace {
@@ -183,14 +183,13 @@ impl TrueTypeFace {
             id,
             advance: glyph_metrics.advance_width(id).unwrap_or(0.0),
         };
-        let glyphs = font
-            .charmap()
-            .mappings()
-            .filter_map(|(codepoint, id)| char::from_u32(codepoint).map(|ch| (ch, mapped(id))))
+        let glyphs = character_map(&font)
+            .into_iter()
+            .map(|(ch, id)| (ch, mapped(id)))
             .collect();
         Ok(Self {
             missing: mapped(GlyphId::NOTDEF),
-            kerning: horizontal_kerning(&font),
+            kerning: Kerning::read(&font),
             glyphs,
             units_per_em: f32::from(units_per_em),
             ascent: metrics.ascent,
@@ -228,10 +227,9 @@ impl TrueTypeFace {
     /// How much closer, or further when positive, `right` stands to `left`
     /// at `font_size`, if the font kerns that pair.
     pub(crate) fn horizontal_kern(&self, left: char, right: char, font_size: f32) -> Option<f32> {
-        let key = (self.glyph(left).id.to_u32() << 16) | (self.glyph(right).id.to_u32() & 0xFFFF);
         self.kerning
-            .get(&key)
-            .map(|&value| f32::from(value) * self.scale(font_size))
+            .get(self.glyph(left).id, self.glyph(right).id)
+            .map(|value| f32::from(value) * self.scale(font_size))
     }
 
     pub(crate) fn line_metrics(&self, font_size: f32) -> FaceLineMetrics {
@@ -282,28 +280,4 @@ impl TrueTypeFace {
             ),
         }
     }
-}
-
-/// The pairs of the first horizontal list of kerning pairs (format 0) in the
-/// font's `kern` table. Fonts that kern only through `GPOS` have none here:
-/// text isn't shaped, so it isn't kerned through `GPOS` either.
-fn horizontal_kerning(font: &FontRef<'_>) -> HashMap<u32, i16> {
-    let mut pairs = HashMap::new();
-    let Ok(kern) = font.kern() else {
-        return pairs;
-    };
-    for subtable in kern.subtables().flatten() {
-        if !subtable.is_horizontal() {
-            continue;
-        }
-        if let Ok(SubtableKind::Format0(list)) = subtable.kind() {
-            for pair in list.pairs() {
-                let key =
-                    (u32::from(pair.left().to_u16()) << 16) | u32::from(pair.right().to_u16());
-                pairs.insert(key, pair.value());
-            }
-            break;
-        }
-    }
-    pairs
 }

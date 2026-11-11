@@ -20,9 +20,16 @@ Variable fonts with PostScript outlines (`CFF2`) drew nothing at all.
   fills glyphs with `ab_glyph_rasterizer`. `fontdue` is gone.
 - Parsing a face keeps the font's bytes and reads only what laying out text
   needs every frame: the glyph of each character it maps, every glyph's
-  advance, the pairs of the first horizontal format-0 subtable of `kern`, and
-  line metrics, chosen as FreeType chooses them. A glyph's outline is read
-  from the bytes when the glyph cache first draws it at a size.
+  advance, its kerning and line metrics, chosen as FreeType chooses them. A
+  glyph's outline is read from the bytes when the glyph cache first draws it
+  at a size.
+- Characters come from every Unicode and Windows (symbol, BMP, full
+  Unicode) subtable of `cmap`, in formats 4, 6, 10, 12 and 13, a later
+  subtable winning where two disagree, as with `fontdue`. Macintosh
+  subtables are left out: their codes are Mac Roman bytes, which `fontdue`
+  read as characters, so it drew some control characters with Mac glyphs.
+- Kerning is the first horizontal `kern` subtable listing pairs (format 0)
+  or classes (format 3), as `fontdue` read it.
 - Layout is unchanged: advances, kerning, line metrics and every glyph's
   pixel box are those `fontdue` gave, its box rounded outwards to whole
   pixels. Outlines are scaled without hinting, as before. Edge pixels can
