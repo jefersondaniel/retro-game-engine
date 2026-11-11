@@ -123,8 +123,10 @@ impl TtfFontData {
             .unwrap_or((&self.face, self.face.missing))
     }
 
-    /// Whether this font or one of its fallbacks has a glyph for `ch`.
-    pub(crate) fn has_glyph(&self, ch: char) -> bool {
+    /// Whether this font or one of its fallbacks has a glyph for `ch`: one
+    /// map lookup per face. A game can ask it once of the text it will
+    /// write, to tell whether a fallback is needed before loading one.
+    pub fn has_glyph(&self, ch: char) -> bool {
         self.face.lookup(ch).is_some()
             || self.fallbacks.iter().any(|face| face.lookup(ch).is_some())
     }

@@ -44,6 +44,9 @@ same size and on the same baseline; lines keep the first font's height and
 smoothing, and only letters of one face kern together. Several fallbacks are
 searched in the order added. A parsed fallback is shared, not copied, so one
 large face, such as a Japanese one, can back every font of a game.
+`has_glyph(ch)` tells whether the font or one of its fallbacks draws a
+character, so a game can check the text it will write once, when the text
+arrives, and load a large fallback only when some of it needs one.
 
 <a id="api-engine-3a-3aTtfFontData"></a>
 
@@ -65,6 +68,7 @@ Available in the checked configurations: libretro, native, wasm.
 | [engine::TtfFontData::from_bytes](#api-engine-3a-3aTtfFontData-3a-3afrom-5fbytes) | <code>fn from_bytes(bytes: impl core::convert::AsRef&lt;[u8]&gt;) -&gt; engine::Result&lt;Self&gt;</code> | Parse a TrueType font, or the first face of a TrueType collection. |
 | [engine::TtfFontData::from_collection](#api-engine-3a-3aTtfFontData-3a-3afrom-5fcollection) | <code>fn from_collection(bytes: impl core::convert::AsRef&lt;[u8]&gt;, face_index: u32) -&gt; engine::Result&lt;Self&gt;</code> | Parse face `face_index` (from 0) of a TrueType collection (`.ttc`). A plain `.ttf` file has only face 0. |
 | [engine::TtfFontData::from_static](#api-engine-3a-3aTtfFontData-3a-3afrom-5fstatic) | <code>fn from_static(bytes: &amp;'static [u8]) -&gt; engine::Result&lt;Self&gt;</code> | Parse a font compiled into the program, such as one included with `include_bytes!`, without copying it: its glyphs are read from the program's own data. |
+| [engine::TtfFontData::has_glyph](#api-engine-3a-3aTtfFontData-3a-3ahas-5fglyph) | <code>fn has_glyph(&amp;self, ch: char) -&gt; bool</code> | Whether this font or one of its fallbacks has a glyph for `ch`: one map lookup per face. A game can ask it once of the text it will write, to tell whether a fallback is needed before loading one. |
 | [engine::TtfFontData::smoothing](#api-engine-3a-3aTtfFontData-3a-3asmoothing) | <code>fn smoothing(self, smoothing: engine::FontSmoothing) -&gt; Self</code> | Draw the font's letters with `smoothing`. A font keeps it for life: to draw the same file both ways, create two fonts. |
 | [engine::TtfFontData::with_fallback](#api-engine-3a-3aTtfFontData-3a-3awith-5ffallback) | <code>fn with_fallback(self, fallback: &amp;engine::TtfFontData) -&gt; Self</code> | Draw the characters this font has no glyph for with `fallback`, at the same size and on the same baseline, after any fallbacks added before. `fallback`'s own fallbacks follow it. Lines keep this font's height, ascent and smoothing, kerning applies only between two letters of one face, and a character no face has draws this font's missing glyph. Faces are shared, not copied: one parsed fallback can serve many fonts. |
 
@@ -145,6 +149,26 @@ program's own data.
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/font/ttf.rs#L66)
 
+<a id="api-engine-3a-3aTtfFontData-3a-3ahas-5fglyph"></a>
+
+#### `engine::TtfFontData::has_glyph`
+
+```rust
+fn has_glyph(&self, ch: char) -> bool
+```
+
+Implementation bounds:
+
+```rust
+impl engine::TtfFontData
+```
+
+Whether this font or one of its fallbacks has a glyph for `ch`: one
+map lookup per face. A game can ask it once of the text it will
+write, to tell whether a fallback is needed before loading one.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/font/ttf.rs#L129)
+
 <a id="api-engine-3a-3aTtfFontData-3a-3asmoothing"></a>
 
 #### `engine::TtfFontData::smoothing`
@@ -212,7 +236,7 @@ Formats this value for diagnostics. Debug output may expose runtime IDs or metad
 
 [Trait documentation: `core::fmt::Debug`](https://doc.rust-lang.org/stable/core/fmt/trait.Debug.html)
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/font/ttf.rs#L169)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/font/ttf.rs#L171)
 
 ### Trait implementation inventory
 

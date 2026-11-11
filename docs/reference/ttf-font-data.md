@@ -42,6 +42,9 @@ same size and on the same baseline; lines keep the first font's height and
 smoothing, and only letters of one face kern together. Several fallbacks are
 searched in the order added. A parsed fallback is shared, not copied, so one
 large face, such as a Japanese one, can back every font of a game.
+`has_glyph(ch)` tells whether the font or one of its fallbacks draws a
+character, so a game can check the text it will write once, when the text
+arrives, and load a large fallback only when some of it needs one.
 
 <!-- API: engine::TtfFontData -->
 
