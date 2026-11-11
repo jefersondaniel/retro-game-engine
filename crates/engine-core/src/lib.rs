@@ -74,7 +74,7 @@ pub use loading::{
 /// where its platform keeps logs.
 pub use log;
 pub use renderer::{
-    project_logical_clip_to_physical_scissor, project_presentation_pointer, Atlas,
+    project_logical_clip_to_physical_scissor, project_presentation_pointer, Atlas, AtlasMemory,
     BitmapFontPageTexture, BlendMode, BlendWeight, ClearMode, ClipRect, Color, ColorTransform,
     FontMetrics, FrameImage, GlyphAtlasTexture, GrayscaleWeights, HandleKind, ImageInstallStats,
     IndexTextureSnapshot, IndexedImage, IndexedImageData, InvalidLogicalViewport, ItemClip, ItemId,

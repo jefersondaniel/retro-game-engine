@@ -33,6 +33,7 @@ There are two kinds of things to free: what is **on screen**, and what was
 | An indexed image | `ctx.renderer.unload_indexed_image(image)` | Its palette variants and what shows them |
 | A sprite sheet | `ctx.renderer.destroy_sprite_sheet(sheet)` | Its regions and what shows them |
 | An atlas | `ctx.renderer.destroy_atlas(atlas)` | Every image in it, their palette variants and sprite sheets, and what shows them |
+| An image, only if nothing shows it | `ctx.renderer.unload_image_if_unused(image)` | Nothing: it returns `false` and keeps the image while a sprite or mesh, hidden or not, shows it |
 | A font | `ctx.renderer.unload_font(font)` | Text using it |
 | A sound | `ctx.audio.unload_sound(sound)` | Every playback of it (they stop) |
 | A volume group | `ctx.audio.destroy_group(group)` | Stops its playbacks |

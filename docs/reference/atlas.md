@@ -6,7 +6,7 @@ title = "Atlas"
 
 Every image gets a texture of its own unless it is created in an atlas. Full-color and indexed images keep separate pages inside one atlas; indexed sprites of one atlas batch together whatever their palettes. The engine sizes the pages from the GPU limit (at most 2048 pixels a side, growing in height as images arrive), and an image too large for a page gets a texture of its own that still belongs to the atlas. Images of different atlases never share a page.
 
-`Renderer::destroy_atlas` unloads every image in the atlas, including images still loading into it, their palette variants and sprite sheets, and the sprites and meshes showing them; hosts free the pages on the GPU in the next frame. One image can still leave early with `unload_image` or `unload_indexed_image`; its space returns when its page empties.
+`Renderer::destroy_atlas` unloads every image in the atlas, including images still loading into it, their palette variants and sprite sheets, and the sprites and meshes showing them; hosts free the pages on the GPU in the next frame. One image can still leave early with `unload_image` or `unload_indexed_image`, and the next image takes its space; a page whose images are all gone is freed. `Renderer::atlas_memory` tells what an atlas takes, so a game that keeps a cache of pictures can hold it under a budget, freeing old ones with `unload_image_if_unused` or `unload_indexed_image_if_unused`: they free a picture only when no sprite or mesh draws it, hidden ones too.
 
 ## Use it
 
@@ -51,6 +51,8 @@ pub fn leave_level(ctx: &mut FrameContext<'_>, pictures: LevelPictures) -> anyho
 <!-- END COMPILED: reference-atlas -->
 
 <!-- API: engine::Atlas -->
+
+<!-- API: engine::AtlasMemory -->
 
 ## Continue
 

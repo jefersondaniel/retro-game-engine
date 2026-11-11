@@ -259,6 +259,55 @@ fn unloading_one_image_keeps_the_rest_and_an_emptied_page_is_released() -> Resul
 }
 
 #[test]
+fn an_atlas_counts_its_pages_and_reuses_the_cell_an_image_leaves() -> Result<()> {
+    let mut renderer = test_renderer(RendererConfig {
+        backend_caps: RendererBackendCaps {
+            max_texture_size: uvec2(64, 64),
+            ..RendererBackendCaps::default()
+        },
+        ..RendererConfig::default()
+    })?;
+    let atlas = renderer.create_atlas()?;
+    assert_eq!(renderer.atlas_memory(atlas)?, AtlasMemory::default());
+    let first = renderer.create_indexed_image_in(atlas, indexed_data(10, 10, 1)?)?;
+    let second = renderer.create_image_in(atlas, rgba(10, 10, [9; 4])?)?;
+    // One 64-wide page of each kind, 64 rows each: one byte an index, four a colour.
+    let pages = 64 * 64 + 64 * 64 * 4;
+    let made = renderer.atlas_memory(atlas)?;
+    assert_eq!(made.page_bytes, pages);
+    assert!(
+        made.cell_bytes >= 12 * 12 * 5,
+        "each cell with its gutter: {made:?}"
+    );
+    assert_eq!(made.standalone_bytes, 0);
+
+    renderer.unload_indexed_image(first)?;
+    let third = renderer.create_indexed_image_in(atlas, indexed_data(10, 10, 2)?)?;
+    assert_eq!(
+        renderer.atlas_memory(atlas)?,
+        made,
+        "the third took the first's cell"
+    );
+
+    // 63 + a gutter on each side does not fit a 64-texel page.
+    let wide = renderer.create_indexed_image_in(atlas, indexed_data(63, 2, 3)?)?;
+    assert_eq!(renderer.atlas_memory(atlas)?.standalone_bytes, 63 * 2);
+    assert_eq!(renderer.atlas_memory(atlas)?.total_bytes(), pages + 63 * 2);
+    renderer.unload_indexed_image(wide)?;
+    assert_eq!(renderer.atlas_memory(atlas)?.standalone_bytes, 0);
+
+    renderer.unload_indexed_image(third)?;
+    renderer.unload_image(second)?;
+    assert_eq!(renderer.atlas_memory(atlas)?, AtlasMemory::default());
+    renderer.destroy_atlas(atlas)?;
+    assert!(
+        renderer.atlas_memory(atlas).is_err(),
+        "a destroyed atlas is stale"
+    );
+    Ok(())
+}
+
+#[test]
 fn unloading_an_image_of_its_own_releases_its_texture() -> Result<()> {
     let mut renderer = test_renderer(RendererConfig::default())?;
     let layer = renderer.create_layer(LayerConfig::default())?;

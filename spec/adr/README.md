@@ -84,14 +84,14 @@ that hold the full history.
 | [0040](0040-logical-render-resolution.md) | Optional rendering at the logical resolution | Accepted |
 | [0041](0041-explicit-image-shrinking.md) | Oversized mesh images warn, and only the game shrinks images | Accepted |
 | [0042](0042-game-set-texture-budgets.md) | Games set the texture upload and resident budgets | Accepted |
-| [0043](0043-explicit-atlases.md) | Images get their own texture; atlases are explicit | Accepted |
+| [0043](0043-explicit-atlases.md) | Images get their own texture; atlases are explicit | Superseded by 0068 (how unloaded space returns only) |
 | [0044](0044-cached-layer-runs.md) | Unchanged layers are reused, and layer transforms move on the GPU | Superseded by 0052 (shared buffers and tail upload) and 0053 (shared-priority stamps) |
 | [0045](0045-region-texture-uploads.md) | Textures that change in place upload only what changed | Accepted |
 | [0046](0046-culling-at-extraction.md) | Items that cannot show are culled at extraction | Accepted |
 | [0047](0047-missing-assets-fail-with-asset-not-found.md) | Missing assets fail with `AssetNotFound`; `take_binary` returns the bytes | Accepted |
 | [0048](0048-honest-ranged-reads.md) | Ranged reads report what they fetched; the end of a file behaves the same everywhere | Accepted |
 | [0049](0049-capped-offscreen-image-and-present-filter.md) | An offscreen image capped at the output, and a present filter | Accepted |
-| [0050](0050-keep-the-screen-on.md) | Games choose when the screen stays on, and the dependency set | Accepted |
+| [0050](0050-keep-the-screen-on.md) | Games choose when the screen stays on, and the dependency set | Superseded by 0068 (dependency set only) |
 | [0051](0051-whole-layer-color.md) | A whole-layer color is a uniform folded in the vertex shader | Accepted |
 | [0052](0052-a-gpu-buffer-per-layer-run.md) | Each layer run keeps its geometry in GPU buffers of its own, replaced whole | Accepted |
 | [0053](0053-draw-order-per-layer.md) | Each layer keeps its own draw order | Accepted |
@@ -109,3 +109,4 @@ that hold the full history.
 | [0065](0065-ios-controllers-and-generic-browser-pads.md) | iOS controllers, and browser pads without the standard mapping | Accepted |
 | [0066](0066-frame-stages-recorded-only-when-compiled-in.md) | Frame stages recorded only when compiled in, and a present quad that stays | Accepted |
 | [0067](0067-the-mix-rate-is-a-request-on-cpal-hosts.md) | The mix rate is a request on cpal hosts | Accepted |
+| [0068](0068-atlases-reuse-freed-space-and-free-what-nothing-draws.md) | Atlases reuse freed space, count their memory, and free only what nothing draws | Accepted |

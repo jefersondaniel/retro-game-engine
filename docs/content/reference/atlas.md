@@ -8,7 +8,7 @@ generated_by = "docs-generator"
 
 Every image gets a texture of its own unless it is created in an atlas. Full-color and indexed images keep separate pages inside one atlas; indexed sprites of one atlas batch together whatever their palettes. The engine sizes the pages from the GPU limit (at most 2048 pixels a side, growing in height as images arrive), and an image too large for a page gets a texture of its own that still belongs to the atlas. Images of different atlases never share a page.
 
-`Renderer::destroy_atlas` unloads every image in the atlas, including images still loading into it, their palette variants and sprite sheets, and the sprites and meshes showing them; hosts free the pages on the GPU in the next frame. One image can still leave early with `unload_image` or `unload_indexed_image`; its space returns when its page empties.
+`Renderer::destroy_atlas` unloads every image in the atlas, including images still loading into it, their palette variants and sprite sheets, and the sprites and meshes showing them; hosts free the pages on the GPU in the next frame. One image can still leave early with `unload_image` or `unload_indexed_image`, and the next image takes its space; a page whose images are all gone is freed. `Renderer::atlas_memory` tells what an atlas takes, so a game that keeps a cache of pictures can hold it under a budget, freeing old ones with `unload_image_if_unused` or `unload_indexed_image_if_unused`: they free a picture only when no sprite or mesh draws it, hidden ones too.
 
 ## Use it
 
@@ -60,7 +60,7 @@ pub fn leave_level(ctx: &mut FrameContext<'_>, pictures: LevelPictures) -> anyho
 struct Atlas
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/atlas.rs#L37)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/atlas.rs#L60)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -98,7 +98,7 @@ impl engine::Atlas
 
 Returns a diagnostic identifier for the current generational handle. It is not globally unique across owners and must not be persisted as an asset key.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/atlas.rs#L42)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/atlas.rs#L65)
 
 ### Engine trait implementations
 
@@ -124,7 +124,7 @@ Formats this value for diagnostics. Debug output may expose runtime IDs or metad
 
 [Trait documentation: `core::fmt::Debug`](https://doc.rust-lang.org/stable/core/fmt/trait.Debug.html)
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/atlas.rs#L52)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/atlas.rs#L75)
 
 ### Trait implementation inventory
 
@@ -197,6 +197,217 @@ impl core::panic::RefUnwindSafe for engine::Atlas
 
 ```rust
 impl core::panic::UnwindSafe for engine::Atlas
+```
+
+```rust
+impl<Q, K> equivalent::Equivalent<K> for Q where Q: core::cmp::Eq + ?core::marker::Sized, K: core::borrow::Borrow<Q> + ?core::marker::Sized
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.Into.html)
+
+```rust
+impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.TryFrom.html)
+
+```rust
+impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.TryInto.html)
+
+```rust
+impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/alloc/borrow/trait.ToOwned.html)
+
+```rust
+impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/any/trait.Any.html)
+
+```rust
+impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/borrow/trait.Borrow.html)
+
+```rust
+impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/borrow/trait.BorrowMut.html)
+
+```rust
+impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.From.html)
+
+```rust
+impl<T> core::convert::From<T> for T
+```
+
+</details>
+
+
+
+<a id="api-engine-3a-3aAtlasMemory"></a>
+
+## API: `engine::AtlasMemory`
+
+```rust
+struct AtlasMemory
+```
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/atlas.rs#L38)
+
+Available in the checked configurations: libretro, native, wasm.
+
+What an atlas takes in memory: its pages, whole, and the images too large
+for a page. A game that unloads images from an atlas during play can keep
+it under a budget of its own with these (ADR 0068).
+
+### Members
+
+| Member | Signature | Description |
+| --- | --- | --- |
+| [engine::AtlasMemory::field::cell_bytes](#api-engine-3a-3aAtlasMemory-3a-3afield-3a-3acell-5fbytes) | <code>cell_bytes: u64</code> | Bytes of the page cells its images take, each with its one-texel gutter and its shelf's spare rows. What `page_bytes` holds beyond this is free for more images. |
+| [engine::AtlasMemory::field::page_bytes](#api-engine-3a-3aAtlasMemory-3a-3afield-3a-3apage-5fbytes) | <code>page_bytes: u64</code> | Bytes of the atlas's pages: every row a page has, its free cells too. A full-color texel takes four bytes, an indexed one one. |
+| [engine::AtlasMemory::field::standalone_bytes](#api-engine-3a-3aAtlasMemory-3a-3afield-3a-3astandalone-5fbytes) | <code>standalone_bytes: u64</code> | Bytes of its images too large for a page, each a texture of its own. |
+| [engine::AtlasMemory::total_bytes](#api-engine-3a-3aAtlasMemory-3a-3atotal-5fbytes) | <code>fn total_bytes(&amp;self) -&gt; u64</code> | Every byte the atlas takes: its pages and its standalone images. |
+
+<a id="api-engine-3a-3aAtlasMemory-3a-3afield-3a-3acell-5fbytes"></a>
+
+#### `engine::AtlasMemory::field::cell_bytes`
+
+```rust
+cell_bytes: u64
+```
+
+Bytes of the page cells its images take, each with its one-texel
+gutter and its shelf's spare rows. What `page_bytes` holds beyond this
+is free for more images.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/atlas.rs#L45)
+
+<a id="api-engine-3a-3aAtlasMemory-3a-3afield-3a-3apage-5fbytes"></a>
+
+#### `engine::AtlasMemory::field::page_bytes`
+
+```rust
+page_bytes: u64
+```
+
+Bytes of the atlas's pages: every row a page has, its free cells too.
+A full-color texel takes four bytes, an indexed one one.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/atlas.rs#L41)
+
+<a id="api-engine-3a-3aAtlasMemory-3a-3afield-3a-3astandalone-5fbytes"></a>
+
+#### `engine::AtlasMemory::field::standalone_bytes`
+
+```rust
+standalone_bytes: u64
+```
+
+Bytes of its images too large for a page, each a texture of its own.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/atlas.rs#L47)
+
+<a id="api-engine-3a-3aAtlasMemory-3a-3atotal-5fbytes"></a>
+
+#### `engine::AtlasMemory::total_bytes`
+
+```rust
+fn total_bytes(&self) -> u64
+```
+
+Implementation bounds:
+
+```rust
+impl engine::AtlasMemory
+```
+
+Every byte the atlas takes: its pages and its standalone images.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/atlas.rs#L52)
+
+### Trait implementation inventory
+
+<details>
+<summary>Standard, derived and blanket trait implementations</summary>
+
+Concrete trait arguments are preserved below. Standard and blanket trait semantics are documented in the [Rust standard library](https://doc.rust-lang.org/std/).
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/clone/trait.Clone.html)
+
+```rust
+impl core::clone::Clone for engine::AtlasMemory
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/cmp/trait.Eq.html)
+
+```rust
+impl core::cmp::Eq for engine::AtlasMemory
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/cmp/trait.PartialEq.html)
+
+```rust
+impl core::cmp::PartialEq for engine::AtlasMemory
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/default/trait.Default.html)
+
+```rust
+impl core::default::Default for engine::AtlasMemory
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/fmt/trait.Debug.html)
+
+```rust
+impl core::fmt::Debug for engine::AtlasMemory
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/marker/trait.Copy.html)
+
+```rust
+impl core::marker::Copy for engine::AtlasMemory
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/marker/trait.Send.html)
+
+```rust
+impl core::marker::Send for engine::AtlasMemory
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/marker/trait.Sync.html)
+
+```rust
+impl core::marker::Sync for engine::AtlasMemory
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/marker/trait.Unpin.html)
+
+```rust
+impl core::marker::Unpin for engine::AtlasMemory
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/panic/trait.RefUnwindSafe.html)
+
+```rust
+impl core::panic::RefUnwindSafe for engine::AtlasMemory
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/panic/trait.UnwindSafe.html)
+
+```rust
+impl core::panic::UnwindSafe for engine::AtlasMemory
 ```
 
 ```rust

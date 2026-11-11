@@ -40,6 +40,7 @@ impl Renderer {
         validate_sprite_source(self, &source)?;
         let (id, insertion_order) = self.next_item();
         let (layer, z) = (init.layer, init.z);
+        self.source_uses.add((&source).into());
         let slot = self
             .sprites
             .insert(id, Sprite::from_init(source, init, insertion_order));
@@ -60,7 +61,9 @@ impl Renderer {
             .get_mut(&item)
             .ok_or_else(|| stale_item(item))?;
         let mut changed = false;
+        let previous = (&sprite.source).into();
         assign_changed!(changed, sprite.source, mutation.source);
+        self.source_uses.replace(previous, (&sprite.source).into());
         assign_changed!(changed, sprite.position, mutation.position);
         assign_changed!(changed, sprite.scale, mutation.scale);
         assign_changed!(changed, sprite.rotation, mutation.rotation);
@@ -85,6 +88,7 @@ impl Renderer {
         validate_mesh_source(self, init.source, &init.geometry, init.wrap)?;
         let (id, insertion_order) = self.next_item();
         let (layer, z) = (init.layer, init.z);
+        self.source_uses.add(init.source.into());
         let slot = self.meshes.insert(id, Mesh::from_init(init));
         self.item_created(layer, z, insertion_order, OrderedItemKind::Mesh(id), slot);
         Ok(id)
@@ -101,6 +105,7 @@ impl Renderer {
         let mesh = self.meshes.get_mut(&item).ok_or_else(|| stale_item(item))?;
         let mut changed = false;
         if let Some(source) = mutation.source.filter(|source| *source != mesh.source) {
+            self.source_uses.replace(mesh.source.into(), source.into());
             mesh.source = source;
             mesh.warned_oversized = false;
             changed = true;
@@ -272,6 +277,7 @@ impl Renderer {
             return Ok(());
         }
         let layer = if let Some(sprite) = self.sprites.remove(&item) {
+            self.source_uses.remove((&sprite.source).into());
             Some(sprite.layer)
         } else if let Some(text) = self.texts.remove(&item) {
             if let Some(row) = text.palette_row {
@@ -279,7 +285,10 @@ impl Renderer {
             }
             Some(text.layer)
         } else {
-            self.meshes.remove(&item).map(|mesh| mesh.layer)
+            self.meshes.remove(&item).map(|mesh| {
+                self.source_uses.remove(mesh.source.into());
+                mesh.layer
+            })
         };
         if let Some(layer) = layer {
             self.item_left_its_place(layer);
@@ -297,10 +306,12 @@ impl Renderer {
         mut text: impl FnMut(&TextItem) -> bool,
     ) {
         let mut layers = Vec::new();
+        let uses = &mut self.source_uses;
         self.sprites.retain(|item| {
             let remove = sprite(item);
             if remove {
                 layers.push(item.layer);
+                uses.remove((&item.source).into());
             }
             !remove
         });
@@ -308,6 +319,7 @@ impl Renderer {
             let remove = mesh(item);
             if remove {
                 layers.push(item.layer);
+                uses.remove(item.source.into());
             }
             !remove
         });

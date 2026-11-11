@@ -521,6 +521,11 @@
         "engine::Renderer::destroy_atlas"
       ]
     },
+    "engine::AtlasMemory": {
+      "audience": "game",
+      "page": "atlas",
+      "family": "Images"
+    },
     "engine::ShrinkFilter": {
       "audience": "game",
       "page": "shrink-filter",

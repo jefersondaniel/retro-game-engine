@@ -32,6 +32,7 @@ mod palette_text;
 mod pending_work;
 mod primitives;
 mod resources;
+mod source_uses;
 mod sprite;
 mod sprite_sheet;
 mod stats;
@@ -42,7 +43,7 @@ pub(crate) mod texture_id;
 mod tiles;
 mod viewport;
 
-pub use atlas::Atlas;
+pub use atlas::{Atlas, AtlasMemory};
 pub use color::{Color, ColorTransform, GrayscaleWeights, LayerColor};
 pub use draw_state::{
     BlendMode, BlendWeight, ClipRect, ItemClip, LayerClip, RenderClipRect, RenderPrimitiveState,
@@ -202,6 +203,8 @@ pub struct Renderer {
     sprites: ItemStore<Sprite>,
     texts: ItemStore<TextItem>,
     meshes: ItemStore<Mesh>,
+    /// How many sprites and meshes draw each image, region and variant.
+    source_uses: source_uses::SourceUses,
     ttf_glyph_cache: TtfGlyphCache,
     palette_rows: palette_rows::PaletteRows,
     /// Index textures and default rows of palette-lookup bitmap fonts.
@@ -248,6 +251,7 @@ impl Renderer {
             sprites: ItemStore::default(),
             texts: ItemStore::default(),
             meshes: ItemStore::default(),
+            source_uses: source_uses::SourceUses::default(),
             ttf_glyph_cache: TtfGlyphCache::new(),
             palette_rows: palette_rows::PaletteRows::default(),
             palette_fonts: palette_text::PaletteFonts::default(),
@@ -504,7 +508,9 @@ impl Renderer {
             for entry in state.order.all_entries() {
                 match entry.kind {
                     OrderedItemKind::Sprite(item) => {
-                        self.sprites.remove(&item);
+                        if let Some(sprite) = self.sprites.remove(&item) {
+                            self.source_uses.remove((&sprite.source).into());
+                        }
                     }
                     OrderedItemKind::Text(item) => {
                         if let Some(row) =
@@ -514,7 +520,9 @@ impl Renderer {
                         }
                     }
                     OrderedItemKind::Mesh(item) => {
-                        self.meshes.remove(&item);
+                        if let Some(mesh) = self.meshes.remove(&item) {
+                            self.source_uses.remove(mesh.source.into());
+                        }
                     }
                 }
             }
@@ -583,7 +591,36 @@ impl Renderer {
         extract::render_primitives_into_for_context(self, primitives, output_context)
     }
 
+    /// Whether a sprite or mesh draws `image`, itself or through one of its
+    /// sprite regions.
+    fn image_is_drawn(&self, image: Image) -> bool {
+        use source_uses::DrawnSource;
+        self.source_uses.is_drawn(DrawnSource::Image(image))
+            || self.owner.with_store(|stores| {
+                stores
+                    .sprite_regions_of(image)
+                    .iter()
+                    .any(|&region| self.source_uses.is_drawn(DrawnSource::SpriteRegion(region)))
+            })
+    }
+
+    /// Whether the counts of what items draw match the items: for tests.
+    #[cfg(test)]
+    pub(crate) fn source_uses_match_items(&self) -> bool {
+        let mut recount = source_uses::SourceUses::default();
+        for (_, sprite) in self.sprites.iter() {
+            recount.add((&sprite.source).into());
+        }
+        for (_, mesh) in self.meshes.iter() {
+            recount.add(mesh.source.into());
+        }
+        recount == self.source_uses
+    }
+
     fn remove_items_using_image(&mut self, image: Image) {
+        if !self.image_is_drawn(image) {
+            return;
+        }
         let owner = self.owner.clone();
         let region_shows = |region| {
             owner.with_store(|stores| {
@@ -609,6 +646,12 @@ impl Renderer {
     }
 
     fn remove_sprite_sheets_using_image(&mut self, image: Image) {
+        if !self
+            .owner
+            .with_store(|stores| stores.has_sprite_sheet_of(image))
+        {
+            return;
+        }
         let sheets = self.owner.with_store(|stores| {
             stores
                 .sprite_sheet_handles()

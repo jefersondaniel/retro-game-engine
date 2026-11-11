@@ -1,6 +1,6 @@
 # 0050. Games choose when the screen stays on
 
-- Status: Accepted
+- Status: Superseded by [0068](0068-atlases-reuse-freed-space-and-free-what-nothing-draws.md) (dependency set only; the keep-screen-on decisions stand)
 - Date: 2026-11-03
 - Supersedes: [0038](0038-log-facade-and-window-effects.md) (dependency set only; its logging and window-effect decisions stand)
 

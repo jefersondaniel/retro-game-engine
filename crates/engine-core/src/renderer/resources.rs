@@ -68,6 +68,7 @@ impl Renderer {
             max_index,
             storage: IndexStorage::Own(std::sync::Arc::from(indices.into_boxed_slice())),
             atlas: None,
+            variants: Vec::new(),
         };
         Ok(self
             .owner
@@ -297,20 +298,28 @@ impl Renderer {
         if image.owner() != self.owner.id() {
             return Ok(());
         }
+        let owning_atlas = self.owner.with_store(|stores| stores.image_atlas(image));
         if let Some(state) = self
             .owner
             .with_store_mut(|stores| stores.remove_image(image))
         {
             if let ImageState::Ready(payload) = state {
                 self.release_texture(payload.texture_id);
-                if let ImageStorage::Packed { atlas, slot } = payload.storage {
-                    let page = self.owner.with_store_mut(|stores| {
-                        stores
-                            .atlas_mut(atlas)
-                            .and_then(|state| state.color.release(slot))
-                    });
-                    if let Some(page) = page {
-                        self.release_texture(page);
+                match payload.storage {
+                    ImageStorage::Packed { atlas, slot } => {
+                        let page = self.owner.with_store_mut(|stores| {
+                            stores
+                                .atlas_mut(atlas)
+                                .and_then(|state| state.color.release(slot))
+                        });
+                        if let Some(page) = page {
+                            self.release_texture(page);
+                        }
+                    }
+                    ImageStorage::Own(data) => {
+                        if let Some(atlas) = owning_atlas {
+                            self.forget_standalone_bytes(atlas, data.pixels().len() as u64);
+                        }
                     }
                 }
             }
@@ -329,24 +338,86 @@ impl Renderer {
             .with_store_mut(|stores| stores.remove_indexed_image(image))
         {
             self.release_texture(state.texture_id);
-            if let (IndexStorage::Packed(slot), Some(atlas)) = (&state.storage, state.atlas) {
-                let page = self.owner.with_store_mut(|stores| {
-                    stores
-                        .atlas_mut(atlas)
-                        .and_then(|atlas| atlas.index.release(*slot))
-                });
-                if let Some(page) = page {
-                    self.release_texture(page);
+            match (&state.storage, state.atlas) {
+                (IndexStorage::Packed(slot), Some(atlas)) => {
+                    let page = self.owner.with_store_mut(|stores| {
+                        stores
+                            .atlas_mut(atlas)
+                            .and_then(|atlas| atlas.index.release(*slot))
+                    });
+                    if let Some(page) = page {
+                        self.release_texture(page);
+                    }
                 }
+                (IndexStorage::Own(indices), Some(atlas)) => {
+                    self.forget_standalone_bytes(atlas, indices.len() as u64);
+                }
+                _ => {}
             }
-            let variants = self
-                .owner
-                .with_store(|stores| stores.palette_variants_for_indexed_image(image));
-            for variant in variants {
+            for variant in state.variants {
                 self.destroy_palette_variant(variant)?;
             }
         }
         Ok(())
+    }
+
+    /// Unload `image` as [`unload_image`](Self::unload_image) does, unless a
+    /// sprite or mesh still draws it, itself or through one of its sprite
+    /// regions; hidden ones count, as showing them draws it again. True when
+    /// it is gone (or was already), false when something draws it, and then
+    /// nothing changes.
+    ///
+    /// A game that frees images during play, such as a cache of animation
+    /// frames under a memory budget, points the items that showed one at
+    /// another source first. Asking this way, a mistake keeps the image
+    /// instead of removing what draws it. Nothing is walked to answer, so
+    /// freeing many images in one frame costs little.
+    pub fn unload_image_if_unused(&mut self, image: Image) -> Result<bool> {
+        if image.owner() == self.owner.id() && self.image_is_drawn(image) {
+            return Ok(false);
+        }
+        self.unload_image(image)?;
+        Ok(true)
+    }
+
+    /// Unload `image` as [`unload_indexed_image`](Self::unload_indexed_image)
+    /// does, with its palette variants, unless a sprite or mesh still draws
+    /// one of them. True when it is gone (or was already), false when
+    /// something draws one, and then nothing changes. As
+    /// [`unload_image_if_unused`](Self::unload_image_if_unused).
+    pub fn unload_indexed_image_if_unused(&mut self, image: IndexedImage) -> Result<bool> {
+        if image.owner() == self.owner.id() && self.indexed_image_is_drawn(image) {
+            return Ok(false);
+        }
+        self.unload_indexed_image(image)?;
+        Ok(true)
+    }
+
+    /// Destroy `variant` as [`destroy_palette_variant`](Self::destroy_palette_variant)
+    /// does, unless a sprite or mesh still draws it. True when it is gone (or
+    /// was already), false when something draws it, and then nothing changes.
+    pub fn destroy_palette_variant_if_unused(&mut self, variant: PaletteVariant) -> Result<bool> {
+        if variant.owner() == self.owner.id()
+            && self
+                .source_uses
+                .is_drawn(super::source_uses::DrawnSource::PaletteVariant(variant))
+        {
+            return Ok(false);
+        }
+        self.destroy_palette_variant(variant)?;
+        Ok(true)
+    }
+
+    /// Whether a sprite or mesh draws one of `image`'s palette variants.
+    fn indexed_image_is_drawn(&self, image: IndexedImage) -> bool {
+        self.owner.with_store(|stores| {
+            stores.indexed_image(image).is_some_and(|state| {
+                state.variants.iter().any(|&variant| {
+                    self.source_uses
+                        .is_drawn(super::source_uses::DrawnSource::PaletteVariant(variant))
+                })
+            })
+        })
     }
 
     pub fn destroy_palette_variant(&mut self, variant: PaletteVariant) -> Result<()> {
@@ -358,11 +429,16 @@ impl Renderer {
             .with_store_mut(|stores| stores.remove_palette_variant(variant))
         {
             self.palette_rows.release(state.row);
-            self.remove_items_where(
-                |sprite| sprite.source == super::SpriteSource::PaletteVariant(variant),
-                |mesh| mesh.source == super::MeshSource::PaletteVariant(variant),
-                |_| false,
-            );
+            if self
+                .source_uses
+                .is_drawn(super::source_uses::DrawnSource::PaletteVariant(variant))
+            {
+                self.remove_items_where(
+                    |sprite| sprite.source == super::SpriteSource::PaletteVariant(variant),
+                    |mesh| mesh.source == super::MeshSource::PaletteVariant(variant),
+                    |_| false,
+                );
+            }
         }
         Ok(())
     }
