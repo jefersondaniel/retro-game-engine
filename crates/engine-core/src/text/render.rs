@@ -79,11 +79,7 @@ pub(crate) fn render_text_primitives(
             for ch in line.text.chars() {
                 let kerning = match &payload {
                     FontPayload::Ttf(font_data) => last
-                        .and_then(|left| {
-                            font_data
-                                .face()
-                                .horizontal_kern(left, ch, text.font_size as f32)
-                        })
+                        .and_then(|left| font_data.horizontal_kern(left, ch, text.font_size as f32))
                         .unwrap_or(0.0),
                     FontPayload::Bitmap(_) => 0.0,
                 };

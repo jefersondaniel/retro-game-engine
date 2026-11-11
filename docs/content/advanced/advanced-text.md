@@ -174,9 +174,16 @@ text has its letters prepared even where it cannot be seen. Hidden text
 
 Each character is drawn as one letter shape, with kerning, from one font.
 That means no joined or reordered scripts (Arabic, Hebrew right-to-left,
-Devanagari, Thai), no switching fonts or colors inside one text item, and no
-fallback font for missing characters (the engine logs each missing
-character once, so you can see which ones your font needs). For a mixed-style line, use several
-text items side by side, placed with `measure_text`.
+Devanagari, Thai) and no switching fonts or colors inside one text item. For
+a mixed-style line, use several text items side by side, placed with
+`measure_text`.
+
+A TrueType font can name fallback fonts with `TtfFontData::with_fallback`:
+a character the font lacks is drawn by the first fallback that has it, at
+the same size and on the same baseline, while lines keep the font's own
+height. A Latin font with a Japanese fallback writes a mixed line in one text
+item. Without one, a missing character draws the font's placeholder glyph or
+blank space, and the engine logs each one once, so you can see which ones
+your font needs.
 
 The [Text HUD example](/examples/text-hud/) shows the TrueType options.

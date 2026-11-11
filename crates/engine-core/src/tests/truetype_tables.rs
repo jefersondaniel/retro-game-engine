@@ -97,13 +97,13 @@ fn a_trimmed_character_map_format_6_maps_its_characters() -> Result<()> {
     let original = TtfFontData::from_bytes(KENNEY_FUTURE)?;
     let trimmed = TtfFontData::from_bytes(with_table(b"cmap", cmap))?;
     for ch in ['A', 'z', '~', ' '] {
-        assert!(trimmed.face().has_glyph(ch), "{ch:?}");
+        assert!(trimmed.has_glyph(ch), "{ch:?}");
         assert_eq!(
-            trimmed.face().advance_width(ch, 24.0),
-            original.face().advance_width(ch, 24.0)
+            trimmed.advance_width(ch, 24.0),
+            original.advance_width(ch, 24.0)
         );
     }
-    assert!(!trimmed.face().has_glyph('é'), "outside the map");
+    assert!(!trimmed.has_glyph('é'), "outside the map");
     Ok(())
 }
 
@@ -138,9 +138,9 @@ fn kerning_by_glyph_class_format_3_kerns() -> Result<()> {
             .units_per_em(),
     );
     let expected = f32::from(ADJUSTMENT) * 24.0 / units_per_em;
-    assert_eq!(font.face().horizontal_kern('A', 'V', 24.0), Some(expected));
+    assert_eq!(font.horizontal_kern('A', 'V', 24.0), Some(expected));
     assert_eq!(
-        font.face().horizontal_kern('V', 'A', 24.0),
+        font.horizontal_kern('V', 'A', 24.0),
         Some(0.0),
         "class 0 pairs"
     );

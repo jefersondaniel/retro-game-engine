@@ -61,7 +61,7 @@ fn glyph_page_for_item(quads: &[RenderQuad], item: ItemId) -> GlyphAtlasTexture 
 fn one_glyph_per_page_fixture(font: &TtfFontData) -> (char, u32) {
     for ch in "WMQ@#".chars() {
         for font_size in (1..=1_024).rev() {
-            let metrics = font.face().metrics(ch, font_size as f32);
+            let metrics = font.metrics(ch, font_size as f32);
             let width = metrics.width as u32;
             let height = metrics.height as u32;
             if glyph_fits_atlas(width, height)

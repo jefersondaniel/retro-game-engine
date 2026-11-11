@@ -43,6 +43,8 @@ pub enum FontSmoothing {
 #[derive(Clone)]
 pub struct TtfFontData {
     face: Arc<TrueTypeFace>,
+    /// Faces that draw the characters `face` lacks, searched in order.
+    fallbacks: Arc<[Arc<TrueTypeFace>]>,
     smoothing: FontSmoothing,
 }
 
@@ -71,8 +73,29 @@ impl TtfFontData {
         })?;
         Ok(Self {
             face: Arc::new(face),
+            fallbacks: Arc::from([]),
             smoothing: FontSmoothing::default(),
         })
+    }
+
+    /// Draw the characters this font has no glyph for with `fallback`, at
+    /// the same size and on the same baseline, after any fallbacks added
+    /// before. `fallback`'s own fallbacks follow it. Lines keep this font's
+    /// height, ascent and smoothing, kerning applies only between two
+    /// letters of one face, and a character no face has draws this font's
+    /// missing glyph. Faces are shared, not copied: one parsed fallback can
+    /// serve many fonts.
+    pub fn with_fallback(mut self, fallback: &TtfFontData) -> Self {
+        let mut faces: Vec<Arc<TrueTypeFace>> = self.fallbacks.to_vec();
+        for face in std::iter::once(&fallback.face).chain(fallback.fallbacks.iter()) {
+            let known =
+                Arc::ptr_eq(face, &self.face) || faces.iter().any(|known| Arc::ptr_eq(known, face));
+            if !known {
+                faces.push(face.clone());
+            }
+        }
+        self.fallbacks = Arc::from(faces);
+        self
     }
 
     /// Draw the font's letters with `smoothing`. A font keeps it for life:
@@ -86,14 +109,66 @@ impl TtfFontData {
         self.smoothing
     }
 
-    pub(crate) fn face(&self) -> &TrueTypeFace {
-        &self.face
+    /// The face that draws `ch` and its glyph there: this font's when it
+    /// has one, else the first fallback's that does, else this font's missing
+    /// glyph. One map lookup when this font has the character, as it mostly
+    /// does: text is measured and drawn every frame.
+    fn resolve(&self, ch: char) -> (&TrueTypeFace, MappedGlyph) {
+        if let Some(glyph) = self.face.lookup(ch) {
+            return (&self.face, glyph);
+        }
+        self.fallbacks
+            .iter()
+            .find_map(|face| face.lookup(ch).map(|glyph| (face.as_ref(), glyph)))
+            .unwrap_or((&self.face, self.face.missing))
+    }
+
+    /// Whether this font or one of its fallbacks has a glyph for `ch`.
+    pub(crate) fn has_glyph(&self, ch: char) -> bool {
+        self.face.lookup(ch).is_some()
+            || self.fallbacks.iter().any(|face| face.lookup(ch).is_some())
+    }
+
+    /// How far `ch` moves the pen at `font_size`.
+    pub(crate) fn advance_width(&self, ch: char, font_size: f32) -> f32 {
+        let (face, glyph) = self.resolve(ch);
+        glyph.advance * face.scale(font_size)
+    }
+
+    /// How much closer, or further when positive, `right` stands to `left`
+    /// at `font_size`: only when one face draws both and kerns that pair.
+    pub(crate) fn horizontal_kern(&self, left: char, right: char, font_size: f32) -> Option<f32> {
+        let (face, left) = self.resolve(left);
+        let (right_face, right) = self.resolve(right);
+        if !std::ptr::eq(face, right_face) {
+            return None;
+        }
+        face.horizontal_kern(left, right, font_size)
+    }
+
+    /// This font's line metrics: fallbacks never change a line's height.
+    pub(crate) fn line_metrics(&self, font_size: f32) -> FaceLineMetrics {
+        self.face.line_metrics(font_size)
+    }
+
+    /// Where `ch`'s pixels lie at `font_size`, without drawing them.
+    pub(crate) fn metrics(&self, ch: char, font_size: f32) -> GlyphMetrics {
+        let (face, glyph) = self.resolve(ch);
+        face.metrics(glyph, font_size)
+    }
+
+    /// `ch` drawn at `font_size`: its metrics, and how much of each of its
+    /// pixels it covers, from 0 to 255, row by row from the top.
+    pub(crate) fn rasterize(&self, ch: char, font_size: f32) -> (GlyphMetrics, Vec<u8>) {
+        let (face, glyph) = self.resolve(ch);
+        face.rasterize(glyph, font_size)
     }
 }
 
 impl fmt::Debug for TtfFontData {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("TtfFontData")
+            .field("fallbacks", &self.fallbacks.len())
             .field("smoothing", &self.smoothing)
             .finish_non_exhaustive()
     }
@@ -210,29 +285,24 @@ impl TrueTypeFace {
         font_size / self.units_per_em
     }
 
-    fn glyph(&self, ch: char) -> MappedGlyph {
-        self.glyphs.get(&ch).copied().unwrap_or(self.missing)
+    /// The glyph the face has of its own for `ch`.
+    fn lookup(&self, ch: char) -> Option<MappedGlyph> {
+        self.glyphs.get(&ch).copied()
     }
 
-    /// Whether the face has a glyph of its own for `ch`.
-    pub(crate) fn has_glyph(&self, ch: char) -> bool {
-        self.glyphs.contains_key(&ch)
-    }
-
-    /// How far `ch` moves the pen at `font_size`.
-    pub(crate) fn advance_width(&self, ch: char, font_size: f32) -> f32 {
-        self.glyph(ch).advance * self.scale(font_size)
-    }
-
-    /// How much closer, or further when positive, `right` stands to `left`
-    /// at `font_size`, if the font kerns that pair.
-    pub(crate) fn horizontal_kern(&self, left: char, right: char, font_size: f32) -> Option<f32> {
+    /// The kerning of a pair of the face's glyphs at `font_size`, if any.
+    fn horizontal_kern(
+        &self,
+        left: MappedGlyph,
+        right: MappedGlyph,
+        font_size: f32,
+    ) -> Option<f32> {
         self.kerning
-            .get(self.glyph(left).id, self.glyph(right).id)
+            .get(left.id, right.id)
             .map(|value| f32::from(value) * self.scale(font_size))
     }
 
-    pub(crate) fn line_metrics(&self, font_size: f32) -> FaceLineMetrics {
+    fn line_metrics(&self, font_size: f32) -> FaceLineMetrics {
         let scale = self.scale(font_size);
         FaceLineMetrics {
             ascent: self.ascent * scale,
@@ -241,9 +311,8 @@ impl TrueTypeFace {
         }
     }
 
-    /// Where `ch`'s pixels lie at `font_size`, without drawing them.
-    pub(crate) fn metrics(&self, ch: char, font_size: f32) -> GlyphMetrics {
-        let glyph = self.glyph(ch);
+    /// Where `glyph`'s pixels lie at `font_size`, without drawing them.
+    fn metrics(&self, glyph: MappedGlyph, font_size: f32) -> GlyphMetrics {
         let advance_width = glyph.advance * self.scale(font_size);
         self.font()
             .and_then(|font| outline::pixel_box(&font, glyph.id, self.scale(font_size)))
@@ -257,10 +326,8 @@ impl TrueTypeFace {
             })
     }
 
-    /// `ch` drawn at `font_size`: its metrics, and how much of each of its
-    /// pixels it covers, from 0 to 255, row by row from the top.
-    pub(crate) fn rasterize(&self, ch: char, font_size: f32) -> (GlyphMetrics, Vec<u8>) {
-        let glyph = self.glyph(ch);
+    /// `glyph` drawn at `font_size`, as [`TtfFontData::rasterize`] says.
+    fn rasterize(&self, glyph: MappedGlyph, font_size: f32) -> (GlyphMetrics, Vec<u8>) {
         let scale = self.scale(font_size);
         let advance_width = glyph.advance * scale;
         match self
