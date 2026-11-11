@@ -28,8 +28,8 @@ enum FrameStart {
     Clear(GlClearColor),
     /// Over what the framebuffer holds (`ClearMode::Never`).
     DrawOver,
-    /// Nothing drawn, prewarm uploads only: the kept image already shows
-    /// this frame (`Renderer::repeat_frame`).
+    /// Nothing drawn, prewarm uploads only: the kept image is shown again
+    /// (`Renderer::repeat_frame`).
     Repeat,
 }
 
@@ -322,9 +322,10 @@ impl BrowserGl {
         self.textures.invalidate_binding();
         self.state.invalidate();
         let start = match renderer.clear_mode() {
+            // Only an image that holds the last frame can show it again,
+            // whichever way frames start.
+            _ if repeat && held => FrameStart::Repeat,
             ClearMode::Always => FrameStart::Clear(color.into()),
-            // Only an image that holds the last frame can show it again.
-            ClearMode::Never if repeat && held => FrameStart::Repeat,
             ClearMode::Never => FrameStart::DrawOver,
         };
         let result = self.render_inner(renderer, image, start);
