@@ -37,7 +37,7 @@ When updating an existing voice, supply the complete desired parameters to `Audi
 struct PlayParams
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio.rs#L85)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio.rs#L89)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -69,7 +69,7 @@ group: core::option::Option<engine::AudioGroupId>
 
 Optional live group membership, default None. Later set_params replaces membership, so preserve this field when changing only gain or pitch.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio.rs#L91)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio.rs#L95)
 
 <a id="api-engine-3a-3aPlayParams-3a-3afield-3a-3aloop-5fregion"></a>
 
@@ -81,7 +81,7 @@ loop_region: core::option::Option<engine::LoopRegion>
 
 Optional intro-to-loop bounds in seconds or sample frames, default None. Captured only at the original Audio::play; subsequent parameter updates cannot alter or disable a captured region.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio.rs#L90)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio.rs#L94)
 
 <a id="api-engine-3a-3aPlayParams-3a-3afield-3a-3alooping"></a>
 
@@ -93,7 +93,7 @@ looping: bool
 
 Whole-sound looping flag, default false. A region captured by the original play request forces looping regardless of later replacements.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio.rs#L89)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio.rs#L93)
 
 <a id="api-engine-3a-3aPlayParams-3a-3afield-3a-3apan"></a>
 
@@ -105,7 +105,7 @@ pan: f32
 
 Stereo position, default 0 (center). Conventional range is −1 left through +1 right. The current reference browser backend does not apply pan.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio.rs#L87)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio.rs#L91)
 
 <a id="api-engine-3a-3aPlayParams-3a-3afield-3a-3apitch"></a>
 
@@ -117,7 +117,7 @@ pitch: f32
 
 Playback-rate multiplier, default 1. Increasing it raises pitch and shortens playback duration. Native and resident browser playback apply pitch; streamed browser media currently does not.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio.rs#L88)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio.rs#L92)
 
 <a id="api-engine-3a-3aPlayParams-3a-3afield-3a-3avolume"></a>
 
@@ -129,7 +129,7 @@ volume: f32
 
 Linear per-voice gain, default 1. A complete set_params replacement also replaces this value.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio.rs#L86)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio.rs#L90)
 
 <a id="api-engine-3a-3aPlayParams-3a-3agroup"></a>
 
@@ -147,7 +147,7 @@ impl engine::PlayParams
 
 Assign this parameter set to a live audio group. Audio validates group ownership when the parameters are submitted; constructing this value alone does not change an existing voice’s membership.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio.rs#L123)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio.rs#L127)
 
 <a id="api-engine-3a-3aPlayParams-3a-3aloop-5fregion"></a>
 
@@ -171,7 +171,7 @@ The region is captured only by `Audio::play`. Calling
 voice cannot add or replace the region; use this builder in the original
 `play` call.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio.rs#L142)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio.rs#L146)
 
 <a id="api-engine-3a-3aPlayParams-3a-3alooped"></a>
 
@@ -189,7 +189,7 @@ impl engine::PlayParams
 
 Loops the whole sound and clears any previously selected loop region.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio.rs#L129)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio.rs#L133)
 
 <a id="api-engine-3a-3aPlayParams-3a-3aone-5fshot"></a>
 
@@ -207,7 +207,7 @@ impl engine::PlayParams
 
 Plays the sound once and clears any previously selected loop region.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio.rs#L149)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio.rs#L153)
 
 <a id="api-engine-3a-3aPlayParams-3a-3apan"></a>
 
@@ -225,7 +225,7 @@ impl engine::PlayParams
 
 Return parameters with a new stereo position: −1 left, 0 center, +1 right. This changes one value in the parameter set; submit the resulting set through play or set_params. The current reference browser backend does not apply pan.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio.rs#L113)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio.rs#L117)
 
 <a id="api-engine-3a-3aPlayParams-3a-3apitch"></a>
 
@@ -243,7 +243,7 @@ impl engine::PlayParams
 
 Return parameters with a new playback-rate ratio. One is normal, two is twice the source rate; use finite positive values for portable playback. This changes duration as well as pitch, not independent time stretching. Native and resident browser playback apply pitch; streamed browser media currently does not.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio.rs#L118)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio.rs#L122)
 
 <a id="api-engine-3a-3aPlayParams-3a-3avolume"></a>
 
@@ -261,7 +261,7 @@ impl engine::PlayParams
 
 Return parameters with a new linear gain. One preserves source level, zero is silent; use finite nonnegative gains for ordinary playback. This builder does not mutate an already-playing voice until passed to Audio::set_params.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio.rs#L108)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio.rs#L112)
 
 ### Engine trait implementations
 
@@ -287,7 +287,7 @@ impl core::default::Default for engine::PlayParams
 
 [Trait documentation: `core::default::Default`](https://doc.rust-lang.org/stable/core/default/trait.Default.html)
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio.rs#L95)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio.rs#L99)
 
 ### Trait implementation inventory
 

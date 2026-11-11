@@ -2283,7 +2283,7 @@
       "kind": "struct",
       "signature": "struct Audio",
       "docs": "",
-      "source": "crates/engine-core/src/audio.rs#L203",
+      "source": "crates/engine-core/src/audio.rs#L207",
       "dependency": false,
       "members": [
         {
@@ -2293,7 +2293,7 @@
           "kind": "function",
           "signature": "fn config(&self) -> engine::AudioConfig",
           "docs": "",
-          "source": "crates/engine-core/src/audio.rs#L255",
+          "source": "crates/engine-core/src/audio.rs#L259",
           "links": {}
         },
         {
@@ -2343,7 +2343,7 @@
           "kind": "function",
           "signature": "fn fill(&mut self, buffer: &mut [i16])",
           "docs": "",
-          "source": "crates/engine-core/src/audio.rs#L290",
+          "source": "crates/engine-core/src/audio.rs#L294",
           "links": {}
         },
         {
@@ -2363,7 +2363,7 @@
           "kind": "trait_function",
           "signature": "fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result",
           "docs": "",
-          "source": "crates/engine-core/src/audio.rs#L652",
+          "source": "crates/engine-core/src/audio.rs#L656",
           "links": {}
         },
         {
@@ -2373,7 +2373,7 @@
           "kind": "trait_function",
           "signature": "fn drop(&mut self)",
           "docs": "",
-          "source": "crates/engine-core/src/audio.rs#L641",
+          "source": "crates/engine-core/src/audio.rs#L645",
           "links": {}
         },
         {
@@ -2393,7 +2393,7 @@
           "kind": "function",
           "signature": "fn is_unlocked(&self) -> bool",
           "docs": "Whether the host lets sound play yet. Browsers block audio until the\nplayer's first click, tap, or key press; every other host is always\nunlocked. While locked, `play` keeps looping voices (music) queued and\nstarts them on unlock, and drops one-shot voices, since a sound effect\nthat plays late would be wrong. Games decide whether to prompt.",
-          "source": "crates/engine-core/src/audio.rs#L299",
+          "source": "crates/engine-core/src/audio.rs#L303",
           "links": {}
         },
         {
@@ -2403,7 +2403,7 @@
           "kind": "function",
           "signature": "fn pause(&mut self, handle: engine::PlaybackHandle) -> engine::Result<()>",
           "docs": "Pauses a playback handle without destroying its playback position.\n\nMissing, stopped, failed, or host-suppressed handles are accepted no-ops.\nPausing a queued playback gates backend start until `resume` is called.\nThis is a runtime control, not a guaranteed initial-paused constructor:\n`play(); pause();` can briefly start an already-ready sound.",
-          "source": "crates/engine-core/src/audio.rs#L417",
+          "source": "crates/engine-core/src/audio.rs#L421",
           "links": {}
         },
         {
@@ -2423,7 +2423,7 @@
           "kind": "function",
           "signature": "fn play(&mut self, sound: engine::Sound, params: engine::PlayParams) -> engine::Result<engine::PlaybackHandle>",
           "docs": "",
-          "source": "crates/engine-core/src/audio.rs#L312",
+          "source": "crates/engine-core/src/audio.rs#L316",
           "links": {}
         },
         {
@@ -2433,7 +2433,7 @@
           "kind": "function",
           "signature": "fn playback_status(&self, handle: engine::PlaybackHandle) -> engine::PlaybackStatus",
           "docs": "Where a playback is in its life, as of the last `prepare` (which the\nhost runs before every frame). A non-looping voice becomes\n[`PlaybackStatus::Stopped`] on every backend once it has played to\nits end; so does a stopped, failed, or suppressed voice, and a handle\nfrom another `Audio`. Use it to sequence music, keep a sound from\ninterrupting itself, or reuse a limited set of voices.",
-          "source": "crates/engine-core/src/audio.rs#L380",
+          "source": "crates/engine-core/src/audio.rs#L384",
           "links": {
             "`PlaybackStatus::Stopped`": "engine::PlaybackStatus::Stopped"
           }
@@ -2445,7 +2445,7 @@
           "kind": "function",
           "signature": "fn prepare(&mut self) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/audio.rs#L259",
+          "source": "crates/engine-core/src/audio.rs#L263",
           "links": {}
         },
         {
@@ -2467,7 +2467,7 @@
           "kind": "function",
           "signature": "fn resume(&mut self, handle: engine::PlaybackHandle) -> engine::Result<()>",
           "docs": "Resumes a paused playback handle from its preserved playback position.\n\nMissing, stopped, failed, or host-suppressed handles are accepted no-ops.\nResuming a queued playback allows it to start once the sound is ready;\nresuming after `stop` does not resurrect the stopped voice.\nFor streamed wasm media, `Ok(())` means the browser resume request was\naccepted; audible playback can still resolve asynchronously.",
-          "source": "crates/engine-core/src/audio.rs#L451",
+          "source": "crates/engine-core/src/audio.rs#L455",
           "links": {}
         },
         {
@@ -2487,7 +2487,7 @@
           "kind": "function",
           "signature": "fn set_params(&mut self, handle: engine::PlaybackHandle, params: engine::PlayParams) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/audio.rs#L394",
+          "source": "crates/engine-core/src/audio.rs#L398",
           "links": {}
         },
         {
@@ -2517,7 +2517,7 @@
           "kind": "function",
           "signature": "fn stop(&mut self, handle: engine::PlaybackHandle)",
           "docs": "",
-          "source": "crates/engine-core/src/audio.rs#L367",
+          "source": "crates/engine-core/src/audio.rs#L371",
           "links": {}
         },
         {
@@ -2527,7 +2527,7 @@
           "kind": "function",
           "signature": "fn stop_all(&mut self)",
           "docs": "Stops every playback, queued, playing, or paused. Groups keep their\nvolume.",
-          "source": "crates/engine-core/src/audio.rs#L305",
+          "source": "crates/engine-core/src/audio.rs#L309",
           "links": {}
         },
         {
@@ -2779,8 +2779,8 @@
       "symbol": "engine::AudioConfig",
       "kind": "struct",
       "signature": "struct AudioConfig",
-      "docs": "",
-      "source": "crates/engine-core/src/audio.rs#L32",
+      "docs": "The software mix's format. On desktop and iOS the sample rate is a\nrequest: a default output device that can't play it is opened at the rate\nit prefers, and the mix runs at that rate instead (ADR 0067). Android and\nlibretro mix at the requested rate, and the browser chooses its own.",
+      "source": "crates/engine-core/src/audio.rs#L36",
       "dependency": false,
       "members": [
         {
@@ -2790,7 +2790,7 @@
           "kind": "field",
           "signature": "channels: u16",
           "docs": "",
-          "source": "crates/engine-core/src/audio.rs#L34",
+          "source": "crates/engine-core/src/audio.rs#L38",
           "links": {}
         },
         {
@@ -2800,7 +2800,7 @@
           "kind": "field",
           "signature": "sample_rate: u32",
           "docs": "",
-          "source": "crates/engine-core/src/audio.rs#L33",
+          "source": "crates/engine-core/src/audio.rs#L37",
           "links": {}
         },
         {
@@ -2810,7 +2810,7 @@
           "kind": "trait_function",
           "signature": "fn default() -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/audio.rs#L38",
+          "source": "crates/engine-core/src/audio.rs#L42",
           "links": {}
         }
       ],
@@ -2883,7 +2883,7 @@
       "kind": "struct",
       "signature": "struct AudioGroupId",
       "docs": "",
-      "source": "crates/engine-core/src/audio.rs#L72",
+      "source": "crates/engine-core/src/audio.rs#L76",
       "dependency": false,
       "members": [
         {
@@ -2893,7 +2893,7 @@
           "kind": "function",
           "signature": "fn raw(self) -> u64",
           "docs": "",
-          "source": "crates/engine-core/src/audio.rs#L75",
+          "source": "crates/engine-core/src/audio.rs#L79",
           "links": {}
         }
       ],
@@ -3384,7 +3384,7 @@
       "kind": "struct",
       "signature": "struct BackendPlaybackId",
       "docs": "",
-      "source": "crates/engine-core/src/audio.rs#L170",
+      "source": "crates/engine-core/src/audio.rs#L174",
       "dependency": false,
       "members": [
         {
@@ -3394,7 +3394,7 @@
           "kind": "function",
           "signature": "fn new(id: u64) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/audio.rs#L173",
+          "source": "crates/engine-core/src/audio.rs#L177",
           "links": {}
         },
         {
@@ -3404,7 +3404,7 @@
           "kind": "function",
           "signature": "fn raw(self) -> u64",
           "docs": "",
-          "source": "crates/engine-core/src/audio.rs#L177",
+          "source": "crates/engine-core/src/audio.rs#L181",
           "links": {}
         }
       ],
@@ -3574,7 +3574,7 @@
       "kind": "struct",
       "signature": "struct BackendSoundId",
       "docs": "",
-      "source": "crates/engine-core/src/audio.rs#L157",
+      "source": "crates/engine-core/src/audio.rs#L161",
       "dependency": false,
       "members": [
         {
@@ -3584,7 +3584,7 @@
           "kind": "function",
           "signature": "fn new(id: u64) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/audio.rs#L160",
+          "source": "crates/engine-core/src/audio.rs#L164",
           "links": {}
         },
         {
@@ -3594,7 +3594,7 @@
           "kind": "function",
           "signature": "fn raw(self) -> u64",
           "docs": "",
-          "source": "crates/engine-core/src/audio.rs#L164",
+          "source": "crates/engine-core/src/audio.rs#L168",
           "links": {}
         }
       ],
@@ -17819,7 +17819,7 @@
       "kind": "struct",
       "signature": "struct PlayParams",
       "docs": "",
-      "source": "crates/engine-core/src/audio.rs#L85",
+      "source": "crates/engine-core/src/audio.rs#L89",
       "dependency": false,
       "members": [
         {
@@ -17829,7 +17829,7 @@
           "kind": "field",
           "signature": "group: core::option::Option<engine::AudioGroupId>",
           "docs": "",
-          "source": "crates/engine-core/src/audio.rs#L91",
+          "source": "crates/engine-core/src/audio.rs#L95",
           "links": {}
         },
         {
@@ -17839,7 +17839,7 @@
           "kind": "field",
           "signature": "loop_region: core::option::Option<engine::LoopRegion>",
           "docs": "",
-          "source": "crates/engine-core/src/audio.rs#L90",
+          "source": "crates/engine-core/src/audio.rs#L94",
           "links": {}
         },
         {
@@ -17849,7 +17849,7 @@
           "kind": "field",
           "signature": "looping: bool",
           "docs": "",
-          "source": "crates/engine-core/src/audio.rs#L89",
+          "source": "crates/engine-core/src/audio.rs#L93",
           "links": {}
         },
         {
@@ -17859,7 +17859,7 @@
           "kind": "field",
           "signature": "pan: f32",
           "docs": "",
-          "source": "crates/engine-core/src/audio.rs#L87",
+          "source": "crates/engine-core/src/audio.rs#L91",
           "links": {}
         },
         {
@@ -17869,7 +17869,7 @@
           "kind": "field",
           "signature": "pitch: f32",
           "docs": "",
-          "source": "crates/engine-core/src/audio.rs#L88",
+          "source": "crates/engine-core/src/audio.rs#L92",
           "links": {}
         },
         {
@@ -17879,7 +17879,7 @@
           "kind": "field",
           "signature": "volume: f32",
           "docs": "",
-          "source": "crates/engine-core/src/audio.rs#L86",
+          "source": "crates/engine-core/src/audio.rs#L90",
           "links": {}
         },
         {
@@ -17889,7 +17889,7 @@
           "kind": "function",
           "signature": "fn group(self, group: engine::AudioGroupId) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/audio.rs#L123",
+          "source": "crates/engine-core/src/audio.rs#L127",
           "links": {}
         },
         {
@@ -17899,7 +17899,7 @@
           "kind": "trait_function",
           "signature": "fn default() -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/audio.rs#L95",
+          "source": "crates/engine-core/src/audio.rs#L99",
           "links": {}
         },
         {
@@ -17909,7 +17909,7 @@
           "kind": "function",
           "signature": "fn loop_region(self, region: engine::LoopRegion) -> Self",
           "docs": "Plays an intro, then loops `region` until stopped; implies looping.\nWorks on resident and streamed sounds.\n\nThe region is captured only by `Audio::play`. Calling\n`Audio::set_params(handle, params.loop_region(...))` on an existing\nvoice cannot add or replace the region; use this builder in the original\n`play` call.",
-          "source": "crates/engine-core/src/audio.rs#L142",
+          "source": "crates/engine-core/src/audio.rs#L146",
           "links": {}
         },
         {
@@ -17919,7 +17919,7 @@
           "kind": "function",
           "signature": "fn looped(self) -> Self",
           "docs": "Loops the whole sound and clears any previously selected loop region.",
-          "source": "crates/engine-core/src/audio.rs#L129",
+          "source": "crates/engine-core/src/audio.rs#L133",
           "links": {}
         },
         {
@@ -17929,7 +17929,7 @@
           "kind": "function",
           "signature": "fn one_shot(self) -> Self",
           "docs": "Plays the sound once and clears any previously selected loop region.",
-          "source": "crates/engine-core/src/audio.rs#L149",
+          "source": "crates/engine-core/src/audio.rs#L153",
           "links": {}
         },
         {
@@ -17939,7 +17939,7 @@
           "kind": "function",
           "signature": "fn pan(self, pan: f32) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/audio.rs#L113",
+          "source": "crates/engine-core/src/audio.rs#L117",
           "links": {}
         },
         {
@@ -17949,7 +17949,7 @@
           "kind": "function",
           "signature": "fn pitch(self, pitch: f32) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/audio.rs#L118",
+          "source": "crates/engine-core/src/audio.rs#L122",
           "links": {}
         },
         {
@@ -17959,7 +17959,7 @@
           "kind": "function",
           "signature": "fn volume(self, volume: f32) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/audio.rs#L108",
+          "source": "crates/engine-core/src/audio.rs#L112",
           "links": {}
         }
       ],
@@ -18028,7 +18028,7 @@
       "kind": "struct",
       "signature": "struct PlaybackHandle",
       "docs": "",
-      "source": "crates/engine-core/src/audio.rs#L59",
+      "source": "crates/engine-core/src/audio.rs#L63",
       "dependency": false,
       "members": [
         {
@@ -18038,7 +18038,7 @@
           "kind": "function",
           "signature": "fn raw(self) -> u64",
           "docs": "",
-          "source": "crates/engine-core/src/audio.rs#L62",
+          "source": "crates/engine-core/src/audio.rs#L66",
           "links": {}
         }
       ],
@@ -18111,7 +18111,7 @@
       "kind": "enum",
       "signature": "enum PlaybackStatus",
       "docs": "The lifecycle of one playback (`Audio::playback_status`).",
-      "source": "crates/engine-core/src/audio.rs#L184",
+      "source": "crates/engine-core/src/audio.rs#L188",
       "dependency": false,
       "members": [
         {
@@ -18121,7 +18121,7 @@
           "kind": "variant",
           "signature": "Paused",
           "docs": "Paused with its position kept; `resume` continues it.",
-          "source": "crates/engine-core/src/audio.rs#L190",
+          "source": "crates/engine-core/src/audio.rs#L194",
           "links": {}
         },
         {
@@ -18131,7 +18131,7 @@
           "kind": "variant",
           "signature": "Playing",
           "docs": "Producing sound, or resuming.",
-          "source": "crates/engine-core/src/audio.rs#L188",
+          "source": "crates/engine-core/src/audio.rs#L192",
           "links": {}
         },
         {
@@ -18141,7 +18141,7 @@
           "kind": "variant",
           "signature": "Queued",
           "docs": "Accepted while its sound is still loading; starts when it is ready.",
-          "source": "crates/engine-core/src/audio.rs#L186",
+          "source": "crates/engine-core/src/audio.rs#L190",
           "links": {}
         },
         {
@@ -18151,7 +18151,7 @@
           "kind": "variant",
           "signature": "Stopped",
           "docs": "Finished, stopped, failed, or never started. The handle is dead: a\nlater `play` returns a new one.",
-          "source": "crates/engine-core/src/audio.rs#L193",
+          "source": "crates/engine-core/src/audio.rs#L197",
           "links": {}
         },
         {
@@ -18161,7 +18161,7 @@
           "kind": "function",
           "signature": "const fn is_alive(self) -> bool",
           "docs": "Queued, playing, or paused: the voice still holds its place.",
-          "source": "crates/engine-core/src/audio.rs#L198",
+          "source": "crates/engine-core/src/audio.rs#L202",
           "links": {}
         }
       ],

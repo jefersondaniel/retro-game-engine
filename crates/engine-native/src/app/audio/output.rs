@@ -33,6 +33,12 @@ pub(crate) struct NativeAudioOutput {
 }
 
 impl NativeAudioOutput {
+    /// The format the device will play and the mix must use: `requested`
+    /// when the device plays it, else the nearest the device prefers.
+    pub(crate) fn choose_format(requested: MixFormat) -> anyhow::Result<MixFormat> {
+        DeviceStream::choose_format(requested)
+    }
+
     pub(crate) fn new(
         mix_format: MixFormat,
         stream_diagnostics: StreamDiagnosticsReader,
