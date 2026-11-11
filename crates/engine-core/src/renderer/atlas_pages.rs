@@ -38,7 +38,9 @@
 //! into a page a submitted frame still samples makes tile-based GPUs copy the
 //! whole page. When every page with room is busy, a new page opens, unless
 //! `MOST_BUSY_PAGES_WITH_ROOM` busy pages could already take the image: then
-//! it goes on the smallest of them, and the copy is counted. That bounds the
+//! it goes on the smallest of them, and the copy is counted. An insert within
+//! a byte limit never does that: it opens a page within the limit or adds
+//! nothing, so its caller can free a page instead. That bounds the
 //! space busy pages leave unused, on hosts whose GPU never reports a finished
 //! frame too.
 //!
@@ -213,7 +215,13 @@ impl AtlasPages {
                 if most_new_bytes.is_some_and(|most| self.new_page_bytes(cell_height) > most) {
                     return Ok(None);
                 }
-                match self.find_busy_cell(cell_width, cell_height, uses)? {
+                // Under a limit a new page is the safe place, or the caller frees
+                // one and tries again: only unlimited inserts fall back to busy pages.
+                let busy = match most_new_bytes {
+                    None => self.find_busy_cell(cell_width, cell_height, uses)?,
+                    Some(_) => None,
+                };
+                match busy {
                     Some(cell) => {
                         uses.count_busy_write();
                         cell
@@ -698,6 +706,30 @@ mod tests {
         assert_eq!(placed.page, 1, "the first short busy page");
         assert_eq!(uses.busy_writes(), 1);
         assert_eq!(pages.copy_out(placed).unwrap(), [2; 64]);
+    }
+
+    #[test]
+    fn a_limit_with_room_for_a_page_opens_one_rather_than_writing_into_a_busy_page() {
+        let mut pages = pages(64);
+        let mut uses = GpuUses::default();
+        let mut busy = Vec::new();
+        for page in 0..MOST_BUSY_PAGES_WITH_ROOM {
+            let slot = pages
+                .insert_within(8, 8, &[1; 64], None, &uses)
+                .unwrap()
+                .unwrap();
+            busy.push(pages.page_texture_id(slot).unwrap());
+            sampled(&mut uses, page as u64 + 1, &busy);
+        }
+        let placed = pages
+            .insert_within(8, 8, &[2; 64], Some(u64::MAX), &uses)
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            placed.page as usize, MOST_BUSY_PAGES_WITH_ROOM,
+            "a new page"
+        );
+        assert_eq!(uses.busy_writes(), 0);
     }
 
     #[test]
