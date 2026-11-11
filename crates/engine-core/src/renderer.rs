@@ -359,14 +359,22 @@ impl Renderer {
         self.present_color = color;
     }
 
-    /// Show the last frame again on the next render instead of drawing it,
-    /// for a frame in which the game changed nothing: its simulation didn't
-    /// advance, or it is waiting for uploads. Under `ClearMode::Never`
-    /// drawing it again would draw over the kept image twice, so translucent
-    /// pictures would build up with the display's rate; hosts present the
-    /// kept image as it is, and still upload what was prewarmed. Under
-    /// `ClearMode::Always` hosts draw as usual, which shows the same. It
-    /// holds for one render.
+    /// Show the last frame again on the next render instead of drawing it.
+    /// It is for a frame in which the game advanced nothing (under
+    /// `ClearMode::Never`, drawing it again would draw over the kept image
+    /// twice, so translucent pictures would build up with the display's
+    /// rate), and for one the game isn't ready to show, such as one waiting
+    /// for uploads or for a file: what the layers hold then isn't shown,
+    /// whatever changed. Hosts present the kept image as it is under either
+    /// clear mode, and still upload what was prewarmed. It holds for one
+    /// render.
+    ///
+    /// Only an offscreen image that holds the last frame can show it again:
+    /// one the render resolution has (`Logical`, `LogicalCapped` on native
+    /// and web hosts) or one `FrameImage::Kept` asks for, while it wasn't
+    /// just made or resized. Otherwise hosts draw as usual, which is the
+    /// same only if nothing changed; a game that must not show a frame
+    /// keeps an image with `FrameImage::Kept`.
     pub fn repeat_frame(&mut self) {
         self.repeat_requested = true;
     }

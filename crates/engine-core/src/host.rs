@@ -291,9 +291,9 @@ pub fn record_gpu_completion(renderer: &mut Renderer, completion: GpuCompletion)
 }
 
 /// Whether the game asked this render to show the last frame again
-/// (`Renderer::repeat_frame`), clearing the request. Hosts honour it only
-/// while frames aren't cleared and their kept image holds the last frame
-/// (ADR 0060); every render takes it, so it never outlives one.
+/// (`Renderer::repeat_frame`), clearing the request. Hosts honour it while
+/// their offscreen image holds the last frame, under either clear mode
+/// (ADRs 0060, 0075); every render takes it, so it never outlives one.
 #[doc(hidden)]
 pub fn take_repeat_request(renderer: &mut Renderer) -> bool {
     renderer.take_repeat_request()

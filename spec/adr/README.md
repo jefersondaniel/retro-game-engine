@@ -116,3 +116,4 @@ that hold the full history.
 | [0072](0072-truetype-outlines-read-when-drawn.md) | TrueType outlines read when a glyph is drawn | Accepted |
 | [0073](0073-truetype-fallback-faces.md) | TrueType fonts draw missing characters from fallback faces | Accepted |
 | [0074](0074-program-files-app-source.md) | `app://`: files shipped beside the program | Accepted |
+| [0075](0075-repeated-frames-under-both-clear-modes.md) | Repeated frames under both clear modes | Accepted |

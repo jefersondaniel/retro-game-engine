@@ -70,7 +70,8 @@ picture would be drawn over itself several times per game step.
   rather than draw it. Under `Never`, with an image that holds the last
   frame, hosts draw none of the frame's layers into it and present it as it
   is; the frame's prewarm quads still draw, so uploads go on. Otherwise hosts
-  draw as usual. The request lasts one render.
+  draw as usual. The request lasts one render. [0075](0075-repeated-frames-under-both-clear-modes.md)
+  honours it under `Always` too.
 - `SubmissionPlanner::plan_frame_into` takes the clear color as an
   `Option`; `None` plans no clear. `plan_repeat_frame_into` plans no clear
   and only the frame's prewarm batches. Every frame builder marks where

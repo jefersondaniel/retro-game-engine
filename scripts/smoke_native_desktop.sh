@@ -430,7 +430,7 @@ record_visual_result "visual:retained-renderer-features" "$visual_feature_captur
 for retained_resolution in output logical-capped; do
     for retained_case in never always never-after-always always-after-never never-always-never \
         never-after-always-kept translucent translucent-repeated translucent-unrepeated \
-        present-color present-color-kept present-color-undone; do
+        present-color present-color-kept present-color-undone always-held always-held-kept; do
         retained_name="$retained_resolution-$retained_case"
         retained_log="$log_dir/retained_frame_smoke_$retained_name.log"
         retained_capture="$capture_dir/retro-game-engine-native-retained-frame-$retained_name.ppm"

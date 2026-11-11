@@ -109,6 +109,11 @@ from frame to frame, a translucent sprite would build up faster on a faster
 display. A game whose simulation runs at a fixed rate calls
 `ctx.renderer.repeat_frame()` on a frame where it advanced nothing: the frame
 before is shown again, not drawn over again. Uploads still go on during it.
+A game also calls it on a frame it isn't ready to show, such as a new screen
+whose text waits for a font still downloading: whatever changed, the frame
+before stays on screen, under either clear mode. That needs an image holding
+the frame before: `Logical` and `LogicalCapped` have one on native and web
+hosts; on `Output` and libretro, set `FrameImage::Kept`.
 
 `ctx.renderer.set_present_color(..)` changes the whole picture as it is
 shown, a screen-wide fade or flash on top of what the layers drew. It changes

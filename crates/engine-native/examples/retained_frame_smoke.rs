@@ -23,6 +23,11 @@
 //!   every frame; `present-color-kept` clears once, then repeats the kept
 //!   image under the change; `present-color-undone` then shows it with the
 //!   identity again, to show the image itself was never changed.
+//! - Held cases: frames are cleared, and the square moves while every frame
+//!   from then is repeated, as a game does while it isn't ready to show what
+//!   changed. Where an image holds the cleared frames (`logical-capped`, or
+//!   `always-held-kept`), the square stays where it was; `output:always-held`
+//!   has none, so it is drawn as usual and the square shows where it went.
 
 #[cfg(feature = "smoke")]
 use engine_core::{
@@ -71,6 +76,12 @@ const PRESENT_MULTIPLY: f32 = 0.5;
 /// The present color cases' capture frame.
 #[cfg(feature = "smoke")]
 const PRESENTED_CAPTURE_FRAME: u64 = 4;
+/// The held cases' first repeated frame, where the square moves, and their
+/// capture frame.
+#[cfg(feature = "smoke")]
+const HELD_FROM: u64 = 2;
+#[cfg(feature = "smoke")]
+const HELD_CAPTURE_FRAME: u64 = 4;
 /// The present color is exact but for the output's rounding.
 #[cfg(feature = "smoke")]
 const PRESENTED_TOLERANCE: u8 = 1;
@@ -89,6 +100,9 @@ enum Kind {
         cleared: fn(u64) -> bool,
         halved: fn(u64) -> bool,
     },
+    /// Cleared every frame; the square moves from the first place to the
+    /// second at `HELD_FROM`, and every frame from then is repeated.
+    Held,
 }
 
 #[cfg(feature = "smoke")]
@@ -175,6 +189,8 @@ impl Case {
                 FrameImage::WhenNeeded,
                 false,
             ),
+            "always-held" => (Kind::Held, FrameImage::WhenNeeded, false),
+            "always-held-kept" => (Kind::Held, FrameImage::Kept, false),
             other => anyhow::bail!("unknown case {other:?}"),
         };
         Ok(Self {
@@ -190,7 +206,14 @@ impl Case {
             Kind::Moving(phases) => PHASE_FRAMES * (phases.len() as u64 - 1),
             Kind::Translucent(_) => TRANSLUCENT_CAPTURE_FRAME,
             Kind::Presented { .. } => PRESENTED_CAPTURE_FRAME,
+            Kind::Held => HELD_CAPTURE_FRAME,
         }
+    }
+
+    /// Whether cleared frames go into an offscreen image too, which can then
+    /// show them again.
+    fn keeps_cleared_frames(self) -> bool {
+        self.frame_image == FrameImage::Kept || self.resolution != RenderResolution::Output
     }
 
     /// The red each earlier place shows in a moving case, the captured
@@ -202,9 +225,7 @@ impl Case {
                 // A place keeps its red while no later frame cleared, and the
                 // frames since it was drawn all went into a kept image.
                 let cleared_later = phases[phase + 1..].contains(&ClearMode::Always);
-                let kept = phases[phase] == ClearMode::Never
-                    || self.frame_image == FrameImage::Kept
-                    || self.resolution != RenderResolution::Output;
+                let kept = phases[phase] == ClearMode::Never || self.keeps_cleared_frames();
                 if !cleared_later && kept {
                     u8::MAX
                 } else {
@@ -250,7 +271,7 @@ impl Game for RetainedFrameSmoke {
             .create_image(ImageData::rgba8(1, 1, vec![255, 255, 255, 255])?)?;
         let layer = ctx.renderer.create_layer(LayerConfig { priority: 0 })?;
         let (position, color, blend) = match case.kind {
-            Kind::Moving(_) | Kind::Presented { .. } => {
+            Kind::Moving(_) | Kind::Presented { .. } | Kind::Held => {
                 (PLACES[0], Color::rgb(1.0, 0.0, 0.0), BlendMode::Alpha)
             }
             Kind::Translucent(_) => (
@@ -319,6 +340,16 @@ impl Game for RetainedFrameSmoke {
                 } else {
                     PresentColor::identity()
                 });
+            }
+            Kind::Held => {
+                ctx.renderer.set_clear_mode(ClearMode::Always);
+                if ctx.frame == HELD_FROM {
+                    ctx.renderer
+                        .update_sprite(self.square, SpriteMutation::new().position(PLACES[1]))?;
+                }
+                if ctx.frame >= HELD_FROM {
+                    ctx.renderer.repeat_frame();
+                }
             }
         }
         Ok(())
@@ -390,6 +421,25 @@ fn main() -> anyhow::Result<()> {
                 .all(|(&shown, expected)| shown.abs_diff(expected) <= PRESENTED_TOLERANCE);
             if !exact {
                 anyhow::bail!("case {value}: shows {shown:?}, expected {expected:?}");
+            }
+        }
+        Kind::Held => {
+            // The square stays at the first place where the frame before is
+            // shown again, and is drawn at the second otherwise.
+            let (stayed, moved) = if case.keeps_cleared_frames() {
+                (u8::MAX, 0)
+            } else {
+                (0, u8::MAX)
+            };
+            let first = sample(&capture, PLACES[0]);
+            let second = sample(&capture, PLACES[1]);
+            println!(
+                "retained frame case {value}: first place {first:?}, second {second:?} (expected red {stayed}, {moved})"
+            );
+            if !close(first, [stayed, 0, 0]) || !close(second, [moved, 0, 0]) {
+                anyhow::bail!(
+                    "case {value}: places show {first:?} and {second:?}, expected red {stayed} and {moved}"
+                );
             }
         }
     }

@@ -633,7 +633,10 @@ copy it to the screen each frame. `FrameImage::Kept`
 (`Renderer::set_frame_image`) puts cleared frames in it too, so the first
 `Never` frame draws over the frame before on every host.
 `Renderer::repeat_frame` shows the last frame again instead of drawing it,
-for frames in which a game changed nothing.
+under either clear mode: for frames in which a game changed nothing, and for
+frames it isn't ready to show yet. Only an image that holds the last frame
+can show it again, so on `Output` and libretro a cleared frame is drawn as
+usual unless `FrameImage::Kept` is set.
 
 <a id="api-engine-3a-3aClearMode"></a>
 

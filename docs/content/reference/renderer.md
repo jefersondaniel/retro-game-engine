@@ -102,7 +102,7 @@ Available in the checked configurations: libretro, native, wasm.
 | [engine::Renderer::prewarm](#api-engine-3a-3aRenderer-3a-3aprewarm) | <code>fn prewarm(&amp;mut self, source: &amp;engine::SpriteSource)</code> | Ask the next render to upload the textures `source` draws from, and keep them recently used, without drawing anything: its image or its atlas page, its palette page, or every tile of an image larger than the maximum texture size. Prewarming one image of an atlas uploads its whole page. Prewarm uploads take only what the frame's upload budget leaves after its real draws, which always upload (ADR 0069), so a large set takes several frames. Requests last one render: repeat them each frame of a loading screen until [`has_pending_work`](Self::has_pending_work) is false, after which the first draw of every requested source uploads nothing. A source whose image is still loading is uploaded once it arrives. |
 | [engine::Renderer::prewarm_mesh](#api-engine-3a-3aRenderer-3a-3aprewarm-5fmesh) | <code>fn prewarm_mesh(&amp;mut self, source: engine::MeshSource, wrap: impl core::convert::Into&lt;engine::MeshWrap&gt;)</code> | Like [`prewarm`](Self::prewarm), for what a mesh of `source` that wraps as `wrap`, with UVs within 0..=1 along any axis it clamps, samples. That can be a texture of its own: a linearly filtered image that repeats samples a copy bordered for its wrap, made and uploaded at its first draw otherwise. Prewarm each wrap a mesh may switch to, so switching while the game runs makes and uploads nothing. |
 | [engine::Renderer::render_resolution](#api-engine-3a-3aRenderer-3a-3arender-5fresolution) | <code>fn render_resolution(&amp;self) -&gt; engine::RenderResolution</code> | Where hosts rasterize: at the output's resolution or at the logical size. Starts as `GameConfig::render_resolution`. |
-| [engine::Renderer::repeat_frame](#api-engine-3a-3aRenderer-3a-3arepeat-5fframe) | <code>fn repeat_frame(&amp;mut self)</code> | Show the last frame again on the next render instead of drawing it, for a frame in which the game changed nothing: its simulation didn't advance, or it is waiting for uploads. Under `ClearMode::Never` drawing it again would draw over the kept image twice, so translucent pictures would build up with the display's rate; hosts present the kept image as it is, and still upload what was prewarmed. Under `ClearMode::Always` hosts draw as usual, which shows the same. It holds for one render. |
+| [engine::Renderer::repeat_frame](#api-engine-3a-3aRenderer-3a-3arepeat-5fframe) | <code>fn repeat_frame(&amp;mut self)</code> | Show the last frame again on the next render instead of drawing it. It is for a frame in which the game advanced nothing (under `ClearMode::Never`, drawing it again would draw over the kept image twice, so translucent pictures would build up with the display's rate), and for one the game isn't ready to show, such as one waiting for uploads or for a file: what the layers hold then isn't shown, whatever changed. Hosts present the kept image as it is under either clear mode, and still upload what was prewarmed. It holds for one render. |
 | [engine::Renderer::required_frame_image](#api-engine-3a-3aRenderer-3a-3arequired-5fframe-5fimage) | <code>fn required_frame_image(&amp;self) -&gt; engine::FrameImage</code> | The image hosts draw this frame into: `Kept` while frames aren't cleared or the picture is shown with a color change, whatever `frame_image` says. |
 | [engine::Renderer::set_clear_color](#api-engine-3a-3aRenderer-3a-3aset-5fclear-5fcolor) | <code>fn set_clear_color(&amp;mut self, color: engine::Color)</code> | Changes the background used by subsequent renders. It does not create an item or change the color of existing sprites. |
 | [engine::Renderer::set_clear_mode](#api-engine-3a-3aRenderer-3a-3aset-5fclear-5fmode) | <code>fn set_clear_mode(&amp;mut self, mode: engine::ClearMode)</code> | Stop or resume clearing, from the next rendered frame. `Never` costs an offscreen image and, where the render resolution has none, a copy to the output each frame; see `ClearMode::Never`. |
@@ -231,7 +231,7 @@ impl engine::Renderer
 
 Removes the layer's clip without changing its transform or the clips of individual items.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L498)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L506)
 
 <a id="api-engine-3a-3aRenderer-3a-3aclear-5fmode"></a>
 
@@ -412,7 +412,7 @@ impl engine::Renderer
 
 Creates an owner-local layer with the requested ordering priority. Store the returned LayerId for transforms, clipping and scene cleanup.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L424)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L432)
 
 <a id="api-engine-3a-3aRenderer-3a-3acreate-5fmesh"></a>
 
@@ -561,7 +561,7 @@ impl engine::Renderer
 
 Removes the layer and all retained items in it. Separately loaded image/font/audio resources still require their own owner cleanup.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L511)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L519)
 
 <a id="api-engine-3a-3aRenderer-3a-3adestroy-5fpalette-5fvariant"></a>
 
@@ -969,7 +969,7 @@ impl engine::Renderer
 How hosts scale the offscreen image onto the output. Starts as
 `GameConfig::present_filter`.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L394)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L402)
 
 <a id="api-engine-3a-3aRenderer-3a-3aprewarm"></a>
 
@@ -1039,7 +1039,7 @@ impl engine::Renderer
 Where hosts rasterize: at the output's resolution or at the logical
 size. Starts as `GameConfig::render_resolution`.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L382)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L390)
 
 <a id="api-engine-3a-3aRenderer-3a-3arepeat-5fframe"></a>
 
@@ -1055,16 +1055,24 @@ Implementation bounds:
 impl engine::Renderer
 ```
 
-Show the last frame again on the next render instead of drawing it,
-for a frame in which the game changed nothing: its simulation didn't
-advance, or it is waiting for uploads. Under `ClearMode::Never`
-drawing it again would draw over the kept image twice, so translucent
-pictures would build up with the display's rate; hosts present the
-kept image as it is, and still upload what was prewarmed. Under
-`ClearMode::Always` hosts draw as usual, which shows the same. It
-holds for one render.
+Show the last frame again on the next render instead of drawing it.
+It is for a frame in which the game advanced nothing (under
+`ClearMode::Never`, drawing it again would draw over the kept image
+twice, so translucent pictures would build up with the display's
+rate), and for one the game isn't ready to show, such as one waiting
+for uploads or for a file: what the layers hold then isn't shown,
+whatever changed. Hosts present the kept image as it is under either
+clear mode, and still upload what was prewarmed. It holds for one
+render.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L370)
+Only an offscreen image that holds the last frame can show it again:
+one the render resolution has (`Logical`, `LogicalCapped` on native
+and web hosts) or one `FrameImage::Kept` asks for, while it wasn't
+just made or resized. Otherwise hosts draw as usual, which is the
+same only if nothing changed; a game that must not show a frame
+keeps an image with `FrameImage::Kept`.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L378)
 
 <a id="api-engine-3a-3aRenderer-3a-3arequired-5fframe-5fimage"></a>
 
@@ -1160,7 +1168,7 @@ impl engine::Renderer
 
 Assigns a layer- or screen-space clip to the layer. It combines with each item's clip when final scissor bounds are resolved.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L470)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L478)
 
 <a id="api-engine-3a-3aRenderer-3a-3aset-5flayer-5fcolor"></a>
 
@@ -1183,7 +1191,7 @@ rebuilds the layer (ADR 0051).
 
 Replaces the color effect applied to everything on the layer, after each item's own color and before the clamp and blend. It never rebuilds the layer. Fails with StaleHandle for a destroyed layer.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L460)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L468)
 
 <a id="api-engine-3a-3aRenderer-3a-3aset-5flayer-5ftransform"></a>
 
@@ -1201,7 +1209,7 @@ impl engine::Renderer
 
 Replaces the layer transform applied after each item's local transform. Use a camera translation here rather than moving every world item.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L443)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L451)
 
 <a id="api-engine-3a-3aRenderer-3a-3aset-5flayer-5fvisible"></a>
 
@@ -1220,7 +1228,7 @@ impl engine::Renderer
 Show or hide every item on a layer without changing the items' own
 `visible`: an item draws when both it and its layer are visible.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L485)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L493)
 
 <a id="api-engine-3a-3aRenderer-3a-3aset-5flogical-5fviewport"></a>
 
@@ -1278,7 +1286,7 @@ impl engine::Renderer
 
 Switch the filter from the next rendered frame.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L399)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L407)
 
 <a id="api-engine-3a-3aRenderer-3a-3aset-5frender-5fresolution"></a>
 
@@ -1297,7 +1305,7 @@ impl engine::Renderer
 Switch rasterization from the next rendered frame. Games can offer
 both as a display option.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L388)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L396)
 
 <a id="api-engine-3a-3aRenderer-3a-3aset-5ftext"></a>
 
@@ -1340,7 +1348,7 @@ Change the texture budget from the next rendered frame, for example
 to upload faster behind a loading screen and return to the usual
 budget for play.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L420)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L428)
 
 <a id="api-engine-3a-3aRenderer-3a-3asprite-5fregion"></a>
 
@@ -1494,7 +1502,7 @@ impl engine::Renderer
 How much texture data the host uploads per frame and keeps on the
 GPU. Starts as `GameConfig::texture_budget`.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L413)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L421)
 
 <a id="api-engine-3a-3aRenderer-3a-3atry-5fcreate-5fimage-5fin"></a>
 
