@@ -42,6 +42,12 @@ pub(super) struct DeviceStream {
 }
 
 impl DeviceStream {
+    /// The format to mix at: always the requested one. An OpenSL ES player
+    /// takes PCM at any rate, and Android converts it to the device's.
+    pub(super) fn choose_format(requested: MixFormat) -> anyhow::Result<MixFormat> {
+        Ok(requested)
+    }
+
     pub(super) fn open(
         mix_format: MixFormat,
         consumer: ringbuf::HeapCons<i16>,

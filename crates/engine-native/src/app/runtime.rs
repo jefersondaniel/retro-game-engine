@@ -406,6 +406,8 @@ impl<G: Game> NativeRuntime<G> {
             create_audio(&mut runtime_builder, audio_config, options.audio_mode)
                 .context("native audio startup failed")?;
         let mut audio = runtime_audio.audio;
+        // The format the mix runs at, which the device may have changed from the requested one.
+        let audio_config = runtime_audio.mix_format;
         let audio_output_buffer = Vec::new();
         let audio_pump = NativeAudioPump::new(audio_config);
         let input_collector =
@@ -870,13 +872,24 @@ fn create_audio(
     validate_native_audio_config(audio_config)?;
     match mode {
         RuntimeAudioMode::RealDevice => {
-            let audio_backend = SoftwareAudioBackend::new(audio_config)?;
+            // The mix runs at the rate the device plays, which is the requested one unless
+            // the device can't play it.
+            let mix_format = NativeAudioOutput::choose_format(audio_config)?;
+            if mix_format != audio_config {
+                engine_core::log::warn!(
+                    "audio: the output device doesn't play {} Hz; mixing at {} Hz",
+                    audio_config.sample_rate,
+                    mix_format.sample_rate
+                );
+            }
+            let audio_backend = SoftwareAudioBackend::new(mix_format)?;
             let output =
-                NativeAudioOutput::new(audio_config, audio_backend.stream_diagnostics_reader())?;
+                NativeAudioOutput::new(mix_format, audio_backend.stream_diagnostics_reader())?;
             let diagnostics = output.diagnostics_reader();
             let initial_diagnostics = diagnostics.snapshot();
             Ok(NativeRuntimeAudio {
-                audio: runtime.take_audio_with_backend(audio_config, Box::new(audio_backend))?,
+                audio: runtime.take_audio_with_backend(mix_format, Box::new(audio_backend))?,
+                mix_format,
                 output: Some(output),
                 diagnostics: Some(diagnostics),
                 initial_diagnostics,
@@ -885,6 +898,7 @@ fn create_audio(
         #[cfg(feature = "smoke")]
         RuntimeAudioMode::SilentForVisualSmoke => Ok(NativeRuntimeAudio {
             audio: runtime.take_audio(audio_config)?,
+            mix_format: audio_config,
             output: None,
             diagnostics: None,
             initial_diagnostics: NativeAudioDiagnostics::default(),
@@ -938,6 +952,8 @@ fn audio_refill(
 
 struct NativeRuntimeAudio {
     audio: Audio,
+    /// The format the mix runs at: the requested one unless the device can't play it.
+    mix_format: engine_core::AudioConfig,
     output: Option<NativeAudioOutput>,
     diagnostics: Option<NativeAudioDiagnosticsReader>,
     initial_diagnostics: NativeAudioDiagnostics,

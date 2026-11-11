@@ -33,7 +33,7 @@ Keep the returned group in your scene. Call `ctx.audio.stop_group(group)?` to si
 struct AudioGroupId
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio.rs#L72)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio.rs#L76)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -67,7 +67,7 @@ impl engine::AudioGroupId
 
 Return the group’s local diagnostic number. It omits owner identity, is not globally unique, and must not be persisted as a resource identity.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio.rs#L75)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio.rs#L79)
 
 ### Trait implementation inventory
 

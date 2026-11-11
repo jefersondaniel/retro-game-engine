@@ -475,7 +475,8 @@ rg -n "pub\\(crate\\) fn run<G: Game>\\(\\) -> anyhow::Result<\\(\\)>" crates/en
 rg -n "run_with_options::<G>\\(RuntimeOptions::default\\(\\)\\)" crates/engine-native/src/app/runtime.rs
 rg -n "#\\[default\\]" crates/engine-native/src/app/runtime.rs
 rg -n "RealDevice" crates/engine-native/src/app/runtime.rs
-rg -n "SoftwareAudioBackend::new\\(audio_config\\)" crates/engine-native/src/app/runtime.rs
+rg -n "SoftwareAudioBackend::new\\(mix_format\\)" crates/engine-native/src/app/runtime.rs
+rg -n "NativeAudioOutput::choose_format\\(audio_config\\)" crates/engine-native/src/app/runtime.rs
 rg -n "NativeAudioOutput::new" crates/engine-native/src/app/runtime.rs
 rg -n -F "output.push_samples(&self.audio_output_buffer)" crates/engine-native/src/app/runtime.rs
 rg -n "output_reader_aggregates_device_and_decoder_failures" crates/engine-native/src/app/audio/output.rs
@@ -491,7 +492,7 @@ rg -n "native audio output at frame \\{frame\\}: \\{report\\}" crates/engine-nat
 rg -n "wrote \\{underrun_delta\\} silent sample\\(s\\) because the output ring was empty" crates/engine-native/src/app/runtime.rs
 rg -n "underrun_samples" crates/engine-native/src/app/audio/output.rs crates/engine-native/src/app/audio/mod.rs crates/engine-native/src/app/runtime.rs crates/engine-native/src/app/smoke.rs
 rg -n "audio_output_diagnostic_reports_only_new_failures" crates/engine-native/src/app/runtime.rs
-rg -n "runtime.take_audio_with_backend\\(audio_config, Box::new\\(audio_backend\\)\\)" crates/engine-native/src/app/runtime.rs
+rg -n "runtime.take_audio_with_backend\\(mix_format, Box::new\\(audio_backend\\)\\)" crates/engine-native/src/app/runtime.rs
 rg -n "NativeAudioPump::new\\(audio_config\\)" crates/engine-native/src/app/runtime.rs
 rg -n "sample_count\\(frame_step\\.dt, queued_samples\\)" crates/engine-native/src/app/runtime.rs
 rg -n "audio_pump_refills_the_device_queue_to_its_target" crates/engine-native/src/app/runtime.rs
