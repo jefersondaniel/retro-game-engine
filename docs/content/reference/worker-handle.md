@@ -76,7 +76,7 @@ pub fn physics_problem(physics: &WorkerHandle<PhysicsServer>) -> Option<String> 
 struct WorkerHandle<W: engine::Worker>
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker/handle.rs#L201)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker/handle.rs#L212)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -110,7 +110,7 @@ impl<W: engine::Worker> engine::WorkerHandle<W>
 
 Whether `send` would accept a message now.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker/handle.rs#L240)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker/handle.rs#L251)
 
 <a id="api-engine-3a-3aWorkerHandle-3a-3alatest"></a>
 
@@ -129,7 +129,7 @@ impl<W: engine::Worker> engine::WorkerHandle<W>
 The newest unread message, discarding older ones; useful when only the
 latest result matters, such as a physics snapshot.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker/handle.rs#L260)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker/handle.rs#L271)
 
 <a id="api-engine-3a-3aWorkerHandle-3a-3amessages"></a>
 
@@ -148,7 +148,7 @@ impl<W: engine::Worker> engine::WorkerHandle<W>
 Unread messages from the worker, oldest first. Messages arrive between
 frames, so this returns the same set throughout one frame.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker/handle.rs#L254)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker/handle.rs#L265)
 
 <a id="api-engine-3a-3aWorkerHandle-3a-3anext-5fmessage"></a>
 
@@ -166,7 +166,7 @@ impl<W: engine::Worker> engine::WorkerHandle<W>
 
 The oldest unread message from the worker.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker/handle.rs#L246)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker/handle.rs#L257)
 
 <a id="api-engine-3a-3aWorkerHandle-3a-3apending"></a>
 
@@ -184,7 +184,7 @@ impl<W: engine::Worker> engine::WorkerHandle<W>
 
 Messages sent that the worker has not finished handling.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker/handle.rs#L273)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker/handle.rs#L284)
 
 <a id="api-engine-3a-3aWorkerHandle-3a-3asend"></a>
 
@@ -203,7 +203,7 @@ impl<W: engine::Worker> engine::WorkerHandle<W>
 Send `message` to the worker. Fails, changing nothing, when the worker
 failed or `WORKER_MAILBOX_CAPACITY` messages are already waiting.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker/handle.rs#L220)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker/handle.rs#L231)
 
 <a id="api-engine-3a-3aWorkerHandle-3a-3astatus"></a>
 
@@ -221,7 +221,7 @@ impl<W: engine::Worker> engine::WorkerHandle<W>
 
 Whether the worker is starting, running, or failed.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker/handle.rs#L268)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker/handle.rs#L279)
 
 ### Engine trait implementations
 
@@ -247,7 +247,7 @@ impl<W: engine::Worker> core::fmt::Debug for engine::WorkerHandle<W>
 
 [Trait documentation: `core::fmt::Debug`](https://doc.rust-lang.org/stable/core/fmt/trait.Debug.html)
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker/handle.rs#L207)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker/handle.rs#L218)
 
 ### Trait implementation inventory
 
@@ -346,7 +346,7 @@ impl<W> core::marker::Unpin for engine::WorkerHandle<W> where core::marker::Phan
 enum WorkerStatus
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker.rs#L120)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker.rs#L121)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -372,7 +372,7 @@ Failed(alloc::string::String)
 The worker stopped after an error or panic, or could not start.
 Messages already received can still be read.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker.rs#L127)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker.rs#L128)
 
 <a id="api-engine-3a-3aWorkerStatus-3a-3aFailed-3a-3afield-3a-3a0"></a>
 
@@ -384,7 +384,7 @@ Messages already received can still be read.
 
 The error or panic message that stopped the worker, suitable for logs; show players a game-specific message instead.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker.rs#L127)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker.rs#L128)
 
 <a id="api-engine-3a-3aWorkerStatus-3a-3aRunning"></a>
 
@@ -396,7 +396,7 @@ Running
 
 The worker is running and handling messages.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker.rs#L124)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker.rs#L125)
 
 <a id="api-engine-3a-3aWorkerStatus-3a-3aStarting"></a>
 
@@ -408,7 +408,7 @@ Starting
 
 The worker is being created; messages sent now wait for it.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker.rs#L122)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker.rs#L123)
 
 ### Trait implementation inventory
 
@@ -531,7 +531,7 @@ impl<T> core::convert::From<T> for T
 enum WorkerError
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker.rs#L132)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker.rs#L133)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -568,7 +568,7 @@ Encode { name: &'static str, reason: alloc::string::String }
 
 A message could not be encoded for the worker.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker.rs#L152)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker.rs#L153)
 
 <a id="api-engine-3a-3aWorkerError-3a-3aEncode-3a-3afield-3a-3aname"></a>
 
@@ -580,7 +580,7 @@ name: &'static str
 
 The worker the message was for.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker.rs#L152)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker.rs#L153)
 
 <a id="api-engine-3a-3aWorkerError-3a-3aEncode-3a-3afield-3a-3areason"></a>
 
@@ -592,7 +592,7 @@ reason: alloc::string::String
 
 The encoder error, for example a type whose serde form cannot be encoded.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker.rs#L152)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker.rs#L153)
 
 <a id="api-engine-3a-3aWorkerError-3a-3aFailed"></a>
 
@@ -604,7 +604,7 @@ Failed { name: &'static str, reason: alloc::string::String }
 
 The worker stopped; spawn it again to restart.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker.rs#L149)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker.rs#L150)
 
 <a id="api-engine-3a-3aWorkerError-3a-3aFailed-3a-3afield-3a-3aname"></a>
 
@@ -616,7 +616,7 @@ name: &'static str
 
 The worker that stopped.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker.rs#L149)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker.rs#L150)
 
 <a id="api-engine-3a-3aWorkerError-3a-3aFailed-3a-3afield-3a-3areason"></a>
 
@@ -628,7 +628,7 @@ reason: alloc::string::String
 
 Why it stopped: the error or panic message from `start` or `receive`.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker.rs#L149)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker.rs#L150)
 
 <a id="api-engine-3a-3aWorkerError-3a-3aInvalidRegistration"></a>
 
@@ -640,7 +640,7 @@ InvalidRegistration(alloc::string::String)
 
 `Game::workers` added an invalid or conflicting name; startup fails.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker.rs#L138)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker.rs#L139)
 
 <a id="api-engine-3a-3aWorkerError-3a-3aInvalidRegistration-3a-3afield-3a-3a0"></a>
 
@@ -652,7 +652,7 @@ InvalidRegistration(alloc::string::String)
 
 What was wrong with the registration, for example the conflicting name.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker.rs#L138)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker.rs#L139)
 
 <a id="api-engine-3a-3aWorkerError-3a-3aMailboxFull"></a>
 
@@ -664,7 +664,7 @@ MailboxFull { name: &'static str }
 
 `WORKER_MAILBOX_CAPACITY` messages are already waiting.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker.rs#L146)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker.rs#L147)
 
 <a id="api-engine-3a-3aWorkerError-3a-3aMailboxFull-3a-3afield-3a-3aname"></a>
 
@@ -676,7 +676,7 @@ name: &'static str
 
 The worker whose mailbox is full.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker.rs#L146)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker.rs#L147)
 
 <a id="api-engine-3a-3aWorkerError-3a-3aNotRegistered"></a>
 
@@ -688,7 +688,7 @@ NotRegistered { name: &'static str }
 
 The worker type was not added in `Game::workers`.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker.rs#L135)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker.rs#L136)
 
 <a id="api-engine-3a-3aWorkerError-3a-3aNotRegistered-3a-3afield-3a-3aname"></a>
 
@@ -700,7 +700,7 @@ name: &'static str
 
 The `Worker::NAME` or `Job::NAME` that was not added in `Game::workers`.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker.rs#L135)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker.rs#L136)
 
 <a id="api-engine-3a-3aWorkerError-3a-3aSpawnFailed"></a>
 
@@ -712,7 +712,7 @@ SpawnFailed { name: &'static str, reason: alloc::string::String }
 
 The host could not create the worker.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker.rs#L155)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker.rs#L156)
 
 <a id="api-engine-3a-3aWorkerError-3a-3aSpawnFailed-3a-3afield-3a-3aname"></a>
 
@@ -724,7 +724,7 @@ name: &'static str
 
 The worker that could not be created.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker.rs#L155)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker.rs#L156)
 
 <a id="api-engine-3a-3aWorkerError-3a-3aSpawnFailed-3a-3afield-3a-3areason"></a>
 
@@ -736,7 +736,7 @@ reason: alloc::string::String
 
 The host error, for example a thread that could not be spawned.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker.rs#L155)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker.rs#L156)
 
 <a id="api-engine-3a-3aWorkerError-3a-3aTooManyWorkers"></a>
 
@@ -748,7 +748,7 @@ TooManyWorkers
 
 Starting more workers would exceed `MAX_WORKERS`.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker.rs#L141)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker.rs#L142)
 
 ### Trait implementation inventory
 

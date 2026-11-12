@@ -11,7 +11,9 @@
 //! worker that fails to boot (blocked by a content security policy, an
 //! unexpected glue layout) can be replaced by the inline
 //! executor without losing them. After one boot failure every later worker
-//! runs inline. `#[wasm_bindgen(start)]` also runs inside each worker;
+//! runs inline, and `Workers::run_in_background` answers `false` from then on,
+//! for a game that would rather stop than run its workers in its frames.
+//! `#[wasm_bindgen(start)]` also runs inside each worker;
 //! `crate::run` returns early there.
 
 use std::cell::{Cell, RefCell};
@@ -90,6 +92,10 @@ impl WebWorkerExecutor {
 impl WorkerExecutor for WebWorkerExecutor {
     fn payload_kind(&self) -> PayloadKind {
         PayloadKind::Bytes
+    }
+
+    fn runs_in_background(&self) -> bool {
+        !self.inline_only.get()
     }
 
     fn spawn(&mut self, name: &'static str, start: Payload) -> anyhow::Result<Box<dyn WorkerLink>> {

@@ -19,6 +19,10 @@ pub trait WorkerExecutor {
     /// The payload form this executor moves.
     fn payload_kind(&self) -> PayloadKind;
 
+    /// Whether workers run off the game thread. `false` once any of them runs
+    /// on it instead, inside `pump`; it never turns back to `true`.
+    fn runs_in_background(&self) -> bool;
+
     /// Begin creating the registered worker `name` from `start`. Must not
     /// block; the link reports `LinkEvent::Started` once it runs.
     fn spawn(&mut self, name: &'static str, start: Payload) -> anyhow::Result<Box<dyn WorkerLink>>;

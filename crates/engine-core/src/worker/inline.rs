@@ -91,6 +91,10 @@ impl WorkerExecutor for InlineExecutor {
         PayloadKind::Bytes
     }
 
+    fn runs_in_background(&self) -> bool {
+        false
+    }
+
     fn spawn(&mut self, name: &'static str, start: Payload) -> anyhow::Result<Box<dyn WorkerLink>> {
         let worker = Rc::new(RefCell::new(InlineWorker {
             name,

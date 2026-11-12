@@ -86,6 +86,17 @@ impl Workers {
         Ok(JobPool::new(handles))
     }
 
+    /// Whether workers run off the game thread: on a thread of their own, or
+    /// in a Web Worker. `false` when they run inside the frame instead, where
+    /// a slow `receive` delays it: under `Workers::inline`, and in a browser
+    /// from the moment a Web Worker could not be created or did not boot. It
+    /// can turn `false` during a run and never turns back, so a game that
+    /// depends on background work checks it every frame, and can then drop its
+    /// handles and tell the player instead of doing that work in its frames.
+    pub fn run_in_background(&self) -> bool {
+        self.executor.runs_in_background()
+    }
+
     /// Number of workers alive, including the engine's own.
     pub fn running(&self) -> usize {
         self.slots

@@ -595,6 +595,9 @@ for (id, result) in pool.finished() { /* Result<Output, String> */ }
   cannot start (for example a CSP that blocks them) wasm falls back to the
   inline executor on the main thread with a console warning.
   `Workers::inline(registry)` uses that executor for tests and always encodes.
+  `ctx.workers.run_in_background()` is `false` wherever workers run on the
+  game thread, for a game that would rather stop than do their work in its
+  frames.
 - Worker-to-worker channels and shared memory (`SharedArrayBuffer`) are out of
   scope; messages go through the game thread.
 
