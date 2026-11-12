@@ -89,6 +89,13 @@ fn pump_until(workers: &mut Workers, mut done: impl FnMut(&mut Workers) -> bool)
 }
 
 #[test]
+fn workers_tell_whether_they_run_off_the_game_thread() {
+    assert!(threads().run_in_background());
+    assert!(!inline().run_in_background(), "inline workers run in pump");
+    assert!(!Workers::default().run_in_background());
+}
+
+#[test]
 fn inline_worker_answers_on_the_next_pump_in_order() {
     let mut workers = inline();
     let mut counter = workers.spawn::<Counter>(10).unwrap();

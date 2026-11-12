@@ -35,6 +35,10 @@ impl WorkerExecutor for ThreadExecutor {
         PayloadKind::Value
     }
 
+    fn runs_in_background(&self) -> bool {
+        true
+    }
+
     fn spawn(&mut self, name: &'static str, start: Payload) -> anyhow::Result<Box<dyn WorkerLink>> {
         let (inbox, inbox_rx) = channel();
         let (events_tx, events) = channel();

@@ -66,7 +66,8 @@ impl<T: Serialize + DeserializeOwned + Send + 'static> WorkerMessage for T {}
 /// `ctx.workers.spawn::<MyWorker>(start)`.
 ///
 /// `start` and `receive` run on the worker, never on the game thread (except
-/// in the inline fallback). They cannot reach `Renderer`, `Audio`, `Assets`,
+/// in the inline fallback, which `Workers::run_in_background` tells of). They
+/// cannot reach `Renderer`, `Audio`, `Assets`,
 /// `Storage`, or the filesystem: work only on what the messages carry.
 /// `receive` must return in bounded time, because hosts wait for the current
 /// message before shutting down.

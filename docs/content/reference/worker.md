@@ -67,7 +67,7 @@ impl Worker for PhysicsServer {
 trait Worker: core::marker::Sized + 'static
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker.rs#L73)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker.rs#L74)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -76,7 +76,8 @@ processor. Register it in `Game::workers` and start it with
 `ctx.workers.spawn::<MyWorker>(start)`.
 
 `start` and `receive` run on the worker, never on the game thread (except
-in the inline fallback). They cannot reach `Renderer`, `Audio`, `Assets`,
+in the inline fallback, which `Workers::run_in_background` tells of). They
+cannot reach `Renderer`, `Audio`, `Assets`,
 `Storage`, or the filesystem: work only on what the messages carry.
 `receive` must return in bounded time, because hosts wait for the current
 message before shutting down.
@@ -102,7 +103,7 @@ type In: engine::WorkerMessage
 
 Messages the game sends to the worker.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker.rs#L81)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker.rs#L82)
 
 <a id="api-engine-3a-3aWorker-3a-3aNAME"></a>
 
@@ -116,7 +117,7 @@ Stable name that identifies this worker in every host, including a Web
 Worker that starts it from its own copy of the game. Use letters,
 digits, `.`, `-`, and `_`; names starting with `engine.` are reserved.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker.rs#L77)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker.rs#L78)
 
 <a id="api-engine-3a-3aWorker-3a-3aOut"></a>
 
@@ -128,7 +129,7 @@ type Out: engine::WorkerMessage
 
 Messages the worker sends back.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker.rs#L83)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker.rs#L84)
 
 <a id="api-engine-3a-3aWorker-3a-3aStart"></a>
 
@@ -140,7 +141,7 @@ type Start: engine::WorkerMessage
 
 The message that creates the worker.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker.rs#L79)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker.rs#L80)
 
 <a id="api-engine-3a-3aWorker-3a-3areceive"></a>
 
@@ -154,7 +155,7 @@ Handle one message, sending any number of replies. An error or panic
 stops the worker with `WorkerStatus::Failed`; queued messages are
 dropped. Spawn it again to restart.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker.rs#L91)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker.rs#L92)
 
 <a id="api-engine-3a-3aWorker-3a-3astart"></a>
 
@@ -166,7 +167,7 @@ fn start(start: <Self as engine::Worker>::Start, out: &mut engine::Outbox<<Self 
 
 Build the worker. An error stops it with `WorkerStatus::Failed`.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker.rs#L86)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker.rs#L87)
 
 
 
@@ -178,7 +179,7 @@ Build the worker. An error stops it with `WorkerStatus::Failed`.
 struct Outbox<T>
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker.rs#L97)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker.rs#L98)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -207,7 +208,7 @@ impl<T> engine::Outbox<T>
 
 Queue `message` for the game. Messages arrive in the order sent.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker.rs#L109)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker.rs#L110)
 
 ### Trait implementation inventory
 

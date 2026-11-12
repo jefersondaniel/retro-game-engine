@@ -167,7 +167,9 @@ Web Workers load the same `wasm-bindgen --target web` output as the page,
 including its `snippets/` folder, so deploy the whole output directory. The
 browser falls back to the main thread when it cannot create Web Workers,
 for example under a content security policy that blocks them. The game
-behaves the same, only slower. The web host
+behaves the same, only slower. A game whose workers are too slow to run inside
+its frames can ask `ctx.workers.run_in_background()` each frame, and drop its
+workers and tell the player when the answer is `false`. The web host
 also uses its own workers, outside the game's limit, to decode PNG and JPEG
 images.
 

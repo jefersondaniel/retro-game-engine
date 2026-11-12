@@ -17675,7 +17675,7 @@
       "kind": "struct",
       "signature": "struct Outbox<T>",
       "docs": "Where a worker puts the messages it sends back to the game. They are\ndelivered after the current `start` or `receive` call returns.",
-      "source": "crates/engine-core/src/worker.rs#L97",
+      "source": "crates/engine-core/src/worker.rs#L98",
       "dependency": false,
       "members": [
         {
@@ -17685,7 +17685,7 @@
           "kind": "function",
           "signature": "fn send(&mut self, message: T)",
           "docs": "Queue `message` for the game. Messages arrive in the order sent.",
-          "source": "crates/engine-core/src/worker.rs#L109",
+          "source": "crates/engine-core/src/worker.rs#L110",
           "links": {}
         }
       ],
@@ -29568,8 +29568,8 @@
       "symbol": "engine::Worker",
       "kind": "trait",
       "signature": "trait Worker: core::marker::Sized + 'static",
-      "docs": "Background logic with its own state, such as a physics server or a file\nprocessor. Register it in `Game::workers` and start it with\n`ctx.workers.spawn::<MyWorker>(start)`.\n\n`start` and `receive` run on the worker, never on the game thread (except\nin the inline fallback). They cannot reach `Renderer`, `Audio`, `Assets`,\n`Storage`, or the filesystem: work only on what the messages carry.\n`receive` must return in bounded time, because hosts wait for the current\nmessage before shutting down.",
-      "source": "crates/engine-core/src/worker.rs#L73",
+      "docs": "Background logic with its own state, such as a physics server or a file\nprocessor. Register it in `Game::workers` and start it with\n`ctx.workers.spawn::<MyWorker>(start)`.\n\n`start` and `receive` run on the worker, never on the game thread (except\nin the inline fallback, which `Workers::run_in_background` tells of). They\ncannot reach `Renderer`, `Audio`, `Assets`,\n`Storage`, or the filesystem: work only on what the messages carry.\n`receive` must return in bounded time, because hosts wait for the current\nmessage before shutting down.",
+      "source": "crates/engine-core/src/worker.rs#L74",
       "dependency": false,
       "members": [
         {
@@ -29579,7 +29579,7 @@
           "kind": "assoc_type",
           "signature": "type In: engine::WorkerMessage",
           "docs": "Messages the game sends to the worker.",
-          "source": "crates/engine-core/src/worker.rs#L81",
+          "source": "crates/engine-core/src/worker.rs#L82",
           "links": {}
         },
         {
@@ -29589,7 +29589,7 @@
           "kind": "assoc_const",
           "signature": "const NAME: &'static str",
           "docs": "Stable name that identifies this worker in every host, including a Web\nWorker that starts it from its own copy of the game. Use letters,\ndigits, `.`, `-`, and `_`; names starting with `engine.` are reserved.",
-          "source": "crates/engine-core/src/worker.rs#L77",
+          "source": "crates/engine-core/src/worker.rs#L78",
           "links": {}
         },
         {
@@ -29599,7 +29599,7 @@
           "kind": "assoc_type",
           "signature": "type Out: engine::WorkerMessage",
           "docs": "Messages the worker sends back.",
-          "source": "crates/engine-core/src/worker.rs#L83",
+          "source": "crates/engine-core/src/worker.rs#L84",
           "links": {}
         },
         {
@@ -29609,7 +29609,7 @@
           "kind": "assoc_type",
           "signature": "type Start: engine::WorkerMessage",
           "docs": "The message that creates the worker.",
-          "source": "crates/engine-core/src/worker.rs#L79",
+          "source": "crates/engine-core/src/worker.rs#L80",
           "links": {}
         },
         {
@@ -29619,7 +29619,7 @@
           "kind": "function",
           "signature": "fn receive(&mut self, message: <Self as engine::Worker>::In, out: &mut engine::Outbox<<Self as engine::Worker>::Out>) -> anyhow::Result<()>",
           "docs": "Handle one message, sending any number of replies. An error or panic\nstops the worker with `WorkerStatus::Failed`; queued messages are\ndropped. Spawn it again to restart.",
-          "source": "crates/engine-core/src/worker.rs#L91",
+          "source": "crates/engine-core/src/worker.rs#L92",
           "links": {}
         },
         {
@@ -29629,7 +29629,7 @@
           "kind": "function",
           "signature": "fn start(start: <Self as engine::Worker>::Start, out: &mut engine::Outbox<<Self as engine::Worker>::Out>) -> anyhow::Result<Self>",
           "docs": "Build the worker. An error stops it with `WorkerStatus::Failed`.",
-          "source": "crates/engine-core/src/worker.rs#L86",
+          "source": "crates/engine-core/src/worker.rs#L87",
           "links": {}
         }
       ],
@@ -29651,7 +29651,7 @@
       "kind": "enum",
       "signature": "enum WorkerError",
       "docs": "Why a worker call was rejected. Rejected calls change nothing.",
-      "source": "crates/engine-core/src/worker.rs#L132",
+      "source": "crates/engine-core/src/worker.rs#L133",
       "dependency": false,
       "members": [
         {
@@ -29661,7 +29661,7 @@
           "kind": "variant",
           "signature": "Encode { name: &'static str, reason: alloc::string::String }",
           "docs": "A message could not be encoded for the worker.",
-          "source": "crates/engine-core/src/worker.rs#L152",
+          "source": "crates/engine-core/src/worker.rs#L153",
           "links": {}
         },
         {
@@ -29671,7 +29671,7 @@
           "kind": "field",
           "signature": "name: &'static str",
           "docs": "",
-          "source": "crates/engine-core/src/worker.rs#L152",
+          "source": "crates/engine-core/src/worker.rs#L153",
           "links": {}
         },
         {
@@ -29681,7 +29681,7 @@
           "kind": "field",
           "signature": "reason: alloc::string::String",
           "docs": "",
-          "source": "crates/engine-core/src/worker.rs#L152",
+          "source": "crates/engine-core/src/worker.rs#L153",
           "links": {}
         },
         {
@@ -29691,7 +29691,7 @@
           "kind": "variant",
           "signature": "Failed { name: &'static str, reason: alloc::string::String }",
           "docs": "The worker stopped; spawn it again to restart.",
-          "source": "crates/engine-core/src/worker.rs#L149",
+          "source": "crates/engine-core/src/worker.rs#L150",
           "links": {}
         },
         {
@@ -29701,7 +29701,7 @@
           "kind": "field",
           "signature": "name: &'static str",
           "docs": "",
-          "source": "crates/engine-core/src/worker.rs#L149",
+          "source": "crates/engine-core/src/worker.rs#L150",
           "links": {}
         },
         {
@@ -29711,7 +29711,7 @@
           "kind": "field",
           "signature": "reason: alloc::string::String",
           "docs": "",
-          "source": "crates/engine-core/src/worker.rs#L149",
+          "source": "crates/engine-core/src/worker.rs#L150",
           "links": {}
         },
         {
@@ -29721,7 +29721,7 @@
           "kind": "variant",
           "signature": "InvalidRegistration(alloc::string::String)",
           "docs": "`Game::workers` added an invalid or conflicting name; startup fails.",
-          "source": "crates/engine-core/src/worker.rs#L138",
+          "source": "crates/engine-core/src/worker.rs#L139",
           "links": {}
         },
         {
@@ -29731,7 +29731,7 @@
           "kind": "field",
           "signature": "0: alloc::string::String",
           "docs": "",
-          "source": "crates/engine-core/src/worker.rs#L138",
+          "source": "crates/engine-core/src/worker.rs#L139",
           "links": {}
         },
         {
@@ -29741,7 +29741,7 @@
           "kind": "variant",
           "signature": "MailboxFull { name: &'static str }",
           "docs": "`WORKER_MAILBOX_CAPACITY` messages are already waiting.",
-          "source": "crates/engine-core/src/worker.rs#L146",
+          "source": "crates/engine-core/src/worker.rs#L147",
           "links": {}
         },
         {
@@ -29751,7 +29751,7 @@
           "kind": "field",
           "signature": "name: &'static str",
           "docs": "",
-          "source": "crates/engine-core/src/worker.rs#L146",
+          "source": "crates/engine-core/src/worker.rs#L147",
           "links": {}
         },
         {
@@ -29761,7 +29761,7 @@
           "kind": "variant",
           "signature": "NotRegistered { name: &'static str }",
           "docs": "The worker type was not added in `Game::workers`.",
-          "source": "crates/engine-core/src/worker.rs#L135",
+          "source": "crates/engine-core/src/worker.rs#L136",
           "links": {}
         },
         {
@@ -29771,7 +29771,7 @@
           "kind": "field",
           "signature": "name: &'static str",
           "docs": "",
-          "source": "crates/engine-core/src/worker.rs#L135",
+          "source": "crates/engine-core/src/worker.rs#L136",
           "links": {}
         },
         {
@@ -29781,7 +29781,7 @@
           "kind": "variant",
           "signature": "SpawnFailed { name: &'static str, reason: alloc::string::String }",
           "docs": "The host could not create the worker.",
-          "source": "crates/engine-core/src/worker.rs#L155",
+          "source": "crates/engine-core/src/worker.rs#L156",
           "links": {}
         },
         {
@@ -29791,7 +29791,7 @@
           "kind": "field",
           "signature": "name: &'static str",
           "docs": "",
-          "source": "crates/engine-core/src/worker.rs#L155",
+          "source": "crates/engine-core/src/worker.rs#L156",
           "links": {}
         },
         {
@@ -29801,7 +29801,7 @@
           "kind": "field",
           "signature": "reason: alloc::string::String",
           "docs": "",
-          "source": "crates/engine-core/src/worker.rs#L155",
+          "source": "crates/engine-core/src/worker.rs#L156",
           "links": {}
         },
         {
@@ -29811,7 +29811,7 @@
           "kind": "variant",
           "signature": "TooManyWorkers",
           "docs": "Starting more workers would exceed `MAX_WORKERS`.",
-          "source": "crates/engine-core/src/worker.rs#L141",
+          "source": "crates/engine-core/src/worker.rs#L142",
           "links": {}
         }
       ],
@@ -29888,7 +29888,7 @@
       "kind": "struct",
       "signature": "struct WorkerHandle<W: engine::Worker>",
       "docs": "A running worker. Dropping the handle stops it after its current message.",
-      "source": "crates/engine-core/src/worker/handle.rs#L201",
+      "source": "crates/engine-core/src/worker/handle.rs#L212",
       "dependency": false,
       "members": [
         {
@@ -29898,7 +29898,7 @@
           "kind": "function",
           "signature": "fn can_send(&self) -> bool",
           "docs": "Whether `send` would accept a message now.",
-          "source": "crates/engine-core/src/worker/handle.rs#L240",
+          "source": "crates/engine-core/src/worker/handle.rs#L251",
           "links": {}
         },
         {
@@ -29908,7 +29908,7 @@
           "kind": "trait_function",
           "signature": "fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result",
           "docs": "",
-          "source": "crates/engine-core/src/worker/handle.rs#L207",
+          "source": "crates/engine-core/src/worker/handle.rs#L218",
           "links": {}
         },
         {
@@ -29918,7 +29918,7 @@
           "kind": "function",
           "signature": "fn latest(&mut self) -> core::option::Option<<W as engine::Worker>::Out>",
           "docs": "The newest unread message, discarding older ones; useful when only the\nlatest result matters, such as a physics snapshot.",
-          "source": "crates/engine-core/src/worker/handle.rs#L260",
+          "source": "crates/engine-core/src/worker/handle.rs#L271",
           "links": {}
         },
         {
@@ -29928,7 +29928,7 @@
           "kind": "function",
           "signature": "fn messages(&mut self) -> impl core::iter::Iterator<Item = <W as engine::Worker>::Out> + '_",
           "docs": "Unread messages from the worker, oldest first. Messages arrive between\nframes, so this returns the same set throughout one frame.",
-          "source": "crates/engine-core/src/worker/handle.rs#L254",
+          "source": "crates/engine-core/src/worker/handle.rs#L265",
           "links": {}
         },
         {
@@ -29938,7 +29938,7 @@
           "kind": "function",
           "signature": "fn next_message(&mut self) -> core::option::Option<<W as engine::Worker>::Out>",
           "docs": "The oldest unread message from the worker.",
-          "source": "crates/engine-core/src/worker/handle.rs#L246",
+          "source": "crates/engine-core/src/worker/handle.rs#L257",
           "links": {}
         },
         {
@@ -29948,7 +29948,7 @@
           "kind": "function",
           "signature": "fn pending(&self) -> usize",
           "docs": "Messages sent that the worker has not finished handling.",
-          "source": "crates/engine-core/src/worker/handle.rs#L273",
+          "source": "crates/engine-core/src/worker/handle.rs#L284",
           "links": {}
         },
         {
@@ -29958,7 +29958,7 @@
           "kind": "function",
           "signature": "fn send(&mut self, message: <W as engine::Worker>::In) -> core::result::Result<(), engine::WorkerError>",
           "docs": "Send `message` to the worker. Fails, changing nothing, when the worker\nfailed or `WORKER_MAILBOX_CAPACITY` messages are already waiting.",
-          "source": "crates/engine-core/src/worker/handle.rs#L220",
+          "source": "crates/engine-core/src/worker/handle.rs#L231",
           "links": {}
         },
         {
@@ -29968,7 +29968,7 @@
           "kind": "function",
           "signature": "fn status(&self) -> engine::WorkerStatus",
           "docs": "Whether the worker is starting, running, or failed.",
-          "source": "crates/engine-core/src/worker/handle.rs#L268",
+          "source": "crates/engine-core/src/worker/handle.rs#L279",
           "links": {}
         }
       ],
@@ -30169,7 +30169,7 @@
       "kind": "enum",
       "signature": "enum WorkerStatus",
       "docs": "Whether a worker can take messages.",
-      "source": "crates/engine-core/src/worker.rs#L120",
+      "source": "crates/engine-core/src/worker.rs#L121",
       "dependency": false,
       "members": [
         {
@@ -30179,7 +30179,7 @@
           "kind": "variant",
           "signature": "Failed(alloc::string::String)",
           "docs": "The worker stopped after an error or panic, or could not start.\nMessages already received can still be read.",
-          "source": "crates/engine-core/src/worker.rs#L127",
+          "source": "crates/engine-core/src/worker.rs#L128",
           "links": {}
         },
         {
@@ -30189,7 +30189,7 @@
           "kind": "field",
           "signature": "0: alloc::string::String",
           "docs": "",
-          "source": "crates/engine-core/src/worker.rs#L127",
+          "source": "crates/engine-core/src/worker.rs#L128",
           "links": {}
         },
         {
@@ -30199,7 +30199,7 @@
           "kind": "variant",
           "signature": "Running",
           "docs": "The worker is running and handling messages.",
-          "source": "crates/engine-core/src/worker.rs#L124",
+          "source": "crates/engine-core/src/worker.rs#L125",
           "links": {}
         },
         {
@@ -30209,7 +30209,7 @@
           "kind": "variant",
           "signature": "Starting",
           "docs": "The worker is being created; messages sent now wait for it.",
-          "source": "crates/engine-core/src/worker.rs#L122",
+          "source": "crates/engine-core/src/worker.rs#L123",
           "links": {}
         }
       ],
@@ -30334,7 +30334,17 @@
           "kind": "function",
           "signature": "fn pump(&mut self)",
           "docs": "Collect worker replies. Hosts call this once before each frame; tests\ncall it to advance `Workers::inline`.",
-          "source": "crates/engine-core/src/worker/handle.rs#L99",
+          "source": "crates/engine-core/src/worker/handle.rs#L110",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::Workers",
+          "symbol": "engine::Workers::run_in_background",
+          "kind": "function",
+          "signature": "fn run_in_background(&self) -> bool",
+          "docs": "Whether workers run off the game thread: on a thread of their own, or\nin a Web Worker. `false` when they run inside the frame instead, where\na slow `receive` delays it: under `Workers::inline`, and in a browser\nfrom the moment a Web Worker could not be created or did not boot. It\ncan turn `false` during a run and never turns back, so a game that\ndepends on background work checks it every frame, and can then drop its\nhandles and tell the player instead of doing that work in its frames.",
+          "source": "crates/engine-core/src/worker/handle.rs#L96",
           "links": {}
         },
         {
@@ -30344,7 +30354,7 @@
           "kind": "function",
           "signature": "fn running(&self) -> usize",
           "docs": "Number of workers alive, including the engine's own.",
-          "source": "crates/engine-core/src/worker/handle.rs#L90",
+          "source": "crates/engine-core/src/worker/handle.rs#L101",
           "links": {}
         },
         {
@@ -30354,7 +30364,7 @@
           "kind": "function",
           "signature": "fn shutdown(&mut self, timeout: core::time::Duration) -> bool",
           "docs": "Stop every worker and wait up to `timeout` for their current messages.\nReturns whether all finished.",
-          "source": "crates/engine-core/src/worker/handle.rs#L114",
+          "source": "crates/engine-core/src/worker/handle.rs#L125",
           "links": {}
         },
         {
@@ -30860,7 +30870,17 @@
           "kind": "trait_function",
           "signature": "fn pump(&mut self)",
           "docs": "",
-          "source": "crates/engine-core/src/worker/inline.rs#L107",
+          "source": "crates/engine-core/src/worker/inline.rs#L111",
+          "links": {}
+        },
+        {
+          "hidden": true,
+          "impl_context": "impl engine::host::WorkerExecutor for engine::host::InlineExecutor",
+          "symbol": "engine::host::InlineExecutor::impl::engine::host::WorkerExecutor::runs_in_background",
+          "kind": "trait_function",
+          "signature": "fn runs_in_background(&self) -> bool",
+          "docs": "",
+          "source": "crates/engine-core/src/worker/inline.rs#L94",
           "links": {}
         },
         {
@@ -30870,7 +30890,7 @@
           "kind": "trait_function",
           "signature": "fn spawn(&mut self, name: &'static str, start: engine::host::Payload) -> anyhow::Result<alloc::boxed::Box<dyn engine::host::WorkerLink>>",
           "docs": "",
-          "source": "crates/engine-core/src/worker/inline.rs#L94",
+          "source": "crates/engine-core/src/worker/inline.rs#L98",
           "links": {}
         },
         {
@@ -30904,7 +30924,7 @@
       "kind": "enum",
       "signature": "enum LinkEvent",
       "docs": "What a worker reported, in the order it happened.",
-      "source": "crates/engine-core/src/worker/executor.rs#L54",
+      "source": "crates/engine-core/src/worker/executor.rs#L58",
       "dependency": false,
       "members": [
         {
@@ -30914,7 +30934,7 @@
           "kind": "variant",
           "signature": "Failed(alloc::string::String)",
           "docs": "The worker stopped; no events follow.",
-          "source": "crates/engine-core/src/worker/executor.rs#L62",
+          "source": "crates/engine-core/src/worker/executor.rs#L66",
           "links": {}
         },
         {
@@ -30924,7 +30944,7 @@
           "kind": "field",
           "signature": "0: alloc::string::String",
           "docs": "",
-          "source": "crates/engine-core/src/worker/executor.rs#L62",
+          "source": "crates/engine-core/src/worker/executor.rs#L66",
           "links": {}
         },
         {
@@ -30934,7 +30954,7 @@
           "kind": "variant",
           "signature": "Handled",
           "docs": "One message sent to the worker was handled (its outputs came first).",
-          "source": "crates/engine-core/src/worker/executor.rs#L60",
+          "source": "crates/engine-core/src/worker/executor.rs#L64",
           "links": {}
         },
         {
@@ -30944,7 +30964,7 @@
           "kind": "variant",
           "signature": "Output(engine::host::Payload)",
           "docs": "One message from `Outbox::send`.",
-          "source": "crates/engine-core/src/worker/executor.rs#L58",
+          "source": "crates/engine-core/src/worker/executor.rs#L62",
           "links": {}
         },
         {
@@ -30954,7 +30974,7 @@
           "kind": "field",
           "signature": "0: engine::host::Payload",
           "docs": "",
-          "source": "crates/engine-core/src/worker/executor.rs#L58",
+          "source": "crates/engine-core/src/worker/executor.rs#L62",
           "links": {}
         },
         {
@@ -30964,7 +30984,7 @@
           "kind": "variant",
           "signature": "Started",
           "docs": "`Worker::start` succeeded.",
-          "source": "crates/engine-core/src/worker/executor.rs#L56",
+          "source": "crates/engine-core/src/worker/executor.rs#L60",
           "links": {}
         }
       ],
@@ -31007,7 +31027,7 @@
       "kind": "enum",
       "signature": "enum Payload",
       "docs": "One message in transit.",
-      "source": "crates/engine-core/src/worker/executor.rs#L77",
+      "source": "crates/engine-core/src/worker/executor.rs#L81",
       "dependency": false,
       "members": [
         {
@@ -31017,7 +31037,7 @@
           "kind": "variant",
           "signature": "Bytes(alloc::vec::Vec<u8>)",
           "docs": "",
-          "source": "crates/engine-core/src/worker/executor.rs#L79",
+          "source": "crates/engine-core/src/worker/executor.rs#L83",
           "links": {}
         },
         {
@@ -31027,7 +31047,7 @@
           "kind": "field",
           "signature": "0: alloc::vec::Vec<u8>",
           "docs": "",
-          "source": "crates/engine-core/src/worker/executor.rs#L79",
+          "source": "crates/engine-core/src/worker/executor.rs#L83",
           "links": {}
         },
         {
@@ -31037,7 +31057,7 @@
           "kind": "variant",
           "signature": "Value(alloc::boxed::Box<dyn core::any::Any + core::marker::Send>)",
           "docs": "",
-          "source": "crates/engine-core/src/worker/executor.rs#L78",
+          "source": "crates/engine-core/src/worker/executor.rs#L82",
           "links": {}
         },
         {
@@ -31047,7 +31067,7 @@
           "kind": "field",
           "signature": "0: alloc::boxed::Box<dyn core::any::Any + core::marker::Send>",
           "docs": "",
-          "source": "crates/engine-core/src/worker/executor.rs#L78",
+          "source": "crates/engine-core/src/worker/executor.rs#L82",
           "links": {}
         },
         {
@@ -31057,7 +31077,7 @@
           "kind": "trait_function",
           "signature": "fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result",
           "docs": "",
-          "source": "crates/engine-core/src/worker/executor.rs#L83",
+          "source": "crates/engine-core/src/worker/executor.rs#L87",
           "links": {}
         },
         {
@@ -31067,7 +31087,7 @@
           "kind": "function",
           "signature": "fn kind(&self) -> engine::host::PayloadKind",
           "docs": "",
-          "source": "crates/engine-core/src/worker/executor.rs#L92",
+          "source": "crates/engine-core/src/worker/executor.rs#L96",
           "links": {}
         }
       ],
@@ -31091,7 +31111,7 @@
       "kind": "enum",
       "signature": "enum PayloadKind",
       "docs": "Which form a `Payload` takes.",
-      "source": "crates/engine-core/src/worker/executor.rs#L68",
+      "source": "crates/engine-core/src/worker/executor.rs#L72",
       "dependency": false,
       "members": [
         {
@@ -31101,7 +31121,7 @@
           "kind": "variant",
           "signature": "Bytes",
           "docs": "A `postcard` encoding, for workers in another memory.",
-          "source": "crates/engine-core/src/worker/executor.rs#L72",
+          "source": "crates/engine-core/src/worker/executor.rs#L76",
           "links": {}
         },
         {
@@ -31111,7 +31131,7 @@
           "kind": "variant",
           "signature": "Value",
           "docs": "A typed value moved between threads of one process.",
-          "source": "crates/engine-core/src/worker/executor.rs#L70",
+          "source": "crates/engine-core/src/worker/executor.rs#L74",
           "links": {}
         }
       ],
@@ -31987,7 +32007,17 @@
           "kind": "trait_function",
           "signature": "fn pump(&mut self)",
           "docs": "",
-          "source": "crates/engine-core/src/worker/thread.rs#L52",
+          "source": "crates/engine-core/src/worker/thread.rs#L56",
+          "links": {}
+        },
+        {
+          "hidden": true,
+          "impl_context": "impl engine::host::WorkerExecutor for engine::host::ThreadExecutor",
+          "symbol": "engine::host::ThreadExecutor::impl::engine::host::WorkerExecutor::runs_in_background",
+          "kind": "trait_function",
+          "signature": "fn runs_in_background(&self) -> bool",
+          "docs": "",
+          "source": "crates/engine-core/src/worker/thread.rs#L38",
           "links": {}
         },
         {
@@ -31997,7 +32027,7 @@
           "kind": "trait_function",
           "signature": "fn shutdown(&mut self, timeout: core::time::Duration) -> bool",
           "docs": "",
-          "source": "crates/engine-core/src/worker/thread.rs#L57",
+          "source": "crates/engine-core/src/worker/thread.rs#L61",
           "links": {}
         },
         {
@@ -32007,7 +32037,7 @@
           "kind": "trait_function",
           "signature": "fn spawn(&mut self, name: &'static str, start: engine::host::Payload) -> anyhow::Result<alloc::boxed::Box<dyn engine::host::WorkerLink>>",
           "docs": "",
-          "source": "crates/engine-core/src/worker/thread.rs#L38",
+          "source": "crates/engine-core/src/worker/thread.rs#L42",
           "links": {}
         },
         {
@@ -32079,7 +32109,17 @@
           "kind": "function",
           "signature": "fn pump(&mut self)",
           "docs": "Called once per frame before links are polled. Executors that run work\non the game thread do it here.",
-          "source": "crates/engine-core/src/worker/executor.rs#L28",
+          "source": "crates/engine-core/src/worker/executor.rs#L32",
+          "links": {}
+        },
+        {
+          "hidden": true,
+          "impl_context": null,
+          "symbol": "engine::host::WorkerExecutor::runs_in_background",
+          "kind": "function",
+          "signature": "fn runs_in_background(&self) -> bool",
+          "docs": "Whether workers run off the game thread. `false` once any of them runs\non it instead, inside `pump`; it never turns back to `true`.",
+          "source": "crates/engine-core/src/worker/executor.rs#L24",
           "links": {}
         },
         {
@@ -32089,7 +32129,7 @@
           "kind": "function",
           "signature": "fn shutdown(&mut self, _timeout: core::time::Duration) -> bool",
           "docs": "Wait up to `timeout` for every stopped worker to finish its current\nmessage. Returns whether all finished.",
-          "source": "crates/engine-core/src/worker/executor.rs#L32",
+          "source": "crates/engine-core/src/worker/executor.rs#L36",
           "links": {}
         },
         {
@@ -32099,7 +32139,7 @@
           "kind": "function",
           "signature": "fn spawn(&mut self, name: &'static str, start: engine::host::Payload) -> anyhow::Result<alloc::boxed::Box<dyn engine::host::WorkerLink>>",
           "docs": "Begin creating the registered worker `name` from `start`. Must not\nblock; the link reports `LinkEvent::Started` once it runs.",
-          "source": "crates/engine-core/src/worker/executor.rs#L24",
+          "source": "crates/engine-core/src/worker/executor.rs#L28",
           "links": {}
         }
       ],
@@ -32149,7 +32189,7 @@
       "kind": "trait",
       "signature": "trait WorkerLink",
       "docs": "The game-thread end of one worker.",
-      "source": "crates/engine-core/src/worker/executor.rs#L39",
+      "source": "crates/engine-core/src/worker/executor.rs#L43",
       "dependency": false,
       "members": [
         {
@@ -32159,7 +32199,7 @@
           "kind": "function",
           "signature": "fn poll(&mut self, events: &mut alloc::vec::Vec<engine::host::LinkEvent>)",
           "docs": "Append events received since the last poll, in order.",
-          "source": "crates/engine-core/src/worker/executor.rs#L44",
+          "source": "crates/engine-core/src/worker/executor.rs#L48",
           "links": {}
         },
         {
@@ -32169,7 +32209,7 @@
           "kind": "function",
           "signature": "fn send(&mut self, message: engine::host::Payload)",
           "docs": "Queue a message. Links accept messages before the worker has started.",
-          "source": "crates/engine-core/src/worker/executor.rs#L41",
+          "source": "crates/engine-core/src/worker/executor.rs#L45",
           "links": {}
         },
         {
@@ -32179,7 +32219,7 @@
           "kind": "function",
           "signature": "fn stop(&mut self)",
           "docs": "Stop the worker after its current message; queued messages are\ndropped. Further sends are ignored. Called again on drop.",
-          "source": "crates/engine-core/src/worker/executor.rs#L48",
+          "source": "crates/engine-core/src/worker/executor.rs#L52",
           "links": {}
         }
       ],
