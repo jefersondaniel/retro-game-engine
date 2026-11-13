@@ -12,10 +12,27 @@ two upstream sources pinned to a commit:
 
 Merge rule: an entry from the community database wins over a built-in one for
 the same GUID, and within one source the last entry wins, as when the lines
-are loaded in order. Entries that gilrs 0.11 can't parse are left out, so a
-parseable entry from the other source can stand in: SDL-only fields such as
-`crc:` and `hint:` fail gilrs's parser, and GUIDs that aren't 32 hex digits
-(SDL's `xinput` placeholder) never match a pad.
+are loaded in order.
+
+gilrs 0.11 reads only part of the SDL format, so each entry is fitted to it:
+
+- Entries gilrs can't parse are left out, so a parseable entry from the other
+  source can stand in. SDL-only fields such as `crc:` and `hint:` fail its
+  parser, as do hat directions other than 0, 1, 2, 4 and 8 and indices past
+  a u16. GUIDs that aren't 32 hex digits (SDL's `xinput` placeholder) never
+  match a pad.
+- gilrs gives each of a pad's axes and buttons one target and keeps no axis
+  ranges: it drops `+`/`-` halves and the `~` inversion, and presses a button
+  bound to an axis at the axis's positive end. So a D-pad that a pad reports
+  on two axes (`dpleft:-a0,dpright:+a0,dpup:-a1,dpdown:+a1`) would keep two
+  directions, one of them pressed by the opposite one. Such a pair is written
+  as the stick axis with the same sign convention (`leftx:a0`, `lefty:a1`),
+  as older SDL_GameControllerDB entries for these pads do, when the entry
+  gives that stick nothing else and the axis to nothing else.
+- Bindings gilrs would still apply with another meaning are left out of the
+  entry, which keeps the rest of it: a button on a negative half axis, an
+  inverted axis, and a half of an axis target (`+lefty:+a2`). A binding that
+  is missing does nothing; one applied wrong presses something else.
 
 Usage, from the repository root:
 
@@ -55,19 +72,28 @@ SDL_SECTION_PLATFORMS = [
     ("SDL_JOYSTICK_LINUX", "Linux"),
 ]
 
-# The element names gilrs 0.11's SDL parser knows (mapping/parser.rs).
-GILRS_KEYS = {
+# The element names gilrs 0.11's SDL parser knows (mapping/parser.rs), split
+# by what gilrs makes of them: an axis, or a button.
+GILRS_AXES = {"leftx", "lefty", "leftz", "rightx", "righty", "rightz", "z"}
+GILRS_BUTTONS = {
     "a", "b", "back", "c", "dpdown", "dpleft", "dpright", "dpup", "guide",
-    "leftshoulder", "leftstick", "lefttrigger", "leftx", "lefty", "leftz",
+    "leftshoulder", "leftstick", "lefttrigger",
     "misc1", "misc2", "misc3", "misc4", "misc5",
     "paddle1", "paddle2", "paddle3", "paddle4",
-    "rightshoulder", "rightstick", "righttrigger", "rightx", "righty", "rightz",
-    "start", "touchpad", "x", "y", "z",
+    "rightshoulder", "rightstick", "righttrigger", "start", "touchpad", "x", "y",
 }
+U16_MAX = 65535
+HAT_DIRECTIONS = {"0", "1", "2", "4", "8"}
 GUID = re.compile(r"[0-9a-f]{32}")
-KEY = re.compile(r"[+-]?([a-z0-9]+)")
-VALUE = re.compile(r"b\d+|h\d+\.\d+|[+-]?a\d+~?")
+KEY = re.compile(r"([+-]?)([a-z0-9]+)")
+BUTTON = re.compile(r"b(\d+)")
+HAT = re.compile(r"h(\d+)\.(\d+)")
+AXIS = re.compile(r"([+-]?)a(\d+)(~?)")
 STRING_LITERAL = re.compile(r'"([^"]*)"')
+
+# D-pad directions a pad may report as the two halves of one axis, and the
+# stick axis with the same sign convention: negative is left or up in SDL.
+DPAD_AXIS_PAIRS = [("dpleft", "dpright", "leftx"), ("dpup", "dpdown", "lefty")]
 
 
 def fetch(url):
@@ -75,22 +101,89 @@ def fetch(url):
         return response.read().decode("utf-8")
 
 
-def gilrs_parses(entry):
-    """Whether gilrs 0.11 parses this mapping line without error."""
-    fields = entry.rstrip(",").split(",")
+def split_entry(entry):
+    """GUID, name and the (key, value) bindings of an entry, or None when gilrs
+    0.11 would fail to parse it."""
+    fields = entry[:-1].split(",") if entry.endswith(",") else entry.split(",")
     if len(fields) < 2 or not GUID.fullmatch(fields[0]):
-        return False
+        return None
+    bindings = []
     for field in fields[2:]:
         parts = field.split(":")
         if len(parts) != 2:
-            return False
+            return None
         key, value = parts
         if key == "platform" or value == "":
+            bindings.append((key, value))
             continue
-        match = KEY.fullmatch(key)
-        if not match or match.group(1) not in GILRS_KEYS or not VALUE.fullmatch(value):
-            return False
-    return True
+        key_match = KEY.fullmatch(key)
+        if not key_match or key_match.group(2) not in GILRS_AXES | GILRS_BUTTONS:
+            return None
+        button, hat, axis = BUTTON.fullmatch(value), HAT.fullmatch(value), AXIS.fullmatch(value)
+        if button:
+            index = int(button.group(1))
+        elif hat:
+            if hat.group(2) not in HAT_DIRECTIONS:
+                return None
+            index = max(int(hat.group(1)), int(hat.group(2)))
+        elif axis:
+            index = int(axis.group(2))
+        else:
+            return None
+        if index > U16_MAX:
+            return None
+        bindings.append((key, value))
+    return fields[0], fields[1], bindings
+
+
+def join_entry(guid, name, bindings):
+    return ",".join([guid, name] + [key + ":" + value for key, value in bindings]) + ","
+
+
+def axis_of(value):
+    match = AXIS.fullmatch(value)
+    return match and match.group(2)
+
+
+def fit_to_gilrs(bindings):
+    """The bindings of one entry, as gilrs 0.11 can apply them (see the module
+    docstring)."""
+    keys = {key for key, _ in bindings}
+    axis_uses = {}
+    for _, value in bindings:
+        axis = axis_of(value)
+        if axis is not None:
+            axis_uses[axis] = axis_uses.get(axis, 0) + 1
+    values = dict(bindings)
+    replaced = {}
+    for negative, positive, stick in DPAD_AXIS_PAIRS:
+        low, high = AXIS.fullmatch(values.get(negative, "")), AXIS.fullmatch(values.get(positive, ""))
+        if (
+            low and high
+            and (low.group(1), high.group(1)) == ("-", "+")
+            and low.group(2) == high.group(2)
+            and not low.group(3) and not high.group(3)
+            and axis_uses[low.group(2)] == 2
+            and stick not in keys
+        ):
+            replaced[negative] = (stick, "a" + low.group(2))
+            replaced[positive] = None
+    fitted = []
+    for key, value in bindings:
+        if key in replaced:
+            if replaced[key] is not None:
+                fitted.append(replaced[key])
+            continue
+        axis = AXIS.fullmatch(value)
+        if axis and key != "platform":
+            sign, _, inverted = axis.groups()
+            target_sign, target = KEY.fullmatch(key).groups()
+            if inverted or (target in GILRS_BUTTONS and sign == "-"):
+                continue
+            if target in GILRS_AXES and target_sign:
+                continue
+        fitted.append((key, value))
+    return fitted
 
 
 def platform_of(entry):
@@ -129,18 +222,23 @@ def sdl_entries(text):
 
 
 def winners(entries, platform):
-    """GUID -> entry for one platform, the last parseable entry winning."""
+    """GUID -> fitted entry for one platform, the last parseable entry winning,
+    and how many entries were dropped and how many changed."""
     table = {}
-    dropped = 0
+    dropped = changed = 0
     for entry_platform, entry in entries:
         if entry_platform != platform:
             continue
-        if not gilrs_parses(entry):
+        parts = split_entry(entry)
+        if parts is None:
             dropped += 1
             continue
-        table.pop(entry[:32], None)
-        table[entry[:32]] = entry
-    return table, dropped
+        guid, name, bindings = parts
+        fitted = fit_to_gilrs(bindings)
+        changed += fitted != bindings
+        table.pop(guid, None)
+        table[guid] = join_entry(guid, name, fitted)
+    return table, dropped, changed
 
 
 def main():
@@ -154,12 +252,13 @@ def main():
 
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     for platform, file_name in PLATFORMS.items():
-        from_community, community_dropped = winners(community, platform)
-        from_sdl, sdl_dropped = winners(sdl, platform)
+        from_community, community_dropped, community_changed = winners(community, platform)
+        from_sdl, sdl_dropped, _ = winners(sdl, platform)
         added = {guid: entry for guid, entry in from_sdl.items() if guid not in from_community}
         lines = [
             "# Controller mappings for the native desktop host on " + platform + ".",
             "# Generated by scripts/update_controller_mappings.py; do not edit by hand.",
+            "# Entries are fitted to what gilrs 0.11 applies; the script says how.",
             "# Sources (zlib licence, see README.md and the LICENSE files here):",
             "#   SDL_GameControllerDB " + args.community,
             "#   SDL src/joystick/SDL_gamepad_db.h " + args.sdl,
@@ -173,7 +272,8 @@ def main():
         ]
         (OUT_DIR / file_name).write_text("\n".join(lines), encoding="utf-8")
         print(
-            f"{file_name}: {len(from_community)} community + {len(added)} SDL-only entries "
+            f"{file_name}: {len(from_community)} community + {len(added)} SDL-only entries, "
+            f"{community_changed} community entries fitted "
             f"(dropped as unparseable: {community_dropped} community, {sdl_dropped} SDL)"
         )
     return 0

@@ -24,6 +24,13 @@ platform's entries that gilrs 0.11 can parse, and give SDL's built-in entries
 the `platform:` field of their section. When both sources map a GUID, the
 SDL_GameControllerDB entry is kept.
 
+Entries are also fitted to what gilrs applies. gilrs gives each of a pad's
+axes and buttons one target and drops axis ranges, so a D-pad that a pad
+reports on two axes is written as the left stick (`leftx`, `lefty`), and a
+binding gilrs would apply with another meaning is left out: a button on a
+negative half axis, an inverted axis, or half of an axis target. The script's
+docstring has the details.
+
 ## Updating
 
 Don't edit the tables by hand. A pad that is missing or mapped wrong should

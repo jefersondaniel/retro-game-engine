@@ -15,6 +15,13 @@
 //! replaces an earlier one. A player whose pad is missing or wrong can fix it
 //! that way without a new build.
 //!
+//! gilrs gives each of a pad's axes and buttons one target and keeps no axis
+//! ranges, so the script fits every entry to that: a D-pad reported on two
+//! axes becomes the left stick, and a binding gilrs would apply with another
+//! meaning (a button on a negative half axis, an inverted axis, half of an
+//! axis target) is left out. The tests below check the compiled table for
+//! those shapes.
+//!
 //! Only the table for the target platform is compiled in, by the same
 //! platform split gilrs uses for `platform:` fields. gilrs runs on no other
 //! host here (Android and iOS read pads themselves, ADRs 0054 and 0065).
@@ -81,6 +88,63 @@ mod tests {
             assert!(guids.insert(guid), "duplicate GUID {guid}");
             assert!(platform.is_some_and(|name| entry.contains(name)), "{entry}");
         }
+    }
+
+    /// The SDL element names gilrs reads as axes; every other name is a
+    /// button.
+    const GILRS_AXIS_NAMES: [&str; 7] =
+        ["leftx", "lefty", "leftz", "rightx", "righty", "rightz", "z"];
+
+    fn bindings(entry: &str) -> impl Iterator<Item = (&str, &str)> {
+        entry
+            .split(',')
+            .skip(2)
+            .filter_map(|field| field.split_once(':'))
+    }
+
+    /// gilrs presses a button bound to an axis at the axis's positive end, and
+    /// drops `~` and `+`/`-` halves. A table binding in one of those shapes
+    /// would press something other than what it names: a D-pad split over an
+    /// axis's halves loses two directions, and one of the others answers the
+    /// opposite direction.
+    #[test]
+    fn no_binding_needs_an_axis_range_gilrs_drops() {
+        for entry in entries(MAPPINGS) {
+            for (key, value) in bindings(entry) {
+                if !value.contains('a') || key == "platform" {
+                    continue;
+                }
+                let target = key.trim_start_matches(['+', '-']);
+                let is_axis_target = GILRS_AXIS_NAMES.contains(&target);
+                assert!(!value.ends_with('~'), "inverted {key}:{value} in {entry}");
+                assert!(
+                    is_axis_target || !value.starts_with('-'),
+                    "button on a negative half axis {key}:{value} in {entry}"
+                );
+                assert!(
+                    !is_axis_target || key == target,
+                    "half of an axis target {key}:{value} in {entry}"
+                );
+            }
+        }
+    }
+
+    /// A PlayStation Classic pad reports its D-pad on two axes. Its upstream
+    /// entry splits them into D-pad halves, which gilrs can't apply; read as
+    /// the left stick, all four directions work.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_dpad_on_two_axes_reads_as_the_left_stick() {
+        let entry = entries(MAPPINGS)
+            .find(|entry| entry.starts_with("030000004c050000da0c000011010000,"))
+            .expect("PlayStation Classic entry");
+        let bindings: Vec<_> = bindings(entry).collect();
+        assert!(bindings.contains(&("leftx", "a0")), "{entry}");
+        assert!(bindings.contains(&("lefty", "a1")), "{entry}");
+        assert!(
+            !bindings.iter().any(|(key, _)| key.starts_with("dp")),
+            "{entry}"
+        );
     }
 
     /// The pad that showed the gap: an 8BitDo pad on the M30 2.4G receiver

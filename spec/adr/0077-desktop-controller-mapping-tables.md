@@ -33,6 +33,13 @@ gilrs's bundled copy as is (`crates/bevy_gilrs/src/lib.rs` at `2219069`).
   entry wins, as Godot's own list wins over the database it ships. Entries
   that gilrs 0.11 can't parse are left out, so they never hide a parseable
   entry from the other source.
+- Each entry is fitted to what gilrs applies, since gilrs gives each of a
+  pad's axes and buttons one target and drops axis ranges. A D-pad that a pad
+  reports on two axes, split into halves upstream, is written as the left
+  stick, as older SDL_GameControllerDB entries for those pads were. A binding
+  gilrs would apply with another meaning (a button on a negative half axis,
+  an inverted axis, half of an axis target) is left out of its entry: missing,
+  it presses nothing, where applied it would press something else.
 - `scripts/update_controller_mappings.py` writes the tables. They are not
   edited by hand. The directory's README names the commits and holds both
   zlib licences.
@@ -48,5 +55,8 @@ gilrs's bundled copy as is (`crates/bevy_gilrs/src/lib.rs` at `2219069`).
 - SDL entries keyed by a checksum (`crc:`) or gated on an SDL setting
   (`hint:`) are left out. gilrs can't parse them, and checksum GUIDs never
   match the GUIDs gilrs builds.
+- A pad whose D-pad is fitted to the left stick reports its directions as
+  the stick, not as D-pad buttons, as it did with gilrs's own entries. One
+  whose stick is taken keeps only the D-pad halves gilrs presses correctly.
 - gilrs's own copy is still linked into the binary, although it's never read.
   Removing it would mean forking gilrs.
