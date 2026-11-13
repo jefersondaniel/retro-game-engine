@@ -42,6 +42,8 @@ mod controller;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 mod gilrs_buttons;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
+mod gilrs_mappings;
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 mod gilrs_rumble;
 mod keyboard;
 #[cfg(target_os = "android")]

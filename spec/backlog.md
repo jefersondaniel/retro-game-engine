@@ -251,6 +251,7 @@ these come next.
   - Identity: gilrs UUID on desktop; `InputDevice.getDescriptor` on Android, which identical pads without a serial number share out by connection order; the browser `Gamepad.id` string is only a model name.
   - Game-declared pad bindings stay game code over `ctx.input.controllers()` unless several games need the same mapper.
   - Desktop pads whose SDL database entry belongs to another pad with the same ids: trigger buttons and C/Z the entry leaves out are read (`crates/engine-native/src/app/input/gilrs_buttons.rs`), but a D-pad the pad reports on the stick axes, where the entry expects a hat, still reads as the left stick (directions work, the raw `Dpad*` buttons stay up). Fixing that needs per-pad corrections like Android's (ADR 0054) or a mapping the game supplies; `SDL_GAMECONTROLLERCONFIG` already overrides an entry today.
+  - Desktop mapping tables ([ADR 0077](adr/0077-desktop-controller-mapping-tables.md)) are pinned to upstream commits: rerun `scripts/update_controller_mappings.py` with newer commits when a pad that upstream maps is reported missing.
   - Buttons outside the standard layout (the home button, extra buttons, paddles) are dropped on every host. Bevy exposes them as `GamepadButton::Other(u32)` with the native code; doing the same would change `ControllerButton` and needs an ADR.
 
 ### Libretro Keyboard Input

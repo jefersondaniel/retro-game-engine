@@ -733,12 +733,13 @@ fi
 
 run_source_check \
     "source:native-controller-production-path" \
-    "native desktop controller input uses gilrs, the shared input collector, stable slots, focus release, and bounded event diagnostics" \
+    "native desktop controller input uses gilrs with the host mapping tables, the shared input collector, stable slots, focus release, and bounded event diagnostics" \
     "$log_dir/source_native_controller_production_path.log" \
     '
 set -euo pipefail
 rg -n "gilrs = \"0\\.11\\.2\"" crates/engine-native/Cargo.toml
-rg -n "Gilrs::new\\(\\)" crates/engine-native/src/app/input/controller.rs
+rg -n "gilrs_mappings::gilrs_builder\\(\\)" crates/engine-native/src/app/input/controller.rs
+rg -n "add_included_mappings\\(false\\)" crates/engine-native/src/app/input/gilrs_mappings.rs
 rg -n "controller_backend_error_message" crates/engine-native/src/app/input/controller.rs
 rg -n "MAX_CONTROLLER_EVENTS_PER_FRAME" crates/engine-native/src/app/input/controller.rs
 rg -n "should_log_controller_event_cap" crates/engine-native/src/app/input/controller.rs
