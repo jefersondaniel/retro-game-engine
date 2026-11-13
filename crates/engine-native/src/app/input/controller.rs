@@ -7,7 +7,8 @@
 //! were connected before startup or events past the drain cap.
 //!
 //! Which pad elements press which buttons, including trigger buttons and C/Z
-//! that a pad's mapping leaves out, is decided in `gilrs_buttons.rs`.
+//! that a pad's mapping leaves out, is decided in `gilrs_buttons.rs`; which
+//! mapping database gilrs reads, in `gilrs_mappings.rs`.
 //!
 //! Slots: a new pad takes the first free slot and keeps it while connected;
 //! a disconnect frees the slot for the next pad, and drops its rumble effects
@@ -24,6 +25,7 @@ use engine_core::{
 use gilrs::{Axis, EventType, Gamepad, GamepadId, Gilrs};
 
 use super::gilrs_buttons;
+use super::gilrs_mappings;
 use super::gilrs_rumble::PadMotors;
 use super::NativeClock;
 
@@ -41,7 +43,8 @@ pub(super) struct NativeControllerInput {
 
 impl NativeControllerInput {
     pub(super) fn new() -> anyhow::Result<Self> {
-        let gilrs = Gilrs::new()
+        let gilrs = gilrs_mappings::gilrs_builder()
+            .build()
             .map_err(|error| anyhow::anyhow!("{}", controller_backend_error_message(&error)))?;
         Ok(Self::from_parts(Some(gilrs)))
     }

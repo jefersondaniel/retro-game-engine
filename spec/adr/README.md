@@ -118,3 +118,4 @@ that hold the full history.
 | [0074](0074-program-files-app-source.md) | `app://`: files shipped beside the program | Accepted |
 | [0075](0075-repeated-frames-under-both-clear-modes.md) | Repeated frames under both clear modes | Accepted |
 | [0076](0076-games-can-ask-whether-workers-run-in-the-background.md) | Games can ask whether workers run in the background | Accepted |
+| [0077](0077-desktop-controller-mapping-tables.md) | The desktop host ships its own controller mapping tables | Accepted |
