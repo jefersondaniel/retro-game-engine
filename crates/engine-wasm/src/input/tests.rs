@@ -566,6 +566,40 @@ mod gamepad {
     }
 
     #[test]
+    fn a_pad_replaced_between_polls_is_settled_again() {
+        const SEGA_PAD: &str = "6B controller (Vendor: 0ca3 Product: 0024)";
+        let config = fighter_config();
+        let mut state = BrowserInputState::new(&config);
+        state
+            .gamepad_layouts
+            .set_system_for_test(Some(desktop_system::DesktopSystem::Linux));
+        let known = SyntheticGamepad::non_standard().with_id(SEGA_PAD);
+        state.sample_with_synthetic_gamepads(&[Some(known)]);
+
+        // The pad leaves and a standard pad takes slot 0 with no poll
+        // between; only the connection events say so.
+        state.gamepad_layouts.pad_changed(0);
+        state.gamepad_layouts.pad_changed(0);
+        let standard = SyntheticGamepad::standard().with_button(0, true);
+        let sample = state.sample_with_synthetic_gamepads(&[Some(standard)]);
+        let slot = sample
+            .controllers()
+            .slot(engine_core::ControllerSlot::from_index(0));
+        assert!(slot.button(engine_core::ControllerButton::South).pressed());
+        assert!(!slot.button(engine_core::ControllerButton::North).is_down());
+        assert!(sample.players().p1().a().pressed());
+        assert_eq!(state.gamepad_diagnostics.reading_messages(), 2);
+
+        // An event for the same pad (a late `gamepadconnected`) changes
+        // nothing: no new connection, and the button stays held.
+        state.gamepad_layouts.pad_changed(0);
+        let sample = state.sample_with_synthetic_gamepads(&[Some(standard)]);
+        assert!(sample.players().p1().a().is_down());
+        assert!(!sample.players().p1().a().pressed());
+        assert_eq!(state.gamepad_diagnostics.reading_messages(), 2);
+    }
+
+    #[test]
     fn a_pad_missing_from_the_table_keeps_the_generic_layout() {
         let config = fighter_config();
         let mut state = BrowserInputState::new(&config);

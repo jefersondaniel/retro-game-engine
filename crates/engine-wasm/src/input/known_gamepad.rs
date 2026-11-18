@@ -23,12 +23,15 @@
 //!   - On Windows and macOS browsers give a hat as one axis (usually 9),
 //!     found as the generic layout finds it (`generic_gamepad.rs`).
 //!   - On Linux joydev gives a hat as two axes, X then Y, reading -1, 0 or 1,
-//!     after the axes with lower evdev codes. They are taken to be the last
-//!     two axes, when both are past every axis the layout binds, so a bound
-//!     stick is never read as the hat. An unbound axis there (a pad without
-//!     the hat its entry expects) is ruled out the first time it reads a
-//!     value a hat can't, until the pad reconnects.
-//!   - Without such a hat, hat bindings are dropped.
+//!     after the axes with lower evdev codes. Hat 0 is read only when the
+//!     pad's shape names one pair: exactly two axes past the highest axis
+//!     the layout binds. Then a bound stick is never read as the hat; with
+//!     more axes past it (a second hat, unbound sticks) more than one pair
+//!     fits, and no hat is read. The pair is also ruled out, until the pad
+//!     reconnects, the first time it reads a value a hat can't (an unbound
+//!     stick where the entry expects a hat).
+//!   - Without such a hat, hat bindings are dropped: the D-pad reads
+//!     released, as the generic layout reads such a pad.
 //! - A **button bound to an axis** is pressed once the axis is past the
 //!   middle of the range it is bound to, as in SDL: beyond 0 for a whole
 //!   axis, beyond half for a half axis. A **stick half** reads how far its
@@ -36,9 +39,13 @@
 //!   the negative one.
 //!
 //! What a layout doesn't bind reads released or centred; the tables leave
-//! out elements the engine has no button for. Only Linux with Chromium is
-//! checked on hardware (ADR 0078). Reading a frame allocates nothing and
-//! parses nothing.
+//! out elements the engine has no button for. None of this is checked on
+//! hardware yet, on any system (ADR 0078).
+//!
+//! Reading a frame allocates nothing and parses nothing, and reads each
+//! browser axis at most once (`AxisReads`): a whole stick binding and a
+//! D-pad on two halves of one axis read it once, not once per half, since
+//! each read crosses from wasm into JavaScript.
 
 use super::desktop_system::DesktopSystem;
 use super::gamepad_ids::DeviceIds;
@@ -63,6 +70,10 @@ const GENERIC_LEFT_STICK: [ElementSource; 4] = [
 /// to be pressed: the middle of its range.
 const PRESS_POINT: f32 = 0.5;
 
+/// Axes `AxisReads` keeps a frame's value for. Browsers give a pad far fewer
+/// (Chromium at most 16); one past this is read every time it is used.
+const READ_ONCE_AXES: u32 = u32::BITS;
+
 /// How far a Linux hat axis may be from -1, 0 or 1. Joydev reports a hat
 /// at exactly those, while a moving stick passes between them.
 const HAT_VALUE_TOLERANCE: f32 = 0.01;
@@ -82,8 +93,8 @@ pub(super) struct KnownGamepad {
 enum HatInput {
     /// The layout binds no hat, or the pad has nowhere to read it from.
     Absent,
-    /// Linux: two axes, X then Y; ruled out once one reads a value no hat
-    /// does.
+    /// Linux: the two axes right after the bound ones, X then Y; ruled out
+    /// once one reads a value no hat does.
     AxisPair { x: u32, y: u32, ruled_out: bool },
     /// Windows and macOS: the axis the generic layout takes for a hat.
     HatAxis,
@@ -113,10 +124,10 @@ impl KnownGamepad {
                     .filter_map(ElementSource::axis)
                     .max()
                     .map_or(0, |highest| highest + 1);
-                if axis_count >= first_free + 2 {
+                if axis_count == first_free + 2 {
                     HatInput::AxisPair {
-                        x: axis_count - 2,
-                        y: axis_count - 1,
+                        x: first_free,
+                        y: first_free + 1,
                         ruled_out: false,
                     }
                 } else {
@@ -175,13 +186,14 @@ impl KnownGamepad {
         &mut self,
         generic: &mut GenericGamepad,
         mut button_pressed: impl FnMut(u32) -> bool,
-        mut axis_value: impl FnMut(u32) -> f32,
+        axis_value: impl FnMut(u32) -> f32,
         axis_count: u32,
     ) -> HostControllerFrame {
+        let mut axes = AxisReads::new(axis_value);
         let hat = match &mut self.hat {
             HatInput::Absent => HatDirections::NONE,
             HatInput::AxisPair { x, y, ruled_out } => {
-                let (x, y) = (axis_value(*x), axis_value(*y));
+                let (x, y) = (axes.value(*x), axes.value(*y));
                 *ruled_out |= !is_hat_value(x) || !is_hat_value(y);
                 if *ruled_out {
                     HatDirections::NONE
@@ -189,13 +201,13 @@ impl KnownGamepad {
                     axis_pair_directions(x, y)
                 }
             }
-            HatInput::HatAxis => generic.hat_directions(&mut axis_value, axis_count),
+            HatInput::HatAxis => generic.hat_directions(|index| axes.value(index), axis_count),
         };
         let mut axis_value = |index| {
             if generic.is_hat(index) {
                 0.0
             } else {
-                axis_value(index)
+                axes.value(index)
             }
         };
         let mut pushed = |source| magnitude(source, &mut button_pressed, &mut axis_value, hat);
@@ -211,6 +223,37 @@ impl KnownGamepad {
             frame.set_normalized_axis(axis, pushed(halves[1]) - pushed(halves[0]));
         }
         frame
+    }
+}
+
+/// One frame's axis values, each read from the browser the first time it is
+/// asked for.
+struct AxisReads<Read> {
+    read: Read,
+    values: [f32; READ_ONCE_AXES as usize],
+    /// One bit per axis in `values` that has been read.
+    read_axes: u32,
+}
+
+impl<Read: FnMut(u32) -> f32> AxisReads<Read> {
+    fn new(read: Read) -> Self {
+        Self {
+            read,
+            values: [0.0; READ_ONCE_AXES as usize],
+            read_axes: 0,
+        }
+    }
+
+    fn value(&mut self, index: u32) -> f32 {
+        if index >= READ_ONCE_AXES {
+            return (self.read)(index);
+        }
+        let bit = 1 << index;
+        if self.read_axes & bit == 0 {
+            self.values[index as usize] = (self.read)(index);
+            self.read_axes |= bit;
+        }
+        self.values[index as usize]
     }
 }
 
@@ -385,7 +428,7 @@ mod tests {
     }
 
     #[test]
-    fn a_linux_hat_is_the_last_two_axes() {
+    fn a_linux_hat_is_the_pair_after_the_bound_axes() {
         // Axes 0-4 are bound; joydev puts the hat's X and Y at 5 and 6.
         let mut axes = [0.0; 7];
         let mut pad = pad(DesktopSystem::Linux, &layout(), axes.len());
@@ -406,6 +449,55 @@ mod tests {
             ],
             [true, false]
         );
+    }
+
+    #[test]
+    fn a_linux_pad_with_two_hats_reads_neither() {
+        // Sticks on axes 0 and 1, then hat 0 at 2 and 3 and hat 1 at 4 and
+        // 5: more than one pair fits past the bound axes.
+        let mut buttons = [Unbound; ControllerButton::COUNT];
+        buttons[ControllerButton::DpadUp.index()] = Hat(HatDirections::UP);
+        buttons[ControllerButton::DpadRight.index()] = Hat(HatDirections::RIGHT);
+        let mut stick_halves = [Unbound; STICK_HALVES];
+        stick_halves[..4].copy_from_slice(&GENERIC_LEFT_STICK);
+        let layout = KnownLayout {
+            buttons,
+            stick_halves,
+        };
+        let mut axes = [0.0; 6];
+        let mut pad = pad(DesktopSystem::Linux, &layout, axes.len());
+        let mut generic = GenericGamepad::default();
+        for hat_x in [2, 4] {
+            axes = [0.0; 6];
+            axes[hat_x] = 1.0;
+            axes[hat_x + 1] = -1.0;
+            let frame = read(&mut pad, &mut generic, &[], &axes);
+            assert!(!frame.button(ControllerButton::DpadRight), "hat at {hat_x}");
+            assert!(!frame.button(ControllerButton::DpadUp), "hat at {hat_x}");
+        }
+    }
+
+    #[test]
+    fn each_axis_is_read_once_a_frame() {
+        // Whole sticks on axes 0-3, a D-pad on the halves of axis 6.
+        let mut layout = layout();
+        layout.buttons[ControllerButton::DpadLeft.index()] = NegativeHalf(6);
+        layout.buttons[ControllerButton::DpadRight.index()] = PositiveHalf(6);
+        let axes = [0.5, -0.5, 0.25, 0.0, 0.0, 0.0, -1.0];
+        let mut pad = pad(DesktopSystem::Linux, &layout, axes.len());
+        let mut reads = [0; 7];
+        let frame = pad.frame(
+            &mut GenericGamepad::default(),
+            |_| false,
+            |index| {
+                reads[index as usize] += 1;
+                axes[index as usize]
+            },
+            axes.len() as u32,
+        );
+        assert!(frame.button(ControllerButton::DpadLeft));
+        assert_eq!(frame.axis(ControllerAxis::LeftX), 0.5);
+        assert_eq!(reads, [1, 1, 1, 1, 1, 0, 1]);
     }
 
     #[test]

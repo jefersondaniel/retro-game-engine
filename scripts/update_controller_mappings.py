@@ -52,10 +52,11 @@ tables above, which fold D-pads onto the left stick for gilrs's sake.
   entries with `crc:`, `hint:` or `sdk` fields, which apply only to some pads
   with that GUID or under an SDL setting.
 - Several GUIDs, differing in bus or version, can share a vendor and product.
-  Their entries are compared by the layout the web host would read; when
-  they disagree, USB entries (bus 0003) are preferred over the others, then
-  the layout most of the remaining entries agree on, then the first entry in
-  source order (the community database in file order, then SDL's list).
+  Their entries are compared by the layout the web host would read. When
+  they don't all give the same one, the pair is left out of that system's
+  table: a browser can't tell which of those devices it has, and a guess
+  between them can read worse than the generic layout the pad gets without
+  a table entry.
 - A layout gives each of the engine's 16 buttons and the two halves of each
   of its four stick axes one source: a button, a full, inverted or half
   axis, or a direction of hat 0. A full stick binding (`leftx:a0`) becomes
@@ -150,8 +151,6 @@ WEB_STICK_AXES = ["leftx", "lefty", "rightx", "righty"]
 # only under an SDL setting.
 WEB_CONDITION_FIELDS = {"crc", "hint", "sdk>=", "sdk<="}
 
-# The bus SDL writes in a GUID for USB devices.
-USB_BUS = 0x0003
 # SDL's GUIDs hold a vendor and product when the bus is below this or
 # virtual (SDL_GetJoystickGUIDInfo).
 GUID_BUS_LIMIT = 0x20
@@ -312,8 +311,7 @@ def winners(entries, platform):
 
 
 def guid_ids(guid):
-    """Bus, vendor and product of an SDL GUID, or None when it holds no vendor
-    and product."""
+    """Vendor and product of an SDL GUID, or None when it holds none."""
     if not GUID.fullmatch(guid):
         return None
     data = bytes.fromhex(guid)
@@ -323,7 +321,7 @@ def guid_ids(guid):
     vendor, product = int.from_bytes(data[4:6], "little"), int.from_bytes(data[8:10], "little")
     if vendor == 0 and product == 0:
         return None
-    return bus, vendor, product
+    return vendor, product
 
 
 def web_source(value):
@@ -376,7 +374,7 @@ def web_layout(fields):
 
 
 def web_candidates(entries, platform):
-    """GUID -> (bus, vendor, product, layout, name) for one platform, the last
+    """GUID -> (vendor, product, layout, name) for one platform, the last
     usable entry of a GUID winning."""
     table = {}
     for entry_platform, entry in entries:
@@ -393,31 +391,21 @@ def web_candidates(entries, platform):
 
 def web_pads(community, sdl, platform):
     """(vendor, product) -> (layout, name) for one platform, and how many
-    pairs had disagreeing entries, by the rule that settled them."""
+    pairs were left out because their entries disagree."""
     candidates = web_candidates(community, platform)
     for guid, candidate in web_candidates(sdl, platform).items():
         candidates.setdefault(guid, candidate)
     by_ids = {}
-    for bus, vendor, product, layout, name in candidates.values():
-        by_ids.setdefault((vendor, product), []).append((bus, layout, name))
+    for vendor, product, layout, name in candidates.values():
+        by_ids.setdefault((vendor, product), []).append((layout, name))
     pads = {}
-    decided = {"bus": 0, "majority": 0, "order": 0}
+    left_out = 0
     for ids, entries in sorted(by_ids.items()):
-        usb = [entry for entry in entries if entry[0] == USB_BUS] or entries
-        counts = {}
-        for _, layout, _ in usb:
-            counts[layout] = counts.get(layout, 0) + 1
-        most = max(counts.values())
-        chosen = next(entry for entry in usb if counts[entry[1]] == most)
-        pads[ids] = chosen[1], chosen[2]
-        if len({layout for _, layout, _ in entries}) > 1:
-            if len(counts) == 1:
-                decided["bus"] += 1
-            elif list(counts.values()).count(most) == 1:
-                decided["majority"] += 1
-            else:
-                decided["order"] += 1
-    return pads, decided
+        if len({layout for layout, _ in entries}) > 1:
+            left_out += 1
+            continue
+        pads[ids] = entries[0]
+    return pads, left_out
 
 
 def rust_layout(layout):
@@ -444,16 +432,14 @@ def write_web_tables(community, sdl, sources):
     tables = {}
     pool = {}
     for platform, (file_name, system) in WEB_TABLES.items():
-        pads, decided = web_pads(community, sdl, platform)
+        pads, left_out = web_pads(community, sdl, platform)
         tables[platform] = pads
         for layout, _ in pads.values():
             pool.setdefault(layout, len(pool))
         print(
             f"web {file_name}: {len(pads)} pads, "
             f"{len({layout for layout, _ in pads.values()})} distinct layouts, "
-            f"{sum(decided.values())} vendor:product pairs with disagreeing entries "
-            f"(settled by bus {decided['bus']}, majority {decided['majority']}, "
-            f"source order {decided['order']})"
+            f"{left_out} vendor:product pairs left out because their entries disagree"
         )
     WEB_OUT_DIR.mkdir(parents=True, exist_ok=True)
     used = sorted({

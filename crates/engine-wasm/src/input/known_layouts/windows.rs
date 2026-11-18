@@ -9,875 +9,874 @@
 
 use super::KnownPad;
 
-pub(super) static PADS: [KnownPad; 870] = [
-    KnownPad { vendor: 0x0010, product: 0x0082, layout: 117 }, // Akishop Customs PS360
-    KnownPad { vendor: 0x0012, product: 0x00e5, layout: 284 }, // Elecom JC-U909Z
-    KnownPad { vendor: 0x0012, product: 0x5010, layout: 285 }, // Elecom JC-U911
-    KnownPad { vendor: 0x0079, product: 0x0002, layout: 286 }, // King PS3 Controller
-    KnownPad { vendor: 0x0079, product: 0x0007, layout: 286 }, // Betop Controller
-    KnownPad { vendor: 0x0079, product: 0x000a, layout: 286 }, // USB Controller
-    KnownPad { vendor: 0x0079, product: 0x0011, layout: 221 }, // Retro Controller
-    KnownPad { vendor: 0x0079, product: 0x0016, layout: 27 }, // Retro Fighters D6
-    KnownPad { vendor: 0x0079, product: 0x0122, layout: 75 }, // PC Controller
-    KnownPad { vendor: 0x0079, product: 0x0126, layout: 287 }, // TGZ Controller
-    KnownPad { vendor: 0x0079, product: 0x1800, layout: 10 }, // Mayflash Wii U Pro Adapter
-    KnownPad { vendor: 0x0079, product: 0x1803, layout: 11 }, // Mayflash Wii DolphinBar
-    KnownPad { vendor: 0x0079, product: 0x1804, layout: 288 }, // Super Famicom Controller
-    KnownPad { vendor: 0x0079, product: 0x181a, layout: 10 }, // Venom PS4 Arcade Joystick
-    KnownPad { vendor: 0x0079, product: 0x181b, layout: 31 }, // Venom PS4 Arcade Joystick
-    KnownPad { vendor: 0x0079, product: 0x181c, layout: 289 }, // TGZ Controller
-    KnownPad { vendor: 0x0079, product: 0x1824, layout: 290 }, // Mega Drive Controller
-    KnownPad { vendor: 0x0079, product: 0x1830, layout: 14 }, // Mayflash F300 Arcade Joystick
-    KnownPad { vendor: 0x0079, product: 0x1843, layout: 291 }, // Mayflash GameCube Adapter
-    KnownPad { vendor: 0x0079, product: 0x1844, layout: 292 }, // Mayflash GameCube Controller
-    KnownPad { vendor: 0x0079, product: 0x1845, layout: 15 }, // NEXiLUX GameCube Adapter
-    KnownPad { vendor: 0x0079, product: 0x1846, layout: 15 }, // GameCube Adapter
-    KnownPad { vendor: 0x0079, product: 0x1847, layout: 16 }, // GameCube Controller
-    KnownPad { vendor: 0x0079, product: 0x184f, layout: 289 }, // ZDT Android Controller
-    KnownPad { vendor: 0x0079, product: 0x1879, layout: 293 }, // Mayflash N64 Adapter
-    KnownPad { vendor: 0x0079, product: 0x188f, layout: 294 }, // Rapoo Gamepad
-    KnownPad { vendor: 0x0079, product: 0x18ae, layout: 295 }, // Mega Drive Controller
-    KnownPad { vendor: 0x0079, product: 0x18d2, layout: 75 }, // Mayflash Magic NS
-    KnownPad { vendor: 0x0079, product: 0x18d4, layout: 39 }, // GPD Win
-    KnownPad { vendor: 0x0079, product: 0x954e, layout: 296 }, // Hyperkin N64 Adapter
-    KnownPad { vendor: 0x009f, product: 0xbbad, layout: 297 }, // MaxJoypad Virtual Controller
-    KnownPad { vendor: 0x00ff, product: 0x01cb, layout: 20 }, // Sony PlayStation Portable
-    KnownPad { vendor: 0x0111, product: 0x1419, layout: 298 }, // SteelSeries
-    KnownPad { vendor: 0x0111, product: 0x1431, layout: 289 }, // SteelSeries Stratus Duo
-    KnownPad { vendor: 0x0171, product: 0x0419, layout: 299 }, // Amazon Luna Controller
-    KnownPad { vendor: 0x018b, product: 0x0123, layout: 300 }, // Joytech JS-112
-    KnownPad { vendor: 0x0314, product: 0x1809, layout: 160 }, // SNES Controller
-    KnownPad { vendor: 0x03eb, product: 0x0000, layout: 301 }, // NeGcon Adapter
-    KnownPad { vendor: 0x03f0, product: 0x048d, layout: 302 }, // HyperX Clutch
-    KnownPad { vendor: 0x0403, product: 0x97c1, layout: 25 }, // Retrode Adapter
-    KnownPad { vendor: 0x040b, product: 0x6530, layout: 287 }, // USB Controller
-    KnownPad { vendor: 0x040b, product: 0x6533, layout: 26 }, // Competition Pro
-    KnownPad { vendor: 0x0411, product: 0x00c6, layout: 158 }, // FC801
-    KnownPad { vendor: 0x0428, product: 0x4001, layout: 303 }, // Gravis GamePad Pro
-    KnownPad { vendor: 0x044f, product: 0x0f07, layout: 304 }, // Dual Power
-    KnownPad { vendor: 0x044f, product: 0xb10a, layout: 305 }, // T16000M
-    KnownPad { vendor: 0x044f, product: 0xb300, layout: 28 }, // Thrustmaster Firestorm Dual Power
-    KnownPad { vendor: 0x044f, product: 0xb304, layout: 30 }, // Thrustmaster Firestorm Dual Power
-    KnownPad { vendor: 0x044f, product: 0xb312, layout: 30 }, // Dual Power 3
-    KnownPad { vendor: 0x044f, product: 0xb315, layout: 30 }, // Thrustmaster Dual Analog 4
-    KnownPad { vendor: 0x044f, product: 0xb320, layout: 30 }, // Dual Trigger
-    KnownPad { vendor: 0x044f, product: 0xb323, layout: 31 }, // Thrustmaster Dual Trigger PlayStation Controller
-    KnownPad { vendor: 0x044f, product: 0xb326, layout: 39 }, // GP XID
-    KnownPad { vendor: 0x044f, product: 0xb328, layout: 31 }, // Score A
-    KnownPad { vendor: 0x044f, product: 0xb687, layout: 306 }, // TWCS Throttle
-    KnownPad { vendor: 0x044f, product: 0xd001, layout: 30 }, // Rumble Force
-    KnownPad { vendor: 0x044f, product: 0xd003, layout: 307 }, // Thrustmaster Run N Drive PlayStation Controller
-    KnownPad { vendor: 0x044f, product: 0xd007, layout: 10 }, // TMini
-    KnownPad { vendor: 0x044f, product: 0xd008, layout: 308 }, // Thrustmaster Run N Drive PlayStation Controller
-    KnownPad { vendor: 0x044f, product: 0xd009, layout: 10 }, // Thrustmaster Run N Drive PlayStation Controller
-    KnownPad { vendor: 0x044f, product: 0xd00e, layout: 12 }, // Thrustmaster eSwap Pro Controller
-    KnownPad { vendor: 0x0458, product: 0x100a, layout: 309 }, // Trust Sight Fighter
-    KnownPad { vendor: 0x045e, product: 0x0003, layout: 310 }, // Microsoft SideWinder
-    KnownPad { vendor: 0x045e, product: 0x0007, layout: 311 }, // Microsoft SideWinder
-    KnownPad { vendor: 0x045e, product: 0x000e, layout: 312 }, // Microsoft SideWinder Freestyle Pro
-    KnownPad { vendor: 0x045e, product: 0x0027, layout: 35 }, // Microsoft SideWinder Plug and Play
-    KnownPad { vendor: 0x045e, product: 0x0028, layout: 36 }, // Microsoft Dual Strike
-    KnownPad { vendor: 0x045e, product: 0x0202, layout: 313 }, // Xbox Controller
-    KnownPad { vendor: 0x045e, product: 0x0285, layout: 314 }, // Xbox Controller
-    KnownPad { vendor: 0x045e, product: 0x0287, layout: 315 }, // Xbox Controller
-    KnownPad { vendor: 0x045e, product: 0x0289, layout: 316 }, // Xbox Controller
-    KnownPad { vendor: 0x045e, product: 0x028e, layout: 317 }, // Xbox 360 Controller
-    KnownPad { vendor: 0x045e, product: 0x0291, layout: 39 }, // Xbox 360 Controller
-    KnownPad { vendor: 0x045e, product: 0x02a1, layout: 317 }, // Xbox 360 Receiver
-    KnownPad { vendor: 0x045e, product: 0x02d1, layout: 39 }, // Xbox One Controller
-    KnownPad { vendor: 0x045e, product: 0x02dd, layout: 39 }, // Xbox One Controller
-    KnownPad { vendor: 0x045e, product: 0x02e0, layout: 39 }, // Xbox One Controller
-    KnownPad { vendor: 0x045e, product: 0x02e3, layout: 39 }, // Xbox One Controller
-    KnownPad { vendor: 0x045e, product: 0x02ea, layout: 317 }, // Xbox One Controller
-    KnownPad { vendor: 0x045e, product: 0x02fd, layout: 39 }, // Xbox One Controller
-    KnownPad { vendor: 0x045e, product: 0x02ff, layout: 39 }, // Xbox One Controller
-    KnownPad { vendor: 0x045e, product: 0x0719, layout: 39 }, // Xbox 360 Controller
-    KnownPad { vendor: 0x045e, product: 0x0b0a, layout: 317 }, // Xbox Adaptive Controller
-    KnownPad { vendor: 0x045e, product: 0x0b0c, layout: 39 }, // Xbox One Controller
-    KnownPad { vendor: 0x045e, product: 0x0b13, layout: 39 }, // Xbox Series Controller
-    KnownPad { vendor: 0x046d, product: 0xc209, layout: 318 }, // Logitech WingMan
-    KnownPad { vendor: 0x046d, product: 0xc20a, layout: 43 }, // Logitech WingMan RumblePad
-    KnownPad { vendor: 0x046d, product: 0xc20b, layout: 319 }, // Logitech WingMan Action Pad
-    KnownPad { vendor: 0x046d, product: 0xc211, layout: 320 }, // Logitech WingMan Cordless
-    KnownPad { vendor: 0x046d, product: 0xc216, layout: 10 }, // Logitech Dual Action
-    KnownPad { vendor: 0x046d, product: 0xc218, layout: 10 }, // Logitech F510
-    KnownPad { vendor: 0x046d, product: 0xc219, layout: 10 }, // Logitech F710
-    KnownPad { vendor: 0x046d, product: 0xc21a, layout: 27 }, // Logitech Precision
-    KnownPad { vendor: 0x046d, product: 0xc21d, layout: 39 }, // Logitech F310
-    KnownPad { vendor: 0x046d, product: 0xc21e, layout: 314 }, // Logitech F510
-    KnownPad { vendor: 0x046d, product: 0xc21f, layout: 314 }, // Logitech F710
-    KnownPad { vendor: 0x046d, product: 0xc242, layout: 314 }, // ChillStream
-    KnownPad { vendor: 0x046d, product: 0xca84, layout: 313 }, // Precision
-    KnownPad { vendor: 0x046d, product: 0xca88, layout: 313 }, // Thunderpad
-    KnownPad { vendor: 0x046d, product: 0xcad1, layout: 10 }, // Logitech ChillStream
-    KnownPad { vendor: 0x046d, product: 0xcad2, layout: 10 }, // Logitech Cordless Precision
-    KnownPad { vendor: 0x047d, product: 0x4003, layout: 321 }, // Xterminator Digital Gamepad
-    KnownPad { vendor: 0x047d, product: 0x4005, layout: 27 }, // Gravis Eliminator Pro
-    KnownPad { vendor: 0x047d, product: 0x4006, layout: 45 }, // Eliminator AfterShock
-    KnownPad { vendor: 0x047d, product: 0x4008, layout: 322 }, // Gravis Destroyer Tilt
-    KnownPad { vendor: 0x04b4, product: 0x010a, layout: 47 }, // Sega Saturn Controller
-    KnownPad { vendor: 0x04b4, product: 0x2410, layout: 323 }, // Flydigi Apex
-    KnownPad { vendor: 0x04b4, product: 0x2411, layout: 324 }, // Flydigi Vader 2
-    KnownPad { vendor: 0x04b4, product: 0x2412, layout: 325 }, // Flydigi Vader 2
-    KnownPad { vendor: 0x04b4, product: 0xc681, layout: 287 }, // USB Controller
-    KnownPad { vendor: 0x04d8, product: 0xe686, layout: 326 }, // Sega Multi Controller
-    KnownPad { vendor: 0x04d9, product: 0x0002, layout: 51 }, // TwinShock PS2 Controller
-    KnownPad { vendor: 0x04d9, product: 0x0f16, layout: 51 }, // Sony PlayStation Adapter
-    KnownPad { vendor: 0x04e8, product: 0xa000, layout: 327 }, // Samsung EIGP20
-    KnownPad { vendor: 0x04fc, product: 0x5002, layout: 311 }, // Easy Grip
-    KnownPad { vendor: 0x0500, product: 0x9b28, layout: 328 }, // Sega Saturn Adapter
-    KnownPad { vendor: 0x0502, product: 0x1309, layout: 329 }, // Anbernic RG P01
-    KnownPad { vendor: 0x050d, product: 0x0802, layout: 330 }, // Belkin Nostromo N40
-    KnownPad { vendor: 0x050d, product: 0x0803, layout: 53 }, // Belkin Nostromo N45
-    KnownPad { vendor: 0x054c, product: 0x0268, layout: 331 }, // PS3 Controller
-    KnownPad { vendor: 0x054c, product: 0x05c4, layout: 12 }, // PS4 Controller
-    KnownPad { vendor: 0x054c, product: 0x05c5, layout: 12 }, // CronusMax Adapter
-    KnownPad { vendor: 0x054c, product: 0x09cc, layout: 12 }, // PS4 Controller
-    KnownPad { vendor: 0x054c, product: 0x0ba0, layout: 12 }, // PS4 Controller
-    KnownPad { vendor: 0x054c, product: 0x0cda, layout: 56 }, // Sony PlayStation Classic Controller
-    KnownPad { vendor: 0x054c, product: 0x0ce6, layout: 12 }, // PS5 Controller
-    KnownPad { vendor: 0x054c, product: 0x0df2, layout: 12 }, // PS5 Controller
-    KnownPad { vendor: 0x054c, product: 0x0e5f, layout: 12 }, // PS5 Access Controller
-    KnownPad { vendor: 0x054c, product: 0x1337, layout: 57 }, // Sony PlayStation Vita
-    KnownPad { vendor: 0x056e, product: 0x2003, layout: 58 }, // Elecom U3613M
-    KnownPad { vendor: 0x056e, product: 0x2005, layout: 58 }, // Elecom P301U PlayStation Adapter
-    KnownPad { vendor: 0x056e, product: 0x2007, layout: 11 }, // Elecom W01U
-    KnownPad { vendor: 0x056e, product: 0x200a, layout: 332 }, // Elecom DUX60 MMO
-    KnownPad { vendor: 0x056e, product: 0x200e, layout: 58 }, // Elecom U3912T
-    KnownPad { vendor: 0x056e, product: 0x200f, layout: 58 }, // Elecom U4013S
-    KnownPad { vendor: 0x056e, product: 0x2010, layout: 79 }, // Elecom U4113S
-    KnownPad { vendor: 0x056e, product: 0x2013, layout: 10 }, // Elecom U4113
-    KnownPad { vendor: 0x057e, product: 0x0330, layout: 333 }, // Wii U Pro
-    KnownPad { vendor: 0x057e, product: 0x2006, layout: 62 }, // Nintendo Switch Joy-Con (L)
-    KnownPad { vendor: 0x057e, product: 0x2007, layout: 63 }, // Nintendo Switch Joy-Con (R)
-    KnownPad { vendor: 0x057e, product: 0x2009, layout: 8 }, // Nintendo Switch Pro Controller
-    KnownPad { vendor: 0x057e, product: 0x2017, layout: 237 }, // NSO SNES Controller
-    KnownPad { vendor: 0x057e, product: 0x2019, layout: 334 }, // NSO N64 Controller
-    KnownPad { vendor: 0x057e, product: 0x2069, layout: 69 }, // Nintendo Switch 2 Pro Controller
-    KnownPad { vendor: 0x057e, product: 0x2073, layout: 70 }, // NSO GameCube Controller
-    KnownPad { vendor: 0x0583, product: 0x2050, layout: 71 }, // PSX
-    KnownPad { vendor: 0x0583, product: 0x2060, layout: 335 }, // Retro Controller
-    KnownPad { vendor: 0x0583, product: 0x2061, layout: 336 }, // Sanwa Smart Grip II
-    KnownPad { vendor: 0x0583, product: 0x3051, layout: 337 }, // InterAct ActionPad
-    KnownPad { vendor: 0x0583, product: 0x3070, layout: 338 }, // Rockfire Space Ranger
-    KnownPad { vendor: 0x0583, product: 0x5200, layout: 337 }, // Rockfire CosmoVoyager
-    KnownPad { vendor: 0x0583, product: 0x6001, layout: 339 }, // Arcade
-    KnownPad { vendor: 0x0583, product: 0x6009, layout: 340 }, // Revenger
-    KnownPad { vendor: 0x0583, product: 0xa000, layout: 73 }, // Rockfire MaxFire G08XU
-    KnownPad { vendor: 0x0583, product: 0xa009, layout: 8 }, // Genius
-    KnownPad { vendor: 0x0583, product: 0xb031, layout: 8 }, // Genius Maxfire Blaze 3
-    KnownPad { vendor: 0x05a0, product: 0x3232, layout: 341 }, // 8BitDo Zero
-    KnownPad { vendor: 0x05ac, product: 0x022c, layout: 342 }, // Ipega Controller
-    KnownPad { vendor: 0x05ac, product: 0x022d, layout: 323 }, // GameSir G4
-    KnownPad { vendor: 0x05ac, product: 0x033d, layout: 289 }, // GameSir G3
-    KnownPad { vendor: 0x05ac, product: 0x044d, layout: 289 }, // GameSir G4
-    KnownPad { vendor: 0x05ac, product: 0x055b, layout: 75 }, // GameSir G3w
-    KnownPad { vendor: 0x05ac, product: 0x056b, layout: 323 }, // GT2a
-    KnownPad { vendor: 0x05ac, product: 0x057a, layout: 343 }, // Gamesir G5
-    KnownPad { vendor: 0x05ac, product: 0x061a, layout: 289 }, // GameSir T3 2.02
-    KnownPad { vendor: 0x05b8, product: 0x1002, layout: 75 }, // Trust Gamepad
-    KnownPad { vendor: 0x05b8, product: 0x1004, layout: 344 }, // Elecom Gamepad
-    KnownPad { vendor: 0x05b8, product: 0x1006, layout: 344 }, // Elecom Gamepad
-    KnownPad { vendor: 0x05e3, product: 0x0596, layout: 78 }, // Sony PlayStation Adapter
-    KnownPad { vendor: 0x05ef, product: 0x0003, layout: 79 }, // InterAct AxisPad
-    KnownPad { vendor: 0x05fd, product: 0x0239, layout: 345 }, // InterAct Hammerhead
-    KnownPad { vendor: 0x05fd, product: 0x0253, layout: 346 }, // InterAct ProPad
-    KnownPad { vendor: 0x05fd, product: 0x262a, layout: 347 }, // InterAct Hammerhead FX
-    KnownPad { vendor: 0x05fd, product: 0x262f, layout: 348 }, // InterAct Hammerhead FX
-    KnownPad { vendor: 0x05fd, product: 0x3000, layout: 81 }, // Interact GoPad
-    KnownPad { vendor: 0x05fd, product: 0x3002, layout: 349 }, // InterAct AxisPad
-    KnownPad { vendor: 0x062a, product: 0x0020, layout: 350 }, // Xbox Controller
-    KnownPad { vendor: 0x062a, product: 0x2410, layout: 351 }, // Matricom
-    KnownPad { vendor: 0x0662, product: 0x70d5, layout: 352 }, // PowerA PS3 Controller
-    KnownPad { vendor: 0x0663, product: 0x0102, layout: 353 }, // Sanwa Virtua Grip
-    KnownPad { vendor: 0x06a3, product: 0x0107, layout: 82 }, // Saitek P220
-    KnownPad { vendor: 0x06a3, product: 0x0109, layout: 354 }, // Saitek P880
-    KnownPad { vendor: 0x06a3, product: 0x040b, layout: 152 }, // Saitek P990
-    KnownPad { vendor: 0x06a3, product: 0x040c, layout: 355 }, // Saitek P2900
-    KnownPad { vendor: 0x06a3, product: 0x0621, layout: 89 }, // Saitek PS1000 PlayStation Controller
-    KnownPad { vendor: 0x06a3, product: 0x5f0d, layout: 87 }, // Saitek P2600
-    KnownPad { vendor: 0x06a3, product: 0xf518, layout: 356 }, // Saitek P3200
-    KnownPad { vendor: 0x06a3, product: 0xf51a, layout: 356 }, // Saitek Cyborg
-    KnownPad { vendor: 0x06a3, product: 0xf620, layout: 89 }, // Saitek PS2700 PlayStation Controller
-    KnownPad { vendor: 0x06a3, product: 0xf622, layout: 90 }, // Cyborg V.3 Rumble
-    KnownPad { vendor: 0x06a3, product: 0xf623, layout: 89 }, // Saitek Cyborg
-    KnownPad { vendor: 0x06a3, product: 0xff0c, layout: 357 }, // Saitek P2500 Force Rumble
-    KnownPad { vendor: 0x06a3, product: 0xff0d, layout: 358 }, // Saitek P2600
-    KnownPad { vendor: 0x06d6, product: 0x002a, layout: 359 }, // Trust 850F
-    KnownPad { vendor: 0x06f7, product: 0x0001, layout: 92 }, // N64 Adaptoid
-    KnownPad { vendor: 0x06f8, product: 0xa300, layout: 360 }, // DA Leader
-    KnownPad { vendor: 0x06f8, product: 0xa301, layout: 361 }, // Firestorm
-    KnownPad { vendor: 0x0738, product: 0x2217, layout: 362 }, // Speedlink Competition Pro
-    KnownPad { vendor: 0x0738, product: 0x3180, layout: 12 }, // Mad Catz FightStick Alpha PS3
-    KnownPad { vendor: 0x0738, product: 0x3187, layout: 94 }, // Mad Catz PlayStation Fightstick
-    KnownPad { vendor: 0x0738, product: 0x3250, layout: 10 }, // Mad Catz Fightpad Pro PS3
-    KnownPad { vendor: 0x0738, product: 0x3282, layout: 94 }, // Mad Catz PlayStation Brawlpad
-    KnownPad { vendor: 0x0738, product: 0x3285, layout: 94 }, // Mad Catz Arcade Fightstick TE S PS3
-    KnownPad { vendor: 0x0738, product: 0x3384, layout: 10 }, // Mad Catz Fightstick TE S PS3
-    KnownPad { vendor: 0x0738, product: 0x3480, layout: 94 }, // Mad Catz TE2 PS3 Fightstick
-    KnownPad { vendor: 0x0738, product: 0x3481, layout: 363 }, // Mad Catz Fightstick TE2 PS3
-    KnownPad { vendor: 0x0738, product: 0x4426, layout: 364 }, // Xbox 360 Controller
-    KnownPad { vendor: 0x0738, product: 0x4516, layout: 313 }, // Xbox Controller
-    KnownPad { vendor: 0x0738, product: 0x4520, layout: 31 }, // Xbox 360 Controller
-    KnownPad { vendor: 0x0738, product: 0x4526, layout: 365 }, // Xbox Controller
-    KnownPad { vendor: 0x0738, product: 0x4536, layout: 313 }, // Xbox Controller
-    KnownPad { vendor: 0x0738, product: 0x4556, layout: 39 }, // Lynx
-    KnownPad { vendor: 0x0738, product: 0x4586, layout: 39 }, // Xbox Controller
-    KnownPad { vendor: 0x0738, product: 0x4716, layout: 39 }, // Xbox 360 Controller
-    KnownPad { vendor: 0x0738, product: 0x4718, layout: 366 }, // Mad Catz Street Fighter 4 Xbox 360 FightStick
-    KnownPad { vendor: 0x0738, product: 0x4726, layout: 365 }, // Xbox 360 Controller
-    KnownPad { vendor: 0x0738, product: 0x4728, layout: 367 }, // Xbox 360 Fightpad
-    KnownPad { vendor: 0x0738, product: 0x4736, layout: 368 }, // Xbox 360 Controller
-    KnownPad { vendor: 0x0738, product: 0x4738, layout: 369 }, // Street Fighter Fightstick TE
-    KnownPad { vendor: 0x0738, product: 0x5262, layout: 356 }, // Mad Catz Micro CTRLR
-    KnownPad { vendor: 0x0738, product: 0x5263, layout: 31 }, // Mad Catz CTRLR
-    KnownPad { vendor: 0x0738, product: 0x5266, layout: 356 }, // Mad Catz CTRLR
-    KnownPad { vendor: 0x0738, product: 0x8180, layout: 370 }, // Mad Catz SFV Arcade Fightstick Alpha PS4
-    KnownPad { vendor: 0x0738, product: 0x8250, layout: 12 }, // Mad Catz Fightpad Pro PS4
-    KnownPad { vendor: 0x0738, product: 0x8263, layout: 10 }, // MLG PS3 Controller
-    KnownPad { vendor: 0x0738, product: 0x8384, layout: 12 }, // Mad Catz Fightstick TE S PS4
-    KnownPad { vendor: 0x0738, product: 0x8480, layout: 96 }, // Mad Catz TE2 PS4 Fightstick
-    KnownPad { vendor: 0x0738, product: 0x8481, layout: 371 }, // Mad Catz Fightstick TE2 PS4
-    KnownPad { vendor: 0x0738, product: 0x8818, layout: 372 }, // Mad Catz SFIV Fightstick PS3
-    KnownPad { vendor: 0x0738, product: 0x8838, layout: 94 }, // Mad Catz Arcade Fightstick TE S Plus PS3
-    KnownPad { vendor: 0x0738, product: 0xa856, layout: 10 }, // Mad Catz PS3 Controller
-    KnownPad { vendor: 0x0738, product: 0xb726, layout: 39 }, // Xbox 360 Controller
-    KnownPad { vendor: 0x0738, product: 0xb738, layout: 366 }, // Mad Catz Fightstick TE
-    KnownPad { vendor: 0x0738, product: 0xbeef, layout: 373 }, // NEO SE
-    KnownPad { vendor: 0x0738, product: 0xcb02, layout: 374 }, // Cyborg
-    KnownPad { vendor: 0x073b, product: 0xa104, layout: 375 }, // SFX
-    KnownPad { vendor: 0x0773, product: 0x0104, layout: 178 }, // Sanwa PlayOnline Mobile
-    KnownPad { vendor: 0x0773, product: 0x0106, layout: 376 }, // Sega Saturn Controller
-    KnownPad { vendor: 0x07b5, product: 0x0213, layout: 377 }, // Firestorm D3
-    KnownPad { vendor: 0x07b5, product: 0x0312, layout: 99 }, // Techmobility X6-38V
-    KnownPad { vendor: 0x07b5, product: 0x0314, layout: 378 }, // Impact Black
-    KnownPad { vendor: 0x07b5, product: 0x0315, layout: 379 }, // USB Controller
-    KnownPad { vendor: 0x07b5, product: 0x9903, layout: 380 }, // Firestorm 2
-    KnownPad { vendor: 0x0810, product: 0x0001, layout: 51 }, // PS1 Controller
-    KnownPad { vendor: 0x0810, product: 0x0003, layout: 381 }, // PS2 Controller
-    KnownPad { vendor: 0x0810, product: 0xe101, layout: 382 }, // Havit HV G60
-    KnownPad { vendor: 0x0810, product: 0xe501, layout: 101 }, // NEXT SNES Controller
-    KnownPad { vendor: 0x081f, product: 0xe401, layout: 9 }, // Super Famicom Controller
-    KnownPad { vendor: 0x0838, product: 0x8918, layout: 383 }, // AtGames Legends Gamer Pro
-    KnownPad { vendor: 0x0925, product: 0x0005, layout: 384 }, // PS3 Controller
-    KnownPad { vendor: 0x0925, product: 0x03e8, layout: 102 }, // Mayflash Wii Classic Adapter
-    KnownPad { vendor: 0x0925, product: 0x1700, layout: 385 }, // Joypad Adapter
-    KnownPad { vendor: 0x0925, product: 0x1801, layout: 78 }, // PS3 Controller
-    KnownPad { vendor: 0x0925, product: 0x1802, layout: 78 }, // Elecom PlayStation Adapter
-    KnownPad { vendor: 0x0925, product: 0x2801, layout: 386 }, // Mayflash Arcade Stick
-    KnownPad { vendor: 0x0925, product: 0x8800, layout: 78 }, // PS2 Controller
-    KnownPad { vendor: 0x0925, product: 0x8866, layout: 78 }, // MP-8866 Super Dual Box
-    KnownPad { vendor: 0x0925, product: 0x8868, layout: 387 }, // PS2 Controller
-    KnownPad { vendor: 0x0925, product: 0x8888, layout: 78 }, // PS2 Controller
-    KnownPad { vendor: 0x0926, product: 0x2526, layout: 388 }, // GameCube Controller
-    KnownPad { vendor: 0x0926, product: 0x8888, layout: 389 }, // Cyber Gadget GameCube Controller
-    KnownPad { vendor: 0x0955, product: 0x7210, layout: 390 }, // NVIDIA Shield
-    KnownPad { vendor: 0x0955, product: 0x7214, layout: 391 }, // NVIDIA Controller
-    KnownPad { vendor: 0x0955, product: 0xb400, layout: 317 }, // NVIDIA Virtual
-    KnownPad { vendor: 0x0a12, product: 0x0001, layout: 323 }, // PS3 Controller
-    KnownPad { vendor: 0x0a5c, product: 0x8502, layout: 392 }, // iDroidCon
-    KnownPad { vendor: 0x0ae4, product: 0x0702, layout: 393 }, // Taito Egret II Mini Controller
-    KnownPad { vendor: 0x0ae4, product: 0x0703, layout: 107 }, // Taito Egret II Mini Control Panel
-    KnownPad { vendor: 0x0b05, product: 0x18e3, layout: 394 }, // ROG Chakram
-    KnownPad { vendor: 0x0b05, product: 0x18e5, layout: 394 }, // ROG Chakram
-    KnownPad { vendor: 0x0b05, product: 0x1958, layout: 394 }, // ROG Chakram Core
-    KnownPad { vendor: 0x0b05, product: 0x1a18, layout: 394 }, // ROG Chakram X
-    KnownPad { vendor: 0x0b05, product: 0x1a1a, layout: 394 }, // ROG Chakram X
-    KnownPad { vendor: 0x0b05, product: 0x1a1c, layout: 394 }, // ROG Chakram X
-    KnownPad { vendor: 0x0b05, product: 0x4500, layout: 108 }, // Nexus
-    KnownPad { vendor: 0x0b05, product: 0x7905, layout: 289 }, // ASUS ROG Kunai 3
-    KnownPad { vendor: 0x0b05, product: 0x7906, layout: 289 }, // ASUS ROG Kunai 3
-    KnownPad { vendor: 0x0b43, product: 0x0003, layout: 395 }, // EMS Production PS2 Adapter
-    KnownPad { vendor: 0x0b43, product: 0x0005, layout: 396 }, // GameCube Controller
-    KnownPad { vendor: 0x0b49, product: 0x0644, layout: 311 }, // ASCII Seamic Controller
-    KnownPad { vendor: 0x0c12, product: 0x0005, layout: 397 }, // Zeroplus Adapter
-    KnownPad { vendor: 0x0c12, product: 0x0708, layout: 12 }, // PS4 Controller
-    KnownPad { vendor: 0x0c12, product: 0x0713, layout: 12 }, // PS3 Controller
-    KnownPad { vendor: 0x0c12, product: 0x0c31, layout: 398 }, // Brook Super Converter
-    KnownPad { vendor: 0x0c12, product: 0x0e10, layout: 12 }, // Armor 3
-    KnownPad { vendor: 0x0c12, product: 0x0e11, layout: 12 }, // Pro5
-    KnownPad { vendor: 0x0c12, product: 0x0e13, layout: 12 }, // PS4 Controller
-    KnownPad { vendor: 0x0c12, product: 0x0e15, layout: 12 }, // PS4 Controller
-    KnownPad { vendor: 0x0c12, product: 0x0e16, layout: 12 }, // Steel Play Metaltech PS4 Controller
-    KnownPad { vendor: 0x0c12, product: 0x0e18, layout: 12 }, // PS4 Controller
-    KnownPad { vendor: 0x0c12, product: 0x0e1e, layout: 12 }, // PS4 Controller
-    KnownPad { vendor: 0x0c12, product: 0x0e20, layout: 10 }, // Brook Mars PS4 Controller
-    KnownPad { vendor: 0x0c12, product: 0x0e21, layout: 10 }, // Brook Mars PS4 Controller
-    KnownPad { vendor: 0x0c12, product: 0x0ef1, layout: 399 }, // Brook PS2 Adapter
-    KnownPad { vendor: 0x0c12, product: 0x0ef6, layout: 400 }, // P4 Gamepad
-    KnownPad { vendor: 0x0c12, product: 0x0ef7, layout: 12 }, // PS4 Controller
-    KnownPad { vendor: 0x0c12, product: 0x0ef9, layout: 12 }, // PS3 Controller
-    KnownPad { vendor: 0x0c12, product: 0x1cf2, layout: 12 }, // PS4 Controller
-    KnownPad { vendor: 0x0c12, product: 0x1cf3, layout: 12 }, // PS4 Controller
-    KnownPad { vendor: 0x0c12, product: 0x1cf4, layout: 12 }, // PS4 Controller
-    KnownPad { vendor: 0x0c12, product: 0x1cf5, layout: 12 }, // PS4 Controller
-    KnownPad { vendor: 0x0c12, product: 0x1cf6, layout: 12 }, // Elite
-    KnownPad { vendor: 0x0c12, product: 0x1e10, layout: 12 }, // Zeroplus P4 Gamepad
-    KnownPad { vendor: 0x0c12, product: 0x1e11, layout: 12 }, // PS4 Controller
-    KnownPad { vendor: 0x0c12, product: 0x1e12, layout: 12 }, // PS4 Controller
-    KnownPad { vendor: 0x0c12, product: 0x1e18, layout: 12 }, // PS4 Controller
-    KnownPad { vendor: 0x0c12, product: 0x1e19, layout: 12 }, // PS4 Controller
-    KnownPad { vendor: 0x0c12, product: 0x1e1c, layout: 12 }, // SnakeByte 4S PS4 Controller
-    KnownPad { vendor: 0x0c12, product: 0x57a8, layout: 12 }, // Gator Claw
-    KnownPad { vendor: 0x0c12, product: 0x57a9, layout: 12 }, // PS4 Controller
-    KnownPad { vendor: 0x0c12, product: 0x57aa, layout: 12 }, // PS4 Controller
-    KnownPad { vendor: 0x0c12, product: 0x57ab, layout: 12 }, // Warrior Joypad JS083
-    KnownPad { vendor: 0x0c12, product: 0x8802, layout: 401 }, // Nyko Airflo Xbox Controller
-    KnownPad { vendor: 0x0c12, product: 0x880a, layout: 402 }, // Xbox Controller
-    KnownPad { vendor: 0x0c12, product: 0x8810, layout: 403 }, // Xbox Controller
-    KnownPad { vendor: 0x0c12, product: 0xf11c, layout: 12 }, // PS3 Controller
-    KnownPad { vendor: 0x0c45, product: 0x4320, layout: 8 }, // Xeox SL6556BK
-    KnownPad { vendor: 0x0ca3, product: 0x0024, layout: 404 }, // Sega Mega Drive Mini 6B Controller
-    KnownPad { vendor: 0x0ca3, product: 0x0025, layout: 112 }, // Sega Genesis Mini 3B Controller
-    KnownPad { vendor: 0x0ca3, product: 0x0027, layout: 248 }, // Astro City Mini
-    KnownPad { vendor: 0x0ca3, product: 0x0028, layout: 249 }, // Astro City Mini
-    KnownPad { vendor: 0x0d28, product: 0x0202, layout: 405 }, // Miller Lite Cantroller
-    KnownPad { vendor: 0x0d9d, product: 0x3011, layout: 406 }, // Sanwa PlayStation Adapter
-    KnownPad { vendor: 0x0d9d, product: 0x3013, layout: 406 }, // PS2 Controller
-    KnownPad { vendor: 0x0e12, product: 0x0c12, layout: 12 }, // PS4 Controller
-    KnownPad { vendor: 0x0e16, product: 0x0c12, layout: 12 }, // PS4 Controller
-    KnownPad { vendor: 0x0e19, product: 0x1001, layout: 115 }, // Aquaplus Piece
-    KnownPad { vendor: 0x0e4c, product: 0x3510, layout: 401 }, // Gamester
-    KnownPad { vendor: 0x0e6a, product: 0x4011, layout: 116 }, // Atari CX Controller
-    KnownPad { vendor: 0x0e6f, product: 0x0003, layout: 407 }, // XGear
-    KnownPad { vendor: 0x0e6f, product: 0x0109, layout: 117 }, // PDP PS3 Versus Fighting
-    KnownPad { vendor: 0x0e6f, product: 0x0111, layout: 10 }, // Afterglow PS3 Controller
-    KnownPad { vendor: 0x0e6f, product: 0x0113, layout: 39 }, // Afterglow Xbox Controller
-    KnownPad { vendor: 0x0e6f, product: 0x0114, layout: 10 }, // Afterglow PS3 Controller
-    KnownPad { vendor: 0x0e6f, product: 0x0119, layout: 10 }, // Afterglow PS3 Controller
-    KnownPad { vendor: 0x0e6f, product: 0x011a, layout: 10 }, // Afterglow PS3 Controller
-    KnownPad { vendor: 0x0e6f, product: 0x011e, layout: 10 }, // Rock Candy PS3 Controller
-    KnownPad { vendor: 0x0e6f, product: 0x011f, layout: 373 }, // Rock Candy
-    KnownPad { vendor: 0x0e6f, product: 0x0124, layout: 117 }, // Injustice Fightstick PS3 Controller
-    KnownPad { vendor: 0x0e6f, product: 0x0128, layout: 10 }, // Rock Candy PS3 Controller
-    KnownPad { vendor: 0x0e6f, product: 0x012f, layout: 10 }, // Rock Candy PS3 Controller
-    KnownPad { vendor: 0x0e6f, product: 0x0130, layout: 10 }, // EA Sports PS3 Controller
-    KnownPad { vendor: 0x0e6f, product: 0x0132, layout: 10 }, // Battlefield 4 PS3 Controller
-    KnownPad { vendor: 0x0e6f, product: 0x0139, layout: 39 }, // Afterglow Xbox Controller
-    KnownPad { vendor: 0x0e6f, product: 0x0146, layout: 39 }, // Rock Candy
-    KnownPad { vendor: 0x0e6f, product: 0x0164, layout: 408 }, // BF One
-    KnownPad { vendor: 0x0e6f, product: 0x0180, layout: 10 }, // Faceoff Pro Nintendo Switch Controller
-    KnownPad { vendor: 0x0e6f, product: 0x0181, layout: 10 }, // Faceoff Deluxe Pro Nintendo Switch Controller
-    KnownPad { vendor: 0x0e6f, product: 0x0184, layout: 10 }, // Faceoff Deluxe Nintendo Switch Controller
-    KnownPad { vendor: 0x0e6f, product: 0x0185, layout: 119 }, // PDP Fightpad Pro GameCube Controller
-    KnownPad { vendor: 0x0e6f, product: 0x0187, layout: 10 }, // Rock Candy Nintendo Switch Controller
-    KnownPad { vendor: 0x0e6f, product: 0x0188, layout: 10 }, // Afterglow Deluxe Nintendo Switch Controller
-    KnownPad { vendor: 0x0e6f, product: 0x0189, layout: 10 }, // PDP Realmz Nintendo Switch Controller
-    KnownPad { vendor: 0x0e6f, product: 0x0203, layout: 117 }, // Victrix PS4 Pro Fightstick
-    KnownPad { vendor: 0x0e6f, product: 0x0207, layout: 120 }, // Victrix PS4 Pro Fightstick
-    KnownPad { vendor: 0x0e6f, product: 0x0213, layout: 39 }, // Afterglow Xbox Controller
-    KnownPad { vendor: 0x0e6f, product: 0x0214, layout: 10 }, // Afterglow PS3 Controller
-    KnownPad { vendor: 0x0e6f, product: 0x02a8, layout: 39 }, // Xbox One Controller
-    KnownPad { vendor: 0x0e6f, product: 0x02c8, layout: 18 }, // Xbox One Controller
-    KnownPad { vendor: 0x0e6f, product: 0x0301, layout: 39 }, // Logic3
-    KnownPad { vendor: 0x0e6f, product: 0x0401, layout: 39 }, // Logic3
-    KnownPad { vendor: 0x0e6f, product: 0x0413, layout: 39 }, // Afterglow Xbox Controller
-    KnownPad { vendor: 0x0e6f, product: 0x1113, layout: 124 }, // Saffun Controller
-    KnownPad { vendor: 0x0e6f, product: 0x1314, layout: 10 }, // Afterglow Xbox Controller
-    KnownPad { vendor: 0x0e6f, product: 0x6302, layout: 10 }, // Afterglow PS3 Controller
-    KnownPad { vendor: 0x0e8f, product: 0x0003, layout: 287 }, // PS3 Controller
-    KnownPad { vendor: 0x0e8f, product: 0x0008, layout: 75 }, // Speedlink Strike FX
-    KnownPad { vendor: 0x0e8f, product: 0x0012, layout: 125 }, // Acme GA02
-    KnownPad { vendor: 0x0e8f, product: 0x0013, layout: 170 }, // Logic3
-    KnownPad { vendor: 0x0e8f, product: 0x0041, layout: 409 }, // PlaySega
-    KnownPad { vendor: 0x0e8f, product: 0x1006, layout: 410 }, // GreenAsia
-    KnownPad { vendor: 0x0e8f, product: 0x1009, layout: 126 }, // Sony DualShock 2
-    KnownPad { vendor: 0x0e8f, product: 0x1114, layout: 10 }, // Gamo2 Divaller
-    KnownPad { vendor: 0x0e8f, product: 0x3010, layout: 127 }, // Mayflash Saturn Adapter
-    KnownPad { vendor: 0x0e8f, product: 0x3013, layout: 411 }, // Mayflash N64 Adapter
-    KnownPad { vendor: 0x0e8f, product: 0x3075, layout: 412 }, // PS1 Controller
-    KnownPad { vendor: 0x0e8f, product: 0x310d, layout: 10 }, // Gamepad 3 Turbo
-    KnownPad { vendor: 0x0e8f, product: 0x310f, layout: 413 }, // EXEQ
-    KnownPad { vendor: 0x0e8f, product: 0x3114, layout: 10 }, // PS3 Controller
-    KnownPad { vendor: 0x0f00, product: 0x0001, layout: 414 }, // NES Controller
-    KnownPad { vendor: 0x0f0d, product: 0x0009, layout: 10 }, // Hori Pad 3 Turbo
-    KnownPad { vendor: 0x0f0d, product: 0x000a, layout: 415 }, // Hori DOA
-    KnownPad { vendor: 0x0f0d, product: 0x000c, layout: 365 }, // HEXT
-    KnownPad { vendor: 0x0f0d, product: 0x000d, layout: 401 }, // Hori Fightstick EX2
-    KnownPad { vendor: 0x0f0d, product: 0x0010, layout: 31 }, // Hori Fightstick
-    KnownPad { vendor: 0x0f0d, product: 0x0011, layout: 110 }, // Hori Real Arcade Pro 3
-    KnownPad { vendor: 0x0f0d, product: 0x0013, layout: 31 }, // Horipad 3W
-    KnownPad { vendor: 0x0f0d, product: 0x001b, layout: 415 }, // Hori Real Arcade Pro VX
-    KnownPad { vendor: 0x0f0d, product: 0x0021, layout: 31 }, // Hori Fightstick V3
-    KnownPad { vendor: 0x0f0d, product: 0x0022, layout: 94 }, // Hori Real Arcade Pro V3
-    KnownPad { vendor: 0x0f0d, product: 0x0025, layout: 117 }, // Hori Fighting Commander 3
-    KnownPad { vendor: 0x0f0d, product: 0x0026, layout: 31 }, // Hori Real Arcade Pro 3P
-    KnownPad { vendor: 0x0f0d, product: 0x0027, layout: 117 }, // Hori Fightstick V3
-    KnownPad { vendor: 0x0f0d, product: 0x002d, layout: 94 }, // Hori Fighting Commander 3 Pro
-    KnownPad { vendor: 0x0f0d, product: 0x0032, layout: 31 }, // Hori Fightstick 3W
-    KnownPad { vendor: 0x0f0d, product: 0x003d, layout: 416 }, // Hori Real Arcade Pro N3
-    KnownPad { vendor: 0x0f0d, product: 0x0040, layout: 417 }, // Hori Fightstick Mini 3
-    KnownPad { vendor: 0x0f0d, product: 0x0042, layout: 31 }, // Horipad A
-    KnownPad { vendor: 0x0f0d, product: 0x0049, layout: 10 }, // Hatsune Miku Sho PS3 Controller
-    KnownPad { vendor: 0x0f0d, product: 0x004b, layout: 31 }, // Hori Real Arcade Pro 3W
-    KnownPad { vendor: 0x0f0d, product: 0x004d, layout: 10 }, // Hori Pad A
-    KnownPad { vendor: 0x0f0d, product: 0x0051, layout: 31 }, // Hori Fighting Commander PS3
-    KnownPad { vendor: 0x0f0d, product: 0x0054, layout: 10 }, // Hori Pad 3
-    KnownPad { vendor: 0x0f0d, product: 0x0055, layout: 12 }, // Horipad 4 FPS
-    KnownPad { vendor: 0x0f0d, product: 0x005b, layout: 31 }, // Hori Real Arcade Pro V4
-    KnownPad { vendor: 0x0f0d, product: 0x005c, layout: 10 }, // Hori Real Arcade Pro V4
-    KnownPad { vendor: 0x0f0d, product: 0x005e, layout: 96 }, // Hori Fighting Commander 4 PS4
-    KnownPad { vendor: 0x0f0d, product: 0x005f, layout: 94 }, // Hori Fighting Commander 4 PS3
-    KnownPad { vendor: 0x0f0d, product: 0x0064, layout: 31 }, // Horipad 3TP
-    KnownPad { vendor: 0x0f0d, product: 0x0066, layout: 12 }, // Horipad 4 PS4
-    KnownPad { vendor: 0x0f0d, product: 0x0067, layout: 18 }, // Horipad One
-    KnownPad { vendor: 0x0f0d, product: 0x006a, layout: 12 }, // Hori Real Arcade Pro 4
-    KnownPad { vendor: 0x0f0d, product: 0x006b, layout: 10 }, // Hori Real Arcade Pro 4
-    KnownPad { vendor: 0x0f0d, product: 0x006e, layout: 10 }, // Horipad 4 PS3
-    KnownPad { vendor: 0x0f0d, product: 0x006f, layout: 418 }, // Hori Real Arcade Pro 4 VLX
-    KnownPad { vendor: 0x0f0d, product: 0x0070, layout: 110 }, // Hori Real Arcade Pro 4 VLX
-    KnownPad { vendor: 0x0f0d, product: 0x007b, layout: 31 }, // TAC GEAR
-    KnownPad { vendor: 0x0f0d, product: 0x0084, layout: 31 }, // Hori Fighting Commander 5
-    KnownPad { vendor: 0x0f0d, product: 0x0085, layout: 10 }, // Hori Fighting Commander 2016 PS3
-    KnownPad { vendor: 0x0f0d, product: 0x0086, layout: 39 }, // Hori Fighting Commander Xbox 360
-    KnownPad { vendor: 0x0f0d, product: 0x0087, layout: 117 }, // Hori Fighting Stick mini 4 PS4
-    KnownPad { vendor: 0x0f0d, product: 0x0088, layout: 419 }, // Hori Fighting Stick mini 4 PS3
-    KnownPad { vendor: 0x0f0d, product: 0x008a, layout: 12 }, // Hori Real Arcade Pro 4
-    KnownPad { vendor: 0x0f0d, product: 0x008b, layout: 10 }, // Hori Real Arcade Pro 4
-    KnownPad { vendor: 0x0f0d, product: 0x008c, layout: 39 }, // Hori Real Arcade Pro P4
-    KnownPad { vendor: 0x0f0d, product: 0x0092, layout: 117 }, // Hori Pokken Tournament DX Pro
-    KnownPad { vendor: 0x0f0d, product: 0x009c, layout: 12 }, // Hori TAC Pro
-    KnownPad { vendor: 0x0f0d, product: 0x00a0, layout: 420 }, // Hori Grip TAC4
-    KnownPad { vendor: 0x0f0d, product: 0x00a5, layout: 31 }, // Hori Miku Project Diva X HD PS4 Controller
-    KnownPad { vendor: 0x0f0d, product: 0x00a6, layout: 10 }, // Hori Miku Project Diva X HD PS4 Controller
-    KnownPad { vendor: 0x0f0d, product: 0x00aa, layout: 31 }, // Hori Real Arcade Pro S
-    KnownPad { vendor: 0x0f0d, product: 0x00ad, layout: 421 }, // RX Gamepad
-    KnownPad { vendor: 0x0f0d, product: 0x00ae, layout: 314 }, // Hori Real Arcade Pro N4
-    KnownPad { vendor: 0x0f0d, product: 0x00af, layout: 422 }, // Hori Real Arcade Pro VHS
-    KnownPad { vendor: 0x0f0d, product: 0x00ba, layout: 314 }, // Hori Fighting Commander Xbox 360
-    KnownPad { vendor: 0x0f0d, product: 0x00c0, layout: 39 }, // Hori Fightstick 4
-    KnownPad { vendor: 0x0f0d, product: 0x00c1, layout: 10 }, // Horipad Nintendo Switch Controller
-    KnownPad { vendor: 0x0f0d, product: 0x00c9, layout: 10 }, // Hori Taiko Controller
-    KnownPad { vendor: 0x0f0d, product: 0x00d8, layout: 423 }, // Hori Real Arcade Pro S
-    KnownPad { vendor: 0x0f0d, product: 0x00dc, layout: 39 }, // Horipad Switch
-    KnownPad { vendor: 0x0f0d, product: 0x00ee, layout: 31 }, // Horipad Mini 4
-    KnownPad { vendor: 0x0f0d, product: 0x00f6, layout: 8 }, // Horipad Nintendo Switch Controller
-    KnownPad { vendor: 0x0f0d, product: 0x0101, layout: 10 }, // Hori Mini Hatsune Miku FT
-    KnownPad { vendor: 0x0f0d, product: 0x0104, layout: 314 }, // Onyx
-    KnownPad { vendor: 0x0f0d, product: 0x0123, layout: 323 }, // Hori PS4 Controller Light
-    KnownPad { vendor: 0x0f0d, product: 0x0137, layout: 424 }, // Hori Fightstick Mini
-    KnownPad { vendor: 0x0f0d, product: 0x0138, layout: 134 }, // Hori PC Engine Mini Controller
-    KnownPad { vendor: 0x0f0d, product: 0x0162, layout: 425 }, // Hori Fighting Commander Octa
-    KnownPad { vendor: 0x0f0d, product: 0x0164, layout: 426 }, // Hori Fighting Commander Octa
-    KnownPad { vendor: 0x0f0d, product: 0x0196, layout: 289 }, // Horipad Steam
-    KnownPad { vendor: 0x0f0d, product: 0x0202, layout: 427 }, // Horipad O Nintendo Switch 2 Controller
-    KnownPad { vendor: 0x0f0d, product: 0x1011, layout: 428 }, // GameStick Controller
-    KnownPad { vendor: 0x0f30, product: 0x0107, layout: 135 }, // USB Controller
-    KnownPad { vendor: 0x0f30, product: 0x010a, layout: 429 }, // 3 In 1 Conversion Box
-    KnownPad { vendor: 0x0f30, product: 0x010b, layout: 135 }, // GGE909 Recoil
-    KnownPad { vendor: 0x0f30, product: 0x0110, layout: 99 }, // Saitek P480 Rumble
-    KnownPad { vendor: 0x0f30, product: 0x0111, layout: 430 }, // Saitek Rumble
-    KnownPad { vendor: 0x0f30, product: 0x0112, layout: 99 }, // Saitek Dual Analog
-    KnownPad { vendor: 0x0f30, product: 0x0202, layout: 431 }, // Bigben
-    KnownPad { vendor: 0x0f30, product: 0x1012, layout: 432 }, // Qanba Joystick Plus
-    KnownPad { vendor: 0x0f30, product: 0x1100, layout: 433 }, // Qanba Arcade Stick 1008
-    KnownPad { vendor: 0x0f30, product: 0x1101, layout: 12 }, // Qanba 2
-    KnownPad { vendor: 0x0f30, product: 0x1102, layout: 119 }, // Qanba 2P
-    KnownPad { vendor: 0x0f30, product: 0x1112, layout: 31 }, // Qanba Joystick
-    KnownPad { vendor: 0x0f30, product: 0x1116, layout: 434 }, // Qanba Arcade Stick 4018
-    KnownPad { vendor: 0x1001, product: 0x0002, layout: 289 }, // ThundeRobot G30
-    KnownPad { vendor: 0x1002, product: 0x9000, layout: 435 }, // FC30 Pro
-    KnownPad { vendor: 0x1008, product: 0x01e5, layout: 139 }, // Anbernic Game Pad
-    KnownPad { vendor: 0x1038, product: 0x1412, layout: 436 }, // SteelSeries Free
-    KnownPad { vendor: 0x1038, product: 0x1418, layout: 437 }, // SteelSeries Stratus XL
-    KnownPad { vendor: 0x1038, product: 0x1430, layout: 39 }, // SteelSeries Stratus Duo
-    KnownPad { vendor: 0x1038, product: 0x1431, layout: 39 }, // SteelSeries Stratus Duo
-    KnownPad { vendor: 0x1038, product: 0x1441, layout: 289 }, // SteelSeries Nimbus Cloud
-    KnownPad { vendor: 0x1080, product: 0x0009, layout: 438 }, // 8BitDo F30 Arcade Stick
-    KnownPad { vendor: 0x10c4, product: 0x82c0, layout: 31 }, // KADE
-    KnownPad { vendor: 0x11c0, product: 0x4001, layout: 12 }, // GameStop PS4 Fun Controller
-    KnownPad { vendor: 0x11c0, product: 0x5041, layout: 30 }, // Sanwa Micro Grip Pro
-    KnownPad { vendor: 0x11c0, product: 0x5043, layout: 439 }, // Sanwa Micro Grip P3
-    KnownPad { vendor: 0x11c0, product: 0x5044, layout: 440 }, // Sanwa Online Grip
-    KnownPad { vendor: 0x11c0, product: 0x5100, layout: 323 }, // Satechi Controller
-    KnownPad { vendor: 0x11c0, product: 0x5202, layout: 311 }, // Sanwa Easy Grip
-    KnownPad { vendor: 0x11c0, product: 0x5213, layout: 441 }, // Battalife Joystick
-    KnownPad { vendor: 0x11c0, product: 0x5500, layout: 75 }, // Tronsmart
-    KnownPad { vendor: 0x11c0, product: 0x5503, layout: 10 }, // Acrux
-    KnownPad { vendor: 0x11c0, product: 0x5505, layout: 75 }, // Betop Controller
-    KnownPad { vendor: 0x11c0, product: 0x5506, layout: 75 }, // Betop Controller
-    KnownPad { vendor: 0x11c0, product: 0x9105, layout: 75 }, // Speedlink Torid
-    KnownPad { vendor: 0x11c2, product: 0x9107, layout: 75 }, // Nacon GC101 1.03
-    KnownPad { vendor: 0x11c6, product: 0x0010, layout: 442 }, // Tencent Xianyou Gamepad
-    KnownPad { vendor: 0x11c9, product: 0x55f0, layout: 8 }, // Nacon GC100XF
-    KnownPad { vendor: 0x11ec, product: 0xa7e1, layout: 8 }, // Nintendo Switch
-    KnownPad { vendor: 0x11ff, product: 0x3331, layout: 443 }, // DualForce
-    KnownPad { vendor: 0x11ff, product: 0x3340, layout: 444 }, // JPD FFB
-    KnownPad { vendor: 0x11ff, product: 0x3341, layout: 381 }, // USB Controller
-    KnownPad { vendor: 0x11ff, product: 0x3347, layout: 445 }, // Ramox FPS Controller
-    KnownPad { vendor: 0x1209, product: 0x2f07, layout: 446 }, // OrangeFox86 DreamPicoPort
-    KnownPad { vendor: 0x1209, product: 0x8844, layout: 447 }, // MUSIA PlayStation 2 Input Display
-    KnownPad { vendor: 0x1234, product: 0x0004, layout: 141 }, // RetroUSB N64 RetroPort
-    KnownPad { vendor: 0x1234, product: 0x0013, layout: 448 }, // Super Racer
-    KnownPad { vendor: 0x1234, product: 0xbead, layout: 449 }, // vJoy Device
-    KnownPad { vendor: 0x1235, product: 0xab11, layout: 31 }, // 8BitDo F30 Arcade Joystick
-    KnownPad { vendor: 0x1235, product: 0xab12, layout: 142 }, // 8BitDo NES30
-    KnownPad { vendor: 0x1235, product: 0xab20, layout: 450 }, // 8BitDo SN30
-    KnownPad { vendor: 0x1241, product: 0x5004, layout: 451 }, // Twin Shock
-    KnownPad { vendor: 0x1241, product: 0x5044, layout: 58 }, // Elecom U1012
-    KnownPad { vendor: 0x1241, product: 0x5045, layout: 452 }, // Sanwa Micro Grip Pro
-    KnownPad { vendor: 0x124b, product: 0x4d01, layout: 144 }, // Nyko Airflo EX
-    KnownPad { vendor: 0x1292, product: 0x4643, layout: 178 }, // NES Controller
-    KnownPad { vendor: 0x1292, product: 0x464b, layout: 256 }, // NES Adapter
-    KnownPad { vendor: 0x1292, product: 0x4745, layout: 453 }, // Retro Bit Sega Genesis Adapter
-    KnownPad { vendor: 0x1292, product: 0x4e47, layout: 145 }, // NeoGeo X Arcade Stick
-    KnownPad { vendor: 0x1292, product: 0x5346, layout: 25 }, // SNES Controller
-    KnownPad { vendor: 0x12ab, product: 0x0301, layout: 373 }, // Afterglow Xbox Controller
-    KnownPad { vendor: 0x12bd, product: 0xc001, layout: 454 }, // Nebular
-    KnownPad { vendor: 0x12bd, product: 0xc003, layout: 10 }, // Joypad Alpha Shock
-    KnownPad { vendor: 0x12bd, product: 0xd012, layout: 158 }, // USB Controller
-    KnownPad { vendor: 0x12bd, product: 0xd013, layout: 455 }, // Retrolink Sega Saturn Classic Controller
-    KnownPad { vendor: 0x12bd, product: 0xd015, layout: 9 }, // Retrolink SNES Controller
-    KnownPad { vendor: 0x12bd, product: 0xd110, layout: 362 }, // Sanwa 4Button
-    KnownPad { vendor: 0x12bd, product: 0xe001, layout: 51 }, // Leadership
-    KnownPad { vendor: 0x12bd, product: 0xe002, layout: 126 }, // Dual Vibration Joystick
-    KnownPad { vendor: 0x1345, product: 0x1000, layout: 8 }, // Genius Maxfire Grandias 12
-    KnownPad { vendor: 0x1345, product: 0x3008, layout: 8 }, // Defender Game Racer X7
-    KnownPad { vendor: 0x145f, product: 0x012a, layout: 359 }, // Trust Predator GM1200
-    KnownPad { vendor: 0x145f, product: 0x01c5, layout: 75 }, // Trust Gamepad
-    KnownPad { vendor: 0x146b, product: 0x0301, layout: 413 }, // Bigben PS3 Controller
-    KnownPad { vendor: 0x146b, product: 0x0302, layout: 8 }, // USB Controller
-    KnownPad { vendor: 0x146b, product: 0x0303, layout: 8 }, // PS2 Controller
-    KnownPad { vendor: 0x146b, product: 0x0611, layout: 31 }, // Nacon Revolution 3 PS4 Controller
-    KnownPad { vendor: 0x146b, product: 0x0902, layout: 10 }, // Bigben
-    KnownPad { vendor: 0x146b, product: 0x0c01, layout: 8 }, // Nacon GC400ES
-    KnownPad { vendor: 0x146b, product: 0x0d01, layout: 12 }, // Revolution Pro Controller
-    KnownPad { vendor: 0x146b, product: 0x0d02, layout: 12 }, // Revolution Pro Controller 2
-    KnownPad { vendor: 0x146b, product: 0x0d08, layout: 10 }, // Nacon Revolution Unlimited Pro Controller
-    KnownPad { vendor: 0x146b, product: 0x0d10, layout: 10 }, // Nacon Revolution Infinity PS4 Controller
-    KnownPad { vendor: 0x146b, product: 0x0d13, layout: 12 }, // Revolution Pro Controller 3
-    KnownPad { vendor: 0x146b, product: 0x5500, layout: 8 }, // Bigben PS3 Controller
-    KnownPad { vendor: 0x146b, product: 0xa101, layout: 456 }, // Orange Controller
-    KnownPad { vendor: 0x14d8, product: 0x6208, layout: 417 }, // HitBox Edition Cthulhu
-    KnownPad { vendor: 0x14d8, product: 0xa001, layout: 10 }, // TE Kitty
-    KnownPad { vendor: 0x14d8, product: 0xcd07, layout: 31 }, // Cthulhu
-    KnownPad { vendor: 0x14d8, product: 0xface, layout: 31 }, // Cthulhu
-    KnownPad { vendor: 0x14fe, product: 0x232a, layout: 457 }, // Sony PlayStation Adapter
-    KnownPad { vendor: 0x1532, product: 0x02a6, layout: 458 }, // Razer Huntsman V3 Pro
-    KnownPad { vendor: 0x1532, product: 0x0300, layout: 459 }, // Razer Hydra
-    KnownPad { vendor: 0x1532, product: 0x0401, layout: 12 }, // Razer Panthera PS4
-    KnownPad { vendor: 0x1532, product: 0x0402, layout: 10 }, // Razer Panthera PS3 Controller
-    KnownPad { vendor: 0x1532, product: 0x0705, layout: 289 }, // Razer Raiju Mobile
-    KnownPad { vendor: 0x1532, product: 0x0707, layout: 289 }, // Razer Raiju Mobile
-    KnownPad { vendor: 0x1532, product: 0x0900, layout: 460 }, // Razer Serval
-    KnownPad { vendor: 0x1532, product: 0x0a03, layout: 39 }, // Wildcat
-    KnownPad { vendor: 0x1532, product: 0x0a14, layout: 39 }, // Wolverine
-    KnownPad { vendor: 0x1532, product: 0x1000, layout: 12 }, // Razer Raiju
-    KnownPad { vendor: 0x1532, product: 0x1004, layout: 12 }, // Razer Raiju UE
-    KnownPad { vendor: 0x1532, product: 0x1007, layout: 12 }, // Razer Raiju TE
-    KnownPad { vendor: 0x1532, product: 0x1009, layout: 12 }, // Razer Raiju UE
-    KnownPad { vendor: 0x1532, product: 0x100a, layout: 10 }, // Razer Raiju TE
-    KnownPad { vendor: 0x1532, product: 0x1100, layout: 12 }, // Razer Raion PS4 Fightpad
-    KnownPad { vendor: 0x15e4, product: 0x3f10, layout: 365 }, // Batarang
-    KnownPad { vendor: 0x162e, product: 0xbeef, layout: 461 }, // Xbox 360 Controller
-    KnownPad { vendor: 0x1689, product: 0xfd00, layout: 39 }, // Onza TE
-    KnownPad { vendor: 0x1689, product: 0xfd01, layout: 462 }, // Onza CE
-    KnownPad { vendor: 0x1689, product: 0xfe00, layout: 39 }, // Sabertooth
-    KnownPad { vendor: 0x16c0, product: 0x05e1, layout: 14 }, // XinMo Dual Arcade
-    KnownPad { vendor: 0x16c0, product: 0x0a99, layout: 463 }, // Mega Drive Controller
-    KnownPad { vendor: 0x16d0, product: 0x0a60, layout: 464 }, // 4Play Adapter
-    KnownPad { vendor: 0x16d0, product: 0x0d04, layout: 464 }, // 4Play Adapter
-    KnownPad { vendor: 0x16d0, product: 0x0d05, layout: 464 }, // 4Play Adapter
-    KnownPad { vendor: 0x16d0, product: 0x0d06, layout: 464 }, // 4Play Adapter
-    KnownPad { vendor: 0x16d0, product: 0x0d07, layout: 464 }, // 4Play Adapter
-    KnownPad { vendor: 0x1781, product: 0x0a96, layout: 465 }, // SNES Controller
-    KnownPad { vendor: 0x1781, product: 0x0a9d, layout: 466 }, // SNES Controller
-    KnownPad { vendor: 0x187c, product: 0x0600, layout: 152 }, // Alienware Dual Compatible PlayStation Controller
-    KnownPad { vendor: 0x18d1, product: 0x2c40, layout: 467 }, // ADT1
-    KnownPad { vendor: 0x18d1, product: 0x9400, layout: 468 }, // Google Stadia Controller
-    KnownPad { vendor: 0x1915, product: 0x0040, layout: 469 }, // Flydigi Vader 2
-    KnownPad { vendor: 0x1915, product: 0x7856, layout: 289 }, // Uniplay U6
-    KnownPad { vendor: 0x1949, product: 0x0402, layout: 289 }, // Ipega PG9023
-    KnownPad { vendor: 0x1949, product: 0x0403, layout: 470 }, // Ipega PG9087
-    KnownPad { vendor: 0x1949, product: 0x0409, layout: 289 }, // Mobapad Chitu HD
-    KnownPad { vendor: 0x1949, product: 0x0419, layout: 153 }, // Amazon Luna Controller
-    KnownPad { vendor: 0x19fa, product: 0x0607, layout: 75 }, // Team 5
-    KnownPad { vendor: 0x19fa, product: 0x8d91, layout: 429 }, // 3 In 1 Conversion Box
-    KnownPad { vendor: 0x19fa, product: 0xfff0, layout: 75 }, // Acteck AGJ 3200
-    KnownPad { vendor: 0x1a15, product: 0x2262, layout: 218 }, // Dual Plus PlayStation Adapter
-    KnownPad { vendor: 0x1a34, product: 0x0203, layout: 10 }, // Hama Scorpad
-    KnownPad { vendor: 0x1a34, product: 0x0401, layout: 471 }, // Qanba Joystick Q4RAF
-    KnownPad { vendor: 0x1a34, product: 0x0801, layout: 472 }, // EXEQ RF Gamepad
-    KnownPad { vendor: 0x1a34, product: 0x0802, layout: 473 }, // Speedlink 6555
-    KnownPad { vendor: 0x1a34, product: 0x0806, layout: 8 }, // Xeox
-    KnownPad { vendor: 0x1a34, product: 0x0809, layout: 8 }, // Speedlink 6566
-    KnownPad { vendor: 0x1a34, product: 0x0823, layout: 8 }, // USB Controller
-    KnownPad { vendor: 0x1a34, product: 0x0836, layout: 10 }, // Afterglow PS3 Controller
-    KnownPad { vendor: 0x1a34, product: 0xf705, layout: 474 }, // GameCube Controller
-    KnownPad { vendor: 0x1a5c, product: 0x3033, layout: 475 }, // Genius MaxFire Grandias 12V
-    KnownPad { vendor: 0x1bad, product: 0x028e, layout: 373 }, // Xbox 360 Controller
-    KnownPad { vendor: 0x1bad, product: 0xf016, layout: 39 }, // Xbox 360 Controller
-    KnownPad { vendor: 0x1bad, product: 0xf023, layout: 476 }, // MLG
-    KnownPad { vendor: 0x1bad, product: 0xf028, layout: 367 }, // Fightpad
-    KnownPad { vendor: 0x1bad, product: 0xf02e, layout: 477 }, // Fightpad
-    KnownPad { vendor: 0x1bad, product: 0xf038, layout: 366 }, // Fightpad TE
-    KnownPad { vendor: 0x1bad, product: 0xf03e, layout: 366 }, // MLG Fightstick TE
-    KnownPad { vendor: 0x1bad, product: 0xf501, layout: 365 }, // Horipad EXT2
-    KnownPad { vendor: 0x1bad, product: 0xf502, layout: 478 }, // Hori Real Arcade Pro VX
-    KnownPad { vendor: 0x1bad, product: 0xf900, layout: 365 }, // Afterglow Xbox Controller
-    KnownPad { vendor: 0x1bad, product: 0xf901, layout: 39 }, // BB 070
-    KnownPad { vendor: 0x1bad, product: 0xfd00, layout: 365 }, // Xbox 360 Controller
-    KnownPad { vendor: 0x1bad, product: 0xfd01, layout: 479 }, // Xbox 360 Controller
-    KnownPad { vendor: 0x1c10, product: 0x1c17, layout: 75 }, // uRage Gamepad
-    KnownPad { vendor: 0x1c10, product: 0x1c18, layout: 480 }, // Essential
-    KnownPad { vendor: 0x1c1a, product: 0x0100, layout: 370 }, // Datel Arcade Joystick
-    KnownPad { vendor: 0x1c59, product: 0x0024, layout: 262 }, // THEC64 Joystick
-    KnownPad { vendor: 0x1c59, product: 0x0026, layout: 481 }, // THEGamepad
-    KnownPad { vendor: 0x1c5a, product: 0x0024, layout: 482 }, // Capcom Home Arcade Controller
-    KnownPad { vendor: 0x1c5b, product: 0x0024, layout: 482 }, // Capcom Home Arcade Controller
-    KnownPad { vendor: 0x1c5b, product: 0x0025, layout: 482 }, // Capcom Home Arcade Controller
-    KnownPad { vendor: 0x1d51, product: 0x3002, layout: 483 }, // iGUGU Gamecore
-    KnownPad { vendor: 0x1d57, product: 0x0020, layout: 265 }, // Tomee SNES Adapter
-    KnownPad { vendor: 0x1d57, product: 0x0021, layout: 266 }, // Tomee NES Adapter
-    KnownPad { vendor: 0x1d79, product: 0x0009, layout: 428 }, // Nyko Playpad
-    KnownPad { vendor: 0x1d79, product: 0x0301, layout: 161 }, // Dual Box Wii
-    KnownPad { vendor: 0x1dd8, product: 0x000b, layout: 162 }, // Buffalo BSGP1601 Series
-    KnownPad { vendor: 0x1dd8, product: 0x000e, layout: 484 }, // iBuffalo AC02 Arcade Joystick
-    KnownPad { vendor: 0x1dd8, product: 0x000f, layout: 485 }, // iBuffalo BSGP1204 Series
-    KnownPad { vendor: 0x1dd8, product: 0x0010, layout: 485 }, // iBuffalo BSGP1204P Series
-    KnownPad { vendor: 0x1e1a, product: 0x0c12, layout: 12 }, // PS4 Controller
-    KnownPad { vendor: 0x1f4f, product: 0x0008, layout: 14 }, // PS3 Controller
-    KnownPad { vendor: 0x2002, product: 0x9000, layout: 196 }, // 8BitDo NES30 Pro
-    KnownPad { vendor: 0x2006, product: 0x0118, layout: 486 }, // EMS TrioLinker Plus II
-    KnownPad { vendor: 0x2015, product: 0x8201, layout: 5 }, // NGDS
-    KnownPad { vendor: 0x20bc, product: 0x1260, layout: 75 }, // Betop 2126F
-    KnownPad { vendor: 0x20bc, product: 0x1263, layout: 75 }, // Betop Controller
-    KnownPad { vendor: 0x20bc, product: 0x1264, layout: 75 }, // Betop Controller
-    KnownPad { vendor: 0x20bc, product: 0x2163, layout: 75 }, // Betop Controller
-    KnownPad { vendor: 0x20bc, product: 0x5052, layout: 487 }, // Beitong G3
-    KnownPad { vendor: 0x20bc, product: 0x5500, layout: 289 }, // Betop BFM
-    KnownPad { vendor: 0x20bc, product: 0x6050, layout: 488 }, // Xiaomi XMGP01YM
-    KnownPad { vendor: 0x20bc, product: 0x9100, layout: 75 }, // EasySMX Controller
-    KnownPad { vendor: 0x20d6, product: 0x0060, layout: 10 }, // Tournament PS3 Controller
-    KnownPad { vendor: 0x20d6, product: 0x0dad, layout: 314 }, // Moga Pro
-    KnownPad { vendor: 0x20d6, product: 0x319f, layout: 10 }, // Pro Ex mini PS3 Controller
-    KnownPad { vendor: 0x20d6, product: 0x4026, layout: 289 }, // PowerA OPS Controller
-    KnownPad { vendor: 0x20d6, product: 0x4033, layout: 289 }, // PowerA OPS Pro Controller
-    KnownPad { vendor: 0x20d6, product: 0x571d, layout: 10 }, // Nyko Airflo PS3 Controller
-    KnownPad { vendor: 0x20d6, product: 0x576d, layout: 10 }, // OPP PS3 Controller
-    KnownPad { vendor: 0x20d6, product: 0x5795, layout: 10 }, // Pro Elite PS3 Controller
-    KnownPad { vendor: 0x20d6, product: 0x57c7, layout: 10 }, // Pro Ex mini PS3 Controller
-    KnownPad { vendor: 0x20d6, product: 0x57e5, layout: 10 }, // Batarang PlayStation Controller
-    KnownPad { vendor: 0x20d6, product: 0x6271, layout: 489 }, // Moga Pro
-    KnownPad { vendor: 0x20d6, product: 0x792a, layout: 12 }, // BDA PS4 Fightpad
-    KnownPad { vendor: 0x20d6, product: 0x89e5, layout: 489 }, // Moga 2
-    KnownPad { vendor: 0x20d6, product: 0xa710, layout: 10 }, // Mayflash Magic NS
-    KnownPad { vendor: 0x20d6, product: 0xa711, layout: 10 }, // PowerA Core Controller
-    KnownPad { vendor: 0x20d6, product: 0xa712, layout: 10 }, // PowerA Fusion Nintendo Switch Fight Pad
-    KnownPad { vendor: 0x20d6, product: 0xa713, layout: 10 }, // PowerA Nintendo Switch Controller
-    KnownPad { vendor: 0x20d6, product: 0xa714, layout: 10 }, // PowerA Spectra Nintendo Switch Controller
-    KnownPad { vendor: 0x20d6, product: 0xa720, layout: 10 }, // PowerA Advantage Nintendo Switch 2 Controller
-    KnownPad { vendor: 0x20d6, product: 0xca6d, layout: 10 }, // PowerA Pro Ex
-    KnownPad { vendor: 0x20e8, product: 0x5860, layout: 75 }, // Cideko AK08b
-    KnownPad { vendor: 0x2185, product: 0x0000, layout: 10 }, // Final Fantasy XIV Online Controller
-    KnownPad { vendor: 0x2185, product: 0x0102, layout: 10 }, // FF GP1
-    KnownPad { vendor: 0x21f8, product: 0x0019, layout: 490 }, // Shogun Bros Chameleon X1
-    KnownPad { vendor: 0x2222, product: 0x0060, layout: 491 }, // Macally
-    KnownPad { vendor: 0x22ba, product: 0x0107, layout: 492 }, // Technology Innovation PS2 Adapter
-    KnownPad { vendor: 0x22ba, product: 0x1020, layout: 167 }, // PS3 Controller
-    KnownPad { vendor: 0x2345, product: 0xe015, layout: 8 }, // Mobapad Chitu HD
-    KnownPad { vendor: 0x2378, product: 0x100a, layout: 493 }, // Onlive Controller
-    KnownPad { vendor: 0x248a, product: 0x8266, layout: 494 }, // R1 Mobile Controller
-    KnownPad { vendor: 0x24c6, product: 0x5300, layout: 365 }, // Xbox 360 Controller
-    KnownPad { vendor: 0x24c6, product: 0x531a, layout: 365 }, // Pro Ex Mini
-    KnownPad { vendor: 0x24c6, product: 0x543a, layout: 39 }, // Xbox One Controller
-    KnownPad { vendor: 0x24c6, product: 0x5b02, layout: 39 }, // GPX
-    KnownPad { vendor: 0x24c6, product: 0x5d04, layout: 39 }, // Sabertooth
-    KnownPad { vendor: 0x24c6, product: 0x891a, layout: 289 }, // Moga XP5X Plus
-    KnownPad { vendor: 0x24c6, product: 0x891b, layout: 289 }, // Moga XP5X Plus
-    KnownPad { vendor: 0x24c6, product: 0x892a, layout: 289 }, // Moga XP5A Plus
-    KnownPad { vendor: 0x24c6, product: 0x892b, layout: 289 }, // Moga XP5A Plus
-    KnownPad { vendor: 0x24c6, product: 0xfafd, layout: 314 }, // Xbox 360 Controller
-    KnownPad { vendor: 0x24c6, product: 0xfafe, layout: 18 }, // Rock Candy Controller
-    KnownPad { vendor: 0x2563, product: 0x0523, layout: 75 }, // USB Vibration Joystick
-    KnownPad { vendor: 0x2563, product: 0x0526, layout: 289 }, // HJD X
-    KnownPad { vendor: 0x2563, product: 0x0527, layout: 495 }, // ShanWan Gamepad
-    KnownPad { vendor: 0x2563, product: 0x0575, layout: 75 }, // PS3 Controller
-    KnownPad { vendor: 0x2563, product: 0x0578, layout: 496 }, // Retro Fighters D6
-    KnownPad { vendor: 0x2563, product: 0x0623, layout: 13 }, // Sony PlayStation Controller
-    KnownPad { vendor: 0x2563, product: 0x0676, layout: 497 }, // BSP Y04
-    KnownPad { vendor: 0x25b6, product: 0x0001, layout: 498 }, // Gametel GT004 01
-    KnownPad { vendor: 0x25f0, product: 0x83c1, layout: 10 }, // Sony PlayStation Controller
-    KnownPad { vendor: 0x25f0, product: 0x83c2, layout: 75 }, // Gioteck PlayStation Controller
-    KnownPad { vendor: 0x25f0, product: 0x83c3, layout: 75 }, // Gioteck VX2 PlayStation Controller
-    KnownPad { vendor: 0x25f0, product: 0x83c4, layout: 75 }, // Gioteck VX2 PlayStation Controller
-    KnownPad { vendor: 0x25f0, product: 0xc121, layout: 75 }, // Gioteck PS3 Controller
-    KnownPad { vendor: 0x25f0, product: 0xc131, layout: 75 }, // Gioteck PS3 Controller
-    KnownPad { vendor: 0x2717, product: 0x3144, layout: 499 }, // Xiaomi Controller
-    KnownPad { vendor: 0x2717, product: 0x5033, layout: 500 }, // Xiaomi XMGP01YM
-    KnownPad { vendor: 0x27f8, product: 0x0bbf, layout: 501 }, // Razer Kishi
-    KnownPad { vendor: 0x2810, product: 0x0009, layout: 172 }, // 8BitDo SFC30
-    KnownPad { vendor: 0x2836, product: 0x0001, layout: 174 }, // OUYA Controller
-    KnownPad { vendor: 0x2888, product: 0x0503, layout: 502 }, // V5 Game Pad
-    KnownPad { vendor: 0x288b, product: 0x0003, layout: 466 }, // SNES Controller
-    KnownPad { vendor: 0x289b, product: 0x0002, layout: 503 }, // Raphnet NES Adapter
-    KnownPad { vendor: 0x289b, product: 0x0003, layout: 466 }, // Raphnet SNES Adapter
-    KnownPad { vendor: 0x289b, product: 0x0005, layout: 328 }, // Raphnet Saturn Adapter 2.0
-    KnownPad { vendor: 0x289b, product: 0x0008, layout: 504 }, // Raphnet Dreamcast Adapter
-    KnownPad { vendor: 0x289b, product: 0x0018, layout: 505 }, // Raphnet Jaguar Adapter
-    KnownPad { vendor: 0x289b, product: 0x001e, layout: 506 }, // Raphnet Vectrex Adapter
-    KnownPad { vendor: 0x289b, product: 0x0023, layout: 507 }, // Raphnet 3DO Adapter
-    KnownPad { vendor: 0x289b, product: 0x0026, layout: 508 }, // Raphnet SNES Adapter
-    KnownPad { vendor: 0x289b, product: 0x002b, layout: 271 }, // Raphnet Wii Classic Adapter
-    KnownPad { vendor: 0x289b, product: 0x002c, layout: 271 }, // Raphnet Wii Classic Adapter
-    KnownPad { vendor: 0x289b, product: 0x002e, layout: 508 }, // Raphnet SNES Adapter
-    KnownPad { vendor: 0x289b, product: 0x002f, layout: 508 }, // Raphnet SNES Adapter
-    KnownPad { vendor: 0x289b, product: 0x0032, layout: 509 }, // Raphnet GC and N64 Adapter
-    KnownPad { vendor: 0x289b, product: 0x003c, layout: 177 }, // Raphnet N64 Adapter
-    KnownPad { vendor: 0x289b, product: 0x0043, layout: 510 }, // Raphnet Saturn
-    KnownPad { vendor: 0x289b, product: 0x0044, layout: 511 }, // Raphnet PlayStation Adapter
-    KnownPad { vendor: 0x289b, product: 0x0056, layout: 270 }, // Raphnet SNES Adapter
-    KnownPad { vendor: 0x289b, product: 0x0057, layout: 270 }, // Raphnet SNES Adapter
-    KnownPad { vendor: 0x289b, product: 0x0060, layout: 509 }, // Raphnet GC and N64 Adapter
-    KnownPad { vendor: 0x289b, product: 0x0061, layout: 177 }, // Raphnet N64 Adapter
-    KnownPad { vendor: 0x289b, product: 0x0062, layout: 176 }, // Raphnet GameCube Adapter
-    KnownPad { vendor: 0x289b, product: 0x0063, layout: 177 }, // Raphnet N64 Adapter
-    KnownPad { vendor: 0x289b, product: 0x0064, layout: 177 }, // Raphnet N64 Adapter
-    KnownPad { vendor: 0x289b, product: 0x0069, layout: 507 }, // Raphnet 3DO Adapter
-    KnownPad { vendor: 0x289b, product: 0x0080, layout: 271 }, // Raphnet Wii Classic Adapter
-    KnownPad { vendor: 0x289b, product: 0x00d0, layout: 512 }, // Raphnet Dreamcast Adapter
-    KnownPad { vendor: 0x28de, product: 0x11fc, layout: 18 }, // Steam Virtual Gamepad
-    KnownPad { vendor: 0x28de, product: 0x11ff, layout: 317 }, // Steam Virtual Gamepad
-    KnownPad { vendor: 0x2c22, product: 0x2000, layout: 513 }, // Qanba Drone Arcade Stick
-    KnownPad { vendor: 0x2c22, product: 0x2300, layout: 399 }, // Qanba Obsidian Arcade Stick PS4
-    KnownPad { vendor: 0x2c22, product: 0x2302, layout: 10 }, // Qanba Obsidian Arcade Stick PS3
-    KnownPad { vendor: 0x2c22, product: 0x2500, layout: 12 }, // Qanba Dragon Arcade Joystick
-    KnownPad { vendor: 0x2dc8, product: 0x02e0, layout: 514 }, // 8BitDo N30
-    KnownPad { vendor: 0x2dc8, product: 0x0651, layout: 515 }, // 8BitDo M30
-    KnownPad { vendor: 0x2dc8, product: 0x1003, layout: 516 }, // 8BitDo N30
-    KnownPad { vendor: 0x2dc8, product: 0x1080, layout: 516 }, // 8BitDo N30
-    KnownPad { vendor: 0x2dc8, product: 0x2100, layout: 323 }, // 8BitDo SN30 Pro
-    KnownPad { vendor: 0x2dc8, product: 0x2101, layout: 289 }, // 8BitDo Xbox One SN30 Pro
-    KnownPad { vendor: 0x2dc8, product: 0x2810, layout: 517 }, // 8BitDo F30 Arcade Joystick
-    KnownPad { vendor: 0x2dc8, product: 0x2820, layout: 518 }, // 8BitDo N30
-    KnownPad { vendor: 0x2dc8, product: 0x2830, layout: 172 }, // 8BitDo SFC30
-    KnownPad { vendor: 0x2dc8, product: 0x2840, layout: 518 }, // 8BitDo SN30
-    KnownPad { vendor: 0x2dc8, product: 0x2862, layout: 172 }, // 8BitDo SN30
-    KnownPad { vendor: 0x2dc8, product: 0x2865, layout: 196 }, // 8BitDo N30 Pro 2
-    KnownPad { vendor: 0x2dc8, product: 0x2869, layout: 519 }, // 8BitDo N64
-    KnownPad { vendor: 0x2dc8, product: 0x286a, layout: 188 }, // 8BitDo GameCube
-    KnownPad { vendor: 0x2dc8, product: 0x3000, layout: 172 }, // 8BitDo SN30
-    KnownPad { vendor: 0x2dc8, product: 0x3001, layout: 518 }, // 8BitDo SF30
-    KnownPad { vendor: 0x2dc8, product: 0x3011, layout: 289 }, // 8BitDo Ultimate
-    KnownPad { vendor: 0x2dc8, product: 0x3012, layout: 289 }, // 8BitDo Ultimate
-    KnownPad { vendor: 0x2dc8, product: 0x3013, layout: 22 }, // 8BitDo Ultimate
-    KnownPad { vendor: 0x2dc8, product: 0x3015, layout: 289 }, // 8BitDo Ultimate C
-    KnownPad { vendor: 0x2dc8, product: 0x3016, layout: 289 }, // 8BitDo Ultimate C
-    KnownPad { vendor: 0x2dc8, product: 0x3017, layout: 289 }, // 8BitDo Ultimate C
-    KnownPad { vendor: 0x2dc8, product: 0x3019, layout: 520 }, // 8BitDo 64
-    KnownPad { vendor: 0x2dc8, product: 0x301b, layout: 289 }, // 8BitDo Ultimate 2C
-    KnownPad { vendor: 0x2dc8, product: 0x301c, layout: 289 }, // 8BitDo Ultimate 2C
-    KnownPad { vendor: 0x2dc8, product: 0x301d, layout: 289 }, // 8BitDo Ultimate 2C
-    KnownPad { vendor: 0x2dc8, product: 0x3100, layout: 289 }, // 8BitDo Adapter
-    KnownPad { vendor: 0x2dc8, product: 0x3101, layout: 196 }, // 8BitDo Receiver
-    KnownPad { vendor: 0x2dc8, product: 0x3102, layout: 196 }, // 8BitDo Receiver
-    KnownPad { vendor: 0x2dc8, product: 0x3103, layout: 196 }, // 8BitDo Receiver
-    KnownPad { vendor: 0x2dc8, product: 0x3104, layout: 196 }, // 8BitDo Receiver
-    KnownPad { vendor: 0x2dc8, product: 0x3105, layout: 289 }, // 8BitDo Adapter 2
-    KnownPad { vendor: 0x2dc8, product: 0x310a, layout: 289 }, // 8BitDo Ultimate 2C
-    KnownPad { vendor: 0x2dc8, product: 0x3230, layout: 191 }, // 8BitDo Zero 2
-    KnownPad { vendor: 0x2dc8, product: 0x3810, layout: 518 }, // 8BitDo F30 Pro
-    KnownPad { vendor: 0x2dc8, product: 0x3820, layout: 196 }, // 8BitDo NES30 Pro
-    KnownPad { vendor: 0x2dc8, product: 0x3830, layout: 521 }, // 8BitDo N64
-    KnownPad { vendor: 0x2dc8, product: 0x5001, layout: 522 }, // 8BitDo M30
-    KnownPad { vendor: 0x2dc8, product: 0x5006, layout: 523 }, // 8BitDo M30
-    KnownPad { vendor: 0x2dc8, product: 0x5101, layout: 524 }, // 8BitDo M30
-    KnownPad { vendor: 0x2dc8, product: 0x5103, layout: 525 }, // 8BitDo SN30
-    KnownPad { vendor: 0x2dc8, product: 0x5104, layout: 526 }, // 8BitDo N30
-    KnownPad { vendor: 0x2dc8, product: 0x5107, layout: 527 }, // 8BitDo P30
-    KnownPad { vendor: 0x2dc8, product: 0x5108, layout: 527 }, // 8BitDo P30
-    KnownPad { vendor: 0x2dc8, product: 0x5109, layout: 526 }, // 8BitDo Dogbone
-    KnownPad { vendor: 0x2dc8, product: 0x5111, layout: 196 }, // 8BitDo Lite SE
-    KnownPad { vendor: 0x2dc8, product: 0x5112, layout: 196 }, // 8BitDo Lite 2
-    KnownPad { vendor: 0x2dc8, product: 0x6000, layout: 138 }, // 8BitDo SF30 Pro
-    KnownPad { vendor: 0x2dc8, product: 0x6001, layout: 138 }, // 8BitDo SN30 Pro
-    KnownPad { vendor: 0x2dc8, product: 0x6002, layout: 138 }, // 8BitDo SN30 Pro Plus
-    KnownPad { vendor: 0x2dc8, product: 0x6003, layout: 196 }, // 8BitDo Pro 2
-    KnownPad { vendor: 0x2dc8, product: 0x6006, layout: 196 }, // 8BitDo Pro 2
-    KnownPad { vendor: 0x2dc8, product: 0x6009, layout: 196 }, // 8BitDo Pro 3
-    KnownPad { vendor: 0x2dc8, product: 0x6012, layout: 289 }, // 8BitDo Ultimate 2
-    KnownPad { vendor: 0x2dc8, product: 0x6100, layout: 138 }, // 8BitDo SF30 Pro
-    KnownPad { vendor: 0x2dc8, product: 0x6101, layout: 138 }, // 8BitDo SN30 Pro
-    KnownPad { vendor: 0x2dc8, product: 0x6102, layout: 138 }, // 8BitDo SN30 Pro Plus
-    KnownPad { vendor: 0x2dc8, product: 0x6103, layout: 196 }, // 8BitDo Pro 2
-    KnownPad { vendor: 0x2dc8, product: 0x6728, layout: 528 }, // 8BitDo S30
-    KnownPad { vendor: 0x2dc8, product: 0x9000, layout: 196 }, // 8BitDo FC30 Pro
-    KnownPad { vendor: 0x2dc8, product: 0x9001, layout: 196 }, // 8BitDo N30 Pro
-    KnownPad { vendor: 0x2dc8, product: 0x9002, layout: 521 }, // 8BitDo N64
-    KnownPad { vendor: 0x2dc8, product: 0x9012, layout: 172 }, // 8BitDo SN30
-    KnownPad { vendor: 0x2dc8, product: 0x9015, layout: 518 }, // 8BitDo N30 Pro 2
-    KnownPad { vendor: 0x2dc8, product: 0x9018, layout: 172 }, // 8BitDo Zero 2
-    KnownPad { vendor: 0x2dc8, product: 0x9020, layout: 529 }, // 8BitDo Micro
-    KnownPad { vendor: 0x2dc8, product: 0x9025, layout: 327 }, // 8BitDo NEOGEO
-    KnownPad { vendor: 0x2dc8, product: 0xab11, layout: 196 }, // 8BitDo F30 Arcade Joystick
-    KnownPad { vendor: 0x2dc8, product: 0xab12, layout: 530 }, // 8BitDo NES30
-    KnownPad { vendor: 0x2dc8, product: 0xab20, layout: 518 }, // 8BitDo SN30
-    KnownPad { vendor: 0x2dc8, product: 0xab21, layout: 172 }, // 8BitDo SFC30
-    KnownPad { vendor: 0x2dfa, product: 0x0001, layout: 531 }, // 3dRudder Foot Motion Controller
-    KnownPad { vendor: 0x2e24, product: 0x0bff, layout: 201 }, // Hyperkin N64 Adapter
-    KnownPad { vendor: 0x2e24, product: 0x200a, layout: 532 }, // Hyperkin Scout Premium SNES Controller
-    KnownPad { vendor: 0x2e24, product: 0x200b, layout: 202 }, // Hyperkin Admiral N64 Controller
-    KnownPad { vendor: 0x2e24, product: 0x386a, layout: 203 }, // Hyperkin Trooper 2
-    KnownPad { vendor: 0x2e24, product: 0x486a, layout: 533 }, // Hyperkin RetroN Sq
-    KnownPad { vendor: 0x2e8a, product: 0x10dd, layout: 204 }, // Hand Held Legend GC Ultimate
-    KnownPad { vendor: 0x2e8a, product: 0x10df, layout: 205 }, // Hand Held Legend ProGCC
-    KnownPad { vendor: 0x2e95, product: 0x7725, layout: 12 }, // Scuf PS4 Controller
-    KnownPad { vendor: 0x2f24, product: 0x002d, layout: 75 }, // JYS Adapter
-    KnownPad { vendor: 0x2f24, product: 0x0037, layout: 117 }, // Mayflash F101
-    KnownPad { vendor: 0x2f24, product: 0x0039, layout: 31 }, // Mayflash F300 Elite Arcade Joystick
-    KnownPad { vendor: 0x2f24, product: 0x006e, layout: 534 }, // USB Controller
-    KnownPad { vendor: 0x2f24, product: 0x0073, layout: 535 }, // Mayflash Magic NS
-    KnownPad { vendor: 0x2f24, product: 0x008a, layout: 535 }, // JYS Adapter
-    KnownPad { vendor: 0x2f24, product: 0x00f4, layout: 536 }, // Mayflash N64 Adapter
-    KnownPad { vendor: 0x2f24, product: 0x00f5, layout: 537 }, // Mayflash N64 Adapter
-    KnownPad { vendor: 0x2f24, product: 0x200a, layout: 532 }, // Hyperkin Scout
-    KnownPad { vendor: 0x2f24, product: 0xb700, layout: 538 }, // ESM 9110
-    KnownPad { vendor: 0x3250, product: 0x1001, layout: 539 }, // Atari VCS Classic Controller
-    KnownPad { vendor: 0x3250, product: 0x1002, layout: 540 }, // Atari VCS Modern Controller
-    KnownPad { vendor: 0x3285, product: 0x0d17, layout: 12 }, // Nacon Revolution 5 Pro
-    KnownPad { vendor: 0x3285, product: 0x0d19, layout: 12 }, // Nacon Revolution 5 Pro
-    KnownPad { vendor: 0x3507, product: 0x0004, layout: 110 }, // Zenaim Arcade Controller
-    KnownPad { vendor: 0x3537, product: 0x1004, layout: 39 }, // GameSir T4 Kaleid
-    KnownPad { vendor: 0x3537, product: 0x1007, layout: 289 }, // Anbernic RG P01
-    KnownPad { vendor: 0x3537, product: 0x1022, layout: 289 }, // GameSir G7 Pro
-    KnownPad { vendor: 0x3537, product: 0x1046, layout: 289 }, // Anbernic RG P01
-    KnownPad { vendor: 0x3537, product: 0x1094, layout: 289 }, // GameSir Tegenaria Lite
-    KnownPad { vendor: 0x3537, product: 0x1116, layout: 289 }, // GameSir X5 Lite
-    KnownPad { vendor: 0x358a, product: 0x0102, layout: 541 }, // Backbone One
-    KnownPad { vendor: 0x358a, product: 0x0201, layout: 541 }, // Backbone One
-    KnownPad { vendor: 0x358a, product: 0x0203, layout: 541 }, // Backbone One
-    KnownPad { vendor: 0x358a, product: 0x0204, layout: 541 }, // Backbone One
-    KnownPad { vendor: 0x362c, product: 0x0001, layout: 542 }, // Yawman Arrow
-    KnownPad { vendor: 0x374e, product: 0x0111, layout: 211 }, // M64 Pro Controller
-    KnownPad { vendor: 0x37d7, product: 0x2816, layout: 543 }, // Flydigi Vader 5S Pro
-    KnownPad { vendor: 0x3820, product: 0x0009, layout: 196 }, // 8BitDo NES30 Pro
-    KnownPad { vendor: 0x38d2, product: 0x1010, layout: 544 }, // Void Genesis
-    KnownPad { vendor: 0x38d2, product: 0x1012, layout: 544 }, // Void Genesis
-    KnownPad { vendor: 0x5347, product: 0x6d61, layout: 8 }, // GameStop
-    KnownPad { vendor: 0x62dd, product: 0xa715, layout: 10 }, // PowerA Fusion Nintendo Switch Arcade Stick
-    KnownPad { vendor: 0x62dd, product: 0xa716, layout: 10 }, // PowerA Fusion Pro Nintendo Switch Controller
-    KnownPad { vendor: 0x6469, product: 0x6469, layout: 10 }, // iDroidCon Controller
-    KnownPad { vendor: 0x6666, product: 0x0667, layout: 217 }, // Sony PlayStation Adapter
-    KnownPad { vendor: 0x6666, product: 0x8801, layout: 78 }, // USB Controller
-    KnownPad { vendor: 0x6666, product: 0x8802, layout: 218 }, // TigerGame PlayStation Adapter
-    KnownPad { vendor: 0x6666, product: 0x8804, layout: 218 }, // TigerGame PlayStation Adapter
-    KnownPad { vendor: 0x6708, product: 0x2666, layout: 287 }, // RadioShack
-    KnownPad { vendor: 0x7331, product: 0x0001, layout: 323 }, // Sony DualShock 3
-    KnownPad { vendor: 0x7545, product: 0x0104, layout: 31 }, // Cobra
-    KnownPad { vendor: 0x7545, product: 0x1122, layout: 10 }, // Szmy Power PC Gamepad
-    KnownPad { vendor: 0x8000, product: 0x1002, layout: 438 }, // 8BitDo F30
-    KnownPad { vendor: 0x8282, product: 0x8001, layout: 545 }, // Keio
-    KnownPad { vendor: 0x8380, product: 0x0003, layout: 286 }, // Betop Controller
-    KnownPad { vendor: 0x8888, product: 0x0308, layout: 546 }, // PS3 Controller
-    KnownPad { vendor: 0x8888, product: 0x0408, layout: 54 }, // PS3 Controller
-    KnownPad { vendor: 0x9886, product: 0x0025, layout: 12 }, // Astro C40 TR PS4 Controller
-    KnownPad { vendor: 0xacc4, product: 0x801c, layout: 547 }, // KidzPlay Adventure PlayStation Controller
-    KnownPad { vendor: 0xbeef, product: 0xfeed, layout: 548 }, // Monect Virtual Controller
-    KnownPad { vendor: 0xf000, product: 0x0003, layout: 220 }, // RetroUSB RetroPad
-    KnownPad { vendor: 0xf000, product: 0x0008, layout: 549 }, // Sega Saturn Controller
-    KnownPad { vendor: 0xf000, product: 0x00f1, layout: 220 }, // RetroUSB Super RetroPort
-    KnownPad { vendor: 0xf766, product: 0x0001, layout: 79 }, // Game VIB Joystick
-    KnownPad { vendor: 0xf766, product: 0x0005, layout: 152 }, // BrutalLegendTest
-    KnownPad { vendor: 0xffe0, product: 0x0102, layout: 550 }, // Xiaomi Black Shark (L)
-    KnownPad { vendor: 0xffff, product: 0x0000, layout: 551 }, // Mocute M053
+pub(super) static PADS: [KnownPad; 869] = [
+    KnownPad { vendor: 0x0010, product: 0x0082, layout: 106 }, // Akishop Customs PS360
+    KnownPad { vendor: 0x0012, product: 0x00e5, layout: 266 }, // Elecom JC-U909Z
+    KnownPad { vendor: 0x0012, product: 0x5010, layout: 267 }, // Elecom JC-U911
+    KnownPad { vendor: 0x0079, product: 0x0002, layout: 268 }, // King PS3 Controller
+    KnownPad { vendor: 0x0079, product: 0x0007, layout: 268 }, // Betop Controller
+    KnownPad { vendor: 0x0079, product: 0x000a, layout: 268 }, // USB Controller
+    KnownPad { vendor: 0x0079, product: 0x0011, layout: 269 }, // Retro Controller
+    KnownPad { vendor: 0x0079, product: 0x0016, layout: 25 }, // Retro Fighters D6
+    KnownPad { vendor: 0x0079, product: 0x0122, layout: 64 }, // PC Controller
+    KnownPad { vendor: 0x0079, product: 0x0126, layout: 270 }, // TGZ Controller
+    KnownPad { vendor: 0x0079, product: 0x1800, layout: 8 }, // Mayflash Wii U Pro Adapter
+    KnownPad { vendor: 0x0079, product: 0x1803, layout: 9 }, // Mayflash Wii DolphinBar
+    KnownPad { vendor: 0x0079, product: 0x1804, layout: 271 }, // Super Famicom Controller
+    KnownPad { vendor: 0x0079, product: 0x181a, layout: 8 }, // Venom PS4 Arcade Joystick
+    KnownPad { vendor: 0x0079, product: 0x181b, layout: 29 }, // Venom PS4 Arcade Joystick
+    KnownPad { vendor: 0x0079, product: 0x181c, layout: 272 }, // TGZ Controller
+    KnownPad { vendor: 0x0079, product: 0x1824, layout: 273 }, // Mega Drive Controller
+    KnownPad { vendor: 0x0079, product: 0x1830, layout: 12 }, // Mayflash F300 Arcade Joystick
+    KnownPad { vendor: 0x0079, product: 0x1843, layout: 274 }, // Mayflash GameCube Adapter
+    KnownPad { vendor: 0x0079, product: 0x1844, layout: 275 }, // Mayflash GameCube Controller
+    KnownPad { vendor: 0x0079, product: 0x1845, layout: 13 }, // NEXiLUX GameCube Adapter
+    KnownPad { vendor: 0x0079, product: 0x1846, layout: 13 }, // GameCube Adapter
+    KnownPad { vendor: 0x0079, product: 0x1847, layout: 14 }, // GameCube Controller
+    KnownPad { vendor: 0x0079, product: 0x184f, layout: 272 }, // ZDT Android Controller
+    KnownPad { vendor: 0x0079, product: 0x1879, layout: 276 }, // Mayflash N64 Adapter
+    KnownPad { vendor: 0x0079, product: 0x188f, layout: 277 }, // Rapoo Gamepad
+    KnownPad { vendor: 0x0079, product: 0x18ae, layout: 278 }, // Mega Drive Controller
+    KnownPad { vendor: 0x0079, product: 0x18d2, layout: 64 }, // Mayflash Magic NS
+    KnownPad { vendor: 0x0079, product: 0x18d4, layout: 37 }, // GPD Win
+    KnownPad { vendor: 0x0079, product: 0x954e, layout: 279 }, // Hyperkin N64 Adapter
+    KnownPad { vendor: 0x009f, product: 0xbbad, layout: 280 }, // MaxJoypad Virtual Controller
+    KnownPad { vendor: 0x00ff, product: 0x01cb, layout: 18 }, // Sony PlayStation Portable
+    KnownPad { vendor: 0x0111, product: 0x1419, layout: 281 }, // SteelSeries
+    KnownPad { vendor: 0x0111, product: 0x1431, layout: 272 }, // SteelSeries Stratus Duo
+    KnownPad { vendor: 0x0171, product: 0x0419, layout: 282 }, // Amazon Luna Controller
+    KnownPad { vendor: 0x018b, product: 0x0123, layout: 283 }, // Joytech JS-112
+    KnownPad { vendor: 0x0314, product: 0x1809, layout: 147 }, // SNES Controller
+    KnownPad { vendor: 0x03eb, product: 0x0000, layout: 284 }, // NeGcon Adapter
+    KnownPad { vendor: 0x03f0, product: 0x048d, layout: 285 }, // HyperX Clutch
+    KnownPad { vendor: 0x0403, product: 0x97c1, layout: 23 }, // Retrode Adapter
+    KnownPad { vendor: 0x040b, product: 0x6530, layout: 270 }, // USB Controller
+    KnownPad { vendor: 0x040b, product: 0x6533, layout: 24 }, // Competition Pro
+    KnownPad { vendor: 0x0411, product: 0x00c6, layout: 145 }, // FC801
+    KnownPad { vendor: 0x0428, product: 0x4001, layout: 286 }, // Gravis GamePad Pro
+    KnownPad { vendor: 0x044f, product: 0x0f07, layout: 287 }, // Dual Power
+    KnownPad { vendor: 0x044f, product: 0xb10a, layout: 288 }, // T16000M
+    KnownPad { vendor: 0x044f, product: 0xb300, layout: 26 }, // Thrustmaster Firestorm Dual Power
+    KnownPad { vendor: 0x044f, product: 0xb304, layout: 28 }, // Thrustmaster Firestorm Dual Power
+    KnownPad { vendor: 0x044f, product: 0xb312, layout: 28 }, // Dual Power 3
+    KnownPad { vendor: 0x044f, product: 0xb315, layout: 28 }, // Thrustmaster Dual Analog 4
+    KnownPad { vendor: 0x044f, product: 0xb320, layout: 28 }, // Dual Trigger
+    KnownPad { vendor: 0x044f, product: 0xb323, layout: 29 }, // Thrustmaster Dual Trigger PlayStation Controller
+    KnownPad { vendor: 0x044f, product: 0xb326, layout: 37 }, // GP XID
+    KnownPad { vendor: 0x044f, product: 0xb328, layout: 29 }, // Score A
+    KnownPad { vendor: 0x044f, product: 0xb687, layout: 289 }, // TWCS Throttle
+    KnownPad { vendor: 0x044f, product: 0xd001, layout: 28 }, // Rumble Force
+    KnownPad { vendor: 0x044f, product: 0xd003, layout: 290 }, // Thrustmaster Run N Drive PlayStation Controller
+    KnownPad { vendor: 0x044f, product: 0xd007, layout: 8 }, // TMini
+    KnownPad { vendor: 0x044f, product: 0xd008, layout: 291 }, // Thrustmaster Run N Drive PlayStation Controller
+    KnownPad { vendor: 0x044f, product: 0xd009, layout: 8 }, // Thrustmaster Run N Drive PlayStation Controller
+    KnownPad { vendor: 0x044f, product: 0xd00e, layout: 10 }, // Thrustmaster eSwap Pro Controller
+    KnownPad { vendor: 0x0458, product: 0x100a, layout: 292 }, // Trust Sight Fighter
+    KnownPad { vendor: 0x045e, product: 0x0003, layout: 293 }, // Microsoft SideWinder
+    KnownPad { vendor: 0x045e, product: 0x0007, layout: 294 }, // Microsoft SideWinder
+    KnownPad { vendor: 0x045e, product: 0x000e, layout: 295 }, // Microsoft SideWinder Freestyle Pro
+    KnownPad { vendor: 0x045e, product: 0x0027, layout: 33 }, // Microsoft SideWinder Plug and Play
+    KnownPad { vendor: 0x045e, product: 0x0028, layout: 34 }, // Microsoft Dual Strike
+    KnownPad { vendor: 0x045e, product: 0x0202, layout: 296 }, // Xbox Controller
+    KnownPad { vendor: 0x045e, product: 0x0285, layout: 297 }, // Xbox Controller
+    KnownPad { vendor: 0x045e, product: 0x0287, layout: 298 }, // Xbox Controller
+    KnownPad { vendor: 0x045e, product: 0x0289, layout: 299 }, // Xbox Controller
+    KnownPad { vendor: 0x045e, product: 0x028e, layout: 300 }, // Xbox 360 Controller
+    KnownPad { vendor: 0x045e, product: 0x0291, layout: 37 }, // Xbox 360 Controller
+    KnownPad { vendor: 0x045e, product: 0x02a1, layout: 300 }, // Xbox 360 Receiver
+    KnownPad { vendor: 0x045e, product: 0x02d1, layout: 37 }, // Xbox One Controller
+    KnownPad { vendor: 0x045e, product: 0x02dd, layout: 37 }, // Xbox One Controller
+    KnownPad { vendor: 0x045e, product: 0x02e0, layout: 37 }, // Xbox One Controller
+    KnownPad { vendor: 0x045e, product: 0x02e3, layout: 37 }, // Xbox One Controller
+    KnownPad { vendor: 0x045e, product: 0x02ea, layout: 300 }, // Xbox One Controller
+    KnownPad { vendor: 0x045e, product: 0x02fd, layout: 37 }, // Xbox One Controller
+    KnownPad { vendor: 0x045e, product: 0x02ff, layout: 37 }, // Xbox One Controller
+    KnownPad { vendor: 0x045e, product: 0x0719, layout: 37 }, // Xbox 360 Controller
+    KnownPad { vendor: 0x045e, product: 0x0b0a, layout: 300 }, // Xbox Adaptive Controller
+    KnownPad { vendor: 0x045e, product: 0x0b0c, layout: 37 }, // Xbox One Controller
+    KnownPad { vendor: 0x045e, product: 0x0b13, layout: 37 }, // Xbox Series Controller
+    KnownPad { vendor: 0x046d, product: 0xc209, layout: 301 }, // Logitech WingMan
+    KnownPad { vendor: 0x046d, product: 0xc20a, layout: 39 }, // Logitech WingMan RumblePad
+    KnownPad { vendor: 0x046d, product: 0xc20b, layout: 302 }, // Logitech WingMan Action Pad
+    KnownPad { vendor: 0x046d, product: 0xc211, layout: 303 }, // Logitech WingMan Cordless
+    KnownPad { vendor: 0x046d, product: 0xc216, layout: 8 }, // Logitech Dual Action
+    KnownPad { vendor: 0x046d, product: 0xc218, layout: 8 }, // Logitech F510
+    KnownPad { vendor: 0x046d, product: 0xc219, layout: 8 }, // Logitech F710
+    KnownPad { vendor: 0x046d, product: 0xc21a, layout: 25 }, // Logitech Precision
+    KnownPad { vendor: 0x046d, product: 0xc21d, layout: 37 }, // Logitech F310
+    KnownPad { vendor: 0x046d, product: 0xc21e, layout: 297 }, // Logitech F510
+    KnownPad { vendor: 0x046d, product: 0xc21f, layout: 297 }, // Logitech F710
+    KnownPad { vendor: 0x046d, product: 0xc242, layout: 297 }, // ChillStream
+    KnownPad { vendor: 0x046d, product: 0xca84, layout: 296 }, // Precision
+    KnownPad { vendor: 0x046d, product: 0xca88, layout: 296 }, // Thunderpad
+    KnownPad { vendor: 0x046d, product: 0xcad1, layout: 8 }, // Logitech ChillStream
+    KnownPad { vendor: 0x046d, product: 0xcad2, layout: 8 }, // Logitech Cordless Precision
+    KnownPad { vendor: 0x047d, product: 0x4003, layout: 304 }, // Xterminator Digital Gamepad
+    KnownPad { vendor: 0x047d, product: 0x4005, layout: 25 }, // Gravis Eliminator Pro
+    KnownPad { vendor: 0x047d, product: 0x4006, layout: 41 }, // Eliminator AfterShock
+    KnownPad { vendor: 0x047d, product: 0x4008, layout: 305 }, // Gravis Destroyer Tilt
+    KnownPad { vendor: 0x04b4, product: 0x010a, layout: 43 }, // Sega Saturn Controller
+    KnownPad { vendor: 0x04b4, product: 0x2410, layout: 306 }, // Flydigi Apex
+    KnownPad { vendor: 0x04b4, product: 0x2411, layout: 307 }, // Flydigi Vader 2
+    KnownPad { vendor: 0x04b4, product: 0x2412, layout: 308 }, // Flydigi Vader 2
+    KnownPad { vendor: 0x04b4, product: 0xc681, layout: 270 }, // USB Controller
+    KnownPad { vendor: 0x04d8, product: 0xe686, layout: 309 }, // Sega Multi Controller
+    KnownPad { vendor: 0x04d9, product: 0x0002, layout: 47 }, // TwinShock PS2 Controller
+    KnownPad { vendor: 0x04d9, product: 0x0f16, layout: 47 }, // Sony PlayStation Adapter
+    KnownPad { vendor: 0x04e8, product: 0xa000, layout: 310 }, // Samsung EIGP20
+    KnownPad { vendor: 0x04fc, product: 0x5002, layout: 294 }, // Easy Grip
+    KnownPad { vendor: 0x0500, product: 0x9b28, layout: 311 }, // Sega Saturn Adapter
+    KnownPad { vendor: 0x0502, product: 0x1309, layout: 312 }, // Anbernic RG P01
+    KnownPad { vendor: 0x050d, product: 0x0802, layout: 313 }, // Belkin Nostromo N40
+    KnownPad { vendor: 0x050d, product: 0x0803, layout: 49 }, // Belkin Nostromo N45
+    KnownPad { vendor: 0x054c, product: 0x0268, layout: 314 }, // PS3 Controller
+    KnownPad { vendor: 0x054c, product: 0x05c4, layout: 10 }, // PS4 Controller
+    KnownPad { vendor: 0x054c, product: 0x05c5, layout: 10 }, // CronusMax Adapter
+    KnownPad { vendor: 0x054c, product: 0x09cc, layout: 10 }, // PS4 Controller
+    KnownPad { vendor: 0x054c, product: 0x0ba0, layout: 10 }, // PS4 Controller
+    KnownPad { vendor: 0x054c, product: 0x0cda, layout: 50 }, // Sony PlayStation Classic Controller
+    KnownPad { vendor: 0x054c, product: 0x0ce6, layout: 10 }, // PS5 Controller
+    KnownPad { vendor: 0x054c, product: 0x0df2, layout: 10 }, // PS5 Controller
+    KnownPad { vendor: 0x054c, product: 0x0e5f, layout: 10 }, // PS5 Access Controller
+    KnownPad { vendor: 0x054c, product: 0x1337, layout: 51 }, // Sony PlayStation Vita
+    KnownPad { vendor: 0x056e, product: 0x2003, layout: 52 }, // Elecom U3613M
+    KnownPad { vendor: 0x056e, product: 0x2005, layout: 52 }, // Elecom P301U PlayStation Adapter
+    KnownPad { vendor: 0x056e, product: 0x2007, layout: 9 }, // Elecom W01U
+    KnownPad { vendor: 0x056e, product: 0x200a, layout: 315 }, // Elecom DUX60 MMO
+    KnownPad { vendor: 0x056e, product: 0x200e, layout: 52 }, // Elecom U3912T
+    KnownPad { vendor: 0x056e, product: 0x200f, layout: 52 }, // Elecom U4013S
+    KnownPad { vendor: 0x056e, product: 0x2010, layout: 68 }, // Elecom U4113S
+    KnownPad { vendor: 0x056e, product: 0x2013, layout: 8 }, // Elecom U4113
+    KnownPad { vendor: 0x057e, product: 0x0330, layout: 316 }, // Wii U Pro
+    KnownPad { vendor: 0x057e, product: 0x2006, layout: 217 }, // Nintendo Switch Joy-Con (L)
+    KnownPad { vendor: 0x057e, product: 0x2007, layout: 218 }, // Nintendo Switch Joy-Con (R)
+    KnownPad { vendor: 0x057e, product: 0x2009, layout: 6 }, // Nintendo Switch Pro Controller
+    KnownPad { vendor: 0x057e, product: 0x2017, layout: 219 }, // NSO SNES Controller
+    KnownPad { vendor: 0x057e, product: 0x2019, layout: 317 }, // NSO N64 Controller
+    KnownPad { vendor: 0x057e, product: 0x2069, layout: 58 }, // Nintendo Switch 2 Pro Controller
+    KnownPad { vendor: 0x057e, product: 0x2073, layout: 59 }, // NSO GameCube Controller
+    KnownPad { vendor: 0x0583, product: 0x2050, layout: 60 }, // PSX
+    KnownPad { vendor: 0x0583, product: 0x2060, layout: 318 }, // Retro Controller
+    KnownPad { vendor: 0x0583, product: 0x2061, layout: 319 }, // Sanwa Smart Grip II
+    KnownPad { vendor: 0x0583, product: 0x3051, layout: 320 }, // InterAct ActionPad
+    KnownPad { vendor: 0x0583, product: 0x3070, layout: 321 }, // Rockfire Space Ranger
+    KnownPad { vendor: 0x0583, product: 0x5200, layout: 320 }, // Rockfire CosmoVoyager
+    KnownPad { vendor: 0x0583, product: 0x6001, layout: 322 }, // Arcade
+    KnownPad { vendor: 0x0583, product: 0x6009, layout: 323 }, // Revenger
+    KnownPad { vendor: 0x0583, product: 0xa000, layout: 62 }, // Rockfire MaxFire G08XU
+    KnownPad { vendor: 0x0583, product: 0xa009, layout: 6 }, // Genius
+    KnownPad { vendor: 0x0583, product: 0xb031, layout: 6 }, // Genius Maxfire Blaze 3
+    KnownPad { vendor: 0x05a0, product: 0x3232, layout: 324 }, // 8BitDo Zero
+    KnownPad { vendor: 0x05ac, product: 0x022c, layout: 325 }, // Ipega Controller
+    KnownPad { vendor: 0x05ac, product: 0x022d, layout: 306 }, // GameSir G4
+    KnownPad { vendor: 0x05ac, product: 0x033d, layout: 272 }, // GameSir G3
+    KnownPad { vendor: 0x05ac, product: 0x044d, layout: 272 }, // GameSir G4
+    KnownPad { vendor: 0x05ac, product: 0x055b, layout: 64 }, // GameSir G3w
+    KnownPad { vendor: 0x05ac, product: 0x056b, layout: 306 }, // GT2a
+    KnownPad { vendor: 0x05ac, product: 0x057a, layout: 326 }, // Gamesir G5
+    KnownPad { vendor: 0x05ac, product: 0x061a, layout: 272 }, // GameSir T3 2.02
+    KnownPad { vendor: 0x05b8, product: 0x1002, layout: 64 }, // Trust Gamepad
+    KnownPad { vendor: 0x05b8, product: 0x1004, layout: 327 }, // Elecom Gamepad
+    KnownPad { vendor: 0x05b8, product: 0x1006, layout: 327 }, // Elecom Gamepad
+    KnownPad { vendor: 0x05e3, product: 0x0596, layout: 67 }, // Sony PlayStation Adapter
+    KnownPad { vendor: 0x05ef, product: 0x0003, layout: 68 }, // InterAct AxisPad
+    KnownPad { vendor: 0x05fd, product: 0x0239, layout: 328 }, // InterAct Hammerhead
+    KnownPad { vendor: 0x05fd, product: 0x0253, layout: 329 }, // InterAct ProPad
+    KnownPad { vendor: 0x05fd, product: 0x262a, layout: 330 }, // InterAct Hammerhead FX
+    KnownPad { vendor: 0x05fd, product: 0x262f, layout: 331 }, // InterAct Hammerhead FX
+    KnownPad { vendor: 0x05fd, product: 0x3000, layout: 70 }, // Interact GoPad
+    KnownPad { vendor: 0x05fd, product: 0x3002, layout: 332 }, // InterAct AxisPad
+    KnownPad { vendor: 0x062a, product: 0x0020, layout: 333 }, // Xbox Controller
+    KnownPad { vendor: 0x062a, product: 0x2410, layout: 334 }, // Matricom
+    KnownPad { vendor: 0x0662, product: 0x70d5, layout: 335 }, // PowerA PS3 Controller
+    KnownPad { vendor: 0x0663, product: 0x0102, layout: 336 }, // Sanwa Virtua Grip
+    KnownPad { vendor: 0x06a3, product: 0x0107, layout: 71 }, // Saitek P220
+    KnownPad { vendor: 0x06a3, product: 0x0109, layout: 337 }, // Saitek P880
+    KnownPad { vendor: 0x06a3, product: 0x040c, layout: 338 }, // Saitek P2900
+    KnownPad { vendor: 0x06a3, product: 0x0621, layout: 78 }, // Saitek PS1000 PlayStation Controller
+    KnownPad { vendor: 0x06a3, product: 0x5f0d, layout: 76 }, // Saitek P2600
+    KnownPad { vendor: 0x06a3, product: 0xf518, layout: 339 }, // Saitek P3200
+    KnownPad { vendor: 0x06a3, product: 0xf51a, layout: 339 }, // Saitek Cyborg
+    KnownPad { vendor: 0x06a3, product: 0xf620, layout: 78 }, // Saitek PS2700 PlayStation Controller
+    KnownPad { vendor: 0x06a3, product: 0xf622, layout: 79 }, // Cyborg V.3 Rumble
+    KnownPad { vendor: 0x06a3, product: 0xf623, layout: 78 }, // Saitek Cyborg
+    KnownPad { vendor: 0x06a3, product: 0xff0c, layout: 340 }, // Saitek P2500 Force Rumble
+    KnownPad { vendor: 0x06a3, product: 0xff0d, layout: 341 }, // Saitek P2600
+    KnownPad { vendor: 0x06d6, product: 0x002a, layout: 342 }, // Trust 850F
+    KnownPad { vendor: 0x06f7, product: 0x0001, layout: 81 }, // N64 Adaptoid
+    KnownPad { vendor: 0x06f8, product: 0xa300, layout: 343 }, // DA Leader
+    KnownPad { vendor: 0x06f8, product: 0xa301, layout: 344 }, // Firestorm
+    KnownPad { vendor: 0x0738, product: 0x2217, layout: 345 }, // Speedlink Competition Pro
+    KnownPad { vendor: 0x0738, product: 0x3180, layout: 10 }, // Mad Catz FightStick Alpha PS3
+    KnownPad { vendor: 0x0738, product: 0x3187, layout: 83 }, // Mad Catz PlayStation Fightstick
+    KnownPad { vendor: 0x0738, product: 0x3250, layout: 8 }, // Mad Catz Fightpad Pro PS3
+    KnownPad { vendor: 0x0738, product: 0x3282, layout: 83 }, // Mad Catz PlayStation Brawlpad
+    KnownPad { vendor: 0x0738, product: 0x3285, layout: 83 }, // Mad Catz Arcade Fightstick TE S PS3
+    KnownPad { vendor: 0x0738, product: 0x3384, layout: 8 }, // Mad Catz Fightstick TE S PS3
+    KnownPad { vendor: 0x0738, product: 0x3480, layout: 83 }, // Mad Catz TE2 PS3 Fightstick
+    KnownPad { vendor: 0x0738, product: 0x3481, layout: 346 }, // Mad Catz Fightstick TE2 PS3
+    KnownPad { vendor: 0x0738, product: 0x4426, layout: 347 }, // Xbox 360 Controller
+    KnownPad { vendor: 0x0738, product: 0x4516, layout: 296 }, // Xbox Controller
+    KnownPad { vendor: 0x0738, product: 0x4520, layout: 29 }, // Xbox 360 Controller
+    KnownPad { vendor: 0x0738, product: 0x4526, layout: 348 }, // Xbox Controller
+    KnownPad { vendor: 0x0738, product: 0x4536, layout: 296 }, // Xbox Controller
+    KnownPad { vendor: 0x0738, product: 0x4556, layout: 37 }, // Lynx
+    KnownPad { vendor: 0x0738, product: 0x4586, layout: 37 }, // Xbox Controller
+    KnownPad { vendor: 0x0738, product: 0x4716, layout: 37 }, // Xbox 360 Controller
+    KnownPad { vendor: 0x0738, product: 0x4718, layout: 349 }, // Mad Catz Street Fighter 4 Xbox 360 FightStick
+    KnownPad { vendor: 0x0738, product: 0x4726, layout: 348 }, // Xbox 360 Controller
+    KnownPad { vendor: 0x0738, product: 0x4728, layout: 350 }, // Xbox 360 Fightpad
+    KnownPad { vendor: 0x0738, product: 0x4736, layout: 351 }, // Xbox 360 Controller
+    KnownPad { vendor: 0x0738, product: 0x4738, layout: 352 }, // Street Fighter Fightstick TE
+    KnownPad { vendor: 0x0738, product: 0x5262, layout: 339 }, // Mad Catz Micro CTRLR
+    KnownPad { vendor: 0x0738, product: 0x5263, layout: 29 }, // Mad Catz CTRLR
+    KnownPad { vendor: 0x0738, product: 0x5266, layout: 339 }, // Mad Catz CTRLR
+    KnownPad { vendor: 0x0738, product: 0x8180, layout: 353 }, // Mad Catz SFV Arcade Fightstick Alpha PS4
+    KnownPad { vendor: 0x0738, product: 0x8250, layout: 10 }, // Mad Catz Fightpad Pro PS4
+    KnownPad { vendor: 0x0738, product: 0x8263, layout: 8 }, // MLG PS3 Controller
+    KnownPad { vendor: 0x0738, product: 0x8384, layout: 10 }, // Mad Catz Fightstick TE S PS4
+    KnownPad { vendor: 0x0738, product: 0x8480, layout: 85 }, // Mad Catz TE2 PS4 Fightstick
+    KnownPad { vendor: 0x0738, product: 0x8481, layout: 354 }, // Mad Catz Fightstick TE2 PS4
+    KnownPad { vendor: 0x0738, product: 0x8818, layout: 355 }, // Mad Catz SFIV Fightstick PS3
+    KnownPad { vendor: 0x0738, product: 0x8838, layout: 83 }, // Mad Catz Arcade Fightstick TE S Plus PS3
+    KnownPad { vendor: 0x0738, product: 0xa856, layout: 8 }, // Mad Catz PS3 Controller
+    KnownPad { vendor: 0x0738, product: 0xb726, layout: 37 }, // Xbox 360 Controller
+    KnownPad { vendor: 0x0738, product: 0xb738, layout: 349 }, // Mad Catz Fightstick TE
+    KnownPad { vendor: 0x0738, product: 0xbeef, layout: 356 }, // NEO SE
+    KnownPad { vendor: 0x0738, product: 0xcb02, layout: 357 }, // Cyborg
+    KnownPad { vendor: 0x073b, product: 0xa104, layout: 358 }, // SFX
+    KnownPad { vendor: 0x0773, product: 0x0104, layout: 164 }, // Sanwa PlayOnline Mobile
+    KnownPad { vendor: 0x0773, product: 0x0106, layout: 359 }, // Sega Saturn Controller
+    KnownPad { vendor: 0x07b5, product: 0x0213, layout: 360 }, // Firestorm D3
+    KnownPad { vendor: 0x07b5, product: 0x0312, layout: 88 }, // Techmobility X6-38V
+    KnownPad { vendor: 0x07b5, product: 0x0314, layout: 361 }, // Impact Black
+    KnownPad { vendor: 0x07b5, product: 0x0315, layout: 362 }, // USB Controller
+    KnownPad { vendor: 0x07b5, product: 0x9903, layout: 363 }, // Firestorm 2
+    KnownPad { vendor: 0x0810, product: 0x0001, layout: 47 }, // PS1 Controller
+    KnownPad { vendor: 0x0810, product: 0x0003, layout: 364 }, // PS2 Controller
+    KnownPad { vendor: 0x0810, product: 0xe101, layout: 365 }, // Havit HV G60
+    KnownPad { vendor: 0x0810, product: 0xe501, layout: 90 }, // NEXT SNES Controller
+    KnownPad { vendor: 0x081f, product: 0xe401, layout: 7 }, // Super Famicom Controller
+    KnownPad { vendor: 0x0838, product: 0x8918, layout: 366 }, // AtGames Legends Gamer Pro
+    KnownPad { vendor: 0x0925, product: 0x0005, layout: 367 }, // PS3 Controller
+    KnownPad { vendor: 0x0925, product: 0x03e8, layout: 91 }, // Mayflash Wii Classic Adapter
+    KnownPad { vendor: 0x0925, product: 0x1700, layout: 368 }, // Joypad Adapter
+    KnownPad { vendor: 0x0925, product: 0x1801, layout: 67 }, // PS3 Controller
+    KnownPad { vendor: 0x0925, product: 0x1802, layout: 67 }, // Elecom PlayStation Adapter
+    KnownPad { vendor: 0x0925, product: 0x2801, layout: 369 }, // Mayflash Arcade Stick
+    KnownPad { vendor: 0x0925, product: 0x8800, layout: 67 }, // PS2 Controller
+    KnownPad { vendor: 0x0925, product: 0x8866, layout: 67 }, // MP-8866 Super Dual Box
+    KnownPad { vendor: 0x0925, product: 0x8868, layout: 370 }, // PS2 Controller
+    KnownPad { vendor: 0x0925, product: 0x8888, layout: 67 }, // PS2 Controller
+    KnownPad { vendor: 0x0926, product: 0x2526, layout: 371 }, // GameCube Controller
+    KnownPad { vendor: 0x0926, product: 0x8888, layout: 372 }, // Cyber Gadget GameCube Controller
+    KnownPad { vendor: 0x0955, product: 0x7210, layout: 373 }, // NVIDIA Shield
+    KnownPad { vendor: 0x0955, product: 0x7214, layout: 374 }, // NVIDIA Controller
+    KnownPad { vendor: 0x0955, product: 0xb400, layout: 300 }, // NVIDIA Virtual
+    KnownPad { vendor: 0x0a12, product: 0x0001, layout: 306 }, // PS3 Controller
+    KnownPad { vendor: 0x0a5c, product: 0x8502, layout: 375 }, // iDroidCon
+    KnownPad { vendor: 0x0ae4, product: 0x0702, layout: 376 }, // Taito Egret II Mini Controller
+    KnownPad { vendor: 0x0ae4, product: 0x0703, layout: 96 }, // Taito Egret II Mini Control Panel
+    KnownPad { vendor: 0x0b05, product: 0x18e3, layout: 377 }, // ROG Chakram
+    KnownPad { vendor: 0x0b05, product: 0x18e5, layout: 377 }, // ROG Chakram
+    KnownPad { vendor: 0x0b05, product: 0x1958, layout: 377 }, // ROG Chakram Core
+    KnownPad { vendor: 0x0b05, product: 0x1a18, layout: 377 }, // ROG Chakram X
+    KnownPad { vendor: 0x0b05, product: 0x1a1a, layout: 377 }, // ROG Chakram X
+    KnownPad { vendor: 0x0b05, product: 0x1a1c, layout: 377 }, // ROG Chakram X
+    KnownPad { vendor: 0x0b05, product: 0x4500, layout: 97 }, // Nexus
+    KnownPad { vendor: 0x0b05, product: 0x7905, layout: 272 }, // ASUS ROG Kunai 3
+    KnownPad { vendor: 0x0b05, product: 0x7906, layout: 272 }, // ASUS ROG Kunai 3
+    KnownPad { vendor: 0x0b43, product: 0x0003, layout: 378 }, // EMS Production PS2 Adapter
+    KnownPad { vendor: 0x0b43, product: 0x0005, layout: 379 }, // GameCube Controller
+    KnownPad { vendor: 0x0b49, product: 0x0644, layout: 294 }, // ASCII Seamic Controller
+    KnownPad { vendor: 0x0c12, product: 0x0005, layout: 380 }, // Zeroplus Adapter
+    KnownPad { vendor: 0x0c12, product: 0x0708, layout: 10 }, // PS4 Controller
+    KnownPad { vendor: 0x0c12, product: 0x0713, layout: 10 }, // PS3 Controller
+    KnownPad { vendor: 0x0c12, product: 0x0c31, layout: 381 }, // Brook Super Converter
+    KnownPad { vendor: 0x0c12, product: 0x0e10, layout: 10 }, // Armor 3
+    KnownPad { vendor: 0x0c12, product: 0x0e11, layout: 10 }, // Pro5
+    KnownPad { vendor: 0x0c12, product: 0x0e13, layout: 10 }, // PS4 Controller
+    KnownPad { vendor: 0x0c12, product: 0x0e15, layout: 10 }, // PS4 Controller
+    KnownPad { vendor: 0x0c12, product: 0x0e16, layout: 10 }, // Steel Play Metaltech PS4 Controller
+    KnownPad { vendor: 0x0c12, product: 0x0e18, layout: 10 }, // PS4 Controller
+    KnownPad { vendor: 0x0c12, product: 0x0e1e, layout: 10 }, // PS4 Controller
+    KnownPad { vendor: 0x0c12, product: 0x0e20, layout: 8 }, // Brook Mars PS4 Controller
+    KnownPad { vendor: 0x0c12, product: 0x0e21, layout: 8 }, // Brook Mars PS4 Controller
+    KnownPad { vendor: 0x0c12, product: 0x0ef1, layout: 382 }, // Brook PS2 Adapter
+    KnownPad { vendor: 0x0c12, product: 0x0ef6, layout: 383 }, // P4 Gamepad
+    KnownPad { vendor: 0x0c12, product: 0x0ef7, layout: 10 }, // PS4 Controller
+    KnownPad { vendor: 0x0c12, product: 0x0ef9, layout: 10 }, // PS3 Controller
+    KnownPad { vendor: 0x0c12, product: 0x1cf2, layout: 10 }, // PS4 Controller
+    KnownPad { vendor: 0x0c12, product: 0x1cf3, layout: 10 }, // PS4 Controller
+    KnownPad { vendor: 0x0c12, product: 0x1cf4, layout: 10 }, // PS4 Controller
+    KnownPad { vendor: 0x0c12, product: 0x1cf5, layout: 10 }, // PS4 Controller
+    KnownPad { vendor: 0x0c12, product: 0x1cf6, layout: 10 }, // Elite
+    KnownPad { vendor: 0x0c12, product: 0x1e10, layout: 10 }, // Zeroplus P4 Gamepad
+    KnownPad { vendor: 0x0c12, product: 0x1e11, layout: 10 }, // PS4 Controller
+    KnownPad { vendor: 0x0c12, product: 0x1e12, layout: 10 }, // PS4 Controller
+    KnownPad { vendor: 0x0c12, product: 0x1e18, layout: 10 }, // PS4 Controller
+    KnownPad { vendor: 0x0c12, product: 0x1e19, layout: 10 }, // PS4 Controller
+    KnownPad { vendor: 0x0c12, product: 0x1e1c, layout: 10 }, // SnakeByte 4S PS4 Controller
+    KnownPad { vendor: 0x0c12, product: 0x57a8, layout: 10 }, // Gator Claw
+    KnownPad { vendor: 0x0c12, product: 0x57a9, layout: 10 }, // PS4 Controller
+    KnownPad { vendor: 0x0c12, product: 0x57aa, layout: 10 }, // PS4 Controller
+    KnownPad { vendor: 0x0c12, product: 0x57ab, layout: 10 }, // Warrior Joypad JS083
+    KnownPad { vendor: 0x0c12, product: 0x8802, layout: 384 }, // Nyko Airflo Xbox Controller
+    KnownPad { vendor: 0x0c12, product: 0x880a, layout: 385 }, // Xbox Controller
+    KnownPad { vendor: 0x0c12, product: 0x8810, layout: 386 }, // Xbox Controller
+    KnownPad { vendor: 0x0c12, product: 0xf11c, layout: 10 }, // PS3 Controller
+    KnownPad { vendor: 0x0c45, product: 0x4320, layout: 6 }, // Xeox SL6556BK
+    KnownPad { vendor: 0x0ca3, product: 0x0024, layout: 387 }, // Sega Mega Drive Mini 6B Controller
+    KnownPad { vendor: 0x0ca3, product: 0x0025, layout: 101 }, // Sega Genesis Mini 3B Controller
+    KnownPad { vendor: 0x0ca3, product: 0x0027, layout: 230 }, // Astro City Mini
+    KnownPad { vendor: 0x0ca3, product: 0x0028, layout: 231 }, // Astro City Mini
+    KnownPad { vendor: 0x0d28, product: 0x0202, layout: 388 }, // Miller Lite Cantroller
+    KnownPad { vendor: 0x0d9d, product: 0x3011, layout: 389 }, // Sanwa PlayStation Adapter
+    KnownPad { vendor: 0x0d9d, product: 0x3013, layout: 389 }, // PS2 Controller
+    KnownPad { vendor: 0x0e12, product: 0x0c12, layout: 10 }, // PS4 Controller
+    KnownPad { vendor: 0x0e16, product: 0x0c12, layout: 10 }, // PS4 Controller
+    KnownPad { vendor: 0x0e19, product: 0x1001, layout: 104 }, // Aquaplus Piece
+    KnownPad { vendor: 0x0e4c, product: 0x3510, layout: 384 }, // Gamester
+    KnownPad { vendor: 0x0e6a, product: 0x4011, layout: 105 }, // Atari CX Controller
+    KnownPad { vendor: 0x0e6f, product: 0x0003, layout: 390 }, // XGear
+    KnownPad { vendor: 0x0e6f, product: 0x0109, layout: 106 }, // PDP PS3 Versus Fighting
+    KnownPad { vendor: 0x0e6f, product: 0x0111, layout: 8 }, // Afterglow PS3 Controller
+    KnownPad { vendor: 0x0e6f, product: 0x0113, layout: 37 }, // Afterglow Xbox Controller
+    KnownPad { vendor: 0x0e6f, product: 0x0114, layout: 8 }, // Afterglow PS3 Controller
+    KnownPad { vendor: 0x0e6f, product: 0x0119, layout: 8 }, // Afterglow PS3 Controller
+    KnownPad { vendor: 0x0e6f, product: 0x011a, layout: 8 }, // Afterglow PS3 Controller
+    KnownPad { vendor: 0x0e6f, product: 0x011e, layout: 8 }, // Rock Candy PS3 Controller
+    KnownPad { vendor: 0x0e6f, product: 0x011f, layout: 356 }, // Rock Candy
+    KnownPad { vendor: 0x0e6f, product: 0x0124, layout: 106 }, // Injustice Fightstick PS3 Controller
+    KnownPad { vendor: 0x0e6f, product: 0x0128, layout: 8 }, // Rock Candy PS3 Controller
+    KnownPad { vendor: 0x0e6f, product: 0x012f, layout: 8 }, // Rock Candy PS3 Controller
+    KnownPad { vendor: 0x0e6f, product: 0x0130, layout: 8 }, // EA Sports PS3 Controller
+    KnownPad { vendor: 0x0e6f, product: 0x0132, layout: 8 }, // Battlefield 4 PS3 Controller
+    KnownPad { vendor: 0x0e6f, product: 0x0139, layout: 37 }, // Afterglow Xbox Controller
+    KnownPad { vendor: 0x0e6f, product: 0x0146, layout: 37 }, // Rock Candy
+    KnownPad { vendor: 0x0e6f, product: 0x0164, layout: 391 }, // BF One
+    KnownPad { vendor: 0x0e6f, product: 0x0180, layout: 8 }, // Faceoff Pro Nintendo Switch Controller
+    KnownPad { vendor: 0x0e6f, product: 0x0181, layout: 8 }, // Faceoff Deluxe Pro Nintendo Switch Controller
+    KnownPad { vendor: 0x0e6f, product: 0x0184, layout: 8 }, // Faceoff Deluxe Nintendo Switch Controller
+    KnownPad { vendor: 0x0e6f, product: 0x0185, layout: 108 }, // PDP Fightpad Pro GameCube Controller
+    KnownPad { vendor: 0x0e6f, product: 0x0187, layout: 8 }, // Rock Candy Nintendo Switch Controller
+    KnownPad { vendor: 0x0e6f, product: 0x0188, layout: 8 }, // Afterglow Deluxe Nintendo Switch Controller
+    KnownPad { vendor: 0x0e6f, product: 0x0189, layout: 8 }, // PDP Realmz Nintendo Switch Controller
+    KnownPad { vendor: 0x0e6f, product: 0x0203, layout: 106 }, // Victrix PS4 Pro Fightstick
+    KnownPad { vendor: 0x0e6f, product: 0x0207, layout: 109 }, // Victrix PS4 Pro Fightstick
+    KnownPad { vendor: 0x0e6f, product: 0x0213, layout: 37 }, // Afterglow Xbox Controller
+    KnownPad { vendor: 0x0e6f, product: 0x0214, layout: 8 }, // Afterglow PS3 Controller
+    KnownPad { vendor: 0x0e6f, product: 0x02a8, layout: 37 }, // Xbox One Controller
+    KnownPad { vendor: 0x0e6f, product: 0x02c8, layout: 16 }, // Xbox One Controller
+    KnownPad { vendor: 0x0e6f, product: 0x0301, layout: 37 }, // Logic3
+    KnownPad { vendor: 0x0e6f, product: 0x0401, layout: 37 }, // Logic3
+    KnownPad { vendor: 0x0e6f, product: 0x0413, layout: 37 }, // Afterglow Xbox Controller
+    KnownPad { vendor: 0x0e6f, product: 0x1113, layout: 113 }, // Saffun Controller
+    KnownPad { vendor: 0x0e6f, product: 0x1314, layout: 8 }, // Afterglow Xbox Controller
+    KnownPad { vendor: 0x0e6f, product: 0x6302, layout: 8 }, // Afterglow PS3 Controller
+    KnownPad { vendor: 0x0e8f, product: 0x0003, layout: 270 }, // PS3 Controller
+    KnownPad { vendor: 0x0e8f, product: 0x0008, layout: 64 }, // Speedlink Strike FX
+    KnownPad { vendor: 0x0e8f, product: 0x0012, layout: 114 }, // Acme GA02
+    KnownPad { vendor: 0x0e8f, product: 0x0013, layout: 157 }, // Logic3
+    KnownPad { vendor: 0x0e8f, product: 0x0041, layout: 392 }, // PlaySega
+    KnownPad { vendor: 0x0e8f, product: 0x1006, layout: 393 }, // GreenAsia
+    KnownPad { vendor: 0x0e8f, product: 0x1009, layout: 115 }, // Sony DualShock 2
+    KnownPad { vendor: 0x0e8f, product: 0x1114, layout: 8 }, // Gamo2 Divaller
+    KnownPad { vendor: 0x0e8f, product: 0x3010, layout: 116 }, // Mayflash Saturn Adapter
+    KnownPad { vendor: 0x0e8f, product: 0x3013, layout: 394 }, // Mayflash N64 Adapter
+    KnownPad { vendor: 0x0e8f, product: 0x3075, layout: 395 }, // PS1 Controller
+    KnownPad { vendor: 0x0e8f, product: 0x310d, layout: 8 }, // Gamepad 3 Turbo
+    KnownPad { vendor: 0x0e8f, product: 0x310f, layout: 396 }, // EXEQ
+    KnownPad { vendor: 0x0e8f, product: 0x3114, layout: 8 }, // PS3 Controller
+    KnownPad { vendor: 0x0f00, product: 0x0001, layout: 397 }, // NES Controller
+    KnownPad { vendor: 0x0f0d, product: 0x0009, layout: 8 }, // Hori Pad 3 Turbo
+    KnownPad { vendor: 0x0f0d, product: 0x000a, layout: 398 }, // Hori DOA
+    KnownPad { vendor: 0x0f0d, product: 0x000c, layout: 348 }, // HEXT
+    KnownPad { vendor: 0x0f0d, product: 0x000d, layout: 384 }, // Hori Fightstick EX2
+    KnownPad { vendor: 0x0f0d, product: 0x0010, layout: 29 }, // Hori Fightstick
+    KnownPad { vendor: 0x0f0d, product: 0x0011, layout: 99 }, // Hori Real Arcade Pro 3
+    KnownPad { vendor: 0x0f0d, product: 0x0013, layout: 29 }, // Horipad 3W
+    KnownPad { vendor: 0x0f0d, product: 0x001b, layout: 398 }, // Hori Real Arcade Pro VX
+    KnownPad { vendor: 0x0f0d, product: 0x0021, layout: 29 }, // Hori Fightstick V3
+    KnownPad { vendor: 0x0f0d, product: 0x0022, layout: 83 }, // Hori Real Arcade Pro V3
+    KnownPad { vendor: 0x0f0d, product: 0x0025, layout: 106 }, // Hori Fighting Commander 3
+    KnownPad { vendor: 0x0f0d, product: 0x0026, layout: 29 }, // Hori Real Arcade Pro 3P
+    KnownPad { vendor: 0x0f0d, product: 0x0027, layout: 106 }, // Hori Fightstick V3
+    KnownPad { vendor: 0x0f0d, product: 0x002d, layout: 83 }, // Hori Fighting Commander 3 Pro
+    KnownPad { vendor: 0x0f0d, product: 0x0032, layout: 29 }, // Hori Fightstick 3W
+    KnownPad { vendor: 0x0f0d, product: 0x003d, layout: 399 }, // Hori Real Arcade Pro N3
+    KnownPad { vendor: 0x0f0d, product: 0x0040, layout: 400 }, // Hori Fightstick Mini 3
+    KnownPad { vendor: 0x0f0d, product: 0x0042, layout: 29 }, // Horipad A
+    KnownPad { vendor: 0x0f0d, product: 0x0049, layout: 8 }, // Hatsune Miku Sho PS3 Controller
+    KnownPad { vendor: 0x0f0d, product: 0x004b, layout: 29 }, // Hori Real Arcade Pro 3W
+    KnownPad { vendor: 0x0f0d, product: 0x004d, layout: 8 }, // Hori Pad A
+    KnownPad { vendor: 0x0f0d, product: 0x0051, layout: 29 }, // Hori Fighting Commander PS3
+    KnownPad { vendor: 0x0f0d, product: 0x0054, layout: 8 }, // Hori Pad 3
+    KnownPad { vendor: 0x0f0d, product: 0x0055, layout: 10 }, // Horipad 4 FPS
+    KnownPad { vendor: 0x0f0d, product: 0x005b, layout: 29 }, // Hori Real Arcade Pro V4
+    KnownPad { vendor: 0x0f0d, product: 0x005c, layout: 8 }, // Hori Real Arcade Pro V4
+    KnownPad { vendor: 0x0f0d, product: 0x005e, layout: 85 }, // Hori Fighting Commander 4 PS4
+    KnownPad { vendor: 0x0f0d, product: 0x005f, layout: 83 }, // Hori Fighting Commander 4 PS3
+    KnownPad { vendor: 0x0f0d, product: 0x0064, layout: 29 }, // Horipad 3TP
+    KnownPad { vendor: 0x0f0d, product: 0x0066, layout: 10 }, // Horipad 4 PS4
+    KnownPad { vendor: 0x0f0d, product: 0x0067, layout: 16 }, // Horipad One
+    KnownPad { vendor: 0x0f0d, product: 0x006a, layout: 10 }, // Hori Real Arcade Pro 4
+    KnownPad { vendor: 0x0f0d, product: 0x006b, layout: 8 }, // Hori Real Arcade Pro 4
+    KnownPad { vendor: 0x0f0d, product: 0x006e, layout: 8 }, // Horipad 4 PS3
+    KnownPad { vendor: 0x0f0d, product: 0x006f, layout: 401 }, // Hori Real Arcade Pro 4 VLX
+    KnownPad { vendor: 0x0f0d, product: 0x0070, layout: 99 }, // Hori Real Arcade Pro 4 VLX
+    KnownPad { vendor: 0x0f0d, product: 0x007b, layout: 29 }, // TAC GEAR
+    KnownPad { vendor: 0x0f0d, product: 0x0084, layout: 29 }, // Hori Fighting Commander 5
+    KnownPad { vendor: 0x0f0d, product: 0x0085, layout: 8 }, // Hori Fighting Commander 2016 PS3
+    KnownPad { vendor: 0x0f0d, product: 0x0086, layout: 37 }, // Hori Fighting Commander Xbox 360
+    KnownPad { vendor: 0x0f0d, product: 0x0087, layout: 106 }, // Hori Fighting Stick mini 4 PS4
+    KnownPad { vendor: 0x0f0d, product: 0x0088, layout: 402 }, // Hori Fighting Stick mini 4 PS3
+    KnownPad { vendor: 0x0f0d, product: 0x008a, layout: 10 }, // Hori Real Arcade Pro 4
+    KnownPad { vendor: 0x0f0d, product: 0x008b, layout: 8 }, // Hori Real Arcade Pro 4
+    KnownPad { vendor: 0x0f0d, product: 0x008c, layout: 37 }, // Hori Real Arcade Pro P4
+    KnownPad { vendor: 0x0f0d, product: 0x0092, layout: 106 }, // Hori Pokken Tournament DX Pro
+    KnownPad { vendor: 0x0f0d, product: 0x009c, layout: 10 }, // Hori TAC Pro
+    KnownPad { vendor: 0x0f0d, product: 0x00a0, layout: 403 }, // Hori Grip TAC4
+    KnownPad { vendor: 0x0f0d, product: 0x00a5, layout: 29 }, // Hori Miku Project Diva X HD PS4 Controller
+    KnownPad { vendor: 0x0f0d, product: 0x00a6, layout: 8 }, // Hori Miku Project Diva X HD PS4 Controller
+    KnownPad { vendor: 0x0f0d, product: 0x00aa, layout: 29 }, // Hori Real Arcade Pro S
+    KnownPad { vendor: 0x0f0d, product: 0x00ad, layout: 404 }, // RX Gamepad
+    KnownPad { vendor: 0x0f0d, product: 0x00ae, layout: 297 }, // Hori Real Arcade Pro N4
+    KnownPad { vendor: 0x0f0d, product: 0x00af, layout: 405 }, // Hori Real Arcade Pro VHS
+    KnownPad { vendor: 0x0f0d, product: 0x00ba, layout: 297 }, // Hori Fighting Commander Xbox 360
+    KnownPad { vendor: 0x0f0d, product: 0x00c0, layout: 37 }, // Hori Fightstick 4
+    KnownPad { vendor: 0x0f0d, product: 0x00c1, layout: 8 }, // Horipad Nintendo Switch Controller
+    KnownPad { vendor: 0x0f0d, product: 0x00c9, layout: 8 }, // Hori Taiko Controller
+    KnownPad { vendor: 0x0f0d, product: 0x00d8, layout: 406 }, // Hori Real Arcade Pro S
+    KnownPad { vendor: 0x0f0d, product: 0x00dc, layout: 37 }, // Horipad Switch
+    KnownPad { vendor: 0x0f0d, product: 0x00ee, layout: 29 }, // Horipad Mini 4
+    KnownPad { vendor: 0x0f0d, product: 0x00f6, layout: 6 }, // Horipad Nintendo Switch Controller
+    KnownPad { vendor: 0x0f0d, product: 0x0101, layout: 8 }, // Hori Mini Hatsune Miku FT
+    KnownPad { vendor: 0x0f0d, product: 0x0104, layout: 297 }, // Onyx
+    KnownPad { vendor: 0x0f0d, product: 0x0123, layout: 306 }, // Hori PS4 Controller Light
+    KnownPad { vendor: 0x0f0d, product: 0x0137, layout: 407 }, // Hori Fightstick Mini
+    KnownPad { vendor: 0x0f0d, product: 0x0138, layout: 122 }, // Hori PC Engine Mini Controller
+    KnownPad { vendor: 0x0f0d, product: 0x0162, layout: 408 }, // Hori Fighting Commander Octa
+    KnownPad { vendor: 0x0f0d, product: 0x0164, layout: 409 }, // Hori Fighting Commander Octa
+    KnownPad { vendor: 0x0f0d, product: 0x0196, layout: 272 }, // Horipad Steam
+    KnownPad { vendor: 0x0f0d, product: 0x0202, layout: 410 }, // Horipad O Nintendo Switch 2 Controller
+    KnownPad { vendor: 0x0f0d, product: 0x1011, layout: 411 }, // GameStick Controller
+    KnownPad { vendor: 0x0f30, product: 0x0107, layout: 123 }, // USB Controller
+    KnownPad { vendor: 0x0f30, product: 0x010a, layout: 412 }, // 3 In 1 Conversion Box
+    KnownPad { vendor: 0x0f30, product: 0x010b, layout: 123 }, // GGE909 Recoil
+    KnownPad { vendor: 0x0f30, product: 0x0110, layout: 88 }, // Saitek P480 Rumble
+    KnownPad { vendor: 0x0f30, product: 0x0111, layout: 413 }, // Saitek Rumble
+    KnownPad { vendor: 0x0f30, product: 0x0112, layout: 88 }, // Saitek Dual Analog
+    KnownPad { vendor: 0x0f30, product: 0x0202, layout: 414 }, // Bigben
+    KnownPad { vendor: 0x0f30, product: 0x1012, layout: 415 }, // Qanba Joystick Plus
+    KnownPad { vendor: 0x0f30, product: 0x1100, layout: 416 }, // Qanba Arcade Stick 1008
+    KnownPad { vendor: 0x0f30, product: 0x1101, layout: 10 }, // Qanba 2
+    KnownPad { vendor: 0x0f30, product: 0x1102, layout: 108 }, // Qanba 2P
+    KnownPad { vendor: 0x0f30, product: 0x1112, layout: 29 }, // Qanba Joystick
+    KnownPad { vendor: 0x0f30, product: 0x1116, layout: 417 }, // Qanba Arcade Stick 4018
+    KnownPad { vendor: 0x1001, product: 0x0002, layout: 272 }, // ThundeRobot G30
+    KnownPad { vendor: 0x1002, product: 0x9000, layout: 418 }, // FC30 Pro
+    KnownPad { vendor: 0x1008, product: 0x01e5, layout: 127 }, // Anbernic Game Pad
+    KnownPad { vendor: 0x1038, product: 0x1412, layout: 419 }, // SteelSeries Free
+    KnownPad { vendor: 0x1038, product: 0x1418, layout: 420 }, // SteelSeries Stratus XL
+    KnownPad { vendor: 0x1038, product: 0x1430, layout: 37 }, // SteelSeries Stratus Duo
+    KnownPad { vendor: 0x1038, product: 0x1431, layout: 37 }, // SteelSeries Stratus Duo
+    KnownPad { vendor: 0x1038, product: 0x1441, layout: 272 }, // SteelSeries Nimbus Cloud
+    KnownPad { vendor: 0x1080, product: 0x0009, layout: 421 }, // 8BitDo F30 Arcade Stick
+    KnownPad { vendor: 0x10c4, product: 0x82c0, layout: 29 }, // KADE
+    KnownPad { vendor: 0x11c0, product: 0x4001, layout: 10 }, // GameStop PS4 Fun Controller
+    KnownPad { vendor: 0x11c0, product: 0x5041, layout: 28 }, // Sanwa Micro Grip Pro
+    KnownPad { vendor: 0x11c0, product: 0x5043, layout: 422 }, // Sanwa Micro Grip P3
+    KnownPad { vendor: 0x11c0, product: 0x5044, layout: 423 }, // Sanwa Online Grip
+    KnownPad { vendor: 0x11c0, product: 0x5100, layout: 306 }, // Satechi Controller
+    KnownPad { vendor: 0x11c0, product: 0x5202, layout: 294 }, // Sanwa Easy Grip
+    KnownPad { vendor: 0x11c0, product: 0x5213, layout: 424 }, // Battalife Joystick
+    KnownPad { vendor: 0x11c0, product: 0x5500, layout: 64 }, // Tronsmart
+    KnownPad { vendor: 0x11c0, product: 0x5503, layout: 8 }, // Acrux
+    KnownPad { vendor: 0x11c0, product: 0x5505, layout: 64 }, // Betop Controller
+    KnownPad { vendor: 0x11c0, product: 0x5506, layout: 64 }, // Betop Controller
+    KnownPad { vendor: 0x11c0, product: 0x9105, layout: 64 }, // Speedlink Torid
+    KnownPad { vendor: 0x11c2, product: 0x9107, layout: 64 }, // Nacon GC101 1.03
+    KnownPad { vendor: 0x11c6, product: 0x0010, layout: 425 }, // Tencent Xianyou Gamepad
+    KnownPad { vendor: 0x11c9, product: 0x55f0, layout: 6 }, // Nacon GC100XF
+    KnownPad { vendor: 0x11ec, product: 0xa7e1, layout: 6 }, // Nintendo Switch
+    KnownPad { vendor: 0x11ff, product: 0x3331, layout: 426 }, // DualForce
+    KnownPad { vendor: 0x11ff, product: 0x3340, layout: 427 }, // JPD FFB
+    KnownPad { vendor: 0x11ff, product: 0x3341, layout: 364 }, // USB Controller
+    KnownPad { vendor: 0x11ff, product: 0x3347, layout: 428 }, // Ramox FPS Controller
+    KnownPad { vendor: 0x1209, product: 0x2f07, layout: 429 }, // OrangeFox86 DreamPicoPort
+    KnownPad { vendor: 0x1209, product: 0x8844, layout: 430 }, // MUSIA PlayStation 2 Input Display
+    KnownPad { vendor: 0x1234, product: 0x0004, layout: 129 }, // RetroUSB N64 RetroPort
+    KnownPad { vendor: 0x1234, product: 0x0013, layout: 431 }, // Super Racer
+    KnownPad { vendor: 0x1234, product: 0xbead, layout: 432 }, // vJoy Device
+    KnownPad { vendor: 0x1235, product: 0xab11, layout: 29 }, // 8BitDo F30 Arcade Joystick
+    KnownPad { vendor: 0x1235, product: 0xab12, layout: 130 }, // 8BitDo NES30
+    KnownPad { vendor: 0x1235, product: 0xab20, layout: 433 }, // 8BitDo SN30
+    KnownPad { vendor: 0x1241, product: 0x5004, layout: 434 }, // Twin Shock
+    KnownPad { vendor: 0x1241, product: 0x5044, layout: 52 }, // Elecom U1012
+    KnownPad { vendor: 0x1241, product: 0x5045, layout: 435 }, // Sanwa Micro Grip Pro
+    KnownPad { vendor: 0x124b, product: 0x4d01, layout: 132 }, // Nyko Airflo EX
+    KnownPad { vendor: 0x1292, product: 0x4643, layout: 164 }, // NES Controller
+    KnownPad { vendor: 0x1292, product: 0x464b, layout: 239 }, // NES Adapter
+    KnownPad { vendor: 0x1292, product: 0x4745, layout: 436 }, // Retro Bit Sega Genesis Adapter
+    KnownPad { vendor: 0x1292, product: 0x4e47, layout: 133 }, // NeoGeo X Arcade Stick
+    KnownPad { vendor: 0x1292, product: 0x5346, layout: 23 }, // SNES Controller
+    KnownPad { vendor: 0x12ab, product: 0x0301, layout: 356 }, // Afterglow Xbox Controller
+    KnownPad { vendor: 0x12bd, product: 0xc001, layout: 437 }, // Nebular
+    KnownPad { vendor: 0x12bd, product: 0xc003, layout: 8 }, // Joypad Alpha Shock
+    KnownPad { vendor: 0x12bd, product: 0xd012, layout: 145 }, // USB Controller
+    KnownPad { vendor: 0x12bd, product: 0xd013, layout: 438 }, // Retrolink Sega Saturn Classic Controller
+    KnownPad { vendor: 0x12bd, product: 0xd015, layout: 7 }, // Retrolink SNES Controller
+    KnownPad { vendor: 0x12bd, product: 0xd110, layout: 345 }, // Sanwa 4Button
+    KnownPad { vendor: 0x12bd, product: 0xe001, layout: 47 }, // Leadership
+    KnownPad { vendor: 0x12bd, product: 0xe002, layout: 115 }, // Dual Vibration Joystick
+    KnownPad { vendor: 0x1345, product: 0x1000, layout: 6 }, // Genius Maxfire Grandias 12
+    KnownPad { vendor: 0x1345, product: 0x3008, layout: 6 }, // Defender Game Racer X7
+    KnownPad { vendor: 0x145f, product: 0x012a, layout: 342 }, // Trust Predator GM1200
+    KnownPad { vendor: 0x145f, product: 0x01c5, layout: 64 }, // Trust Gamepad
+    KnownPad { vendor: 0x146b, product: 0x0301, layout: 396 }, // Bigben PS3 Controller
+    KnownPad { vendor: 0x146b, product: 0x0302, layout: 6 }, // USB Controller
+    KnownPad { vendor: 0x146b, product: 0x0303, layout: 6 }, // PS2 Controller
+    KnownPad { vendor: 0x146b, product: 0x0611, layout: 29 }, // Nacon Revolution 3 PS4 Controller
+    KnownPad { vendor: 0x146b, product: 0x0902, layout: 8 }, // Bigben
+    KnownPad { vendor: 0x146b, product: 0x0c01, layout: 6 }, // Nacon GC400ES
+    KnownPad { vendor: 0x146b, product: 0x0d01, layout: 10 }, // Revolution Pro Controller
+    KnownPad { vendor: 0x146b, product: 0x0d02, layout: 10 }, // Revolution Pro Controller 2
+    KnownPad { vendor: 0x146b, product: 0x0d08, layout: 8 }, // Nacon Revolution Unlimited Pro Controller
+    KnownPad { vendor: 0x146b, product: 0x0d10, layout: 8 }, // Nacon Revolution Infinity PS4 Controller
+    KnownPad { vendor: 0x146b, product: 0x0d13, layout: 10 }, // Revolution Pro Controller 3
+    KnownPad { vendor: 0x146b, product: 0x5500, layout: 6 }, // Bigben PS3 Controller
+    KnownPad { vendor: 0x146b, product: 0xa101, layout: 439 }, // Orange Controller
+    KnownPad { vendor: 0x14d8, product: 0x6208, layout: 400 }, // HitBox Edition Cthulhu
+    KnownPad { vendor: 0x14d8, product: 0xa001, layout: 8 }, // TE Kitty
+    KnownPad { vendor: 0x14d8, product: 0xcd07, layout: 29 }, // Cthulhu
+    KnownPad { vendor: 0x14d8, product: 0xface, layout: 29 }, // Cthulhu
+    KnownPad { vendor: 0x14fe, product: 0x232a, layout: 440 }, // Sony PlayStation Adapter
+    KnownPad { vendor: 0x1532, product: 0x02a6, layout: 441 }, // Razer Huntsman V3 Pro
+    KnownPad { vendor: 0x1532, product: 0x0300, layout: 442 }, // Razer Hydra
+    KnownPad { vendor: 0x1532, product: 0x0401, layout: 10 }, // Razer Panthera PS4
+    KnownPad { vendor: 0x1532, product: 0x0402, layout: 8 }, // Razer Panthera PS3 Controller
+    KnownPad { vendor: 0x1532, product: 0x0705, layout: 272 }, // Razer Raiju Mobile
+    KnownPad { vendor: 0x1532, product: 0x0707, layout: 272 }, // Razer Raiju Mobile
+    KnownPad { vendor: 0x1532, product: 0x0900, layout: 443 }, // Razer Serval
+    KnownPad { vendor: 0x1532, product: 0x0a03, layout: 37 }, // Wildcat
+    KnownPad { vendor: 0x1532, product: 0x0a14, layout: 37 }, // Wolverine
+    KnownPad { vendor: 0x1532, product: 0x1000, layout: 10 }, // Razer Raiju
+    KnownPad { vendor: 0x1532, product: 0x1004, layout: 10 }, // Razer Raiju UE
+    KnownPad { vendor: 0x1532, product: 0x1007, layout: 10 }, // Razer Raiju TE
+    KnownPad { vendor: 0x1532, product: 0x1009, layout: 10 }, // Razer Raiju UE
+    KnownPad { vendor: 0x1532, product: 0x100a, layout: 8 }, // Razer Raiju TE
+    KnownPad { vendor: 0x1532, product: 0x1100, layout: 10 }, // Razer Raion PS4 Fightpad
+    KnownPad { vendor: 0x15e4, product: 0x3f10, layout: 348 }, // Batarang
+    KnownPad { vendor: 0x162e, product: 0xbeef, layout: 444 }, // Xbox 360 Controller
+    KnownPad { vendor: 0x1689, product: 0xfd00, layout: 37 }, // Onza TE
+    KnownPad { vendor: 0x1689, product: 0xfd01, layout: 445 }, // Onza CE
+    KnownPad { vendor: 0x1689, product: 0xfe00, layout: 37 }, // Sabertooth
+    KnownPad { vendor: 0x16c0, product: 0x05e1, layout: 12 }, // XinMo Dual Arcade
+    KnownPad { vendor: 0x16c0, product: 0x0a99, layout: 446 }, // Mega Drive Controller
+    KnownPad { vendor: 0x16d0, product: 0x0a60, layout: 447 }, // 4Play Adapter
+    KnownPad { vendor: 0x16d0, product: 0x0d04, layout: 447 }, // 4Play Adapter
+    KnownPad { vendor: 0x16d0, product: 0x0d05, layout: 447 }, // 4Play Adapter
+    KnownPad { vendor: 0x16d0, product: 0x0d06, layout: 447 }, // 4Play Adapter
+    KnownPad { vendor: 0x16d0, product: 0x0d07, layout: 447 }, // 4Play Adapter
+    KnownPad { vendor: 0x1781, product: 0x0a96, layout: 448 }, // SNES Controller
+    KnownPad { vendor: 0x1781, product: 0x0a9d, layout: 449 }, // SNES Controller
+    KnownPad { vendor: 0x187c, product: 0x0600, layout: 139 }, // Alienware Dual Compatible PlayStation Controller
+    KnownPad { vendor: 0x18d1, product: 0x2c40, layout: 450 }, // ADT1
+    KnownPad { vendor: 0x18d1, product: 0x9400, layout: 451 }, // Google Stadia Controller
+    KnownPad { vendor: 0x1915, product: 0x0040, layout: 452 }, // Flydigi Vader 2
+    KnownPad { vendor: 0x1915, product: 0x7856, layout: 272 }, // Uniplay U6
+    KnownPad { vendor: 0x1949, product: 0x0402, layout: 272 }, // Ipega PG9023
+    KnownPad { vendor: 0x1949, product: 0x0403, layout: 453 }, // Ipega PG9087
+    KnownPad { vendor: 0x1949, product: 0x0409, layout: 272 }, // Mobapad Chitu HD
+    KnownPad { vendor: 0x1949, product: 0x0419, layout: 140 }, // Amazon Luna Controller
+    KnownPad { vendor: 0x19fa, product: 0x0607, layout: 64 }, // Team 5
+    KnownPad { vendor: 0x19fa, product: 0x8d91, layout: 412 }, // 3 In 1 Conversion Box
+    KnownPad { vendor: 0x19fa, product: 0xfff0, layout: 64 }, // Acteck AGJ 3200
+    KnownPad { vendor: 0x1a15, product: 0x2262, layout: 201 }, // Dual Plus PlayStation Adapter
+    KnownPad { vendor: 0x1a34, product: 0x0203, layout: 8 }, // Hama Scorpad
+    KnownPad { vendor: 0x1a34, product: 0x0401, layout: 454 }, // Qanba Joystick Q4RAF
+    KnownPad { vendor: 0x1a34, product: 0x0801, layout: 455 }, // EXEQ RF Gamepad
+    KnownPad { vendor: 0x1a34, product: 0x0802, layout: 456 }, // Speedlink 6555
+    KnownPad { vendor: 0x1a34, product: 0x0806, layout: 6 }, // Xeox
+    KnownPad { vendor: 0x1a34, product: 0x0809, layout: 6 }, // Speedlink 6566
+    KnownPad { vendor: 0x1a34, product: 0x0823, layout: 6 }, // USB Controller
+    KnownPad { vendor: 0x1a34, product: 0x0836, layout: 8 }, // Afterglow PS3 Controller
+    KnownPad { vendor: 0x1a34, product: 0xf705, layout: 457 }, // GameCube Controller
+    KnownPad { vendor: 0x1a5c, product: 0x3033, layout: 458 }, // Genius MaxFire Grandias 12V
+    KnownPad { vendor: 0x1bad, product: 0x028e, layout: 356 }, // Xbox 360 Controller
+    KnownPad { vendor: 0x1bad, product: 0xf016, layout: 37 }, // Xbox 360 Controller
+    KnownPad { vendor: 0x1bad, product: 0xf023, layout: 459 }, // MLG
+    KnownPad { vendor: 0x1bad, product: 0xf028, layout: 350 }, // Fightpad
+    KnownPad { vendor: 0x1bad, product: 0xf02e, layout: 460 }, // Fightpad
+    KnownPad { vendor: 0x1bad, product: 0xf038, layout: 349 }, // Fightpad TE
+    KnownPad { vendor: 0x1bad, product: 0xf03e, layout: 349 }, // MLG Fightstick TE
+    KnownPad { vendor: 0x1bad, product: 0xf501, layout: 348 }, // Horipad EXT2
+    KnownPad { vendor: 0x1bad, product: 0xf502, layout: 461 }, // Hori Real Arcade Pro VX
+    KnownPad { vendor: 0x1bad, product: 0xf900, layout: 348 }, // Afterglow Xbox Controller
+    KnownPad { vendor: 0x1bad, product: 0xf901, layout: 37 }, // BB 070
+    KnownPad { vendor: 0x1bad, product: 0xfd00, layout: 348 }, // Xbox 360 Controller
+    KnownPad { vendor: 0x1bad, product: 0xfd01, layout: 462 }, // Xbox 360 Controller
+    KnownPad { vendor: 0x1c10, product: 0x1c17, layout: 64 }, // uRage Gamepad
+    KnownPad { vendor: 0x1c10, product: 0x1c18, layout: 463 }, // Essential
+    KnownPad { vendor: 0x1c1a, product: 0x0100, layout: 353 }, // Datel Arcade Joystick
+    KnownPad { vendor: 0x1c59, product: 0x0024, layout: 245 }, // THEC64 Joystick
+    KnownPad { vendor: 0x1c59, product: 0x0026, layout: 464 }, // THEGamepad
+    KnownPad { vendor: 0x1c5a, product: 0x0024, layout: 465 }, // Capcom Home Arcade Controller
+    KnownPad { vendor: 0x1c5b, product: 0x0024, layout: 465 }, // Capcom Home Arcade Controller
+    KnownPad { vendor: 0x1c5b, product: 0x0025, layout: 465 }, // Capcom Home Arcade Controller
+    KnownPad { vendor: 0x1d51, product: 0x3002, layout: 466 }, // iGUGU Gamecore
+    KnownPad { vendor: 0x1d57, product: 0x0020, layout: 248 }, // Tomee SNES Adapter
+    KnownPad { vendor: 0x1d57, product: 0x0021, layout: 249 }, // Tomee NES Adapter
+    KnownPad { vendor: 0x1d79, product: 0x0009, layout: 411 }, // Nyko Playpad
+    KnownPad { vendor: 0x1d79, product: 0x0301, layout: 148 }, // Dual Box Wii
+    KnownPad { vendor: 0x1dd8, product: 0x000b, layout: 149 }, // Buffalo BSGP1601 Series
+    KnownPad { vendor: 0x1dd8, product: 0x000e, layout: 467 }, // iBuffalo AC02 Arcade Joystick
+    KnownPad { vendor: 0x1dd8, product: 0x000f, layout: 468 }, // iBuffalo BSGP1204 Series
+    KnownPad { vendor: 0x1dd8, product: 0x0010, layout: 468 }, // iBuffalo BSGP1204P Series
+    KnownPad { vendor: 0x1e1a, product: 0x0c12, layout: 10 }, // PS4 Controller
+    KnownPad { vendor: 0x1f4f, product: 0x0008, layout: 12 }, // PS3 Controller
+    KnownPad { vendor: 0x2002, product: 0x9000, layout: 183 }, // 8BitDo NES30 Pro
+    KnownPad { vendor: 0x2006, product: 0x0118, layout: 469 }, // EMS TrioLinker Plus II
+    KnownPad { vendor: 0x2015, product: 0x8201, layout: 4 }, // NGDS
+    KnownPad { vendor: 0x20bc, product: 0x1260, layout: 64 }, // Betop 2126F
+    KnownPad { vendor: 0x20bc, product: 0x1263, layout: 64 }, // Betop Controller
+    KnownPad { vendor: 0x20bc, product: 0x1264, layout: 64 }, // Betop Controller
+    KnownPad { vendor: 0x20bc, product: 0x2163, layout: 64 }, // Betop Controller
+    KnownPad { vendor: 0x20bc, product: 0x5052, layout: 470 }, // Beitong G3
+    KnownPad { vendor: 0x20bc, product: 0x5500, layout: 272 }, // Betop BFM
+    KnownPad { vendor: 0x20bc, product: 0x6050, layout: 471 }, // Xiaomi XMGP01YM
+    KnownPad { vendor: 0x20bc, product: 0x9100, layout: 64 }, // EasySMX Controller
+    KnownPad { vendor: 0x20d6, product: 0x0060, layout: 8 }, // Tournament PS3 Controller
+    KnownPad { vendor: 0x20d6, product: 0x0dad, layout: 297 }, // Moga Pro
+    KnownPad { vendor: 0x20d6, product: 0x319f, layout: 8 }, // Pro Ex mini PS3 Controller
+    KnownPad { vendor: 0x20d6, product: 0x4026, layout: 272 }, // PowerA OPS Controller
+    KnownPad { vendor: 0x20d6, product: 0x4033, layout: 272 }, // PowerA OPS Pro Controller
+    KnownPad { vendor: 0x20d6, product: 0x571d, layout: 8 }, // Nyko Airflo PS3 Controller
+    KnownPad { vendor: 0x20d6, product: 0x576d, layout: 8 }, // OPP PS3 Controller
+    KnownPad { vendor: 0x20d6, product: 0x5795, layout: 8 }, // Pro Elite PS3 Controller
+    KnownPad { vendor: 0x20d6, product: 0x57c7, layout: 8 }, // Pro Ex mini PS3 Controller
+    KnownPad { vendor: 0x20d6, product: 0x57e5, layout: 8 }, // Batarang PlayStation Controller
+    KnownPad { vendor: 0x20d6, product: 0x6271, layout: 472 }, // Moga Pro
+    KnownPad { vendor: 0x20d6, product: 0x792a, layout: 10 }, // BDA PS4 Fightpad
+    KnownPad { vendor: 0x20d6, product: 0x89e5, layout: 472 }, // Moga 2
+    KnownPad { vendor: 0x20d6, product: 0xa710, layout: 8 }, // Mayflash Magic NS
+    KnownPad { vendor: 0x20d6, product: 0xa711, layout: 8 }, // PowerA Core Controller
+    KnownPad { vendor: 0x20d6, product: 0xa712, layout: 8 }, // PowerA Fusion Nintendo Switch Fight Pad
+    KnownPad { vendor: 0x20d6, product: 0xa713, layout: 8 }, // PowerA Nintendo Switch Controller
+    KnownPad { vendor: 0x20d6, product: 0xa714, layout: 8 }, // PowerA Spectra Nintendo Switch Controller
+    KnownPad { vendor: 0x20d6, product: 0xa720, layout: 8 }, // PowerA Advantage Nintendo Switch 2 Controller
+    KnownPad { vendor: 0x20d6, product: 0xca6d, layout: 8 }, // PowerA Pro Ex
+    KnownPad { vendor: 0x20e8, product: 0x5860, layout: 64 }, // Cideko AK08b
+    KnownPad { vendor: 0x2185, product: 0x0000, layout: 8 }, // Final Fantasy XIV Online Controller
+    KnownPad { vendor: 0x2185, product: 0x0102, layout: 8 }, // FF GP1
+    KnownPad { vendor: 0x21f8, product: 0x0019, layout: 473 }, // Shogun Bros Chameleon X1
+    KnownPad { vendor: 0x2222, product: 0x0060, layout: 474 }, // Macally
+    KnownPad { vendor: 0x22ba, product: 0x0107, layout: 475 }, // Technology Innovation PS2 Adapter
+    KnownPad { vendor: 0x22ba, product: 0x1020, layout: 154 }, // PS3 Controller
+    KnownPad { vendor: 0x2345, product: 0xe015, layout: 6 }, // Mobapad Chitu HD
+    KnownPad { vendor: 0x2378, product: 0x100a, layout: 476 }, // Onlive Controller
+    KnownPad { vendor: 0x248a, product: 0x8266, layout: 477 }, // R1 Mobile Controller
+    KnownPad { vendor: 0x24c6, product: 0x5300, layout: 348 }, // Xbox 360 Controller
+    KnownPad { vendor: 0x24c6, product: 0x531a, layout: 348 }, // Pro Ex Mini
+    KnownPad { vendor: 0x24c6, product: 0x543a, layout: 37 }, // Xbox One Controller
+    KnownPad { vendor: 0x24c6, product: 0x5b02, layout: 37 }, // GPX
+    KnownPad { vendor: 0x24c6, product: 0x5d04, layout: 37 }, // Sabertooth
+    KnownPad { vendor: 0x24c6, product: 0x891a, layout: 272 }, // Moga XP5X Plus
+    KnownPad { vendor: 0x24c6, product: 0x891b, layout: 272 }, // Moga XP5X Plus
+    KnownPad { vendor: 0x24c6, product: 0x892a, layout: 272 }, // Moga XP5A Plus
+    KnownPad { vendor: 0x24c6, product: 0x892b, layout: 272 }, // Moga XP5A Plus
+    KnownPad { vendor: 0x24c6, product: 0xfafd, layout: 297 }, // Xbox 360 Controller
+    KnownPad { vendor: 0x24c6, product: 0xfafe, layout: 16 }, // Rock Candy Controller
+    KnownPad { vendor: 0x2563, product: 0x0523, layout: 64 }, // USB Vibration Joystick
+    KnownPad { vendor: 0x2563, product: 0x0526, layout: 272 }, // HJD X
+    KnownPad { vendor: 0x2563, product: 0x0527, layout: 478 }, // ShanWan Gamepad
+    KnownPad { vendor: 0x2563, product: 0x0575, layout: 64 }, // PS3 Controller
+    KnownPad { vendor: 0x2563, product: 0x0578, layout: 479 }, // Retro Fighters D6
+    KnownPad { vendor: 0x2563, product: 0x0623, layout: 11 }, // Sony PlayStation Controller
+    KnownPad { vendor: 0x2563, product: 0x0676, layout: 480 }, // BSP Y04
+    KnownPad { vendor: 0x25b6, product: 0x0001, layout: 481 }, // Gametel GT004 01
+    KnownPad { vendor: 0x25f0, product: 0x83c1, layout: 8 }, // Sony PlayStation Controller
+    KnownPad { vendor: 0x25f0, product: 0x83c2, layout: 64 }, // Gioteck PlayStation Controller
+    KnownPad { vendor: 0x25f0, product: 0x83c3, layout: 64 }, // Gioteck VX2 PlayStation Controller
+    KnownPad { vendor: 0x25f0, product: 0x83c4, layout: 64 }, // Gioteck VX2 PlayStation Controller
+    KnownPad { vendor: 0x25f0, product: 0xc121, layout: 64 }, // Gioteck PS3 Controller
+    KnownPad { vendor: 0x25f0, product: 0xc131, layout: 64 }, // Gioteck PS3 Controller
+    KnownPad { vendor: 0x2717, product: 0x3144, layout: 482 }, // Xiaomi Controller
+    KnownPad { vendor: 0x2717, product: 0x5033, layout: 483 }, // Xiaomi XMGP01YM
+    KnownPad { vendor: 0x27f8, product: 0x0bbf, layout: 484 }, // Razer Kishi
+    KnownPad { vendor: 0x2810, product: 0x0009, layout: 159 }, // 8BitDo SFC30
+    KnownPad { vendor: 0x2836, product: 0x0001, layout: 485 }, // OUYA Controller
+    KnownPad { vendor: 0x2888, product: 0x0503, layout: 486 }, // V5 Game Pad
+    KnownPad { vendor: 0x288b, product: 0x0003, layout: 449 }, // SNES Controller
+    KnownPad { vendor: 0x289b, product: 0x0002, layout: 487 }, // Raphnet NES Adapter
+    KnownPad { vendor: 0x289b, product: 0x0003, layout: 449 }, // Raphnet SNES Adapter
+    KnownPad { vendor: 0x289b, product: 0x0005, layout: 311 }, // Raphnet Saturn Adapter 2.0
+    KnownPad { vendor: 0x289b, product: 0x0008, layout: 488 }, // Raphnet Dreamcast Adapter
+    KnownPad { vendor: 0x289b, product: 0x0018, layout: 489 }, // Raphnet Jaguar Adapter
+    KnownPad { vendor: 0x289b, product: 0x001e, layout: 490 }, // Raphnet Vectrex Adapter
+    KnownPad { vendor: 0x289b, product: 0x0023, layout: 491 }, // Raphnet 3DO Adapter
+    KnownPad { vendor: 0x289b, product: 0x0026, layout: 492 }, // Raphnet SNES Adapter
+    KnownPad { vendor: 0x289b, product: 0x002b, layout: 254 }, // Raphnet Wii Classic Adapter
+    KnownPad { vendor: 0x289b, product: 0x002c, layout: 254 }, // Raphnet Wii Classic Adapter
+    KnownPad { vendor: 0x289b, product: 0x002e, layout: 492 }, // Raphnet SNES Adapter
+    KnownPad { vendor: 0x289b, product: 0x002f, layout: 492 }, // Raphnet SNES Adapter
+    KnownPad { vendor: 0x289b, product: 0x0032, layout: 493 }, // Raphnet GC and N64 Adapter
+    KnownPad { vendor: 0x289b, product: 0x003c, layout: 163 }, // Raphnet N64 Adapter
+    KnownPad { vendor: 0x289b, product: 0x0043, layout: 494 }, // Raphnet Saturn
+    KnownPad { vendor: 0x289b, product: 0x0044, layout: 495 }, // Raphnet PlayStation Adapter
+    KnownPad { vendor: 0x289b, product: 0x0056, layout: 253 }, // Raphnet SNES Adapter
+    KnownPad { vendor: 0x289b, product: 0x0057, layout: 253 }, // Raphnet SNES Adapter
+    KnownPad { vendor: 0x289b, product: 0x0060, layout: 493 }, // Raphnet GC and N64 Adapter
+    KnownPad { vendor: 0x289b, product: 0x0061, layout: 163 }, // Raphnet N64 Adapter
+    KnownPad { vendor: 0x289b, product: 0x0062, layout: 162 }, // Raphnet GameCube Adapter
+    KnownPad { vendor: 0x289b, product: 0x0063, layout: 163 }, // Raphnet N64 Adapter
+    KnownPad { vendor: 0x289b, product: 0x0064, layout: 163 }, // Raphnet N64 Adapter
+    KnownPad { vendor: 0x289b, product: 0x0069, layout: 491 }, // Raphnet 3DO Adapter
+    KnownPad { vendor: 0x289b, product: 0x0080, layout: 254 }, // Raphnet Wii Classic Adapter
+    KnownPad { vendor: 0x289b, product: 0x00d0, layout: 496 }, // Raphnet Dreamcast Adapter
+    KnownPad { vendor: 0x28de, product: 0x11fc, layout: 16 }, // Steam Virtual Gamepad
+    KnownPad { vendor: 0x28de, product: 0x11ff, layout: 300 }, // Steam Virtual Gamepad
+    KnownPad { vendor: 0x2c22, product: 0x2000, layout: 497 }, // Qanba Drone Arcade Stick
+    KnownPad { vendor: 0x2c22, product: 0x2300, layout: 382 }, // Qanba Obsidian Arcade Stick PS4
+    KnownPad { vendor: 0x2c22, product: 0x2302, layout: 8 }, // Qanba Obsidian Arcade Stick PS3
+    KnownPad { vendor: 0x2c22, product: 0x2500, layout: 10 }, // Qanba Dragon Arcade Joystick
+    KnownPad { vendor: 0x2dc8, product: 0x02e0, layout: 498 }, // 8BitDo N30
+    KnownPad { vendor: 0x2dc8, product: 0x0651, layout: 499 }, // 8BitDo M30
+    KnownPad { vendor: 0x2dc8, product: 0x1003, layout: 500 }, // 8BitDo N30
+    KnownPad { vendor: 0x2dc8, product: 0x1080, layout: 500 }, // 8BitDo N30
+    KnownPad { vendor: 0x2dc8, product: 0x2100, layout: 306 }, // 8BitDo SN30 Pro
+    KnownPad { vendor: 0x2dc8, product: 0x2101, layout: 272 }, // 8BitDo Xbox One SN30 Pro
+    KnownPad { vendor: 0x2dc8, product: 0x2810, layout: 501 }, // 8BitDo F30 Arcade Joystick
+    KnownPad { vendor: 0x2dc8, product: 0x2820, layout: 502 }, // 8BitDo N30
+    KnownPad { vendor: 0x2dc8, product: 0x2830, layout: 159 }, // 8BitDo SFC30
+    KnownPad { vendor: 0x2dc8, product: 0x2840, layout: 502 }, // 8BitDo SN30
+    KnownPad { vendor: 0x2dc8, product: 0x2862, layout: 159 }, // 8BitDo SN30
+    KnownPad { vendor: 0x2dc8, product: 0x2865, layout: 183 }, // 8BitDo N30 Pro 2
+    KnownPad { vendor: 0x2dc8, product: 0x2869, layout: 503 }, // 8BitDo N64
+    KnownPad { vendor: 0x2dc8, product: 0x286a, layout: 173 }, // 8BitDo GameCube
+    KnownPad { vendor: 0x2dc8, product: 0x3000, layout: 159 }, // 8BitDo SN30
+    KnownPad { vendor: 0x2dc8, product: 0x3001, layout: 502 }, // 8BitDo SF30
+    KnownPad { vendor: 0x2dc8, product: 0x3011, layout: 272 }, // 8BitDo Ultimate
+    KnownPad { vendor: 0x2dc8, product: 0x3012, layout: 272 }, // 8BitDo Ultimate
+    KnownPad { vendor: 0x2dc8, product: 0x3013, layout: 20 }, // 8BitDo Ultimate
+    KnownPad { vendor: 0x2dc8, product: 0x3015, layout: 272 }, // 8BitDo Ultimate C
+    KnownPad { vendor: 0x2dc8, product: 0x3016, layout: 272 }, // 8BitDo Ultimate C
+    KnownPad { vendor: 0x2dc8, product: 0x3017, layout: 272 }, // 8BitDo Ultimate C
+    KnownPad { vendor: 0x2dc8, product: 0x3019, layout: 504 }, // 8BitDo 64
+    KnownPad { vendor: 0x2dc8, product: 0x301b, layout: 272 }, // 8BitDo Ultimate 2C
+    KnownPad { vendor: 0x2dc8, product: 0x301c, layout: 272 }, // 8BitDo Ultimate 2C
+    KnownPad { vendor: 0x2dc8, product: 0x301d, layout: 272 }, // 8BitDo Ultimate 2C
+    KnownPad { vendor: 0x2dc8, product: 0x3100, layout: 272 }, // 8BitDo Adapter
+    KnownPad { vendor: 0x2dc8, product: 0x3101, layout: 183 }, // 8BitDo Receiver
+    KnownPad { vendor: 0x2dc8, product: 0x3102, layout: 183 }, // 8BitDo Receiver
+    KnownPad { vendor: 0x2dc8, product: 0x3103, layout: 183 }, // 8BitDo Receiver
+    KnownPad { vendor: 0x2dc8, product: 0x3104, layout: 183 }, // 8BitDo Receiver
+    KnownPad { vendor: 0x2dc8, product: 0x3105, layout: 272 }, // 8BitDo Adapter 2
+    KnownPad { vendor: 0x2dc8, product: 0x310a, layout: 272 }, // 8BitDo Ultimate 2C
+    KnownPad { vendor: 0x2dc8, product: 0x3230, layout: 176 }, // 8BitDo Zero 2
+    KnownPad { vendor: 0x2dc8, product: 0x3810, layout: 502 }, // 8BitDo F30 Pro
+    KnownPad { vendor: 0x2dc8, product: 0x3820, layout: 183 }, // 8BitDo NES30 Pro
+    KnownPad { vendor: 0x2dc8, product: 0x3830, layout: 505 }, // 8BitDo N64
+    KnownPad { vendor: 0x2dc8, product: 0x5001, layout: 506 }, // 8BitDo M30
+    KnownPad { vendor: 0x2dc8, product: 0x5006, layout: 507 }, // 8BitDo M30
+    KnownPad { vendor: 0x2dc8, product: 0x5101, layout: 508 }, // 8BitDo M30
+    KnownPad { vendor: 0x2dc8, product: 0x5103, layout: 509 }, // 8BitDo SN30
+    KnownPad { vendor: 0x2dc8, product: 0x5104, layout: 510 }, // 8BitDo N30
+    KnownPad { vendor: 0x2dc8, product: 0x5107, layout: 511 }, // 8BitDo P30
+    KnownPad { vendor: 0x2dc8, product: 0x5108, layout: 511 }, // 8BitDo P30
+    KnownPad { vendor: 0x2dc8, product: 0x5109, layout: 510 }, // 8BitDo Dogbone
+    KnownPad { vendor: 0x2dc8, product: 0x5111, layout: 183 }, // 8BitDo Lite SE
+    KnownPad { vendor: 0x2dc8, product: 0x5112, layout: 183 }, // 8BitDo Lite 2
+    KnownPad { vendor: 0x2dc8, product: 0x6000, layout: 126 }, // 8BitDo SF30 Pro
+    KnownPad { vendor: 0x2dc8, product: 0x6001, layout: 126 }, // 8BitDo SN30 Pro
+    KnownPad { vendor: 0x2dc8, product: 0x6002, layout: 126 }, // 8BitDo SN30 Pro Plus
+    KnownPad { vendor: 0x2dc8, product: 0x6003, layout: 183 }, // 8BitDo Pro 2
+    KnownPad { vendor: 0x2dc8, product: 0x6006, layout: 183 }, // 8BitDo Pro 2
+    KnownPad { vendor: 0x2dc8, product: 0x6009, layout: 183 }, // 8BitDo Pro 3
+    KnownPad { vendor: 0x2dc8, product: 0x6012, layout: 272 }, // 8BitDo Ultimate 2
+    KnownPad { vendor: 0x2dc8, product: 0x6100, layout: 126 }, // 8BitDo SF30 Pro
+    KnownPad { vendor: 0x2dc8, product: 0x6101, layout: 126 }, // 8BitDo SN30 Pro
+    KnownPad { vendor: 0x2dc8, product: 0x6102, layout: 126 }, // 8BitDo SN30 Pro Plus
+    KnownPad { vendor: 0x2dc8, product: 0x6103, layout: 183 }, // 8BitDo Pro 2
+    KnownPad { vendor: 0x2dc8, product: 0x6728, layout: 512 }, // 8BitDo S30
+    KnownPad { vendor: 0x2dc8, product: 0x9000, layout: 183 }, // 8BitDo FC30 Pro
+    KnownPad { vendor: 0x2dc8, product: 0x9001, layout: 183 }, // 8BitDo N30 Pro
+    KnownPad { vendor: 0x2dc8, product: 0x9002, layout: 505 }, // 8BitDo N64
+    KnownPad { vendor: 0x2dc8, product: 0x9012, layout: 159 }, // 8BitDo SN30
+    KnownPad { vendor: 0x2dc8, product: 0x9015, layout: 502 }, // 8BitDo N30 Pro 2
+    KnownPad { vendor: 0x2dc8, product: 0x9018, layout: 159 }, // 8BitDo Zero 2
+    KnownPad { vendor: 0x2dc8, product: 0x9020, layout: 513 }, // 8BitDo Micro
+    KnownPad { vendor: 0x2dc8, product: 0x9025, layout: 310 }, // 8BitDo NEOGEO
+    KnownPad { vendor: 0x2dc8, product: 0xab11, layout: 183 }, // 8BitDo F30 Arcade Joystick
+    KnownPad { vendor: 0x2dc8, product: 0xab12, layout: 514 }, // 8BitDo NES30
+    KnownPad { vendor: 0x2dc8, product: 0xab20, layout: 502 }, // 8BitDo SN30
+    KnownPad { vendor: 0x2dc8, product: 0xab21, layout: 159 }, // 8BitDo SFC30
+    KnownPad { vendor: 0x2dfa, product: 0x0001, layout: 515 }, // 3dRudder Foot Motion Controller
+    KnownPad { vendor: 0x2e24, product: 0x0bff, layout: 186 }, // Hyperkin N64 Adapter
+    KnownPad { vendor: 0x2e24, product: 0x200a, layout: 516 }, // Hyperkin Scout Premium SNES Controller
+    KnownPad { vendor: 0x2e24, product: 0x200b, layout: 187 }, // Hyperkin Admiral N64 Controller
+    KnownPad { vendor: 0x2e24, product: 0x386a, layout: 188 }, // Hyperkin Trooper 2
+    KnownPad { vendor: 0x2e24, product: 0x486a, layout: 517 }, // Hyperkin RetroN Sq
+    KnownPad { vendor: 0x2e8a, product: 0x10dd, layout: 189 }, // Hand Held Legend GC Ultimate
+    KnownPad { vendor: 0x2e8a, product: 0x10df, layout: 190 }, // Hand Held Legend ProGCC
+    KnownPad { vendor: 0x2e95, product: 0x7725, layout: 10 }, // Scuf PS4 Controller
+    KnownPad { vendor: 0x2f24, product: 0x002d, layout: 64 }, // JYS Adapter
+    KnownPad { vendor: 0x2f24, product: 0x0037, layout: 106 }, // Mayflash F101
+    KnownPad { vendor: 0x2f24, product: 0x0039, layout: 29 }, // Mayflash F300 Elite Arcade Joystick
+    KnownPad { vendor: 0x2f24, product: 0x006e, layout: 518 }, // USB Controller
+    KnownPad { vendor: 0x2f24, product: 0x0073, layout: 519 }, // Mayflash Magic NS
+    KnownPad { vendor: 0x2f24, product: 0x008a, layout: 519 }, // JYS Adapter
+    KnownPad { vendor: 0x2f24, product: 0x00f4, layout: 520 }, // Mayflash N64 Adapter
+    KnownPad { vendor: 0x2f24, product: 0x00f5, layout: 521 }, // Mayflash N64 Adapter
+    KnownPad { vendor: 0x2f24, product: 0x200a, layout: 516 }, // Hyperkin Scout
+    KnownPad { vendor: 0x2f24, product: 0xb700, layout: 522 }, // ESM 9110
+    KnownPad { vendor: 0x3250, product: 0x1001, layout: 523 }, // Atari VCS Classic Controller
+    KnownPad { vendor: 0x3250, product: 0x1002, layout: 524 }, // Atari VCS Modern Controller
+    KnownPad { vendor: 0x3285, product: 0x0d17, layout: 10 }, // Nacon Revolution 5 Pro
+    KnownPad { vendor: 0x3285, product: 0x0d19, layout: 10 }, // Nacon Revolution 5 Pro
+    KnownPad { vendor: 0x3507, product: 0x0004, layout: 99 }, // Zenaim Arcade Controller
+    KnownPad { vendor: 0x3537, product: 0x1004, layout: 37 }, // GameSir T4 Kaleid
+    KnownPad { vendor: 0x3537, product: 0x1007, layout: 272 }, // Anbernic RG P01
+    KnownPad { vendor: 0x3537, product: 0x1022, layout: 272 }, // GameSir G7 Pro
+    KnownPad { vendor: 0x3537, product: 0x1046, layout: 272 }, // Anbernic RG P01
+    KnownPad { vendor: 0x3537, product: 0x1094, layout: 272 }, // GameSir Tegenaria Lite
+    KnownPad { vendor: 0x3537, product: 0x1116, layout: 272 }, // GameSir X5 Lite
+    KnownPad { vendor: 0x358a, product: 0x0102, layout: 525 }, // Backbone One
+    KnownPad { vendor: 0x358a, product: 0x0201, layout: 525 }, // Backbone One
+    KnownPad { vendor: 0x358a, product: 0x0203, layout: 525 }, // Backbone One
+    KnownPad { vendor: 0x358a, product: 0x0204, layout: 525 }, // Backbone One
+    KnownPad { vendor: 0x362c, product: 0x0001, layout: 526 }, // Yawman Arrow
+    KnownPad { vendor: 0x374e, product: 0x0111, layout: 195 }, // M64 Pro Controller
+    KnownPad { vendor: 0x37d7, product: 0x2816, layout: 527 }, // Flydigi Vader 5S Pro
+    KnownPad { vendor: 0x3820, product: 0x0009, layout: 183 }, // 8BitDo NES30 Pro
+    KnownPad { vendor: 0x38d2, product: 0x1010, layout: 528 }, // Void Genesis
+    KnownPad { vendor: 0x38d2, product: 0x1012, layout: 528 }, // Void Genesis
+    KnownPad { vendor: 0x5347, product: 0x6d61, layout: 6 }, // GameStop
+    KnownPad { vendor: 0x62dd, product: 0xa715, layout: 8 }, // PowerA Fusion Nintendo Switch Arcade Stick
+    KnownPad { vendor: 0x62dd, product: 0xa716, layout: 8 }, // PowerA Fusion Pro Nintendo Switch Controller
+    KnownPad { vendor: 0x6469, product: 0x6469, layout: 8 }, // iDroidCon Controller
+    KnownPad { vendor: 0x6666, product: 0x0667, layout: 200 }, // Sony PlayStation Adapter
+    KnownPad { vendor: 0x6666, product: 0x8801, layout: 67 }, // USB Controller
+    KnownPad { vendor: 0x6666, product: 0x8802, layout: 201 }, // TigerGame PlayStation Adapter
+    KnownPad { vendor: 0x6666, product: 0x8804, layout: 201 }, // TigerGame PlayStation Adapter
+    KnownPad { vendor: 0x6708, product: 0x2666, layout: 270 }, // RadioShack
+    KnownPad { vendor: 0x7331, product: 0x0001, layout: 306 }, // Sony DualShock 3
+    KnownPad { vendor: 0x7545, product: 0x0104, layout: 29 }, // Cobra
+    KnownPad { vendor: 0x7545, product: 0x1122, layout: 8 }, // Szmy Power PC Gamepad
+    KnownPad { vendor: 0x8000, product: 0x1002, layout: 421 }, // 8BitDo F30
+    KnownPad { vendor: 0x8282, product: 0x8001, layout: 529 }, // Keio
+    KnownPad { vendor: 0x8380, product: 0x0003, layout: 268 }, // Betop Controller
+    KnownPad { vendor: 0x8888, product: 0x0308, layout: 530 }, // PS3 Controller
+    KnownPad { vendor: 0x8888, product: 0x0408, layout: 531 }, // PS3 Controller
+    KnownPad { vendor: 0x9886, product: 0x0025, layout: 10 }, // Astro C40 TR PS4 Controller
+    KnownPad { vendor: 0xacc4, product: 0x801c, layout: 532 }, // KidzPlay Adventure PlayStation Controller
+    KnownPad { vendor: 0xbeef, product: 0xfeed, layout: 533 }, // Monect Virtual Controller
+    KnownPad { vendor: 0xf000, product: 0x0003, layout: 203 }, // RetroUSB RetroPad
+    KnownPad { vendor: 0xf000, product: 0x0008, layout: 534 }, // Sega Saturn Controller
+    KnownPad { vendor: 0xf000, product: 0x00f1, layout: 203 }, // RetroUSB Super RetroPort
+    KnownPad { vendor: 0xf766, product: 0x0001, layout: 68 }, // Game VIB Joystick
+    KnownPad { vendor: 0xf766, product: 0x0005, layout: 139 }, // BrutalLegendTest
+    KnownPad { vendor: 0xffe0, product: 0x0102, layout: 535 }, // Xiaomi Black Shark (L)
+    KnownPad { vendor: 0xffff, product: 0x0000, layout: 536 }, // Mocute M053
 ];

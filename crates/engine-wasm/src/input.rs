@@ -19,7 +19,9 @@ use engine_core::{
     ViewportConfig,
 };
 use wasm_bindgen::JsCast;
-use web_sys::{Event, EventTarget, HtmlCanvasElement, HtmlElement, KeyboardEvent, PointerEvent};
+use web_sys::{
+    Event, EventTarget, GamepadEvent, HtmlCanvasElement, HtmlElement, KeyboardEvent, PointerEvent,
+};
 
 use crate::audio::WebAudioUnlock;
 use crate::browser::{js_error, CanvasOutputSnapshot, CanvasOutputState, UserGestures};
@@ -253,8 +255,16 @@ impl BrowserInput {
             let window_target: EventTarget = window.unchecked_into();
             for event_name in GAMEPAD_CONNECTION_EVENTS {
                 listeners.push(add_event_listener(&window_target, event_name, {
+                    let state = Rc::clone(&state);
                     let audio_unlock = audio_unlock.clone();
-                    move |_| audio_unlock.resume()
+                    move |event| {
+                        audio_unlock.resume();
+                        // The slot's pad may have been replaced between polls.
+                        if let Some(gamepad) = event.unchecked_into::<GamepadEvent>().gamepad() {
+                            let index = gamepad.index() as usize;
+                            state.borrow_mut().gamepad_layouts.pad_changed(index);
+                        }
+                    }
                 })?);
             }
         }

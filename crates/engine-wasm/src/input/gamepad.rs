@@ -19,6 +19,14 @@
 //! 3. else with the generic layout (`generic_gamepad.rs`).
 //!
 //! Which one is written to the console once per connected pad.
+//!
+//! A pad can leave and another take its slot between two polls (a tab in
+//! the background polls nothing), so the poller would never see the slot
+//! empty. The browser's `gamepadconnected` and `gamepaddisconnected` events
+//! mark the slot (`GamepadLayouts::pad_changed`); the next poll reads that
+//! slot's id and mapping again and, when either differs, handles the slot
+//! as if it had polled empty: the host hears the pad leave and a new one
+//! connect, and the reading is settled again.
 
 use std::time::Duration;
 
@@ -53,6 +61,10 @@ pub(super) struct GamepadLayouts {
 #[cfg_attr(not(any(test, target_arch = "wasm32")), allow(dead_code))]
 struct GamepadLayout {
     reading: Reading,
+    /// The connected pad's `Gamepad.id`, to tell another pad in the slot.
+    id: String,
+    /// Set by a connection event for the slot: the pad may have changed.
+    changed: bool,
     /// Hat axes found so far, for the generic layout and for known layouts
     /// on Windows and macOS.
     generic: GenericGamepad,
@@ -80,6 +92,13 @@ impl GamepadLayouts {
             slots: Default::default(),
         }
     }
+
+    /// Notes a connection event for the pad at `Gamepad.index` `index`.
+    pub(super) fn pad_changed(&mut self, index: usize) {
+        if let Some(slot) = self.slots.get_mut(index) {
+            slot.changed = true;
+        }
+    }
 }
 
 #[cfg_attr(not(any(test, target_arch = "wasm32")), allow(dead_code))]
@@ -101,7 +120,14 @@ impl GamepadLayout {
         } else {
             known().map_or(Reading::Generic, Reading::Known)
         };
+        self.id.clear();
+        self.id.push_str(id);
         self.generic.forget();
+    }
+
+    /// Whether the slot was settled for a pad with this id and mapping.
+    fn holds(&self, id: &str, standard: bool) -> bool {
+        self.id == id && matches!(self.reading, Reading::Standard) == standard
     }
 
     fn forget(&mut self) {
@@ -261,12 +287,24 @@ pub(super) fn poll_gamepads_for_frame(
         let time = Duration::from_secs_f64((gamepad.timestamp() / 1000.0).max(0.0)).min(now);
         let buttons = gamepad.buttons();
         let axes = gamepad.axes();
+        let standard = || gamepad.mapping() == GamepadMappingType::Standard;
+        // Read once per connection or connection event, never per frame.
+        let mut id = None;
+        if layout.changed {
+            let fresh = gamepad.id();
+            if !layout.holds(&fresh, standard()) {
+                // At the new pad's time, so it replays before the connection.
+                host.disconnect_controller(slot, time);
+                layout.forget();
+            }
+            layout.changed = false;
+            id = Some(fresh);
+        }
         if !host.is_controller_connected(slot) {
-            let id = gamepad.id();
+            let id = id.unwrap_or_else(|| gamepad.id());
             host.connect_controller(slot, &id, time);
             host.set_controller_rumble(slot, rumble.supports(&gamepad));
-            let standard = gamepad.mapping() == GamepadMappingType::Standard;
-            layout.connect(system, &id, standard, axes.length());
+            layout.connect(system, &id, standard(), axes.length());
             diagnostics.log_reading(slot_index, &id, layout);
         }
         let read_button = |index| button_pressed(&buttons, index);
@@ -436,6 +474,13 @@ pub(super) fn poll_synthetic_gamepads_for_frame(
             layout.forget();
             continue;
         };
+        if layout.changed {
+            if !layout.holds(gamepad.id, gamepad.standard) {
+                host.disconnect_controller(slot, now);
+                layout.forget();
+            }
+            layout.changed = false;
+        }
         if !host.is_controller_connected(slot) {
             layout.connect(system, gamepad.id, gamepad.standard, SYNTHETIC_AXES as u32);
             diagnostics.log_reading(slot_index, gamepad.id, layout);

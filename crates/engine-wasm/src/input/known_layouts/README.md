@@ -27,7 +27,8 @@ The same pinned sources as the desktop host's tables
 The tables are altered versions of those sources, not the upstream files.
 They keep each platform's entries whose GUID holds a vendor and product,
 one per vendor and product, rewritten as Rust constants with only the
-bindings the engine has elements for. The rules are in the docstring of
+bindings the engine has elements for. A vendor and product whose entries
+disagree is left out, so the pad keeps the generic layout. The rules are in the docstring of
 `scripts/update_controller_mappings.py`.
 
 ## Updating
