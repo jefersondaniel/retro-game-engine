@@ -19,25 +19,40 @@ use engine_core::{
     ViewportConfig,
 };
 use wasm_bindgen::JsCast;
-use web_sys::{Event, EventTarget, HtmlCanvasElement, HtmlElement, KeyboardEvent, PointerEvent};
+use web_sys::{
+    Event, EventTarget, GamepadEvent, HtmlCanvasElement, HtmlElement, KeyboardEvent, PointerEvent,
+};
 
 use crate::audio::WebAudioUnlock;
 use crate::browser::{js_error, CanvasOutputSnapshot, CanvasOutputState, UserGestures};
 
 mod keyboard;
 
+#[cfg_attr(not(any(test, target_arch = "wasm32")), allow(dead_code))]
+mod desktop_system;
 mod gamepad;
 #[cfg_attr(not(any(test, target_arch = "wasm32")), allow(dead_code))]
+mod gamepad_ids;
+#[cfg_attr(not(any(test, target_arch = "wasm32")), allow(dead_code))]
 mod generic_gamepad;
+#[cfg_attr(not(any(test, target_arch = "wasm32")), allow(dead_code))]
+mod hat_directions;
+#[cfg_attr(not(any(test, target_arch = "wasm32")), allow(dead_code))]
+mod known_gamepad;
+#[cfg_attr(not(any(test, target_arch = "wasm32")), allow(dead_code))]
+mod known_layouts;
 mod rumble;
 
-use gamepad::{poll_gamepads_for_frame, BrowserGamepadDiagnostics, GenericGamepads};
+use desktop_system::browser_desktop_system;
+use gamepad::{poll_gamepads_for_frame, BrowserGamepadDiagnostics, GamepadLayouts};
 #[cfg(test)]
 use gamepad::{poll_synthetic_gamepads_for_frame, SyntheticGamepad};
 use keyboard::{keeps_key_from_browser, keyboard_key_from_code};
 use rumble::GamepadRumble;
 
-const GAMEPAD_CONNECTION_EVENTS: [&str; 2] = ["gamepadconnected", "gamepaddisconnected"];
+const GAMEPAD_CONNECTED: &str = "gamepadconnected";
+const GAMEPAD_DISCONNECTED: &str = "gamepaddisconnected";
+const GAMEPAD_CONNECTION_EVENTS: [&str; 2] = [GAMEPAD_CONNECTED, GAMEPAD_DISCONNECTED];
 
 /// Milliseconds on the page clock (DOM `timeStamp`, `performance.now()`) as
 /// collector time.
@@ -242,8 +257,21 @@ impl BrowserInput {
             let window_target: EventTarget = window.unchecked_into();
             for event_name in GAMEPAD_CONNECTION_EVENTS {
                 listeners.push(add_event_listener(&window_target, event_name, {
+                    let state = Rc::clone(&state);
                     let audio_unlock = audio_unlock.clone();
-                    move |_| audio_unlock.resume()
+                    move |event| {
+                        audio_unlock.resume();
+                        // The slot's pad may have been replaced between polls.
+                        if let Some(gamepad) = event.unchecked_into::<GamepadEvent>().gamepad() {
+                            let index = gamepad.index() as usize;
+                            let layouts = &mut state.borrow_mut().gamepad_layouts;
+                            if event_name == GAMEPAD_DISCONNECTED {
+                                layouts.pad_disconnected(index);
+                            } else {
+                                layouts.pad_connected(index);
+                            }
+                        }
+                    }
                 })?);
             }
         }
@@ -295,8 +323,8 @@ struct BrowserInputState {
     bindings: InputBindings,
     host: HostInput,
     gamepad_diagnostics: BrowserGamepadDiagnostics,
-    /// What each slot learned about a pad without the standard mapping.
-    generic_gamepads: GenericGamepads,
+    /// How each slot reads its pad.
+    gamepad_layouts: GamepadLayouts,
     rumble: GamepadRumble,
     active_pointer_id: Option<i32>,
     pointer_down: bool,
@@ -322,7 +350,7 @@ impl BrowserInputState {
             bindings: InputBindings::for_host_config(input_config),
             host: HostInput::new(input_config),
             gamepad_diagnostics: BrowserGamepadDiagnostics::default(),
-            generic_gamepads: GenericGamepads::default(),
+            gamepad_layouts: GamepadLayouts::new(browser_desktop_system()),
             rumble: GamepadRumble::new(),
             active_pointer_id: None,
             pointer_down: false,
@@ -355,7 +383,7 @@ impl BrowserInputState {
         poll_gamepads_for_frame(
             &mut self.host,
             &mut self.gamepad_diagnostics,
-            &mut self.generic_gamepads,
+            &mut self.gamepad_layouts,
             &self.rumble,
             now,
         );
@@ -373,7 +401,7 @@ impl BrowserInputState {
             gamepads,
             &mut self.host,
             &mut self.gamepad_diagnostics,
-            &mut self.generic_gamepads,
+            &mut self.gamepad_layouts,
             now,
         );
         let bindings = self.bindings.clone();

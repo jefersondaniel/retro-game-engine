@@ -244,14 +244,15 @@ these come next.
 
 - Status: Open
 - Source: [ADR 0036](adr/0036-input-events-raw-devices-and-runtime-bindings.md)
-- Deferred because: Games can rebind keys, reassign pads, and read raw keys and pads, but the engine has no layout-aware key names, no stable controller identity across sessions, and no analog trigger values. Browser pads without the standard mapping use a generic layout (ADR 0065) that a game can only improve on by mapping raw slots itself.
+- Deferred because: Games can rebind keys, reassign pads, and read raw keys and pads, but the engine has no layout-aware key names, no stable controller identity across sessions, and no analog trigger values. Browser pads without the standard mapping use their SDL layout when the tables know their vendor and product (ADR 0078), and a generic layout (ADR 0065) otherwise, which a game can only improve on by mapping raw slots itself.
 - Revisit when: A controls screen needs to show the character a key types, remember a specific pad, read trigger pressure, or support arcade sticks that browsers do not map.
 - Notes:
   - Key labels: winit logical keys; on the web `navigator.keyboard.getLayoutMap()` where available.
   - Identity: gilrs UUID on desktop; `InputDevice.getDescriptor` on Android, which identical pads without a serial number share out by connection order; the browser `Gamepad.id` string is only a model name.
   - Game-declared pad bindings stay game code over `ctx.input.controllers()` unless several games need the same mapper.
   - Desktop pads whose SDL database entry belongs to another pad with the same ids: trigger buttons and C/Z the entry leaves out are read (`crates/engine-native/src/app/input/gilrs_buttons.rs`), but a D-pad the pad reports on the stick axes, where the entry expects a hat, still reads as the left stick (directions work, the raw `Dpad*` buttons stay up). Fixing that needs per-pad corrections like Android's (ADR 0054) or a mapping the game supplies; `SDL_GAMECONTROLLERCONFIG` already overrides an entry today.
-  - Desktop mapping tables ([ADR 0077](adr/0077-desktop-controller-mapping-tables.md)) are pinned to upstream commits: rerun `scripts/update_controller_mappings.py` with newer commits when a pad that upstream maps is reported missing.
+  - Desktop and web mapping tables ([ADR 0077](adr/0077-desktop-controller-mapping-tables.md), [ADR 0078](adr/0078-web-host-known-pad-layouts.md)) are pinned to upstream commits: rerun `scripts/update_controller_mappings.py` with newer commits when a pad that upstream maps is reported missing.
+  - Web known-pad layouts are not yet checked on hardware, on any system. Their rules (axes indexed by HID usage and a hat on one axis on Windows and macOS, joydev order on Linux) follow from browser sources; check them with real pads, and revisit the rule that drops SDL axes past `a1` on Windows and macOS if a pad needs its right stick or analog triggers. Vendor and product pairs whose entries disagree, in either source, are left out of the tables (ADR 0078) and keep the generic layout; 114 are, among them `0ca3:0024` on Windows and macOS.
   - Buttons outside the standard layout (the home button, extra buttons, paddles) are dropped on every host. Bevy exposes them as `GamepadButton::Other(u32)` with the native code; doing the same would change `ControllerButton` and needs an ADR.
 
 ### Libretro Keyboard Input

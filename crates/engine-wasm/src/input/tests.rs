@@ -539,6 +539,132 @@ mod gamepad {
     }
 
     #[test]
+    fn a_known_pad_reads_with_its_layout() {
+        // The Sega 6-button pad as Chromium names it on Linux. Its SDL
+        // layout has A (South) on button 2 and B (East) on button 1, the
+        // other way round from the generic layout.
+        const SEGA_PAD: &str = "6B controller (Vendor: 0ca3 Product: 0024)";
+        let config = fighter_config();
+        let mut state = BrowserInputState::new(&config);
+        state
+            .gamepad_layouts
+            .set_system_for_test(Some(desktop_system::DesktopSystem::Linux));
+        let pad = SyntheticGamepad::non_standard().with_id(SEGA_PAD);
+        let sample = state.sample_with_synthetic_gamepads(&[Some(pad.with_button(2, true))]);
+        let slot = sample
+            .controllers()
+            .slot(engine_core::ControllerSlot::from_index(0));
+        assert!(slot.button(engine_core::ControllerButton::South).pressed());
+        assert!(!slot.button(engine_core::ControllerButton::East).is_down());
+        assert!(sample.players().p1().a().pressed());
+
+        let sample = state.sample_with_synthetic_gamepads(&[Some(pad.with_button(1, true))]);
+        assert!(sample.players().p1().b().pressed());
+        assert!(sample.players().p1().a().released());
+        assert_eq!(state.gamepad_diagnostics.reading_messages(), 1);
+        assert!(!state.gamepad_diagnostics.non_standard_logged());
+    }
+
+    #[test]
+    fn a_pad_replaced_between_polls_is_settled_again() {
+        const SEGA_PAD: &str = "6B controller (Vendor: 0ca3 Product: 0024)";
+        let config = fighter_config();
+        let mut state = BrowserInputState::new(&config);
+        state
+            .gamepad_layouts
+            .set_system_for_test(Some(desktop_system::DesktopSystem::Linux));
+        let known = SyntheticGamepad::non_standard().with_id(SEGA_PAD);
+        state.sample_with_synthetic_gamepads(&[Some(known)]);
+
+        // The pad leaves and a standard pad takes slot 0 with no poll
+        // between; only the connection events say so.
+        state.gamepad_layouts.pad_disconnected(0);
+        state.gamepad_layouts.pad_connected(0);
+        let standard = SyntheticGamepad::standard().with_button(0, true);
+        let sample = state.sample_with_synthetic_gamepads(&[Some(standard)]);
+        let slot = sample
+            .controllers()
+            .slot(engine_core::ControllerSlot::from_index(0));
+        assert!(slot.button(engine_core::ControllerButton::South).pressed());
+        assert!(!slot.button(engine_core::ControllerButton::North).is_down());
+        assert!(sample.players().p1().a().pressed());
+        assert_eq!(state.gamepad_diagnostics.reading_messages(), 2);
+
+        // An event for the same pad (a late `gamepadconnected`) changes
+        // nothing: no new connection, and the button stays held.
+        state.gamepad_layouts.pad_connected(0);
+        let sample = state.sample_with_synthetic_gamepads(&[Some(standard)]);
+        assert!(sample.players().p1().a().is_down());
+        assert!(!sample.players().p1().a().pressed());
+        assert_eq!(state.gamepad_diagnostics.reading_messages(), 2);
+    }
+
+    #[test]
+    fn a_pad_replugged_between_polls_is_a_new_connection() {
+        /// Chromium's released hat value, and the hat pressed right.
+        const RELEASED_HAT: f32 = 9.0 / 7.0;
+        const HAT_RIGHT: f32 = -1.0 + 2.0 * 2.0 / 7.0;
+        let config = fighter_config();
+        let mut state = BrowserInputState::new(&config);
+        let pad = SyntheticGamepad::non_standard()
+            .with_id("USB Gamepad (Vendor: ffff Product: fffe)")
+            .with_button(1, true);
+        let sample = state.sample_with_synthetic_gamepads(&[Some(pad.with_axis(9, RELEASED_HAT))]);
+        assert!(sample.players().p1().a().pressed(), "South held");
+
+        // Unplugged and another pad of the same model plugged in, South
+        // held throughout, with no poll between.
+        state.gamepad_layouts.pad_disconnected(0);
+        state.gamepad_layouts.pad_connected(0);
+        let sample = state.sample_with_synthetic_gamepads(&[Some(pad.with_axis(9, HAT_RIGHT))]);
+        let a = sample.players().p1().a();
+        assert!(a.released() && a.pressed() && a.is_down(), "{a:?}");
+        assert!(
+            !sample.players().p1().right().is_down(),
+            "the new pad's hat isn't known yet"
+        );
+        assert_eq!(state.gamepad_diagnostics.reading_messages(), 2);
+    }
+
+    #[test]
+    fn a_windows_pad_whose_entries_disagree_keeps_the_generic_layout() {
+        // SDL_GameControllerDB and SDL's list map `0e8f:3013` on Windows as
+        // two different devices, so the table leaves it out.
+        let config = fighter_config();
+        let mut state = BrowserInputState::new(&config);
+        state
+            .gamepad_layouts
+            .set_system_for_test(Some(desktop_system::DesktopSystem::Windows));
+        let pad = SyntheticGamepad::non_standard()
+            .with_id("USB Gamepad (Vendor: 0e8f Product: 3013)")
+            .with_button(8, true);
+        let sample = state.sample_with_synthetic_gamepads(&[Some(pad)]);
+        let slot = sample
+            .controllers()
+            .slot(engine_core::ControllerSlot::from_index(0));
+        assert!(slot.button(engine_core::ControllerButton::Select).pressed());
+        assert!(!slot
+            .button(engine_core::ControllerButton::LeftTrigger)
+            .is_down());
+        assert!(state.gamepad_diagnostics.non_standard_logged());
+    }
+
+    #[test]
+    fn a_pad_missing_from_the_table_keeps_the_generic_layout() {
+        let config = fighter_config();
+        let mut state = BrowserInputState::new(&config);
+        state
+            .gamepad_layouts
+            .set_system_for_test(Some(desktop_system::DesktopSystem::Linux));
+        let pad = SyntheticGamepad::non_standard()
+            .with_id("Unknown pad (Vendor: ffff Product: fffe)")
+            .with_button(1, true);
+        let sample = state.sample_with_synthetic_gamepads(&[Some(pad)]);
+        assert!(sample.players().p1().a().pressed(), "button 1 is South");
+        assert!(state.gamepad_diagnostics.non_standard_logged());
+    }
+
+    #[test]
     fn empty_pre_gesture_list_is_idle_not_diagnostic() {
         let config = fighter_config();
         let mut state = BrowserInputState::new(&config);
@@ -698,7 +824,7 @@ mod allocation {
             &pads,
             &mut state.host,
             &mut state.gamepad_diagnostics,
-            &mut state.generic_gamepads,
+            &mut state.gamepad_layouts,
             Duration::ZERO,
         );
         let bindings = InputBindings::for_host_config(&config);
@@ -713,7 +839,7 @@ mod allocation {
                     &pads,
                     &mut state.host,
                     &mut state.gamepad_diagnostics,
-                    &mut state.generic_gamepads,
+                    &mut state.gamepad_layouts,
                     time,
                 );
                 state.finish_sample(time, &bindings, &mut inputs);
