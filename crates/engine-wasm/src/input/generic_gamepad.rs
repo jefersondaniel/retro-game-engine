@@ -23,9 +23,12 @@
 //!   axis, at 0, is between steps. Browsers that report a hat as two plain
 //!   axes give it as a stick when those are axes 0 and 1.
 //!
-//! A game that knows a pad better reads `ctx.input.controllers()` and maps
-//! it itself, as on every host.
+//! A pad the known-pad tables have a layout for is read with that instead
+//! (`known_gamepad.rs`), which on Windows and macOS still finds its hat axis
+//! here. A game that knows a pad better reads `ctx.input.controllers()` and
+//! maps it itself, as on every host.
 
+use super::hat_directions::HatDirections;
 use engine_core::{host::controller::HostControllerFrame, ControllerAxis, ControllerButton};
 
 /// The buttons of a pad without the standard mapping, by index.
@@ -55,16 +58,16 @@ const HAT_STEPS: f32 = 7.0;
 /// step, well clear of a resting plain axis (half a step from the nearest).
 const HAT_STEP_TOLERANCE: f32 = 0.25 * 2.0 / HAT_STEPS;
 
-/// The D-pad buttons each hat step presses, from up clockwise.
-const HAT_DIRECTIONS: [&[ControllerButton]; 8] = [
-    &[ControllerButton::DpadUp],
-    &[ControllerButton::DpadUp, ControllerButton::DpadRight],
-    &[ControllerButton::DpadRight],
-    &[ControllerButton::DpadDown, ControllerButton::DpadRight],
-    &[ControllerButton::DpadDown],
-    &[ControllerButton::DpadDown, ControllerButton::DpadLeft],
-    &[ControllerButton::DpadLeft],
-    &[ControllerButton::DpadUp, ControllerButton::DpadLeft],
+/// The directions each hat step presses, from up clockwise.
+const HAT_DIRECTIONS: [HatDirections; 8] = [
+    HatDirections::UP,
+    HatDirections::UP.union(HatDirections::RIGHT),
+    HatDirections::RIGHT,
+    HatDirections::DOWN.union(HatDirections::RIGHT),
+    HatDirections::DOWN,
+    HatDirections::DOWN.union(HatDirections::LEFT),
+    HatDirections::LEFT,
+    HatDirections::UP.union(HatDirections::LEFT),
 ];
 
 /// What one slot has learned about its pad: which axes are hats. Cleared
@@ -79,7 +82,8 @@ impl GenericGamepad {
         *self = Self::default();
     }
 
-    fn is_hat(&self, index: u32) -> bool {
+    /// Whether axis `index` has been taken for a hat.
+    pub(super) fn is_hat(&self, index: u32) -> bool {
         index < MAX_HAT_AXES && self.hat_axes & (1 << index) != 0
     }
 
@@ -102,22 +106,34 @@ impl GenericGamepad {
         for (index, button) in GENERIC_BUTTONS {
             frame.set_button(button, button_pressed(index));
         }
-        for index in 0..axis_count.min(MAX_HAT_AXES) {
-            let value = axis_value(index);
-            self.learn(index, value);
-            if !self.is_hat(index) {
-                continue;
-            }
-            for &button in hat_step(value).map_or(&[][..], |step| HAT_DIRECTIONS[step]) {
-                frame.set_button(button, true);
-            }
-        }
+        self.hat_directions(&mut axis_value, axis_count)
+            .press_dpad(&mut frame);
         for (index, axis) in [(0, ControllerAxis::LeftX), (1, ControllerAxis::LeftY)] {
             if index < axis_count && !self.is_hat(index) {
                 frame.set_normalized_axis(axis, axis_value(index));
             }
         }
         frame
+    }
+
+    /// Learns which axes are hats, from one frame of the pad's axes, and
+    /// gives the directions all of its hat axes press.
+    pub(super) fn hat_directions(
+        &mut self,
+        mut axis_value: impl FnMut(u32) -> f32,
+        axis_count: u32,
+    ) -> HatDirections {
+        let mut directions = HatDirections::NONE;
+        for index in 0..axis_count.min(MAX_HAT_AXES) {
+            let value = axis_value(index);
+            self.learn(index, value);
+            if self.is_hat(index) {
+                if let Some(step) = hat_step(value) {
+                    directions = directions.union(HAT_DIRECTIONS[step]);
+                }
+            }
+        }
+        directions
     }
 }
 

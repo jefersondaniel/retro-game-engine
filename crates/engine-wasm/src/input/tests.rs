@@ -539,6 +539,48 @@ mod gamepad {
     }
 
     #[test]
+    fn a_known_pad_reads_with_its_layout() {
+        // The Sega 6-button pad as Chromium names it on Linux. Its SDL
+        // layout has A (South) on button 2 and B (East) on button 1, the
+        // other way round from the generic layout.
+        const SEGA_PAD: &str = "6B controller (Vendor: 0ca3 Product: 0024)";
+        let config = fighter_config();
+        let mut state = BrowserInputState::new(&config);
+        state
+            .gamepad_layouts
+            .set_system_for_test(Some(desktop_system::DesktopSystem::Linux));
+        let pad = SyntheticGamepad::non_standard().with_id(SEGA_PAD);
+        let sample = state.sample_with_synthetic_gamepads(&[Some(pad.with_button(2, true))]);
+        let slot = sample
+            .controllers()
+            .slot(engine_core::ControllerSlot::from_index(0));
+        assert!(slot.button(engine_core::ControllerButton::South).pressed());
+        assert!(!slot.button(engine_core::ControllerButton::East).is_down());
+        assert!(sample.players().p1().a().pressed());
+
+        let sample = state.sample_with_synthetic_gamepads(&[Some(pad.with_button(1, true))]);
+        assert!(sample.players().p1().b().pressed());
+        assert!(sample.players().p1().a().released());
+        assert_eq!(state.gamepad_diagnostics.reading_messages(), 1);
+        assert!(!state.gamepad_diagnostics.non_standard_logged());
+    }
+
+    #[test]
+    fn a_pad_missing_from_the_table_keeps_the_generic_layout() {
+        let config = fighter_config();
+        let mut state = BrowserInputState::new(&config);
+        state
+            .gamepad_layouts
+            .set_system_for_test(Some(desktop_system::DesktopSystem::Linux));
+        let pad = SyntheticGamepad::non_standard()
+            .with_id("Unknown pad (Vendor: ffff Product: fffe)")
+            .with_button(1, true);
+        let sample = state.sample_with_synthetic_gamepads(&[Some(pad)]);
+        assert!(sample.players().p1().a().pressed(), "button 1 is South");
+        assert!(state.gamepad_diagnostics.non_standard_logged());
+    }
+
+    #[test]
     fn empty_pre_gesture_list_is_idle_not_diagnostic() {
         let config = fighter_config();
         let mut state = BrowserInputState::new(&config);
@@ -698,7 +740,7 @@ mod allocation {
             &pads,
             &mut state.host,
             &mut state.gamepad_diagnostics,
-            &mut state.generic_gamepads,
+            &mut state.gamepad_layouts,
             Duration::ZERO,
         );
         let bindings = InputBindings::for_host_config(&config);
@@ -713,7 +755,7 @@ mod allocation {
                     &pads,
                     &mut state.host,
                     &mut state.gamepad_diagnostics,
-                    &mut state.generic_gamepads,
+                    &mut state.gamepad_layouts,
                     time,
                 );
                 state.finish_sample(time, &bindings, &mut inputs);

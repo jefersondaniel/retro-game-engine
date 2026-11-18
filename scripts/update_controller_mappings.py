@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Regenerate the desktop host's controller mapping tables.
+"""Regenerate the controller mapping tables of the desktop and web hosts.
 
 The native desktop host reads pads through gilrs, which takes SDL-format
 mappings keyed by a pad's GUID. This script builds the tables it ships, one
-per desktop platform, under crates/engine-native/controller-mappings/, from
-two upstream sources pinned to a commit:
+per desktop platform, under crates/engine-native/controller-mappings/, and
+the web host's tables of known pads (see "Web tables" below), from two
+upstream sources pinned to a commit:
 
 - SDL_GameControllerDB (the community database most engines bundle);
 - SDL's own built-in list (src/joystick/SDL_gamepad_db.h), which has pads
@@ -34,13 +35,45 @@ gilrs 0.11 reads only part of the SDL format, so each entry is fitted to it:
   inverted axis, and a half of an axis target (`+lefty:+a2`). A binding that
   is missing does nothing; one applied wrong presses something else.
 
+Web tables: a browser reads a pad it has no standard mapping for in the
+device's own element order, which is what SDL's mappings describe. The web
+host keys its tables by vendor and product only, because a browser's
+`Gamepad.id` gives no bus or version, and keeps one table per desktop system,
+all compiled in, because which one applies is only known at run time. They
+are generated Rust source under crates/engine-wasm/src/input/known_layouts/:
+one pool of layouts shared by the three systems, and per system the pads,
+sorted by vendor then product, each naming its layout by index. They are
+built from the source entries as upstream wrote them, not from the gilrs
+tables above, which fold D-pads onto the left stick for gilrs's sake.
+
+- Entries are merged per GUID as above: the community database wins over
+  SDL's list, the last entry wins within one source. Entries whose GUID holds
+  no vendor and product (SDL's other GUID forms) are left out, and so are
+  entries with `crc:`, `hint:` or `sdk` fields, which apply only to some pads
+  with that GUID or under an SDL setting.
+- Several GUIDs, differing in bus or version, can share a vendor and product.
+  Their entries are compared by the layout the web host would read; when
+  they disagree, USB entries (bus 0003) are preferred over the others, then
+  the layout most of the remaining entries agree on, then the first entry in
+  source order (the community database in file order, then SDL's list).
+- A layout gives each of the engine's 16 buttons and the two halves of each
+  of its four stick axes one source: a button, a full, inverted or half
+  axis, or a direction of hat 0. A full stick binding (`leftx:a0`) becomes
+  its two halves (`-a0` and `+a0`, swapped by `~`). Bindings the engine has
+  no element for (guide, misc, paddles, touchpad), hats other than hat 0,
+  and forms it cannot express (a half axis that is also inverted, a button
+  or hat on a whole stick axis, a half axis on a whole stick axis) are left
+  out. How a source becomes a browser element on each system is the web
+  host's business (crates/engine-wasm/src/input/known_gamepad.rs).
+
 Usage, from the repository root:
 
     python3 -I scripts/update_controller_mappings.py [--community SHA] [--sdl SHA]
 
 Without arguments it refetches the pinned commits below, so running it again
-must leave the tables unchanged. To update, pass the new commits, check the
-diff, and update the pins here and in the tables' README.
+must leave every table, native and web, unchanged. To update, pass the new
+commits, check the diff, and update the pins here and in both tables'
+READMEs.
 """
 
 import argparse
@@ -94,6 +127,43 @@ STRING_LITERAL = re.compile(r'"([^"]*)"')
 # D-pad directions a pad may report as the two halves of one axis, and the
 # stick axis with the same sign convention: negative is left or up in SDL.
 DPAD_AXIS_PAIRS = [("dpleft", "dpright", "leftx"), ("dpup", "dpdown", "lefty")]
+
+WEB_OUT_DIR = Path("crates/engine-wasm/src/input/known_layouts")
+WEB_LAYOUTS_FILE = "layouts.rs"
+
+# Output file and the system's name in comments, per SDL platform name.
+WEB_TABLES = {
+    "Linux": ("linux.rs", "Linux"),
+    "Mac OS X": ("macos.rs", "macOS"),
+    "Windows": ("windows.rs", "Windows"),
+}
+
+# SDL's names for the engine's buttons, in `ControllerButton::ALL` order, and
+# for its stick axes, in `ControllerAxis::ALL` order.
+WEB_BUTTONS = [
+    "a", "b", "x", "y", "leftshoulder", "rightshoulder", "lefttrigger", "righttrigger",
+    "back", "start", "leftstick", "rightstick", "dpup", "dpdown", "dpleft", "dpright",
+]
+WEB_STICK_AXES = ["leftx", "lefty", "rightx", "righty"]
+
+# Entry fields that make an entry apply only to some pads with its GUID, or
+# only under an SDL setting.
+WEB_CONDITION_FIELDS = {"crc", "hint", "sdk>=", "sdk<="}
+
+# The bus SDL writes in a GUID for USB devices.
+USB_BUS = 0x0003
+# SDL's GUIDs hold a vendor and product when the bus is below this or
+# virtual (SDL_GetJoystickGUIDInfo).
+GUID_BUS_LIMIT = 0x20
+VIRTUAL_BUS = 0xFF
+# The tables store element numbers in a byte (`ElementSource`).
+U8_MAX = 255
+
+# SDL's hat bits, as `HatDirections` names them.
+WEB_HAT_DIRECTIONS = {"1": "HatDirections::UP", "2": "HatDirections::RIGHT",
+                      "4": "HatDirections::DOWN", "8": "HatDirections::LEFT"}
+WEB_INPUT = re.compile(r"([+-]?)(?:([ab])(\d+)|h(\d+)\.(\d+))(~?)")
+UNBOUND = "Unbound"
 
 
 def fetch(url):
@@ -241,6 +311,197 @@ def winners(entries, platform):
     return table, dropped, changed
 
 
+def guid_ids(guid):
+    """Bus, vendor and product of an SDL GUID, or None when it holds no vendor
+    and product."""
+    if not GUID.fullmatch(guid):
+        return None
+    data = bytes.fromhex(guid)
+    bus = int.from_bytes(data[0:2], "little")
+    if not (bus < GUID_BUS_LIMIT or bus == VIRTUAL_BUS) or data[6:8] != b"\0\0" or data[10:12] != b"\0\0":
+        return None
+    vendor, product = int.from_bytes(data[4:6], "little"), int.from_bytes(data[8:10], "little")
+    if vendor == 0 and product == 0:
+        return None
+    return bus, vendor, product
+
+
+def web_source(value):
+    """The `ElementSource` a binding's value names, as Rust, with whether it is
+    a whole axis (`aN`, `aN~`), or None when the web host can't read it."""
+    match = WEB_INPUT.fullmatch(value)
+    if not match:
+        return None
+    sign, kind, index, hat, hat_bit, inverted = match.groups()
+    if kind == "b":
+        return (f"Button({index})", False) if not sign and not inverted and int(index) <= U8_MAX else None
+    if kind == "a":
+        if int(index) > U8_MAX or (sign and inverted):
+            return None
+        if sign:
+            return (("PositiveHalf" if sign == "+" else "NegativeHalf") + f"({index})", False)
+        return (("InvertedAxis" if inverted else "Axis") + f"({index})", True)
+    if sign or inverted or hat != "0" or hat_bit not in WEB_HAT_DIRECTIONS:
+        return None
+    return f"Hat({WEB_HAT_DIRECTIONS[hat_bit]})", False
+
+
+def web_layout(fields):
+    """The layout the web host reads for an entry's binding fields: sources
+    for the 16 buttons, then the negative and positive half of each stick
+    axis (see the module docstring)."""
+    buttons = [UNBOUND] * len(WEB_BUTTONS)
+    halves = [UNBOUND] * (2 * len(WEB_STICK_AXES))
+    for field in fields:
+        key, _, value = field.partition(":")
+        key_match = KEY.fullmatch(key)
+        if not key_match or not value:
+            continue
+        output_sign, target = key_match.groups()
+        source = web_source(value)
+        if source is None:
+            continue
+        source, whole_axis = source
+        if target in WEB_BUTTONS and not output_sign:
+            buttons[WEB_BUTTONS.index(target)] = source
+        elif target in WEB_STICK_AXES:
+            negative = 2 * WEB_STICK_AXES.index(target)
+            if output_sign:
+                halves[negative + (output_sign == "+")] = source
+            elif whole_axis:
+                index = AXIS.fullmatch(value).group(2)
+                low, high = f"NegativeHalf({index})", f"PositiveHalf({index})"
+                halves[negative], halves[negative + 1] = (high, low) if value.endswith("~") else (low, high)
+    return tuple(buttons), tuple(halves)
+
+
+def web_candidates(entries, platform):
+    """GUID -> (bus, vendor, product, layout, name) for one platform, the last
+    usable entry of a GUID winning."""
+    table = {}
+    for entry_platform, entry in entries:
+        if entry_platform != platform:
+            continue
+        fields = entry.rstrip(",").split(",")
+        ids = guid_ids(fields[0])
+        if ids is None or any(field.partition(":")[0] in WEB_CONDITION_FIELDS for field in fields[2:]):
+            continue
+        table.pop(fields[0], None)
+        table[fields[0]] = (*ids, web_layout(fields[2:]), fields[1])
+    return table
+
+
+def web_pads(community, sdl, platform):
+    """(vendor, product) -> (layout, name) for one platform, and how many
+    pairs had disagreeing entries, by the rule that settled them."""
+    candidates = web_candidates(community, platform)
+    for guid, candidate in web_candidates(sdl, platform).items():
+        candidates.setdefault(guid, candidate)
+    by_ids = {}
+    for bus, vendor, product, layout, name in candidates.values():
+        by_ids.setdefault((vendor, product), []).append((bus, layout, name))
+    pads = {}
+    decided = {"bus": 0, "majority": 0, "order": 0}
+    for ids, entries in sorted(by_ids.items()):
+        usb = [entry for entry in entries if entry[0] == USB_BUS] or entries
+        counts = {}
+        for _, layout, _ in usb:
+            counts[layout] = counts.get(layout, 0) + 1
+        most = max(counts.values())
+        chosen = next(entry for entry in usb if counts[entry[1]] == most)
+        pads[ids] = chosen[1], chosen[2]
+        if len({layout for _, layout, _ in entries}) > 1:
+            if len(counts) == 1:
+                decided["bus"] += 1
+            elif list(counts.values()).count(most) == 1:
+                decided["majority"] += 1
+            else:
+                decided["order"] += 1
+    return pads, decided
+
+
+def rust_layout(layout):
+    buttons, halves = layout
+    return (
+        "KnownLayout { buttons: [" + ", ".join(buttons) + "], "
+        "stick_halves: [" + ", ".join(halves) + "] }"
+    )
+
+
+def web_header(lines, sources):
+    return [
+        *("//! " + line if line else "//!" for line in lines),
+        "//!",
+        "//! Generated by `scripts/update_controller_mappings.py`; do not edit by",
+        "//! hand. Sources (zlib licence, see `README.md` and the LICENSE files",
+        "//! beside this file):",
+        *("//! - " + source for source in sources),
+        "",
+    ]
+
+
+def write_web_tables(community, sdl, sources):
+    tables = {}
+    pool = {}
+    for platform, (file_name, system) in WEB_TABLES.items():
+        pads, decided = web_pads(community, sdl, platform)
+        tables[platform] = pads
+        for layout, _ in pads.values():
+            pool.setdefault(layout, len(pool))
+        print(
+            f"web {file_name}: {len(pads)} pads, "
+            f"{len({layout for layout, _ in pads.values()})} distinct layouts, "
+            f"{sum(decided.values())} vendor:product pairs with disagreeing entries "
+            f"(settled by bus {decided['bus']}, majority {decided['majority']}, "
+            f"source order {decided['order']})"
+        )
+    WEB_OUT_DIR.mkdir(parents=True, exist_ok=True)
+    used = sorted({
+        source.split("(")[0]
+        for layout in pool
+        for source in layout[0] + layout[1]
+    })
+    lines = web_header(
+        [
+            "The layouts of the web host's known pads, shared by the three",
+            "systems' tables, which name them by index.",
+        ],
+        sources,
+    ) + [
+        "use super::ElementSource::{" + ", ".join(used) + "};",
+        "use super::KnownLayout;",
+        *(["use crate::input::hat_directions::HatDirections;"] if "Hat" in used else []),
+        "",
+        f"pub(super) static LAYOUTS: [KnownLayout; {len(pool)}] = [",
+        *(f"    /* {index} */ {rust_layout(layout)}," for layout, index in pool.items()),
+        "];",
+        "",
+    ]
+    (WEB_OUT_DIR / WEB_LAYOUTS_FILE).write_text("\n".join(lines), encoding="utf-8")
+    for platform, (file_name, system) in WEB_TABLES.items():
+        pads = tables[platform]
+        lines = web_header(
+            [
+                f"The pads the web host knows on {system}, sorted by vendor then",
+                "product, with the index of their layout in `layouts.rs`.",
+            ],
+            sources,
+        ) + [
+            "use super::KnownPad;",
+            "",
+            f"pub(super) static PADS: [KnownPad; {len(pads)}] = [",
+            *(
+                f"    KnownPad {{ vendor: 0x{vendor:04x}, product: 0x{product:04x}, "
+                f"layout: {pool[layout]} }}, // {name}"
+                for (vendor, product), (layout, name) in pads.items()
+            ),
+            "];",
+            "",
+        ]
+        (WEB_OUT_DIR / file_name).write_text("\n".join(lines), encoding="utf-8")
+    print(f"web {WEB_LAYOUTS_FILE}: {len(pool)} layouts")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--community", default=COMMUNITY_COMMIT)
@@ -276,6 +537,14 @@ def main():
             f"{community_changed} community entries fitted "
             f"(dropped as unparseable: {community_dropped} community, {sdl_dropped} SDL)"
         )
+    write_web_tables(
+        community,
+        sdl,
+        [
+            "SDL_GameControllerDB " + args.community,
+            "SDL src/joystick/SDL_gamepad_db.h " + args.sdl,
+        ],
+    )
     return 0
 
 

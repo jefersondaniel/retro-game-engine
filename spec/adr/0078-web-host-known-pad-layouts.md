@@ -1,0 +1,71 @@
+# 0078. The web host reads pads SDL knows with their SDL layout
+
+- Status: Accepted
+- Date: 2026-11-18
+- Amends: [0065](0065-ios-controllers-and-generic-browser-pads.md) (browser pads without the standard mapping are no longer all read with the generic layout)
+
+## Context
+
+A browser reads a pad it has no standard mapping for in the device's own
+element order, and the web host read every such pad with one generic guess
+(ADR 0065). A Sega 6-button USB pad (`0ca3:0024`; Chromium on Linux names it
+`6B controller (Vendor: 0ca3 Product: 0024)`) read its A as East and its B
+as South. The desktop host already maps it, from tables generated out of SDL
+and SDL_GameControllerDB ([ADR 0077](0077-desktop-controller-mapping-tables.md)).
+Those describe the same element orders a browser hands over, keyed by a GUID
+of bus, vendor, product and version; a browser's `Gamepad.id` gives only the
+vendor and product. Godot ships 25 `platform:Web` lines, all but its standard
+one keyed by system, vendor and product, such as `Linux045e028e` for the Xbox 360 pad,
+whose hat it reads as axes 6 and 7, after the six stick and trigger axes
+(`core/input/godotcontrollerdb.txt` at `b070e63`). gilrs's wasm backend
+applies no mapping.
+
+## Decision
+
+- `scripts/update_controller_mappings.py` also writes the web host's tables,
+  from the same pinned sources, as Rust constants under
+  `crates/engine-wasm/src/input/known_layouts/`: one table per desktop
+  system (Linux, Windows, macOS), all compiled in, sorted by vendor then
+  product for a binary search, naming layouts in a shared pool. They are
+  built from the upstream entries, not from the gilrs-fitted desktop tables,
+  and regenerating them from the pins leaves them unchanged.
+- The key is vendor and product. When several entries share it on one
+  system and disagree, USB entries win over the others, then the layout most
+  entries agree on, then the first in source order. Entries with `crc:`,
+  `hint:` or `sdk` conditions are left out, as on desktop.
+- The system comes from `navigator.userAgent` (Android and iOS first, then
+  Windows, Macintosh, Linux or CrOS); others have no table. The vendor and
+  product come from `Gamepad.id` in Chromium's `(Vendor: xxxx Product: xxxx)`
+  form or Firefox's and WebKit's `xxxx-xxxx-` prefix. Both are read once,
+  when a pad connects; the slot keeps the result until the pad leaves.
+- A pad is read with the standard mapping when the browser gives one, else
+  with its table layout, else with the generic layout as before. The console
+  says which, once per connected pad.
+- SDL elements become browser elements by rules kept in
+  `crates/engine-wasm/src/input/known_gamepad.rs`: buttons by number
+  everywhere; axes by number on Linux, where joydev and SDL agree, and only
+  `a0` and `a1` on Windows and macOS, where browsers index axes by HID usage
+  (if that leaves no axis bound, axes 0 and 1 are the left stick, as in the
+  generic layout); hat 0 as the generic layout's hat axis on Windows and
+  macOS, and on Linux as the last two axes when both are past every bound
+  axis and read only -1, 0 or 1. Other hats and unreadable bindings read
+  released.
+
+## Consequences
+
+- Of 1,700 pads in the tables (Linux 569, Windows 870, macOS 261; 552
+  distinct layouts), the conflict rule settled 55 vendor and product pairs:
+  12 by bus, 11 by majority, 32 by source order. Most are pads browsers map
+  to the standard layout anyway (Xbox, PlayStation, Switch Pro).
+- The tables add 46,890 bytes to the `clear-color` example's wasm (release,
+  after `wasm-bindgen`: 2,193,961 to 2,240,851), 18,409 bytes gzipped.
+- Checked on hardware only with the Sega pad in Chromium on Linux. Windows,
+  macOS, Firefox and Safari follow from the browsers' sources, not from a
+  pad; macOS is assumed to behave as Windows. On Windows and macOS, bindings
+  on SDL axes past `a1` (right sticks, analog triggers) are dropped.
+- Pads that share a vendor and product but differ by version or bus can
+  only get one layout. A player with a wrong one has the raw slot, as before.
+- Rejected: fetching a table at run time through `app://` (an asynchronous
+  path and a failure mode, to save about 40 KB), and Godot's 25 web lines
+  (too few pads). The tables follow upstream only when the script is rerun;
+  the backlog's controller profiles item tracks it.

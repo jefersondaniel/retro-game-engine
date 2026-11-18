@@ -40,10 +40,13 @@ be fixed upstream, then picked up here:
 python3 -I scripts/update_controller_mappings.py --community <sha> --sdl <sha>
 ```
 
-Run it from the repository root. Then check the diff, and update the commits
-in the script, in this README, and the licence files if they changed. Without
-arguments, the script refetches the pinned commits and must leave the tables
-unchanged.
+Run it from the repository root. It also rewrites the web host's tables of
+known pads, built from the same sources
+([`crates/engine-wasm/src/input/known_layouts/`](../../engine-wasm/src/input/known_layouts/README.md),
+ADR 0078). Then check the diff, and update the commits in the script, in this
+README and the web tables' README, and the licence files in both places if
+they changed. Without arguments, the script refetches the pinned commits and
+must leave every table unchanged.
 
 Players can override any entry without a new build with the
 `SDL_GAMECONTROLLERCONFIG` environment variable: gilrs loads it last, and it

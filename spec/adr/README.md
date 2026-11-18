@@ -106,7 +106,7 @@ that hold the full history.
 | [0062](0062-premultiplied-alpha-textures-and-image-filters.md) | Premultiplied-alpha textures, and images that choose their filter | Accepted |
 | [0063](0063-bitmap-fonts-of-both-page-kinds.md) | Bitmap fonts of both page kinds, drawn in letter order | Accepted |
 | [0064](0064-flush-requests-report-their-own-outcome.md) | Flush requests report their own outcome | Accepted |
-| [0065](0065-ios-controllers-and-generic-browser-pads.md) | iOS controllers, and browser pads without the standard mapping | Accepted |
+| [0065](0065-ios-controllers-and-generic-browser-pads.md) | iOS controllers, and browser pads without the standard mapping | Accepted; amended by 0078 (pads SDL knows) |
 | [0066](0066-frame-stages-recorded-only-when-compiled-in.md) | Frame stages recorded only when compiled in, and a present quad that stays | Accepted |
 | [0067](0067-the-mix-rate-is-a-request-on-cpal-hosts.md) | The mix rate is a request on cpal hosts | Accepted |
 | [0068](0068-atlases-reuse-freed-space-and-free-what-nothing-draws.md) | Atlases reuse freed space, count their memory, and free only what nothing draws | Accepted |
@@ -119,3 +119,4 @@ that hold the full history.
 | [0075](0075-repeated-frames-under-both-clear-modes.md) | Repeated frames under both clear modes | Accepted |
 | [0076](0076-games-can-ask-whether-workers-run-in-the-background.md) | Games can ask whether workers run in the background | Accepted |
 | [0077](0077-desktop-controller-mapping-tables.md) | The desktop host ships its own controller mapping tables | Accepted |
+| [0078](0078-web-host-known-pad-layouts.md) | The web host reads pads SDL knows with their SDL layout | Accepted |
