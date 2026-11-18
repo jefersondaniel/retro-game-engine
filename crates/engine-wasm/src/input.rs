@@ -50,7 +50,9 @@ use gamepad::{poll_synthetic_gamepads_for_frame, SyntheticGamepad};
 use keyboard::{keeps_key_from_browser, keyboard_key_from_code};
 use rumble::GamepadRumble;
 
-const GAMEPAD_CONNECTION_EVENTS: [&str; 2] = ["gamepadconnected", "gamepaddisconnected"];
+const GAMEPAD_CONNECTED: &str = "gamepadconnected";
+const GAMEPAD_DISCONNECTED: &str = "gamepaddisconnected";
+const GAMEPAD_CONNECTION_EVENTS: [&str; 2] = [GAMEPAD_CONNECTED, GAMEPAD_DISCONNECTED];
 
 /// Milliseconds on the page clock (DOM `timeStamp`, `performance.now()`) as
 /// collector time.
@@ -262,7 +264,12 @@ impl BrowserInput {
                         // The slot's pad may have been replaced between polls.
                         if let Some(gamepad) = event.unchecked_into::<GamepadEvent>().gamepad() {
                             let index = gamepad.index() as usize;
-                            state.borrow_mut().gamepad_layouts.pad_changed(index);
+                            let layouts = &mut state.borrow_mut().gamepad_layouts;
+                            if event_name == GAMEPAD_DISCONNECTED {
+                                layouts.pad_disconnected(index);
+                            } else {
+                                layouts.pad_connected(index);
+                            }
                         }
                     }
                 })?);

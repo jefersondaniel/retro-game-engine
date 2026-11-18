@@ -11,9 +11,10 @@ upstream sources pinned to a commit:
 - SDL's own built-in list (src/joystick/SDL_gamepad_db.h), which has pads
   the community database lacks.
 
-Merge rule: an entry from the community database wins over a built-in one for
-the same GUID, and within one source the last entry wins, as when the lines
-are loaded in order.
+Merge rule for the desktop tables: an entry from the community database wins
+over a built-in one for the same GUID, and within one source the last entry
+wins, as when the lines are loaded in order. The web tables use no such
+precedence (see "Web tables").
 
 gilrs 0.11 reads only part of the SDL format, so each entry is fitted to it:
 
@@ -46,17 +47,17 @@ sorted by vendor then product, each naming its layout by index. They are
 built from the source entries as upstream wrote them, not from the gilrs
 tables above, which fold D-pads onto the left stick for gilrs's sake.
 
-- Entries are merged per GUID as above: the community database wins over
-  SDL's list, the last entry wins within one source. Entries whose GUID holds
-  no vendor and product (SDL's other GUID forms) are left out, and so are
-  entries with `crc:`, `hint:` or `sdk` fields, which apply only to some pads
-  with that GUID or under an SDL setting.
-- Several GUIDs, differing in bus or version, can share a vendor and product.
-  Their entries are compared by the layout the web host would read. When
-  they don't all give the same one, the pair is left out of that system's
-  table: a browser can't tell which of those devices it has, and a guess
-  between them can read worse than the generic layout the pad gets without
-  a table entry.
+- Entries whose GUID holds no vendor and product (SDL's other GUID forms)
+  are left out, and so are entries with `crc:`, `hint:` or `sdk` fields,
+  which apply only to some pads with that GUID or under an SDL setting.
+- Unlike the desktop tables, no entry takes precedence over another: every
+  remaining entry of both sources for a vendor and product on a system is
+  compared, by the layout the web host would read, even entries for the same
+  GUID (Windows GUIDs carry no version, so one GUID can stand for different
+  devices). When they don't all give the same layout, the pair is left out of
+  that system's table: a browser can't tell which of those devices it has,
+  and a guess between them can read worse than the generic layout the pad
+  gets without a table entry.
 - A layout gives each of the engine's 16 buttons and the two halves of each
   of its four stick axes one source: a button, a full, inverted or half
   axis, or a direction of hat 0. A full stick binding (`leftx:a0`) becomes
@@ -374,9 +375,9 @@ def web_layout(fields):
 
 
 def web_candidates(entries, platform):
-    """GUID -> (vendor, product, layout, name) for one platform, the last
-    usable entry of a GUID winning."""
-    table = {}
+    """(vendor, product, layout, name) of every usable entry for one
+    platform, in source order. No entry hides another, not even one for the
+    same GUID: a GUID without a version can stand for different devices."""
     for entry_platform, entry in entries:
         if entry_platform != platform:
             continue
@@ -384,20 +385,16 @@ def web_candidates(entries, platform):
         ids = guid_ids(fields[0])
         if ids is None or any(field.partition(":")[0] in WEB_CONDITION_FIELDS for field in fields[2:]):
             continue
-        table.pop(fields[0], None)
-        table[fields[0]] = (*ids, web_layout(fields[2:]), fields[1])
-    return table
+        yield (*ids, web_layout(fields[2:]), fields[1])
 
 
 def web_pads(community, sdl, platform):
     """(vendor, product) -> (layout, name) for one platform, and how many
     pairs were left out because their entries disagree."""
-    candidates = web_candidates(community, platform)
-    for guid, candidate in web_candidates(sdl, platform).items():
-        candidates.setdefault(guid, candidate)
     by_ids = {}
-    for vendor, product, layout, name in candidates.values():
-        by_ids.setdefault((vendor, product), []).append((layout, name))
+    for source in (community, sdl):
+        for vendor, product, layout, name in web_candidates(source, platform):
+            by_ids.setdefault((vendor, product), []).append((layout, name))
     pads = {}
     left_out = 0
     for ids, entries in sorted(by_ids.items()):

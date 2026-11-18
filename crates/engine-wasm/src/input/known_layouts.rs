@@ -205,4 +205,15 @@ mod tests {
             assert_eq!(find_layout(system, unknown), None);
         }
     }
+
+    #[test]
+    fn a_pad_whose_entries_disagree_is_left_out() {
+        // On Windows SDL_GameControllerDB maps `0e8f:3013` as one adapter and
+        // SDL's list as another, under the same versionless GUID.
+        let adapter = DeviceIds {
+            vendor: 0x0e8f,
+            product: 0x3013,
+        };
+        assert_eq!(find_layout(DesktopSystem::Windows, adapter), None);
+    }
 }

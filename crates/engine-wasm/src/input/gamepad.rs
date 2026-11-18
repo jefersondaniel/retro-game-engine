@@ -22,11 +22,18 @@
 //!
 //! A pad can leave and another take its slot between two polls (a tab in
 //! the background polls nothing), so the poller would never see the slot
-//! empty. The browser's `gamepadconnected` and `gamepaddisconnected` events
-//! mark the slot (`GamepadLayouts::pad_changed`); the next poll reads that
-//! slot's id and mapping again and, when either differs, handles the slot
-//! as if it had polled empty: the host hears the pad leave and a new one
-//! connect, and the reading is settled again.
+//! empty. The browser's connection events are noted for the slot
+//! (`GamepadLayouts::pad_connected`, `pad_disconnected`), and the next poll
+//! ends the slot's connection, as if it had polled empty, when:
+//!
+//! - a `gamepaddisconnected` came: the pad in the slot now is another
+//!   connection, even if it reports the same id and mapping;
+//! - only a `gamepadconnected` came and the pad's id or mapping differs from
+//!   the one the slot was settled for. A late event for the pad already
+//!   settled changes nothing.
+//!
+//! The host then hears the pad leave and the new one connect, at the new
+//! pad's time and in that order, and the reading is settled again.
 
 use std::time::Duration;
 
@@ -63,8 +70,10 @@ struct GamepadLayout {
     reading: Reading,
     /// The connected pad's `Gamepad.id`, to tell another pad in the slot.
     id: String,
-    /// Set by a connection event for the slot: the pad may have changed.
-    changed: bool,
+    /// A `gamepadconnected` came for the slot since the last poll.
+    connected_event: bool,
+    /// A `gamepaddisconnected` came for the slot since the last poll.
+    disconnected_event: bool,
     /// Hat axes found so far, for the generic layout and for known layouts
     /// on Windows and macOS.
     generic: GenericGamepad,
@@ -93,10 +102,17 @@ impl GamepadLayouts {
         }
     }
 
-    /// Notes a connection event for the pad at `Gamepad.index` `index`.
-    pub(super) fn pad_changed(&mut self, index: usize) {
+    /// Notes a `gamepadconnected` for the pad at `Gamepad.index` `index`.
+    pub(super) fn pad_connected(&mut self, index: usize) {
         if let Some(slot) = self.slots.get_mut(index) {
-            slot.changed = true;
+            slot.connected_event = true;
+        }
+    }
+
+    /// Notes a `gamepaddisconnected` for the pad at `Gamepad.index` `index`.
+    pub(super) fn pad_disconnected(&mut self, index: usize) {
+        if let Some(slot) = self.slots.get_mut(index) {
+            slot.disconnected_event = true;
         }
     }
 }
@@ -125,9 +141,19 @@ impl GamepadLayout {
         self.generic.forget();
     }
 
-    /// Whether the slot was settled for a pad with this id and mapping.
-    fn holds(&self, id: &str, standard: bool) -> bool {
-        self.id == id && matches!(self.reading, Reading::Standard) == standard
+    fn has_connection_events(&self) -> bool {
+        self.connected_event || self.disconnected_event
+    }
+
+    /// Whether the connection events since the last poll end the slot's
+    /// connection, now that it holds a pad with this id and mapping (see the
+    /// module docs). Clears the events.
+    fn connection_ends(&mut self, id: &str, standard: bool) -> bool {
+        let same_pad = self.id == id && matches!(self.reading, Reading::Standard) == standard;
+        let ends = self.disconnected_event || (self.connected_event && !same_pad);
+        self.connected_event = false;
+        self.disconnected_event = false;
+        ends
     }
 
     fn forget(&mut self) {
@@ -290,14 +316,13 @@ pub(super) fn poll_gamepads_for_frame(
         let standard = || gamepad.mapping() == GamepadMappingType::Standard;
         // Read once per connection or connection event, never per frame.
         let mut id = None;
-        if layout.changed {
+        if layout.has_connection_events() {
             let fresh = gamepad.id();
-            if !layout.holds(&fresh, standard()) {
+            if layout.connection_ends(&fresh, standard()) {
                 // At the new pad's time, so it replays before the connection.
                 host.disconnect_controller(slot, time);
                 layout.forget();
             }
-            layout.changed = false;
             id = Some(fresh);
         }
         if !host.is_controller_connected(slot) {
@@ -474,12 +499,9 @@ pub(super) fn poll_synthetic_gamepads_for_frame(
             layout.forget();
             continue;
         };
-        if layout.changed {
-            if !layout.holds(gamepad.id, gamepad.standard) {
-                host.disconnect_controller(slot, now);
-                layout.forget();
-            }
-            layout.changed = false;
+        if layout.has_connection_events() && layout.connection_ends(gamepad.id, gamepad.standard) {
+            host.disconnect_controller(slot, now);
+            layout.forget();
         }
         if !host.is_controller_connected(slot) {
             layout.connect(system, gamepad.id, gamepad.standard, SYNTHETIC_AXES as u32);

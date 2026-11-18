@@ -31,20 +31,25 @@ the generic layout stays the answer.
   product for a binary search, naming layouts in a shared pool. They are
   built from the upstream entries, not from the gilrs-fitted desktop tables,
   and regenerating them from the pins leaves them unchanged.
-- The key is vendor and product. When the entries that share it on one
-  system don't all give the same layout, the pair is left out of that
-  system's table, and the pad keeps the generic layout: a browser can't
-  tell which of those devices it has. Entries with `crc:`, `hint:` or `sdk`
-  conditions are left out, as on desktop.
+- The key is vendor and product. Every entry of both sources for it on one
+  system is compared, with no precedence between them (unlike the desktop
+  tables), even entries for the same GUID: Windows GUIDs carry no version,
+  so one GUID can stand for different devices. When they don't all give the
+  same layout, the pair is left out of that system's table, and the pad
+  keeps the generic layout: a browser can't tell which of those devices it
+  has. Entries with `crc:`, `hint:` or `sdk` conditions are left out, as on
+  desktop.
 - The system comes from `navigator.userAgent` (Android and iOS first, then
   Windows, Macintosh, Linux or CrOS); others have no table. The vendor and
   product come from `Gamepad.id` in Chromium's `(Vendor: xxxx Product: xxxx)`
   form or Firefox's and WebKit's `xxxx-xxxx-` prefix. Both are read once,
   when a pad connects; the slot keeps the result until the pad leaves. A
-  `gamepadconnected` or `gamepaddisconnected` event for the slot makes the
-  next poll read the id and mapping again, and a different pad is handled
-  as a disconnection and a new connection, so a pad replaced between two
-  polls never inherits the previous one's reading.
+  `gamepaddisconnected` for the slot ends its connection at the next poll,
+  even when the pad now there reports the same id and mapping; a lone
+  `gamepadconnected` ends it only when the id or mapping differs. The host
+  then hears a disconnection and a new connection, so a pad replaced
+  between two polls never inherits the previous one's reading or held
+  buttons.
 - A pad is read with the standard mapping when the browser gives one, else
   with its table layout, else with the generic layout as before. The console
   says which, once per connected pad.
@@ -61,13 +66,16 @@ the generic layout stays the answer.
 
 ## Consequences
 
-- The tables hold 1,645 pads (Linux 536, Windows 869, macOS 240) in 537
-  distinct layouts. 55 vendor and product pairs are left out because their
-  entries disagree (Linux 33, Windows 1, macOS 21); most are pads browsers
-  map to the standard layout anyway (Xbox, PlayStation, Switch Pro).
-- The change adds 49,826 bytes to the `clear-color` example's wasm (release,
-  after `wasm-bindgen`: 2,193,961 to 2,243,787), 20,291 bytes gzipped; the
-  tables are about 35.6 KB of it.
+- The tables hold 1,586 pads (Linux 513, Windows 842, macOS 231) in 507
+  distinct layouts. 114 vendor and product pairs are left out because their
+  entries disagree (Linux 56, Windows 28, macOS 30). Many are pads browsers
+  map to the standard layout anyway (Xbox, PlayStation, Switch Pro); others
+  are adapters and clones that share ids, among them `0ca3:0024` on Windows
+  and macOS, where the two sources describe different devices. It stays in
+  the Linux table, which has one entry for it.
+- The change adds 47,305 bytes to the `clear-color` example's wasm (release,
+  after `wasm-bindgen`: 2,193,961 to 2,241,266), 19,471 bytes gzipped; the
+  tables are about 33.9 KB of it.
 - Not yet checked on hardware, on any system. Windows, macOS, Firefox and
   Safari follow from the browsers' sources; macOS is assumed to behave as
   Windows. On Windows and macOS, bindings on SDL axes past `a1` (right
