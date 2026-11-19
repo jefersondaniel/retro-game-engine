@@ -15,7 +15,7 @@ mod listener;
 mod output;
 mod wake_lock;
 pub(crate) use fullscreen::CanvasFullscreen;
-pub(crate) use gesture::{Activation, UserGestures};
+pub(crate) use gesture::{Activation, UserGestures, Waits};
 pub(crate) use listener::EventListener;
 pub(crate) use wake_lock::ScreenWakeLock;
 
@@ -118,6 +118,18 @@ pub(crate) fn frame_time(now_ms: f64, started_ms: f64) -> engine_core::FrameTime
         seconds(js_sys::Date::now()),
         engine_core::FramePacing::Variable,
     )
+}
+
+/// The `content` of the page's `<meta name="{name}">`: how a page sets the
+/// host up (content and program bases, fullscreen on touch). `None` when the
+/// page has none or it is empty.
+pub(crate) fn page_setting(name: &str) -> Option<String> {
+    let document = web_sys::window()?.document()?;
+    let meta = document
+        .query_selector(&format!("meta[name=\"{name}\"]"))
+        .ok()??;
+    meta.get_attribute("content")
+        .filter(|content| !content.is_empty())
 }
 
 /// True while the page is visible and its document has focus.

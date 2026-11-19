@@ -121,3 +121,4 @@ that hold the full history.
 | [0077](0077-desktop-controller-mapping-tables.md) | The desktop host ships its own controller mapping tables | Accepted |
 | [0078](0078-web-host-known-pad-layouts.md) | The web host reads pads SDL knows with their SDL layout | Accepted |
 | [0079](0079-android-browser-pads-in-the-standard-order.md) | On Android the web host reads every pad in the standard order | Accepted |
+| [0080](0080-web-pages-can-be-fullscreen-on-touch.md) | A web page can be fullscreen at every touch | Accepted |
