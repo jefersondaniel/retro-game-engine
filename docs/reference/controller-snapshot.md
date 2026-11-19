@@ -9,7 +9,7 @@ A `ControllerSlot` is a desktop or Android pad, a browser gamepad index, or a li
 What each host reports:
 
 - Desktop: every pad gilrs sees, with its driver name.
-- Browser: every pad the browser lists. Pads with the W3C standard mapping use it. Others use their layout from SDL's mapping databases when the browser's id names a vendor and product they know on that desktop system; any other pad uses a generic layout: buttons 0-3 as West, South, East, North, then the standard order through the stick buttons, axes 0 and 1 as the left stick, and a hat axis as the D-pad. The console says which one each pad gets.
+- Browser: every pad the browser lists. Pads with the W3C standard mapping use it. On Android other pads use it too when they have its 16 or 17 buttons and 4 or more axes: browsers there arrange all pads that way. On desktop systems others use their layout from SDL's mapping databases when the browser's id names a vendor and product they know on that system; any other pad uses a generic layout: buttons 0-3 as West, South, East, North, then the standard order through the stick buttons, axes 0 and 1 as the left stick, and a hat axis as the D-pad. The console says which one each pad gets.
 - Android: each pad in its own slot, with its name and sticks, within a second of connecting or leaving. A device with only a D-pad and a center key uses a slot until a real pad connects.
 - Libretro: one RetroPad per enabled player port.
 - iOS: every pad with an extended gamepad profile (`GCController`), with its vendor name, within a quarter second of connecting or leaving.

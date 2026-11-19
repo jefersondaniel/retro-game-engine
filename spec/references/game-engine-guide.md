@@ -3099,10 +3099,12 @@ Per host:
   quarter second (ADR 0065).
 - **Browser:** DOM `KeyboardEvent.code` with `timeStamp`; gamepads polled
   once per frame, slot N = `getGamepads()[N]`, stamped with
-  `Gamepad.timestamp`. `mapping == "standard"` pads use the W3C layout; other
-  pads a generic one (DirectInput button order, left stick, a Chromium hat
-  axis as the D-pad; ADR 0065). While the canvas has
-  focus the page keeps bound keys from the browser always, and other keys too
+  `Gamepad.timestamp`. `mapping == "standard"` pads use the W3C layout, as
+  do the pads Android browsers hand over without the word, in that layout's
+  arrays (ADR 0079); other pads use their SDL layout when the tables know
+  them (ADR 0078), else a generic one (DirectInput button order, left stick,
+  a Chromium hat axis as the D-pad; ADR 0065). While the canvas has focus
+  the page keeps bound keys from the browser always, and other keys too
   unless Ctrl, Alt, or Meta is held, or the key is Tab or F1-F12.
 - **Libretro:** one RetroPad per player port, polled per `retro_run` and
   stamped with frame time; no keyboard. L3 and R3 on any port are also
