@@ -57,8 +57,8 @@ const GAMEPAD_CONNECTION_EVENTS: [&str; 2] = [GAMEPAD_CONNECTED, GAMEPAD_DISCONN
 /// activation when they lift, a mouse when its button goes down.
 const MOUSE_POINTER: &str = "mouse";
 
-/// What a page may do only during an event that grants user activation: the
-/// actions waiting in `UserGestures` and starting the audio. Called from
+/// What a page may do only during an event that grants user activation:
+/// starting the audio and the actions waiting in `UserGestures`. Called from
 /// exactly those events (see `browser/gesture.rs`), since a browser refuses
 /// both anywhere else, and an `AudioContext.resume()` it refuses stays
 /// pending rather than failing.
@@ -70,8 +70,10 @@ struct ActivationActions {
 
 impl ActivationActions {
     fn run(&self, activation: Activation) {
-        self.gestures.run(activation);
+        // The audio first: entering fullscreen consumes the activation, and
+        // a browser that checks for it at `resume()` would then refuse.
         self.audio_unlock.resume();
+        self.gestures.run(activation);
     }
 }
 
