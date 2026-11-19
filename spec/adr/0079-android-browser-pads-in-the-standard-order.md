@@ -35,10 +35,23 @@ the browser's source instead.
 
 - The web host names the browser's system as Android, a desktop system, or
   other (`BrowserSystem` in `crates/engine-wasm/src/input/browser_system.rs`),
-  from `navigator.userAgent`, once.
+  once. Android is a user agent whose system comment has `Android` as a word
+  of its own, with a `navigator.platform` that starts with `Linux`, as every
+  Chromium on Android reports and Windows (`Win32`) and macOS (`MacIntel`)
+  never do (`navigator_base.cc`, `navigator_id.cc`). A user agent that only
+  mentions Android is other.
 - On Android a pad without the standard mapping is read with the standard
-  layout's indices, the same as one with it. The known-pad tables and the
-  generic layout are not used there. The console says so once per pad.
+  layout's indices, the same as one with it, when it has the shape Chromium
+  gives every such pad there: 16 or 17 buttons, since the arrays are the
+  standard layout's and only the mode button is left out when the pad has
+  none (`UnknownGamepadMappings.getButtonsLength`), and at least 4 axes
+  (always 4 at `102.0.5005.125`; at `1a98f06` `getAxesLength` adds the axes
+  it has no place for). The console says so once per pad.
+- A pad of any other shape keeps the generic layout there, as before this
+  ADR: the browser is not what it says, and its pads come in a desktop
+  system's order. Taking a raw pad for an Android one loses controls that
+  worked; missing an Android one only leaves the old reading. The known-pad
+  tables are not used under an Android user agent, as before.
 - iOS and systems the user agent doesn't name are unchanged: the standard
   mapping when the browser gives it, the generic layout otherwise. WebKit
   gives the standard mapping to every pad with an extended profile
@@ -54,8 +67,18 @@ the browser's source instead.
   here too, as it does in any Android app, and a button with no key code
   among the standard ones (`BUTTON_C`, `BUTTON_Z`, `BUTTON_1` to
   `BUTTON_16`) never reaches a page.
-- A pad without a right stick may have another axis at indices 2 and 3,
-  where Chromium puts axes it has no place for; it reads as the right stick.
+- Axes 2 and 3 are the right stick. In Chromium `102.0.5005.125` nothing
+  else is ever there, and two trigger axes always become buttons 6 and 7. At
+  `1a98f06`, with its extra axes on, a pad with no right stick gets the axes
+  Chromium has no place for from index 2: a lone trigger axis, or a second
+  axis of a trigger the pad reports twice. Such an axis reads as right-stick
+  motion. With a right stick they come after it, from index 4, unread.
+- A desktop browser made to report an Android user agent and a `Linux`
+  platform, in front of a raw pad with 16 or 17 buttons and 4 or more axes,
+  is still taken for Android and reads that pad in the standard order.
+  Device emulation can set all three; nothing else in a page was found to
+  tell them apart (`userAgentData.platform` is set by the same call,
+  `InspectorEmulationAgent::setUserAgentOverride`).
 - Android asking for desktop sites sends a Linux desktop user agent, so the
   host takes it for Linux and reads such a pad with the Linux table or the
   generic layout, as before. Nothing in the page tells the two apart.

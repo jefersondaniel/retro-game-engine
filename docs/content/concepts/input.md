@@ -163,8 +163,9 @@ for (slot, pad) in ctx.input.controllers().connected() {
 Pads use one physical layout on every host (the W3C standard gamepad). In a
 desktop browser, a pad the browser doesn't map to it is read with its layout
 from SDL's mapping databases when they know it, and with a generic guess
-otherwise; Android browsers arrange every pad that way already. Stick Y grows downward. Slots are never compacted when a pad
-disconnects. Libretro reports no keyboard, and iOS no pads yet.
+otherwise; Android browsers arrange every pad that way already. Stick Y
+grows downward. Slots are never compacted when a pad disconnects. Libretro
+reports no keyboard, and iOS no pads yet.
 
 ## Read Events
 
