@@ -1,0 +1,60 @@
+# 0079. On Android the web host reads every pad in the standard order
+
+- Status: Accepted
+- Date: 2026-11-19
+- Amends: [0065](0065-ios-controllers-and-generic-browser-pads.md), [0078](0078-web-host-known-pad-layouts.md) (on Android a pad without the standard mapping is no longer read with the generic layout)
+
+## Context
+
+The web host read a pad the browser gives no `mapping` for with the generic
+layout wherever the known-pad tables don't apply, Android included (ADRs 0065
+and 0078). That layout is the element order of desktop DirectInput-style
+pads: buttons 0-3 as West, South, East, North, no buttons past 11, a hat on
+one axis. Chromium on Android never hands a pad over that way. It builds
+every pad's `buttons` and `axes` at the standard indices from Android's key
+codes and axes (A, B, X, Y on 0-3, the D-pad on 12-15 from the hat axes or
+the D-pad keys, sticks on axes 0-3), and sets `mapping` to `standard` only
+for pads with a mapping class of their own, pads it knows as XInput ones, or
+pads on a list checked by hand
+(`UnknownGamepadMappings` in `GamepadMappings.java` and
+`HasStandardMappingOnAndroid` in `gamepad_platform_data_fetcher_android.cc`,
+at Chromium `1a98f06`). So a phone pad Chromium has not listed, such as a
+GameSir X5 Lite (`3537:1116`), read its B as South, its X as East, its A as
+West, and no D-pad at all. Firefox on Android says `standard` for every pad
+(`dom/gamepad/android/AndroidGamepad.cpp` at `6d6f414`). Godot's web export
+and SDL's Emscripten backend only tell such a pad apart by an `Android`
+prefix or subtype in its GUID and have no mapping for it (Godot `b251066`
+`platform/web/js/libs/library_godot_input.js`, SDL `d6fbbbe`
+`src/joystick/emscripten/SDL_sysjoystick.c`); gilrs's wasm backend applies
+no mapping (ADR 0078). None of them reads Chromium's order, so this follows
+the browser's source instead.
+
+## Decision
+
+- The web host names the browser's system as Android, a desktop system, or
+  other (`BrowserSystem` in `crates/engine-wasm/src/input/browser_system.rs`),
+  from `navigator.userAgent`, once.
+- On Android a pad without the standard mapping is read with the standard
+  layout's indices, the same as one with it. The known-pad tables and the
+  generic layout are not used there. The console says so once per pad.
+- iOS and systems the user agent doesn't name are unchanged: the standard
+  mapping when the browser gives it, the generic layout otherwise. WebKit
+  gives the standard mapping to every pad with an extended profile
+  (`GameControllerGamepad.mm` at `6ff904c`); nothing was found that says
+  what order its other pads come in.
+
+## Consequences
+
+- Phone pads Chromium has not listed read in the right places in Chrome and
+  the browsers built on it, with their D-pad.
+- Chromium puts what Android's key codes say at the standard indices; it
+  does not know the pad. A pad whose Android key layout is wrong reads wrong
+  here too, as it does in any Android app, and a button with no key code
+  among the standard ones (`BUTTON_C`, `BUTTON_Z`, `BUTTON_1` to
+  `BUTTON_16`) never reaches a page.
+- A pad without a right stick may have another axis at indices 2 and 3,
+  where Chromium puts axes it has no place for; it reads as the right stick.
+- Android asking for desktop sites sends a Linux desktop user agent, so the
+  host takes it for Linux and reads such a pad with the Linux table or the
+  generic layout, as before. Nothing in the page tells the two apart.
+- Checked with an emulated pad in headless Chrome, not on a phone.

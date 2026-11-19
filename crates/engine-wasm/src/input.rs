@@ -29,7 +29,7 @@ use crate::browser::{js_error, CanvasOutputSnapshot, CanvasOutputState, UserGest
 mod keyboard;
 
 #[cfg_attr(not(any(test, target_arch = "wasm32")), allow(dead_code))]
-mod desktop_system;
+mod browser_system;
 mod gamepad;
 #[cfg_attr(not(any(test, target_arch = "wasm32")), allow(dead_code))]
 mod gamepad_ids;
@@ -43,7 +43,7 @@ mod known_gamepad;
 mod known_layouts;
 mod rumble;
 
-use desktop_system::browser_desktop_system;
+use browser_system::BrowserSystem;
 use gamepad::{poll_gamepads_for_frame, BrowserGamepadDiagnostics, GamepadLayouts};
 #[cfg(test)]
 use gamepad::{poll_synthetic_gamepads_for_frame, SyntheticGamepad};
@@ -350,7 +350,7 @@ impl BrowserInputState {
             bindings: InputBindings::for_host_config(input_config),
             host: HostInput::new(input_config),
             gamepad_diagnostics: BrowserGamepadDiagnostics::default(),
-            gamepad_layouts: GamepadLayouts::new(browser_desktop_system()),
+            gamepad_layouts: GamepadLayouts::new(BrowserSystem::of_this_browser()),
             rumble: GamepadRumble::new(),
             active_pointer_id: None,
             pointer_down: false,

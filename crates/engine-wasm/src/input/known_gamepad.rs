@@ -47,7 +47,7 @@
 //! D-pad on two halves of one axis read it once, not once per half, since
 //! each read crosses from wasm into JavaScript.
 
-use super::desktop_system::DesktopSystem;
+use super::browser_system::DesktopSystem;
 use super::gamepad_ids::DeviceIds;
 use super::generic_gamepad::GenericGamepad;
 use super::hat_directions::HatDirections;

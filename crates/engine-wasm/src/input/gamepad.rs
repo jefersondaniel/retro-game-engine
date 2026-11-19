@@ -13,10 +13,13 @@
 //! so it is read only then):
 //!
 //! 1. with the standard mapping, when the browser gives it;
-//! 2. else with the pad's layout from the known-pad tables
+//! 2. else, on Android, in the standard order all the same: browsers there
+//!    arrange every pad that way and only withhold the word `standard`
+//!    (`browser_system.rs`);
+//! 3. else with the pad's layout from the known-pad tables
 //!    (`known_gamepad.rs`), when its id names a vendor and product the
 //!    table of the browser's desktop system has;
-//! 3. else with the generic layout (`generic_gamepad.rs`).
+//! 4. else with the generic layout (`generic_gamepad.rs`).
 //!
 //! Which one is written to the console once per connected pad.
 //!
@@ -37,7 +40,7 @@
 
 use std::time::Duration;
 
-use super::desktop_system::DesktopSystem;
+use super::browser_system::BrowserSystem;
 use super::gamepad_ids::DeviceIds;
 use super::generic_gamepad::GenericGamepad;
 use super::known_gamepad::KnownGamepad;
@@ -53,12 +56,12 @@ use wasm_bindgen::{JsCast, JsValue};
 #[cfg(target_arch = "wasm32")]
 use web_sys::{Gamepad, GamepadButton, GamepadMappingType};
 
-/// How each slot reads its pad, and the desktop system whose known-pad
-/// table applies.
+/// How each slot reads its pad, and the system the browser runs on, which
+/// decides how a pad without the standard mapping is read.
 #[derive(Debug)]
 #[cfg_attr(not(any(test, target_arch = "wasm32")), allow(dead_code))]
 pub(super) struct GamepadLayouts {
-    system: Option<DesktopSystem>,
+    system: BrowserSystem,
     slots: [GamepadLayout; MAX_CONTROLLERS],
 }
 
@@ -79,12 +82,14 @@ struct GamepadLayout {
     generic: GenericGamepad,
 }
 
-/// Which of the three ways in the module docs a pad is read.
+/// Which of the four ways in the module docs a pad is read.
 #[derive(Debug, Default)]
 #[cfg_attr(not(any(test, target_arch = "wasm32")), allow(dead_code))]
 enum Reading {
     /// The browser's `mapping == "standard"` indices.
     Standard,
+    /// The same indices for a pad the browser gave no mapping, on Android.
+    StandardOrder,
     /// The pad's layout from the known-pad tables.
     Known(KnownGamepad),
     /// The generic layout; also what a slot holds before a pad connects.
@@ -94,8 +99,8 @@ enum Reading {
 
 #[cfg_attr(not(any(test, target_arch = "wasm32")), allow(dead_code))]
 impl GamepadLayouts {
-    /// Layouts for pads on `system`; `None` for systems with no table.
-    pub(super) fn new(system: Option<DesktopSystem>) -> Self {
+    /// Layouts for pads in a browser on `system`.
+    pub(super) fn new(system: BrowserSystem) -> Self {
         Self {
             system,
             slots: Default::default(),
@@ -120,21 +125,14 @@ impl GamepadLayouts {
 #[cfg_attr(not(any(test, target_arch = "wasm32")), allow(dead_code))]
 impl GamepadLayout {
     /// Settles how a pad that just connected is read.
-    fn connect(
-        &mut self,
-        system: Option<DesktopSystem>,
-        id: &str,
-        standard: bool,
-        axis_count: u32,
-    ) {
-        let known = || {
-            let ids = DeviceIds::from_gamepad_id(id)?;
-            KnownGamepad::resolve(system?, ids, axis_count)
-        };
-        self.reading = if standard {
-            Reading::Standard
-        } else {
-            known().map_or(Reading::Generic, Reading::Known)
+    fn connect(&mut self, system: BrowserSystem, id: &str, standard: bool, axis_count: u32) {
+        self.reading = match system {
+            _ if standard => Reading::Standard,
+            BrowserSystem::Android => Reading::StandardOrder,
+            BrowserSystem::Desktop(desktop) => DeviceIds::from_gamepad_id(id)
+                .and_then(|ids| KnownGamepad::resolve(desktop, ids, axis_count))
+                .map_or(Reading::Generic, Reading::Known),
+            BrowserSystem::Other => Reading::Generic,
         };
         self.id.clear();
         self.id.push_str(id);
@@ -168,7 +166,9 @@ impl GamepadLayout {
         axis_count: u32,
     ) -> HostControllerFrame {
         match &mut self.reading {
-            Reading::Standard => standard_gamepad_frame(read_button, read_axis),
+            Reading::Standard | Reading::StandardOrder => {
+                standard_gamepad_frame(read_button, read_axis)
+            }
             Reading::Known(known) => {
                 known.frame(&mut self.generic, read_button, read_axis, axis_count)
             }
@@ -237,6 +237,10 @@ impl BrowserGamepadDiagnostics {
         match &layout.reading {
             Reading::Standard => log_info(&format!(
                 "browser gamepad {slot_index} ({id}) is read with the standard mapping"
+            )),
+            Reading::StandardOrder => log_info(&format!(
+                "browser gamepad {slot_index} ({id}) has no standard mapping; it is read in \
+                 the standard order, which Android browsers give every pad in"
             )),
             Reading::Known(known) => log_info(&format!(
                 "browser gamepad {slot_index} ({id}) is read with the known layout for {} on {}",
@@ -478,7 +482,7 @@ impl SyntheticGamepad {
 #[cfg(test)]
 impl GamepadLayouts {
     /// Takes the browser for one on `system`.
-    pub(super) fn set_system_for_test(&mut self, system: Option<DesktopSystem>) {
+    pub(super) fn set_system_for_test(&mut self, system: BrowserSystem) {
         self.system = system;
     }
 }

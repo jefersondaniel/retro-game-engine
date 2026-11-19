@@ -21,7 +21,7 @@
 //! and `axes` on each system is decided in `known_gamepad.rs`. Everything
 //! here is constant data: nothing is parsed at run time.
 
-use super::desktop_system::DesktopSystem;
+use super::browser_system::DesktopSystem;
 use super::gamepad_ids::DeviceIds;
 use super::hat_directions::HatDirections;
 use engine_core::{ControllerAxis, ControllerButton};

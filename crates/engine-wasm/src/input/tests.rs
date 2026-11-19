@@ -385,6 +385,11 @@ mod lifecycle {
 
 mod gamepad {
     use super::*;
+    use browser_system::DesktopSystem;
+
+    fn desktop(system: DesktopSystem) -> BrowserSystem {
+        BrowserSystem::Desktop(system)
+    }
 
     #[test]
     fn connection_events_are_registered_for_browser_activation() {
@@ -548,7 +553,7 @@ mod gamepad {
         let mut state = BrowserInputState::new(&config);
         state
             .gamepad_layouts
-            .set_system_for_test(Some(desktop_system::DesktopSystem::Linux));
+            .set_system_for_test(desktop(DesktopSystem::Linux));
         let pad = SyntheticGamepad::non_standard().with_id(SEGA_PAD);
         let sample = state.sample_with_synthetic_gamepads(&[Some(pad.with_button(2, true))]);
         let slot = sample
@@ -572,7 +577,7 @@ mod gamepad {
         let mut state = BrowserInputState::new(&config);
         state
             .gamepad_layouts
-            .set_system_for_test(Some(desktop_system::DesktopSystem::Linux));
+            .set_system_for_test(desktop(DesktopSystem::Linux));
         let known = SyntheticGamepad::non_standard().with_id(SEGA_PAD);
         state.sample_with_synthetic_gamepads(&[Some(known)]);
 
@@ -634,7 +639,7 @@ mod gamepad {
         let mut state = BrowserInputState::new(&config);
         state
             .gamepad_layouts
-            .set_system_for_test(Some(desktop_system::DesktopSystem::Windows));
+            .set_system_for_test(desktop(DesktopSystem::Windows));
         let pad = SyntheticGamepad::non_standard()
             .with_id("USB Gamepad (Vendor: 0e8f Product: 3013)")
             .with_button(8, true);
@@ -655,9 +660,137 @@ mod gamepad {
         let mut state = BrowserInputState::new(&config);
         state
             .gamepad_layouts
-            .set_system_for_test(Some(desktop_system::DesktopSystem::Linux));
+            .set_system_for_test(desktop(DesktopSystem::Linux));
         let pad = SyntheticGamepad::non_standard()
             .with_id("Unknown pad (Vendor: ffff Product: fffe)")
+            .with_button(1, true);
+        let sample = state.sample_with_synthetic_gamepads(&[Some(pad)]);
+        assert!(sample.players().p1().a().pressed(), "button 1 is South");
+        assert!(state.gamepad_diagnostics.non_standard_logged());
+    }
+
+    #[test]
+    fn an_android_pad_without_the_standard_mapping_reads_in_the_standard_order() {
+        // A pad Chromium on Android has not checked by hand: no `STANDARD
+        // GAMEPAD` in its id and an empty `mapping`, yet A, B, X and Y on
+        // buttons 0 to 3 and the D-pad on 12 to 15, as in the standard
+        // layout. The generic layout read its B as South and no D-pad.
+        const PHONE_PAD: &str = "GameSir-X5 Lite (Vendor: 3537 Product: 1116)";
+        const BUTTONS: [(usize, engine_core::ControllerButton); 16] = [
+            (0, engine_core::ControllerButton::South),
+            (1, engine_core::ControllerButton::East),
+            (2, engine_core::ControllerButton::West),
+            (3, engine_core::ControllerButton::North),
+            (4, engine_core::ControllerButton::LeftShoulder),
+            (5, engine_core::ControllerButton::RightShoulder),
+            (6, engine_core::ControllerButton::LeftTrigger),
+            (7, engine_core::ControllerButton::RightTrigger),
+            (8, engine_core::ControllerButton::Select),
+            (9, engine_core::ControllerButton::Start),
+            (10, engine_core::ControllerButton::LeftStick),
+            (11, engine_core::ControllerButton::RightStick),
+            (12, engine_core::ControllerButton::DpadUp),
+            (13, engine_core::ControllerButton::DpadDown),
+            (14, engine_core::ControllerButton::DpadLeft),
+            (15, engine_core::ControllerButton::DpadRight),
+        ];
+        let config = fighter_config();
+        let mut state = BrowserInputState::new(&config);
+        state
+            .gamepad_layouts
+            .set_system_for_test(BrowserSystem::Android);
+        let pad = SyntheticGamepad::non_standard().with_id(PHONE_PAD);
+        let slot_zero = engine_core::ControllerSlot::from_index(0);
+        for (index, button) in BUTTONS {
+            state.sample_with_synthetic_gamepads(&[Some(pad)]);
+            let sample =
+                state.sample_with_synthetic_gamepads(&[Some(pad.with_button(index, true))]);
+            let slot = sample.controllers().slot(slot_zero);
+            assert!(slot.button(button).pressed(), "button {index}: {button:?}");
+            let down = engine_core::ControllerButton::ALL
+                .iter()
+                .filter(|other| slot.button(**other).is_down());
+            assert_eq!(down.count(), 1, "button {index} presses nothing else");
+        }
+
+        state.sample_with_synthetic_gamepads(&[Some(pad)]);
+        let sample = state.sample_with_synthetic_gamepads(&[Some(
+            pad.with_button(0, true)
+                .with_button(13, true)
+                .with_axis(2, 0.5)
+                .with_axis(3, -0.25),
+        )]);
+        assert!(sample.players().p1().a().pressed(), "A confirms");
+        assert!(!sample.players().p1().x().is_down());
+        assert!(sample.players().p1().down().pressed(), "the D-pad moves");
+        let slot = sample.controllers().slot(slot_zero);
+        assert_eq!(slot.axis(engine_core::ControllerAxis::RightX), 0.5);
+        assert_eq!(slot.axis(engine_core::ControllerAxis::RightY), -0.25);
+        assert_eq!(state.gamepad_diagnostics.reading_messages(), 1);
+        assert!(!state.gamepad_diagnostics.non_standard_logged());
+    }
+
+    #[test]
+    fn android_uses_no_desktop_table_and_no_hat_axis() {
+        // The Sega pad's Linux layout has South on button 2; on Android the
+        // browser has already put it on button 0. An axis past 1 is a hat
+        // only in the desktop browsers' own order.
+        const SEGA_PAD: &str = "6B controller (Vendor: 0ca3 Product: 0024)";
+        const RELEASED_HAT: f32 = 9.0 / 7.0;
+        const HAT_RIGHT: f32 = -1.0 + 2.0 * 2.0 / 7.0;
+        let config = fighter_config();
+        let mut state = BrowserInputState::new(&config);
+        state
+            .gamepad_layouts
+            .set_system_for_test(BrowserSystem::Android);
+        let pad = SyntheticGamepad::non_standard().with_id(SEGA_PAD);
+        state.sample_with_synthetic_gamepads(&[Some(pad.with_axis(9, RELEASED_HAT))]);
+        let sample = state.sample_with_synthetic_gamepads(&[Some(
+            pad.with_button(2, true).with_axis(9, HAT_RIGHT),
+        )]);
+        let slot = sample
+            .controllers()
+            .slot(engine_core::ControllerSlot::from_index(0));
+        assert!(slot.button(engine_core::ControllerButton::West).pressed());
+        assert!(!slot.button(engine_core::ControllerButton::South).is_down());
+        assert!(!slot
+            .button(engine_core::ControllerButton::DpadRight)
+            .is_down());
+    }
+
+    #[test]
+    fn an_android_pad_the_browser_starts_calling_standard_is_another_connection() {
+        const PHONE_PAD: &str = "GameSir-X5 Lite (Vendor: 3537 Product: 1116)";
+        let config = fighter_config();
+        let mut state = BrowserInputState::new(&config);
+        state
+            .gamepad_layouts
+            .set_system_for_test(BrowserSystem::Android);
+        let unlabelled = SyntheticGamepad::non_standard().with_id(PHONE_PAD);
+        state.sample_with_synthetic_gamepads(&[Some(unlabelled)]);
+
+        // A late `gamepadconnected` for the pad already settled changes
+        // nothing: it is still the same id and still without the mapping.
+        state.gamepad_layouts.pad_connected(0);
+        state.sample_with_synthetic_gamepads(&[Some(unlabelled)]);
+        assert_eq!(state.gamepad_diagnostics.reading_messages(), 1);
+
+        // The same id with the mapping is another pad in the slot.
+        state.gamepad_layouts.pad_connected(0);
+        let labelled = SyntheticGamepad::standard().with_id(PHONE_PAD);
+        state.sample_with_synthetic_gamepads(&[Some(labelled)]);
+        assert_eq!(state.gamepad_diagnostics.reading_messages(), 2);
+    }
+
+    #[test]
+    fn ios_and_unnamed_systems_keep_the_generic_layout() {
+        let config = fighter_config();
+        let mut state = BrowserInputState::new(&config);
+        state
+            .gamepad_layouts
+            .set_system_for_test(BrowserSystem::Other);
+        let pad = SyntheticGamepad::non_standard()
+            .with_id("6B controller (Vendor: 0ca3 Product: 0024)")
             .with_button(1, true);
         let sample = state.sample_with_synthetic_gamepads(&[Some(pad)]);
         assert!(sample.players().p1().a().pressed(), "button 1 is South");
