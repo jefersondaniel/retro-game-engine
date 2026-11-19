@@ -317,6 +317,11 @@
       "page": "host-effect",
       "family": "Lifecycle"
     },
+    "engine::FullscreenPolicy": {
+      "audience": "game",
+      "page": "game-config",
+      "family": "Lifecycle"
+    },
     "engine::Result": {
       "audience": "game",
       "page": "result",

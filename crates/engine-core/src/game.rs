@@ -10,9 +10,10 @@ use std::time::Duration;
 use glam::UVec2;
 
 use crate::{
-    AssetPathCase, Assets, Audio, AudioConfig, FrameTime, HostEffect, InputBindings, InputConfig,
-    PresentFilter, Projection, RenderResolution, RenderStats, Renderer, Rumble, SampledInputs,
-    Storage, StorageBackend, StorageId, TextureBudget, WorkerRegistry, Workers,
+    AssetPathCase, Assets, Audio, AudioConfig, FrameTime, FullscreenPolicy, HostEffect,
+    InputBindings, InputConfig, PresentFilter, Projection, RenderResolution, RenderStats, Renderer,
+    Rumble, SampledInputs, Storage, StorageBackend, StorageId, TextureBudget, WorkerRegistry,
+    Workers,
 };
 
 pub type Result<T> = anyhow::Result<T>;
@@ -69,6 +70,9 @@ pub struct GameConfig {
     /// How much texture data hosts upload per frame and keep on the GPU;
     /// `Renderer::set_texture_budget` changes it later.
     pub texture_budget: TextureBudget,
+    /// Whether hosts make the game fullscreen without `HostEffect::SetFullscreen`:
+    /// `OnTouchscreens` enters it at every tap in a phone's or tablet's browser.
+    pub fullscreen: FullscreenPolicy,
 }
 
 impl Default for GameConfig {
@@ -84,6 +88,7 @@ impl Default for GameConfig {
             render_resolution: RenderResolution::Output,
             present_filter: PresentFilter::Nearest,
             texture_budget: TextureBudget::default(),
+            fullscreen: FullscreenPolicy::WhenAsked,
         }
     }
 }

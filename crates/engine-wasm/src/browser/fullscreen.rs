@@ -7,29 +7,28 @@
 //! Leaving needs no gesture and happens at once. The player can always leave
 //! with Escape; the browser does that without telling the game.
 //!
-//! A page can ask to be fullscreen on a touchscreen, as an Android or iOS app
-//! always is, with `<meta name="rge-fullscreen" content="touch">` (ADR 0080).
-//! Then each touch on the canvas while the page is windowed enters
-//! fullscreen: the first one, and the first after the player leaves (with
-//! Android's back gesture, say). Keys and mouse presses don't, so the same
-//! page stays windowed on a desktop. Where the browser has no element
+//! A game can ask to be fullscreen on a touchscreen, as an Android or iOS app
+//! always is, with `GameConfig::fullscreen = FullscreenPolicy::OnTouchscreens`
+//! (ADR 0080). Then each touch on the canvas while the page is windowed
+//! enters fullscreen: the first one, and the first after the player leaves
+//! (with Android's back gesture, say). Keys and mouse presses don't, so the
+//! same game stays windowed on a desktop. Where the browser has no element
 //! fullscreen (Safari on an iPhone) the touch does nothing. A game's
 //! `SetFullscreen(false)` leaves it until the next touch.
 
 use wasm_bindgen::JsCast;
 use web_sys::{HtmlCanvasElement, HtmlElement};
 
-use super::{page_setting, UserGestures, Waits};
+use js_sys::Reflect;
+
+use engine_core::FullscreenPolicy;
+
+use super::{UserGestures, Waits, WeakUserGestures};
 
 const ENTER_FULLSCREEN: &str = "fullscreen";
-/// The page's own request, keyed apart from the game's so neither replaces
-/// or cancels the other.
+/// The standing request of `FullscreenPolicy::OnTouchscreens`, keyed apart
+/// from `SetFullscreen`'s so neither replaces or cancels the other.
 const ENTER_FULLSCREEN_ON_TOUCH: &str = "fullscreen-on-touch";
-
-/// The `<meta>` name of the page's fullscreen setting.
-const PAGE_FULLSCREEN_SETTING: &str = "rge-fullscreen";
-/// Its value that enters fullscreen at every touch on a windowed page.
-const FULLSCREEN_ON_TOUCH: &str = "touch";
 
 #[derive(Clone)]
 pub(crate) struct CanvasFullscreen {
@@ -38,15 +37,17 @@ pub(crate) struct CanvasFullscreen {
 }
 
 impl CanvasFullscreen {
-    pub(crate) fn new(canvas: &HtmlCanvasElement, gestures: UserGestures) -> Self {
+    pub(crate) fn new(
+        canvas: &HtmlCanvasElement,
+        gestures: UserGestures,
+        policy: FullscreenPolicy,
+    ) -> Self {
         let canvas = canvas.clone();
-        match page_setting(PAGE_FULLSCREEN_SETTING).as_deref() {
-            None => {}
-            Some(FULLSCREEN_ON_TOUCH) => enter_at_every_touch(canvas.clone(), &gestures),
-            Some(other) => engine_core::log::warn!(
-                "<meta name=\"{PAGE_FULLSCREEN_SETTING}\"> is {other:?}; the only value is \
-                 {FULLSCREEN_ON_TOUCH:?}, so the page enters fullscreen only when the game asks"
-            ),
+        match policy {
+            FullscreenPolicy::WhenAsked => {}
+            FullscreenPolicy::OnTouchscreens => {
+                enter_at_every_touch(canvas.clone(), gestures.downgrade())
+            }
         }
         Self { canvas, gestures }
     }
@@ -82,18 +83,42 @@ impl CanvasFullscreen {
 
 /// Waits for the next touch, enters fullscreen then if the page is
 /// windowed, and waits again: a refused request and the player leaving are
-/// both answered at the touch after.
-fn enter_at_every_touch(canvas: HtmlCanvasElement, gestures: &UserGestures) {
-    let again = gestures.clone();
-    gestures.defer_until(ENTER_FULLSCREEN_ON_TOUCH, Waits::Touch, move || {
+/// both answered at the touch after. It runs after what the game asked of the
+/// same touch (`UserGestures::run`), and leaves the touch alone when that
+/// consumed its activation, a file picker opening say, so as not to take its
+/// place. The queue is held weakly: the action lives in it.
+fn enter_at_every_touch(canvas: HtmlCanvasElement, gestures: WeakUserGestures) {
+    let Some(queue) = gestures.upgrade() else {
+        return;
+    };
+    queue.defer_until(ENTER_FULLSCREEN_ON_TOUCH, Waits::Touch, move || {
         let windowed = web_sys::window()
             .and_then(|window| window.document())
             .is_some_and(|document| document.fullscreen_element().is_none());
-        if windowed {
+        if windowed && activation_unused() {
             // Safari on an iPhone has no `requestFullscreen` on elements: the
             // call throws, and the page stays as it is.
             let _ = canvas.request_fullscreen();
         }
-        enter_at_every_touch(canvas, &again);
+        enter_at_every_touch(canvas, gestures);
     });
+}
+
+/// `navigator.userActivation.isActive`: whether this gesture's activation is
+/// still there to be used. True in a browser without the API (before Chrome
+/// 72, Firefox 120, Safari 16.4), where the request is simply made.
+fn activation_unused() -> bool {
+    let Some(window) = web_sys::window() else {
+        return false;
+    };
+    let navigator = window.navigator();
+    let Ok(user_activation) = Reflect::get(&navigator, &"userActivation".into()) else {
+        return true;
+    };
+    if user_activation.is_undefined() {
+        return true;
+    }
+    Reflect::get(&user_activation, &"isActive".into())
+        .map(|active| active.as_bool().unwrap_or(true))
+        .unwrap_or(true)
 }
