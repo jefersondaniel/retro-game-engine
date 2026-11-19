@@ -4,15 +4,28 @@
 //! module keeps that policy private to the wasm backend: old playback requests
 //! are suppressed, resume attempts are bounded, and the pure state machine is
 //! unit-testable without WebAudio.
+//!
+//! A `resume()` the browser does not allow yet neither starts the context nor
+//! fails: its promise stays pending until the context starts (Web Audio,
+//! `resume()`). So a pending attempt never blocks the next gesture's, and the
+//! context's own `statechange` says when it runs. The browser may also stop
+//! it again later, as iOS does for a call or when the page goes to the
+//! background; the next gesture then starts it again.
 
 use std::cell::RefCell;
 use std::rc::Rc;
 
 use engine_core::BackendStartGate;
+use js_sys::Reflect;
+use wasm_bindgen::JsCast;
 use wasm_bindgen_futures::{spawn_local, JsFuture};
-use web_sys::AudioContext;
+use web_sys::{AudioContext, EventTarget};
 
+use crate::browser::EventListener;
 use crate::diagnostics::Diagnostics;
+
+/// `BaseAudioContext.state` while the context plays.
+const RUNNING: &str = "running";
 
 const FAILED_COOLDOWN_IGNORED_GESTURES: u8 = 2;
 
@@ -21,14 +34,39 @@ pub(crate) struct WebAudioUnlock {
     context: AudioContext,
     state: Rc<RefCell<UnlockStateMachine>>,
     diagnostics: Diagnostics,
+    _state_changes: Option<Rc<EventListener>>,
 }
 
 impl WebAudioUnlock {
     pub(crate) fn new(context: AudioContext, diagnostics: Diagnostics) -> Self {
+        let mut machine = UnlockStateMachine::new();
+        // A browser that lets the page play sound already starts it running.
+        machine.context_state_changed(is_running(&context));
+        let state = Rc::new(RefCell::new(machine));
+        let target: EventTarget = context.clone().unchecked_into();
+        let state_changes = EventListener::new(&target, "statechange", {
+            let context = context.clone();
+            let state = Rc::clone(&state);
+            move |_event| {
+                state
+                    .borrow_mut()
+                    .context_state_changed(is_running(&context));
+            }
+        });
+        let state_changes = match state_changes {
+            Ok(listener) => Some(Rc::new(listener)),
+            Err(error) => {
+                // The unlock still works from resume(); only a later stop
+                // by the browser goes unseen.
+                engine_core::log::warn!("{error:#}");
+                None
+            }
+        };
         Self {
             context,
-            state: Rc::new(RefCell::new(UnlockStateMachine::new())),
+            state,
             diagnostics,
+            _state_changes: state_changes,
         }
     }
 
@@ -73,6 +111,15 @@ impl WebAudioUnlock {
             }
         });
     }
+}
+
+/// `context.state`, read as a string: iOS has an `interrupted` state that
+/// `web_sys::AudioContextState` cannot name.
+fn is_running(context: &AudioContext) -> bool {
+    Reflect::get(context, &"state".into())
+        .ok()
+        .and_then(|state| state.as_string())
+        .is_some_and(|state| state == RUNNING)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -127,7 +174,10 @@ impl UnlockStateMachine {
                     false
                 }
             }
-            UnlockState::ResumePending | UnlockState::Unlocked => false,
+            // The earlier attempt may have come without activation and wait
+            // forever; this gesture's may be allowed.
+            UnlockState::ResumePending => true,
+            UnlockState::Unlocked => false,
         }
     }
 
@@ -136,9 +186,21 @@ impl UnlockStateMachine {
     }
 
     fn resume_failed(&mut self) {
-        self.state = UnlockState::FailedCooldown {
-            ignored_gestures: 0,
-        };
+        // Another attempt may have started the context meanwhile.
+        if self.state != UnlockState::Unlocked {
+            self.state = UnlockState::FailedCooldown {
+                ignored_gestures: 0,
+            };
+        }
+    }
+
+    /// The context started or stopped, whoever made it.
+    fn context_state_changed(&mut self, running: bool) {
+        if running {
+            self.state = UnlockState::Unlocked;
+        } else if self.state == UnlockState::Unlocked {
+            self.state = UnlockState::Locked;
+        }
     }
 }
 
@@ -160,10 +222,37 @@ mod tests {
     }
 
     #[test]
-    fn resume_request_allows_one_pending_attempt() {
+    fn a_pending_resume_does_not_block_the_next_gestures() {
         let mut state = UnlockStateMachine::new();
         assert!(state.request_resume());
-        assert!(!state.request_resume());
+        assert!(state.request_resume());
+        assert_eq!(state.state, UnlockState::ResumePending);
+    }
+
+    #[test]
+    fn a_late_failure_does_not_lock_a_started_context() {
+        let mut state = UnlockStateMachine::new();
+        assert!(state.request_resume());
+        state.resume_succeeded();
+        state.resume_failed();
+        assert!(state.is_unlocked());
+    }
+
+    #[test]
+    fn the_context_state_unlocks_and_a_stop_by_the_browser_locks_again() {
+        let mut state = UnlockStateMachine::new();
+        state.context_state_changed(true);
+        assert!(state.is_unlocked());
+        state.context_state_changed(false);
+        assert!(!state.is_unlocked());
+        assert!(state.request_resume());
+    }
+
+    #[test]
+    fn a_stopped_context_leaves_a_pending_resume_pending() {
+        let mut state = UnlockStateMachine::new();
+        assert!(state.request_resume());
+        state.context_state_changed(false);
         assert_eq!(state.state, UnlockState::ResumePending);
     }
 

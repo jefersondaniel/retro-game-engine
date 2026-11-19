@@ -24,7 +24,7 @@ use web_sys::{
 };
 
 use crate::audio::WebAudioUnlock;
-use crate::browser::{js_error, CanvasOutputSnapshot, CanvasOutputState, UserGestures};
+use crate::browser::{js_error, Activation, CanvasOutputSnapshot, CanvasOutputState, UserGestures};
 
 mod keyboard;
 
@@ -53,6 +53,27 @@ use rumble::GamepadRumble;
 const GAMEPAD_CONNECTED: &str = "gamepadconnected";
 const GAMEPAD_DISCONNECTED: &str = "gamepaddisconnected";
 const GAMEPAD_CONNECTION_EVENTS: [&str; 2] = [GAMEPAD_CONNECTED, GAMEPAD_DISCONNECTED];
+/// `PointerEvent.pointerType` of a mouse. Touch and pen pointers grant
+/// activation when they lift, a mouse when its button goes down.
+const MOUSE_POINTER: &str = "mouse";
+
+/// What a page may do only during an event that grants user activation: the
+/// actions waiting in `UserGestures` and starting the audio. Called from
+/// exactly those events (see `browser/gesture.rs`), since a browser refuses
+/// both anywhere else, and an `AudioContext.resume()` it refuses stays
+/// pending rather than failing.
+#[derive(Clone)]
+struct ActivationActions {
+    gestures: UserGestures,
+    audio_unlock: WebAudioUnlock,
+}
+
+impl ActivationActions {
+    fn run(&self, activation: Activation) {
+        self.gestures.run(activation);
+        self.audio_unlock.resume();
+    }
+}
 
 /// Milliseconds on the page clock (DOM `timeStamp`, `performance.now()`) as
 /// collector time.
@@ -123,16 +144,19 @@ impl BrowserInput {
         )));
         let target: EventTarget = canvas.clone().unchecked_into();
         let mut listeners = Vec::new();
+        let activation = ActivationActions {
+            gestures,
+            audio_unlock: audio_unlock.clone(),
+        };
 
         listeners.push(add_event_listener(&target, "keydown", {
             let state = Rc::clone(&state);
-            let audio_unlock = audio_unlock.clone();
-            let gestures = gestures.clone();
+            let activation = activation.clone();
             move |event| {
                 let event = event.unchecked_into::<KeyboardEvent>();
                 // Escape is not a user activation; it leaves fullscreen.
                 if event.code() != "Escape" {
-                    gestures.run();
+                    activation.run(Activation::KeyOrMouse);
                 }
                 if let Some(key) = keyboard_key_from_code(&event.code()) {
                     let kept = state.borrow_mut().handle_key(
@@ -144,7 +168,6 @@ impl BrowserInput {
                     );
                     if kept {
                         event.prevent_default();
-                        audio_unlock.resume();
                     }
                 }
             }
@@ -173,20 +196,22 @@ impl BrowserInput {
             let state = Rc::clone(&state);
             let canvas = canvas.clone();
             let output_state = Rc::clone(&output_state);
-            let audio_unlock = audio_unlock.clone();
-            let gestures = gestures.clone();
+            let activation = activation.clone();
             move |event| {
                 let event = event.unchecked_into::<PointerEvent>();
                 if !event.is_primary() {
                     return;
                 }
-                gestures.run();
+                // A finger or pen touching down grants no activation; it
+                // runs when it lifts, in `pointerup`.
+                if event.pointer_type() == MOUSE_POINTER {
+                    activation.run(Activation::KeyOrMouse);
+                }
                 let mut state = state.borrow_mut();
                 if state.active_pointer_id.is_some() {
                     return;
                 }
                 event.prevent_default();
-                audio_unlock.resume();
                 let html: &HtmlElement = canvas.unchecked_ref();
                 let _ = html.focus();
                 let _ = canvas.set_pointer_capture(event.pointer_id());
@@ -217,8 +242,12 @@ impl BrowserInput {
             let state = Rc::clone(&state);
             let canvas = canvas.clone();
             let output_state = Rc::clone(&output_state);
+            let activation = activation.clone();
             move |event| {
                 let event = event.unchecked_into::<PointerEvent>();
+                if event.is_primary() && event.pointer_type() != MOUSE_POINTER {
+                    activation.run(Activation::Touch);
+                }
                 let mut state = state.borrow_mut();
                 if state.active_pointer_id != Some(event.pointer_id()) {
                     return;
@@ -275,6 +304,15 @@ impl BrowserInput {
                 })?);
             }
         }
+
+        // `touchend` grants activation as well. The audio starts from it too,
+        // for a browser that lets touch events start it and not pointer
+        // events, as iOS Safari long did; the waiting actions already ran at
+        // the same lift's `pointerup`.
+        listeners.push(add_event_listener(&target, "touchend", {
+            let audio_unlock = audio_unlock.clone();
+            move |_event| audio_unlock.resume()
+        })?);
 
         listeners.push(add_event_listener(&target, "contextmenu", |event| {
             event.prevent_default();

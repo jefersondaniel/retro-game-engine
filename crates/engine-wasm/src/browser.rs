@@ -15,7 +15,7 @@ mod listener;
 mod output;
 mod wake_lock;
 pub(crate) use fullscreen::CanvasFullscreen;
-pub(crate) use gesture::UserGestures;
+pub(crate) use gesture::{Activation, UserGestures};
 pub(crate) use listener::EventListener;
 pub(crate) use wake_lock::ScreenWakeLock;
 
