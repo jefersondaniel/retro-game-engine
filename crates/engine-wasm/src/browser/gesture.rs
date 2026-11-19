@@ -216,6 +216,21 @@ mod tests {
     }
 
     #[test]
+    fn a_cancelled_standing_action_lets_go_of_what_it_held_while_the_queue_lives_on() {
+        let gestures = UserGestures::default();
+        let held = Rc::new(());
+        let inside = Rc::clone(&held);
+        let weak = gestures.downgrade();
+        gestures.defer_until("standing", Waits::Touch, move || {
+            let _ = (&inside, weak.upgrade());
+        });
+        gestures.defer("picker", || {});
+        gestures.cancel("standing");
+        assert_eq!(Rc::strong_count(&held), 1);
+        gestures.run(Activation::Touch);
+    }
+
+    #[test]
     fn an_action_deferred_while_running_waits_for_the_next_gesture() {
         let gestures = UserGestures::default();
         let (count, action) = counter();

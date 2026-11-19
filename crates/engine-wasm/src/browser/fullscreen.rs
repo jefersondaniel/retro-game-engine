@@ -30,7 +30,9 @@ const ENTER_FULLSCREEN: &str = "fullscreen";
 /// from `SetFullscreen`'s so neither replaces or cancels the other.
 const ENTER_FULLSCREEN_ON_TOUCH: &str = "fullscreen-on-touch";
 
-#[derive(Clone)]
+/// One per runtime: dropping it takes back its requests from the gesture
+/// queue, which something else may still hold (a file picker that waits,
+/// say), so the canvas they hold goes with the runtime.
 pub(crate) struct CanvasFullscreen {
     canvas: HtmlCanvasElement,
     gestures: UserGestures,
@@ -78,6 +80,13 @@ impl CanvasFullscreen {
         let _ = html
             .style()
             .set_property("cursor", if visible { "" } else { "none" });
+    }
+}
+
+impl Drop for CanvasFullscreen {
+    fn drop(&mut self) {
+        self.gestures.cancel(ENTER_FULLSCREEN);
+        self.gestures.cancel(ENTER_FULLSCREEN_ON_TOUCH);
     }
 }
 
