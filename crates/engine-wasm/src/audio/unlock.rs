@@ -94,14 +94,20 @@ impl WebAudioUnlock {
         // ran after this one (entering fullscreen) may have consumed the
         // gesture's activation.
         let resumed = self.context.resume();
+        let context = self.context.clone();
         let state = Rc::clone(&self.state);
         let diagnostics = self.diagnostics.clone();
         spawn_local(async move {
             match resumed {
                 Ok(promise) => match JsFuture::from(promise).await {
+                    // A late answer: the browser may have stopped the
+                    // context again since, so its state decides.
                     Ok(_) => {
-                        state.borrow_mut().resume_succeeded();
-                        diagnostics.audio_resume_succeeded();
+                        let running = is_running(&context);
+                        state.borrow_mut().context_state_changed(running);
+                        if running {
+                            diagnostics.audio_resume_succeeded();
+                        }
                     }
                     Err(error) => {
                         state.borrow_mut().resume_failed();
@@ -185,10 +191,6 @@ impl UnlockStateMachine {
         }
     }
 
-    fn resume_succeeded(&mut self) {
-        self.state = UnlockState::Unlocked;
-    }
-
     fn resume_failed(&mut self) {
         // Another attempt may have started the context meanwhile.
         if self.state != UnlockState::Unlocked {
@@ -237,7 +239,7 @@ mod tests {
     fn a_late_failure_does_not_lock_a_started_context() {
         let mut state = UnlockStateMachine::new();
         assert!(state.request_resume());
-        state.resume_succeeded();
+        state.context_state_changed(true);
         state.resume_failed();
         assert!(state.is_unlocked());
     }
@@ -276,7 +278,7 @@ mod tests {
         let mut state = UnlockStateMachine::new();
         assert!(!state.is_unlocked());
         assert!(state.request_resume());
-        state.resume_succeeded();
+        state.context_state_changed(true);
         assert!(state.is_unlocked());
         assert!(!state.request_resume());
     }

@@ -12,7 +12,7 @@
 //! [`UserGestures::run`] from exactly those events and says which kind it was.
 
 use std::cell::RefCell;
-use std::rc::Rc;
+use std::rc::{Rc, Weak};
 
 type Action = Box<dyn FnOnce()>;
 
@@ -45,6 +45,22 @@ pub(crate) struct UserGestures {
     pending: Rc<RefCell<Vec<Pending>>>,
 }
 
+/// A handle that doesn't keep the queue alive, for an action that defers
+/// itself again: one holding the queue would keep the queue, and what the
+/// action holds, alive after the runtime is gone.
+#[derive(Clone)]
+pub(crate) struct WeakUserGestures {
+    pending: Weak<RefCell<Vec<Pending>>>,
+}
+
+impl WeakUserGestures {
+    pub(crate) fn upgrade(&self) -> Option<UserGestures> {
+        self.pending
+            .upgrade()
+            .map(|pending| UserGestures { pending })
+    }
+}
+
 impl UserGestures {
     /// Run `action` during the next key or pointer press, replacing a
     /// pending action with the same `key`.
@@ -69,6 +85,12 @@ impl UserGestures {
         });
     }
 
+    pub(crate) fn downgrade(&self) -> WeakUserGestures {
+        WeakUserGestures {
+            pending: Rc::downgrade(&self.pending),
+        }
+    }
+
     pub(crate) fn cancel(&self, key: &'static str) {
         self.pending
             .borrow_mut()
@@ -78,16 +100,23 @@ impl UserGestures {
     /// Called from the listeners of events that grant activation, where the
     /// browser allows these actions. An action may defer another; that one
     /// waits for the next activation.
+    ///
+    /// Actions waiting for any gesture run first, in the order they were
+    /// asked for, then those waiting for a touch: a gesture's activation can
+    /// be consumed once (entering fullscreen does), and what the game asked
+    /// for, such as a file picker, comes before the page's standing wish.
     pub(crate) fn run(&self, activation: Activation) {
         let due = {
             let mut pending = self.pending.borrow_mut();
             if pending.is_empty() {
                 return;
             }
-            let (due, waiting): (Vec<_>, Vec<_>) = std::mem::take(&mut *pending)
+            let (mut due, waiting): (Vec<_>, Vec<_>) = std::mem::take(&mut *pending)
                 .into_iter()
                 .partition(|pending| accepts(pending.waits, activation));
             *pending = waiting;
+            // Stable: the order of asking holds within each kind.
+            due.sort_by_key(|pending| pending.waits == Waits::Touch);
             due
         };
         for pending in due {
@@ -150,6 +179,40 @@ mod tests {
         gestures.run(Activation::KeyOrMouse);
         gestures.run(Activation::Touch);
         assert_eq!(count.get(), 1);
+    }
+
+    #[test]
+    fn what_any_gesture_waits_for_runs_before_what_a_touch_waits_for() {
+        let gestures = UserGestures::default();
+        let order = Rc::new(RefCell::new(Vec::new()));
+        let record = |name: &'static str| {
+            let order = Rc::clone(&order);
+            move || order.borrow_mut().push(name)
+        };
+        gestures.defer_until("page fullscreen", Waits::Touch, record("page fullscreen"));
+        gestures.defer("picker", record("picker"));
+        gestures.run(Activation::Touch);
+        assert_eq!(*order.borrow(), ["picker", "page fullscreen"]);
+    }
+
+    #[test]
+    fn a_weak_handle_does_not_keep_the_queue_alive() {
+        let gestures = UserGestures::default();
+        let weak = gestures.downgrade();
+        let held = Rc::new(());
+        let inside = Rc::clone(&held);
+        let again = gestures.downgrade();
+        gestures.defer("again", move || {
+            let _ = (&inside, again.upgrade());
+        });
+        assert!(weak.upgrade().is_some());
+        drop(gestures);
+        assert!(weak.upgrade().is_none());
+        assert_eq!(
+            Rc::strong_count(&held),
+            1,
+            "the action and what it held are gone"
+        );
     }
 
     #[test]

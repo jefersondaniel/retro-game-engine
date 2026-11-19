@@ -44,7 +44,13 @@ const APP_BASE_META: &str = "rge-app-base";
 /// The `content` of `<meta name="{name}">`, ending in `/`; `None` when the
 /// page has none or it is empty.
 fn page_base(name: &str) -> Option<String> {
-    let base = crate::browser::page_setting(name)?;
+    let document = web_sys::window()?.document()?;
+    let meta = document
+        .query_selector(&format!("meta[name=\"{name}\"]"))
+        .ok()??;
+    let base = meta
+        .get_attribute("content")
+        .filter(|base| !base.is_empty())?;
     Some(if base.ends_with('/') {
         base
     } else {

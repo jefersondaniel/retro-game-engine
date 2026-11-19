@@ -247,7 +247,9 @@ impl BrowserInput {
             let activation = activation.clone();
             move |event| {
                 let event = event.unchecked_into::<PointerEvent>();
-                if event.is_primary() && event.pointer_type() != MOUSE_POINTER {
+                // Any finger's lift grants activation, not only the first
+                // finger's, which alone drives the pointer below.
+                if event.pointer_type() != MOUSE_POINTER {
                     activation.run(Activation::Touch);
                 }
                 let mut state = state.borrow_mut();
