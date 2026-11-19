@@ -18,9 +18,11 @@ for pads with a mapping class of their own, pads it knows as XInput ones, or
 pads on a list checked by hand
 (`UnknownGamepadMappings` in `GamepadMappings.java` and
 `HasStandardMappingOnAndroid` in `gamepad_platform_data_fetcher_android.cc`,
-at Chromium `1a98f06`). So a phone pad Chromium has not listed, such as a
-GameSir X5 Lite (`3537:1116`), read its B as South, its X as East, its A as
-West, and no D-pad at all. Firefox on Android says `standard` for every pad
+at Chromium `1a98f06`, and the same at `102.0.5005.125`). So a phone pad
+Chromium has not listed, such as a GameSir X5 Lite (`3537:1116`), read its B
+as South, its X as East, its A as West, and no D-pad at all. That pad in
+Chrome 102 on Android 9 was seen to hand over what the source says: an empty
+`mapping`, 17 buttons and 4 axes, every one at its standard index. Firefox on Android says `standard` for every pad
 (`dom/gamepad/android/AndroidGamepad.cpp` at `6d6f414`). Godot's web export
 and SDL's Emscripten backend only tell such a pad apart by an `Android`
 prefix or subtype in its GUID and have no mapping for it (Godot `b251066`
@@ -57,4 +59,5 @@ the browser's source instead.
 - Android asking for desktop sites sends a Linux desktop user agent, so the
   host takes it for Linux and reads such a pad with the Linux table or the
   generic layout, as before. Nothing in the page tells the two apart.
-- Checked with an emulated pad in headless Chrome, not on a phone.
+- What Chrome hands over was seen on one phone with one pad. The reading
+  itself was checked with an emulated pad in headless Chrome, not on a phone.

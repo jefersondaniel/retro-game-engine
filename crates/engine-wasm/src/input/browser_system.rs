@@ -12,9 +12,9 @@
 //!   `device/gamepad/android/java/src/org/chromium/device/gamepad/GamepadMappings.java`
 //!   and `HasStandardMappingOnAndroid` in
 //!   `device/gamepad/gamepad_platform_data_fetcher_android.cc`, at Chromium
-//!   `1a98f06`). Firefox says `standard` for every pad there
-//!   (`dom/gamepad/android/AndroidGamepad.cpp`). So no pad is read with the
-//!   generic layout on Android (ADR 0079).
+//!   `1a98f06` and at `102.0.5005.125`). Firefox says `standard` for every
+//!   pad there (`dom/gamepad/android/AndroidGamepad.cpp`). So no pad is read
+//!   with the generic layout on Android (ADR 0079).
 //! - A **desktop** system (`DesktopSystem`) gives such a pad in the order its
 //!   own driver has, so each has a table of known pads (`known_layouts.rs`).
 //! - **Other** systems (iOS, and any not named here) have no table: their

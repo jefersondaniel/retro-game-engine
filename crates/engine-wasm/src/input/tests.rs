@@ -671,10 +671,11 @@ mod gamepad {
 
     #[test]
     fn an_android_pad_without_the_standard_mapping_reads_in_the_standard_order() {
-        // A pad Chromium on Android has not checked by hand: no `STANDARD
-        // GAMEPAD` in its id and an empty `mapping`, yet A, B, X and Y on
-        // buttons 0 to 3 and the D-pad on 12 to 15, as in the standard
-        // layout. The generic layout read its B as South and no D-pad.
+        // A pad Chromium on Android has not checked by hand, as Chrome 102
+        // on Android 9 was seen to hand it over: no `STANDARD GAMEPAD` in
+        // its id and an empty `mapping`, yet A, B, X and Y on buttons 0 to
+        // 3 and the D-pad on 12 to 15, as in the standard layout. The
+        // generic layout read its B as South and no D-pad.
         const PHONE_PAD: &str = "GameSir-X5 Lite (Vendor: 3537 Product: 1116)";
         const BUTTONS: [(usize, engine_core::ControllerButton); 16] = [
             (0, engine_core::ControllerButton::South),
