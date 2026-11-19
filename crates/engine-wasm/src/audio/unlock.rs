@@ -89,11 +89,15 @@ impl WebAudioUnlock {
             return;
         }
         self.diagnostics.audio_resume_requested();
-        let context = self.context.clone();
+        // Called now, inside the gesture's listener, and only awaited later: a
+        // future first runs after the listener returns, when an action that
+        // ran after this one (entering fullscreen) may have consumed the
+        // gesture's activation.
+        let resumed = self.context.resume();
         let state = Rc::clone(&self.state);
         let diagnostics = self.diagnostics.clone();
         spawn_local(async move {
-            match context.resume() {
+            match resumed {
                 Ok(promise) => match JsFuture::from(promise).await {
                     Ok(_) => {
                         state.borrow_mut().resume_succeeded();
