@@ -3,6 +3,23 @@
 //! Effects are data-only messages from framework/game code to the active host.
 //! Host-specific behavior belongs in host-runner crates, not in this module.
 
+/// When a game is fullscreen without asking each time with
+/// `HostEffect::SetFullscreen`: `GameConfig::fullscreen` (ADR 0080).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum FullscreenPolicy {
+    /// Only when the game asks. Android and iOS apps are fullscreen anyway.
+    #[default]
+    WhenAsked,
+    /// Also on touchscreens, as an Android or iOS app always is: a browser
+    /// page enters fullscreen at every tap on the game while it is windowed,
+    /// the first and the first after the player leaves, since browsers allow
+    /// it only during a gesture. Keys and mouse buttons don't, so a desktop
+    /// keeps the page windowed. Where the browser has no fullscreen for a
+    /// page (Safari on an iPhone) taps do nothing more. Other hosts treat it
+    /// as `WhenAsked`.
+    OnTouchscreens,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum HostEffect {
     RequestQuit,
@@ -18,8 +35,10 @@ pub enum HostEffect {
     RequestGraphicsReset,
     /// Enter or leave fullscreen. Desktop switches to borderless fullscreen
     /// on the current monitor. Browsers only allow entering from a user
-    /// gesture, so the page enters on the next key press or click. Android
-    /// and iOS are always fullscreen, and libretro leaves it to the frontend.
+    /// gesture, so the page enters on the next key press, click or tap.
+    /// Android and iOS are always fullscreen, and libretro leaves it to the
+    /// frontend. Under `FullscreenPolicy::OnTouchscreens` a page that leaves
+    /// enters again at the next tap.
     SetFullscreen(bool),
     /// Show or hide the mouse cursor over the game. Desktop and browsers;
     /// ignored elsewhere.

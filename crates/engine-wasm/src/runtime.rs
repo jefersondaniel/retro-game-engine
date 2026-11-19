@@ -85,7 +85,7 @@ pub(crate) fn run<G: Game>() -> anyhow::Result<()> {
     let audio_unlock = web_audio.unlock_handle();
     let audio = runtime_builder.take_audio_with_backend(config.audio, Box::new(web_audio))?;
     let gestures = UserGestures::default();
-    let fullscreen = CanvasFullscreen::new(&canvas, gestures.clone());
+    let fullscreen = CanvasFullscreen::new(&canvas, gestures.clone(), config.fullscreen);
     let wake_lock = ScreenWakeLock::new(gestures.clone())?;
     let user_content = UserContentImporter::new(
         config.storage_id.as_str().unwrap_or("default"),

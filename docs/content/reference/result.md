@@ -50,7 +50,7 @@ impl Game for ReferenceGame {
 type Result<T> = anyhow::Result<T>
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L18)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L19)
 
 Available in the checked configurations: libretro, native, wasm.
 

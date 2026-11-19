@@ -9040,7 +9040,7 @@
       "kind": "struct",
       "signature": "struct FrameContext<'a>",
       "docs": "",
-      "source": "crates/engine-core/src/game.rs#L92",
+      "source": "crates/engine-core/src/game.rs#L97",
       "dependency": false,
       "members": [
         {
@@ -9050,7 +9050,7 @@
           "kind": "field",
           "signature": "assets: &'a mut engine::Assets",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L111",
+          "source": "crates/engine-core/src/game.rs#L116",
           "links": {}
         },
         {
@@ -9060,7 +9060,7 @@
           "kind": "field",
           "signature": "audio: &'a mut engine::Audio",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L113",
+          "source": "crates/engine-core/src/game.rs#L118",
           "links": {}
         },
         {
@@ -9070,7 +9070,7 @@
           "kind": "field",
           "signature": "dt: core::time::Duration",
           "docs": "Time since the previous frame, capped at `host::MAX_FRAME_DT` and\nzero on the first frame and after the game was hidden or suspended.",
-          "source": "crates/engine-core/src/game.rs#L96",
+          "source": "crates/engine-core/src/game.rs#L101",
           "links": {}
         },
         {
@@ -9080,7 +9080,7 @@
           "kind": "field",
           "signature": "focused: bool",
           "docs": "True while the game's window or page has focus and is visible.\nLibretro is always focused. The engine never pauses on focus loss;\nthe game decides.",
-          "source": "crates/engine-core/src/game.rs#L102",
+          "source": "crates/engine-core/src/game.rs#L107",
           "links": {}
         },
         {
@@ -9090,7 +9090,7 @@
           "kind": "field",
           "signature": "frame: u64",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L93",
+          "source": "crates/engine-core/src/game.rs#L98",
           "links": {}
         },
         {
@@ -9100,7 +9100,7 @@
           "kind": "field",
           "signature": "host_effects: &'a mut alloc::vec::Vec<engine::HostEffect>",
           "docs": "Requests emitted during `frame` or `on_graphics_reset` for the host to\napply. Requests emitted during `new` are not supported; use `GameConfig`\nfor initial configuration and return an error to reject startup.",
-          "source": "crates/engine-core/src/game.rs#L121",
+          "source": "crates/engine-core/src/game.rs#L126",
           "links": {}
         },
         {
@@ -9110,7 +9110,7 @@
           "kind": "field",
           "signature": "input: &'a engine::SampledInputs",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L103",
+          "source": "crates/engine-core/src/game.rs#L108",
           "links": {}
         },
         {
@@ -9120,7 +9120,7 @@
           "kind": "field",
           "signature": "input_bindings: &'a mut engine::InputBindings",
           "docs": "Keyboard bindings and controller assignment; changes apply from the\nnext frame's input.",
-          "source": "crates/engine-core/src/game.rs#L106",
+          "source": "crates/engine-core/src/game.rs#L111",
           "links": {}
         },
         {
@@ -9130,7 +9130,7 @@
           "kind": "field",
           "signature": "render_stats: engine::RenderStats",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L110",
+          "source": "crates/engine-core/src/game.rs#L115",
           "links": {}
         },
         {
@@ -9140,7 +9140,7 @@
           "kind": "field",
           "signature": "renderer: &'a mut engine::Renderer",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L112",
+          "source": "crates/engine-core/src/game.rs#L117",
           "links": {}
         },
         {
@@ -9150,7 +9150,7 @@
           "kind": "field",
           "signature": "rumble: &'a mut engine::Rumble",
           "docs": "Controller rumble requests, applied after the frame; the last request\nfor a slot in a frame wins.",
-          "source": "crates/engine-core/src/game.rs#L109",
+          "source": "crates/engine-core/src/game.rs#L114",
           "links": {}
         },
         {
@@ -9160,7 +9160,7 @@
           "kind": "field",
           "signature": "storage: &'a mut engine::Storage",
           "docs": "Saved game data, loaded before `Game::new`.",
-          "source": "crates/engine-core/src/game.rs#L115",
+          "source": "crates/engine-core/src/game.rs#L120",
           "links": {}
         },
         {
@@ -9170,7 +9170,7 @@
           "kind": "field",
           "signature": "time: engine::FrameTime",
           "docs": "Monotonic and wall-clock time, and how the host paces frames.",
-          "source": "crates/engine-core/src/game.rs#L98",
+          "source": "crates/engine-core/src/game.rs#L103",
           "links": {}
         },
         {
@@ -9180,7 +9180,7 @@
           "kind": "field",
           "signature": "workers: &'a mut engine::Workers",
           "docs": "Background workers registered in `Game::workers`.",
-          "source": "crates/engine-core/src/game.rs#L117",
+          "source": "crates/engine-core/src/game.rs#L122",
           "links": {}
         }
       ],
@@ -9427,7 +9427,7 @@
       "kind": "enum",
       "signature": "enum FrameStageSampling",
       "docs": "What `HostEffect::SampleFrameStages` asks for.",
-      "source": "crates/engine-core/src/effects.rs#L60",
+      "source": "crates/engine-core/src/effects.rs#L79",
       "dependency": false,
       "members": [
         {
@@ -9437,7 +9437,7 @@
           "kind": "variant",
           "signature": "Start",
           "docs": "Start recording, with the next frame. Starting again while recording\nchanges nothing.",
-          "source": "crates/engine-core/src/effects.rs#L63",
+          "source": "crates/engine-core/src/effects.rs#L82",
           "links": {}
         },
         {
@@ -9447,7 +9447,7 @@
           "kind": "variant",
           "signature": "Stop",
           "docs": "Stop after this frame and write the record.",
-          "source": "crates/engine-core/src/effects.rs#L65",
+          "source": "crates/engine-core/src/effects.rs#L84",
           "links": {}
         }
       ],
@@ -9629,13 +9629,106 @@
         "wasm"
       ]
     },
+    "engine::FullscreenPolicy": {
+      "hidden": false,
+      "symbol": "engine::FullscreenPolicy",
+      "kind": "enum",
+      "signature": "enum FullscreenPolicy",
+      "docs": "When a game is fullscreen without asking each time with\n`HostEffect::SetFullscreen`: `GameConfig::fullscreen` (ADR 0080).",
+      "source": "crates/engine-core/src/effects.rs#L9",
+      "dependency": false,
+      "members": [
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::FullscreenPolicy::OnTouchscreens",
+          "kind": "variant",
+          "signature": "OnTouchscreens",
+          "docs": "Also on touchscreens, as an Android or iOS app always is: a browser\npage enters fullscreen at every tap on the game while it is windowed,\nthe first and the first after the player leaves, since browsers allow\nit only during a gesture. Keys and mouse buttons don't, so a desktop\nkeeps the page windowed. Where the browser has no fullscreen for a\npage (Safari on an iPhone) taps do nothing more. Other hosts treat it\nas `WhenAsked`.",
+          "source": "crates/engine-core/src/effects.rs#L20",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::FullscreenPolicy::WhenAsked",
+          "kind": "variant",
+          "signature": "WhenAsked",
+          "docs": "Only when the game asks. Android and iOS apps are fullscreen anyway.",
+          "source": "crates/engine-core/src/effects.rs#L12",
+          "links": {}
+        }
+      ],
+      "trait_impls": [
+        "impl core::clone::Clone for engine::FullscreenPolicy",
+        "impl core::cmp::Eq for engine::FullscreenPolicy",
+        "impl core::cmp::PartialEq for engine::FullscreenPolicy",
+        "impl core::default::Default for engine::FullscreenPolicy",
+        "impl core::fmt::Debug for engine::FullscreenPolicy",
+        "impl core::hash::Hash for engine::FullscreenPolicy",
+        "impl core::marker::Copy for engine::FullscreenPolicy",
+        "impl core::marker::Send for engine::FullscreenPolicy",
+        "impl core::marker::Sync for engine::FullscreenPolicy",
+        "impl core::marker::Unpin for engine::FullscreenPolicy",
+        "impl core::panic::RefUnwindSafe for engine::FullscreenPolicy",
+        "impl core::panic::UnwindSafe for engine::FullscreenPolicy",
+        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>",
+        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>",
+        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>",
+        "impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone",
+        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized",
+        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized",
+        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized",
+        "impl<T> core::convert::From<T> for T"
+      ],
+      "trait_symbols": {
+        "impl core::clone::Clone for engine::FullscreenPolicy": "core::clone::Clone",
+        "impl core::cmp::Eq for engine::FullscreenPolicy": "core::cmp::Eq",
+        "impl core::cmp::PartialEq for engine::FullscreenPolicy": "core::cmp::PartialEq",
+        "impl core::default::Default for engine::FullscreenPolicy": "core::default::Default",
+        "impl core::fmt::Debug for engine::FullscreenPolicy": "core::fmt::Debug",
+        "impl core::hash::Hash for engine::FullscreenPolicy": "core::hash::Hash",
+        "impl core::marker::Copy for engine::FullscreenPolicy": "core::marker::Copy",
+        "impl core::marker::Send for engine::FullscreenPolicy": "core::marker::Send",
+        "impl core::marker::Sync for engine::FullscreenPolicy": "core::marker::Sync",
+        "impl core::marker::Unpin for engine::FullscreenPolicy": "core::marker::Unpin",
+        "impl core::panic::RefUnwindSafe for engine::FullscreenPolicy": "core::panic::RefUnwindSafe",
+        "impl core::panic::UnwindSafe for engine::FullscreenPolicy": "core::panic::UnwindSafe",
+        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>": "core::convert::Into",
+        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>": "core::convert::TryFrom",
+        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>": "core::convert::TryInto",
+        "impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone": "alloc::borrow::ToOwned",
+        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized": "core::any::Any",
+        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized": "core::borrow::Borrow",
+        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized": "core::borrow::BorrowMut",
+        "impl<T> core::convert::From<T> for T": "core::convert::From"
+      },
+      "compiler_trait_exclusions": {
+        "impl core::clone::TrivialClone for engine::FullscreenPolicy": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::Freeze for engine::FullscreenPolicy": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::StructuralPartialEq for engine::FullscreenPolicy": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::UnsafeUnpin for engine::FullscreenPolicy": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::asserting::Printable for T where T: core::marker::Copy + core::fmt::Debug": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::clone::CloneToUninit for T where T: core::clone::Clone": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::io::size_hint::SizeHint for T where T: ?core::marker::Sized": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::mem::SizedTypeProperties for T": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference."
+      },
+      "aliases": [
+        "engine::prelude::FullscreenPolicy"
+      ],
+      "availability": [
+        "libretro",
+        "native",
+        "wasm"
+      ]
+    },
     "engine::Game": {
       "hidden": false,
       "symbol": "engine::Game",
       "kind": "trait",
       "signature": "trait Game: core::marker::Sized + 'static",
       "docs": "",
-      "source": "crates/engine-core/src/game.rs#L20",
+      "source": "crates/engine-core/src/game.rs#L21",
       "dependency": false,
       "members": [
         {
@@ -9645,7 +9738,7 @@
           "kind": "function",
           "signature": "fn config() -> engine::GameConfig",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L21",
+          "source": "crates/engine-core/src/game.rs#L22",
           "links": {}
         },
         {
@@ -9655,7 +9748,7 @@
           "kind": "function",
           "signature": "fn frame(&mut self, ctx: &mut engine::FrameContext<'_>) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L43",
+          "source": "crates/engine-core/src/game.rs#L44",
           "links": {}
         },
         {
@@ -9665,7 +9758,7 @@
           "kind": "function",
           "signature": "fn loaders() -> alloc::vec::Vec<engine::BoxedLoader>",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L25",
+          "source": "crates/engine-core/src/game.rs#L26",
           "links": {}
         },
         {
@@ -9675,7 +9768,7 @@
           "kind": "function",
           "signature": "fn new(ctx: &mut engine::FrameContext<'_>) -> engine::Result<Self>",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L41",
+          "source": "crates/engine-core/src/game.rs#L42",
           "links": {}
         },
         {
@@ -9685,7 +9778,7 @@
           "kind": "function",
           "signature": "fn on_graphics_reset(&mut self, _ctx: &mut engine::FrameContext<'_>) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L45",
+          "source": "crates/engine-core/src/game.rs#L46",
           "links": {}
         },
         {
@@ -9695,7 +9788,7 @@
           "kind": "function",
           "signature": "fn storage() -> core::option::Option<alloc::boxed::Box<dyn engine::StorageBackend>>",
           "docs": "Where saved data lives. `None` uses the host default: files in the\nuser's data directory on desktop, the frontend save directory on\nlibretro, and IndexedDB in the browser.",
-          "source": "crates/engine-core/src/game.rs#L32",
+          "source": "crates/engine-core/src/game.rs#L33",
           "links": {}
         },
         {
@@ -9705,7 +9798,7 @@
           "kind": "function",
           "signature": "fn workers(_registry: &mut engine::WorkerRegistry)",
           "docs": "Workers and jobs this game can start through `ctx.workers`. Every\nhost builds workers from this list, including a Web Worker that runs\nits own copy of the game, so keep it free of side effects.",
-          "source": "crates/engine-core/src/game.rs#L39",
+          "source": "crates/engine-core/src/game.rs#L40",
           "links": {}
         }
       ],
@@ -9727,7 +9820,7 @@
       "kind": "struct",
       "signature": "struct GameConfig",
       "docs": "",
-      "source": "crates/engine-core/src/game.rs#L51",
+      "source": "crates/engine-core/src/game.rs#L52",
       "dependency": false,
       "members": [
         {
@@ -9737,7 +9830,7 @@
           "kind": "field",
           "signature": "asset_path_case: engine::AssetPathCase",
           "docs": "How asset paths match stored names. `Insensitive` suits content\nauthored on Windows.",
-          "source": "crates/engine-core/src/game.rs#L62",
+          "source": "crates/engine-core/src/game.rs#L63",
           "links": {}
         },
         {
@@ -9747,7 +9840,17 @@
           "kind": "field",
           "signature": "audio: engine::AudioConfig",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L55",
+          "source": "crates/engine-core/src/game.rs#L56",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::GameConfig::field::fullscreen",
+          "kind": "field",
+          "signature": "fullscreen: engine::FullscreenPolicy",
+          "docs": "Whether hosts make the game fullscreen without `HostEffect::SetFullscreen`:\n`OnTouchscreens` enters it at every tap in a phone's or tablet's browser.",
+          "source": "crates/engine-core/src/game.rs#L75",
           "links": {}
         },
         {
@@ -9757,7 +9860,7 @@
           "kind": "field",
           "signature": "input: engine::InputConfig",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L56",
+          "source": "crates/engine-core/src/game.rs#L57",
           "links": {}
         },
         {
@@ -9767,7 +9870,7 @@
           "kind": "field",
           "signature": "internal_resolution: engine::UVec2",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L53",
+          "source": "crates/engine-core/src/game.rs#L54",
           "links": {}
         },
         {
@@ -9777,7 +9880,7 @@
           "kind": "field",
           "signature": "present_filter: engine::PresentFilter",
           "docs": "How hosts scale the offscreen image onto the output;\n`Renderer::set_present_filter` changes it later.",
-          "source": "crates/engine-core/src/game.rs#L68",
+          "source": "crates/engine-core/src/game.rs#L69",
           "links": {}
         },
         {
@@ -9787,7 +9890,7 @@
           "kind": "field",
           "signature": "projection: engine::Projection",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L54",
+          "source": "crates/engine-core/src/game.rs#L55",
           "links": {}
         },
         {
@@ -9797,7 +9900,7 @@
           "kind": "field",
           "signature": "render_resolution: engine::RenderResolution",
           "docs": "Whether hosts rasterize at the output's resolution or at the\nlogical size; `Renderer::set_render_resolution` changes it later.",
-          "source": "crates/engine-core/src/game.rs#L65",
+          "source": "crates/engine-core/src/game.rs#L66",
           "links": {}
         },
         {
@@ -9807,7 +9910,7 @@
           "kind": "field",
           "signature": "storage_id: engine::StorageId",
           "docs": "Identity for saved data; unset disables `ctx.storage` writes. It\nalso names the game's `user://` directory under libretro.",
-          "source": "crates/engine-core/src/game.rs#L59",
+          "source": "crates/engine-core/src/game.rs#L60",
           "links": {}
         },
         {
@@ -9817,7 +9920,7 @@
           "kind": "field",
           "signature": "texture_budget: engine::TextureBudget",
           "docs": "How much texture data hosts upload per frame and keep on the GPU;\n`Renderer::set_texture_budget` changes it later.",
-          "source": "crates/engine-core/src/game.rs#L71",
+          "source": "crates/engine-core/src/game.rs#L72",
           "links": {}
         },
         {
@@ -9827,7 +9930,7 @@
           "kind": "field",
           "signature": "title: &'static str",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L52",
+          "source": "crates/engine-core/src/game.rs#L53",
           "links": {}
         },
         {
@@ -9837,7 +9940,7 @@
           "kind": "trait_function",
           "signature": "fn default() -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L75",
+          "source": "crates/engine-core/src/game.rs#L79",
           "links": {}
         }
       ],
@@ -10716,7 +10819,7 @@
       "kind": "enum",
       "signature": "enum HostEffect",
       "docs": "",
-      "source": "crates/engine-core/src/effects.rs#L7",
+      "source": "crates/engine-core/src/effects.rs#L24",
       "dependency": false,
       "members": [
         {
@@ -10726,7 +10829,7 @@
           "kind": "variant",
           "signature": "ImportUserContent(engine::UserContentImport)",
           "docs": "Ask a browser player to choose files to add to `user://`, the\nplayer's own content. A web page cannot read the player's disk, so\nthe player picks them: the picker opens on the player's next key\npress or click (browsers allow it only then; show a prompt), and the\nengine copies the choice into the browser's private storage for this\ngame, where it stays between visits. `Assets::user_content_revision`\ngoes up when the copy finishes. Other hosts ignore it: there\n`user://` is a folder players copy files into.",
-          "source": "crates/engine-core/src/effects.rs#L45",
+          "source": "crates/engine-core/src/effects.rs#L64",
           "links": {}
         },
         {
@@ -10736,7 +10839,7 @@
           "kind": "field",
           "signature": "0: engine::UserContentImport",
           "docs": "",
-          "source": "crates/engine-core/src/effects.rs#L45",
+          "source": "crates/engine-core/src/effects.rs#L64",
           "links": {}
         },
         {
@@ -10746,7 +10849,7 @@
           "kind": "variant",
           "signature": "ReportError(alloc::string::String)",
           "docs": "Report an error where the host shows them (the libretro on-screen\nmessage; the console or stderr elsewhere). For routine diagnostics,\nlog with `engine::log` at a level instead.",
-          "source": "crates/engine-core/src/effects.rs#L17",
+          "source": "crates/engine-core/src/effects.rs#L34",
           "links": {}
         },
         {
@@ -10756,7 +10859,7 @@
           "kind": "field",
           "signature": "0: alloc::string::String",
           "docs": "",
-          "source": "crates/engine-core/src/effects.rs#L17",
+          "source": "crates/engine-core/src/effects.rs#L34",
           "links": {}
         },
         {
@@ -10766,7 +10869,7 @@
           "kind": "variant",
           "signature": "RequestGraphicsReset",
           "docs": "",
-          "source": "crates/engine-core/src/effects.rs#L18",
+          "source": "crates/engine-core/src/effects.rs#L35",
           "links": {}
         },
         {
@@ -10776,7 +10879,7 @@
           "kind": "variant",
           "signature": "RequestOutputSize { width: u32, height: u32 }",
           "docs": "",
-          "source": "crates/engine-core/src/effects.rs#L9",
+          "source": "crates/engine-core/src/effects.rs#L26",
           "links": {}
         },
         {
@@ -10786,7 +10889,7 @@
           "kind": "field",
           "signature": "height: u32",
           "docs": "",
-          "source": "crates/engine-core/src/effects.rs#L11",
+          "source": "crates/engine-core/src/effects.rs#L28",
           "links": {}
         },
         {
@@ -10796,7 +10899,7 @@
           "kind": "field",
           "signature": "width: u32",
           "docs": "",
-          "source": "crates/engine-core/src/effects.rs#L10",
+          "source": "crates/engine-core/src/effects.rs#L27",
           "links": {}
         },
         {
@@ -10806,7 +10909,7 @@
           "kind": "variant",
           "signature": "RequestQuit",
           "docs": "",
-          "source": "crates/engine-core/src/effects.rs#L8",
+          "source": "crates/engine-core/src/effects.rs#L25",
           "links": {}
         },
         {
@@ -10816,7 +10919,7 @@
           "kind": "variant",
           "signature": "SampleFrameStages(engine::FrameStageSampling)",
           "docs": "Start or stop recording how long each stage of the host's frames\ntakes (preparing, the game's frame, audio, the renderer's stages,\npresenting, swapping), for a measurement. Only a native host built\nwith its `frame-stages` feature records; every other host, and a\nnative host built without it, ignores this. Recording starts with the\nnext frame and stops after the frame that asks; the host then writes\nwhat it recorded to a file and logs where. Recording reads clocks\naround every stage, which costs time of its own: compare a build\nwithout the feature to see how much.",
-          "source": "crates/engine-core/src/effects.rs#L55",
+          "source": "crates/engine-core/src/effects.rs#L74",
           "links": {}
         },
         {
@@ -10826,7 +10929,7 @@
           "kind": "field",
           "signature": "0: engine::FrameStageSampling",
           "docs": "",
-          "source": "crates/engine-core/src/effects.rs#L55",
+          "source": "crates/engine-core/src/effects.rs#L74",
           "links": {}
         },
         {
@@ -10836,7 +10939,7 @@
           "kind": "variant",
           "signature": "SetCursorVisible(bool)",
           "docs": "Show or hide the mouse cursor over the game. Desktop and browsers;\nignored elsewhere.",
-          "source": "crates/engine-core/src/effects.rs#L26",
+          "source": "crates/engine-core/src/effects.rs#L45",
           "links": {}
         },
         {
@@ -10846,7 +10949,7 @@
           "kind": "field",
           "signature": "0: bool",
           "docs": "",
-          "source": "crates/engine-core/src/effects.rs#L26",
+          "source": "crates/engine-core/src/effects.rs#L45",
           "links": {}
         },
         {
@@ -10855,8 +10958,8 @@
           "symbol": "engine::HostEffect::SetFullscreen",
           "kind": "variant",
           "signature": "SetFullscreen(bool)",
-          "docs": "Enter or leave fullscreen. Desktop switches to borderless fullscreen\non the current monitor. Browsers only allow entering from a user\ngesture, so the page enters on the next key press or click. Android\nand iOS are always fullscreen, and libretro leaves it to the frontend.",
-          "source": "crates/engine-core/src/effects.rs#L23",
+          "docs": "Enter or leave fullscreen. Desktop switches to borderless fullscreen\non the current monitor. Browsers only allow entering from a user\ngesture, so the page enters on the next key press, click or tap.\nAndroid and iOS are always fullscreen, and libretro leaves it to the\nfrontend. Under `FullscreenPolicy::OnTouchscreens` a page that leaves\nenters again at the next tap.",
+          "source": "crates/engine-core/src/effects.rs#L42",
           "links": {}
         },
         {
@@ -10866,7 +10969,7 @@
           "kind": "field",
           "signature": "0: bool",
           "docs": "",
-          "source": "crates/engine-core/src/effects.rs#L23",
+          "source": "crates/engine-core/src/effects.rs#L42",
           "links": {}
         },
         {
@@ -10876,7 +10979,7 @@
           "kind": "variant",
           "signature": "SetKeepScreenOn(bool)",
           "docs": "Keep the screen on with no player input, or return to the device's idle\ntimeout. Off until a game asks; repeating the current state does nothing.\nScreens sleep when no key or touch has arrived for a while, and a\ncontroller often does not count, so turn this on for what a player\nwatches or plays on a controller (a cutscene, a match) and off for\nmenus, which saves battery. Android, iOS, macOS, Windows, and Linux\ndesktops with a screen saver service hold it until told otherwise. A\nbrowser holds it while the page is visible, on HTTPS pages of browsers\nwith a wake lock. Libretro leaves it to the frontend.",
-          "source": "crates/engine-core/src/effects.rs#L36",
+          "source": "crates/engine-core/src/effects.rs#L55",
           "links": {}
         },
         {
@@ -10886,7 +10989,7 @@
           "kind": "field",
           "signature": "0: bool",
           "docs": "",
-          "source": "crates/engine-core/src/effects.rs#L36",
+          "source": "crates/engine-core/src/effects.rs#L55",
           "links": {}
         },
         {
@@ -10896,7 +10999,7 @@
           "kind": "variant",
           "signature": "SetWindowTitle(alloc::string::String)",
           "docs": "",
-          "source": "crates/engine-core/src/effects.rs#L13",
+          "source": "crates/engine-core/src/effects.rs#L30",
           "links": {}
         },
         {
@@ -10906,7 +11009,7 @@
           "kind": "field",
           "signature": "0: alloc::string::String",
           "docs": "",
-          "source": "crates/engine-core/src/effects.rs#L13",
+          "source": "crates/engine-core/src/effects.rs#L30",
           "links": {}
         }
       ],
@@ -23638,7 +23741,7 @@
       "kind": "type_alias",
       "signature": "type Result<T> = anyhow::Result<T>",
       "docs": "",
-      "source": "crates/engine-core/src/game.rs#L18",
+      "source": "crates/engine-core/src/game.rs#L19",
       "dependency": false,
       "members": [],
       "trait_impls": [],
@@ -29059,7 +29162,7 @@
       "kind": "enum",
       "signature": "enum UserContentImport",
       "docs": "What `HostEffect::ImportUserContent` asks the player to choose. A file\nwith the same path as one already imported replaces it.",
-      "source": "crates/engine-core/src/effects.rs#L71",
+      "source": "crates/engine-core/src/effects.rs#L90",
       "dependency": false,
       "members": [
         {
@@ -29069,7 +29172,7 @@
           "kind": "variant",
           "signature": "Files",
           "docs": "One or more files, copied to the top of `user://` under their own\nnames (`user://castle.pak`).",
-          "source": "crates/engine-core/src/effects.rs#L74",
+          "source": "crates/engine-core/src/effects.rs#L93",
           "links": {}
         },
         {
@@ -29079,7 +29182,7 @@
           "kind": "variant",
           "signature": "Folder",
           "docs": "A folder, copied with its name and subfolders: a chosen `levels`\nfolder arrives as `user://levels/...`.",
-          "source": "crates/engine-core/src/effects.rs#L77",
+          "source": "crates/engine-core/src/effects.rs#L96",
           "links": {}
         }
       ],

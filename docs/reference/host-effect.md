@@ -42,9 +42,16 @@ impl Game for ReferenceGame {
 
 `SetFullscreen` and `SetCursorVisible` act on desktop windows and browser
 pages. A browser only enters fullscreen from a user gesture, so the page
-enters on the player's next key or pointer press after the request; Escape
-leaves it without telling the game. Android and iOS games are always
+enters on the player's next key press, mouse press or tap after the request;
+Escape leaves it without telling the game. Android and iOS games are always
 fullscreen, and a libretro frontend owns its window and cursor.
+
+A game that should be fullscreen on a phone or tablet, as an app is, says so
+in its config: with `GameConfig::fullscreen = FullscreenPolicy::OnTouchscreens`
+each tap on the canvas while the page is windowed enters fullscreen, again
+after the player leaves it, and a desktop keeps the page windowed. Safari on
+an iPhone has no fullscreen for a page; there, only adding the page to the
+home screen with a web app manifest hides the browser's bars.
 
 `ImportUserContent` is how a browser player adds their own files to
 `user://`, since a web page cannot read their disk. `UserContentImport::Folder`
