@@ -71,7 +71,7 @@ pub struct GameConfig {
     /// `Renderer::set_texture_budget` changes it later.
     pub texture_budget: TextureBudget,
     /// Whether hosts make the game fullscreen without `HostEffect::SetFullscreen`:
-    /// `OnTouchscreens` enters it at every tap in a phone's or tablet's browser.
+    /// `on_touchscreens()` and `on_televisions()` enter it in those browsers.
     pub fullscreen: FullscreenPolicy,
 }
 
@@ -88,7 +88,7 @@ impl Default for GameConfig {
             render_resolution: RenderResolution::Output,
             present_filter: PresentFilter::Nearest,
             texture_budget: TextureBudget::default(),
-            fullscreen: FullscreenPolicy::WhenAsked,
+            fullscreen: FullscreenPolicy::WHEN_ASKED,
         }
     }
 }

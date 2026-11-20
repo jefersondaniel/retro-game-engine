@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-11-19
+- Amended by: [0081](0081-games-can-be-fullscreen-on-televisions.md) (the policy is now built with `.on_touchscreens()`)
 
 ## Context
 

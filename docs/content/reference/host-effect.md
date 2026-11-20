@@ -48,12 +48,16 @@ enters on the player's next key press, mouse press or tap after the request;
 Escape leaves it without telling the game. Android and iOS games are always
 fullscreen, and a libretro frontend owns its window and cursor.
 
-A game that should be fullscreen on a phone or tablet, as an app is, says so
-in its config: with `GameConfig::fullscreen = FullscreenPolicy::OnTouchscreens`
-each tap on the canvas while the page is windowed enters fullscreen, again
-after the player leaves it, and a desktop keeps the page windowed. Safari on
-an iPhone has no fullscreen for a page; there, only adding the page to the
-home screen with a web app manifest hides the browser's bars.
+A game that should be fullscreen on a phone, a tablet or a TV, as an app is
+there, says so in its config, for each kind of device on its own. With
+`GameConfig::fullscreen = FullscreenPolicy::WHEN_ASKED.on_touchscreens()` each
+tap on the canvas while the page is windowed enters fullscreen, again after
+the player leaves it; with `.on_televisions()` a TV's browser enters at any
+key press, click or tap, as a remote's buttons are keys. A desktop keeps the
+page windowed. A TV is told apart by its user agent, or as an Android browser
+without a touchscreen. Safari on an iPhone has no fullscreen for a page;
+there, only adding the page to the home screen with a web app manifest hides
+the browser's bars.
 
 `ImportUserContent` is how a browser player adds their own files to
 `user://`, since a web page cannot read their disk. `UserContentImport::Folder`
@@ -165,7 +169,7 @@ host keeps it.
 enum HostEffect
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/effects.rs#L24)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/effects.rs#L66)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -186,7 +190,7 @@ Available in the checked configurations: libretro, native, wasm.
 | [engine::HostEffect::SampleFrameStages::field::0](#api-engine-3a-3aHostEffect-3a-3aSampleFrameStages-3a-3afield-3a-3a0) | <code>0: engine::FrameStageSampling</code> | Start recording with the next frame, or stop after this one and write the record. |
 | [engine::HostEffect::SetCursorVisible](#api-engine-3a-3aHostEffect-3a-3aSetCursorVisible) | <code>SetCursorVisible(bool)</code> | Show or hide the mouse cursor over the game. Desktop and browsers; ignored elsewhere. |
 | [engine::HostEffect::SetCursorVisible::field::0](#api-engine-3a-3aHostEffect-3a-3aSetCursorVisible-3a-3afield-3a-3a0) | <code>0: bool</code> | False hides the cursor while it is over the game; true restores the platform cursor. |
-| [engine::HostEffect::SetFullscreen](#api-engine-3a-3aHostEffect-3a-3aSetFullscreen) | <code>SetFullscreen(bool)</code> | Enter or leave fullscreen. Desktop switches to borderless fullscreen on the current monitor. Browsers only allow entering from a user gesture, so the page enters on the next key press, click or tap. Android and iOS are always fullscreen, and libretro leaves it to the frontend. Under `FullscreenPolicy::OnTouchscreens` a page that leaves enters again at the next tap. |
+| [engine::HostEffect::SetFullscreen](#api-engine-3a-3aHostEffect-3a-3aSetFullscreen) | <code>SetFullscreen(bool)</code> | Enter or leave fullscreen. Desktop switches to borderless fullscreen on the current monitor. Browsers only allow entering from a user gesture, so the page enters on the next key press, click or tap. Android and iOS are always fullscreen, and libretro leaves it to the frontend. Under a `FullscreenPolicy` that covers the device, a page that leaves enters again at the next gesture. |
 | [engine::HostEffect::SetFullscreen::field::0](#api-engine-3a-3aHostEffect-3a-3aSetFullscreen-3a-3afield-3a-3a0) | <code>0: bool</code> | True to enter fullscreen, false to return to a window. Repeating the current state does nothing. |
 | [engine::HostEffect::SetKeepScreenOn](#api-engine-3a-3aHostEffect-3a-3aSetKeepScreenOn) | <code>SetKeepScreenOn(bool)</code> | Keep the screen on with no player input, or return to the device's idle timeout. Off until a game asks; repeating the current state does nothing. Screens sleep when no key or touch has arrived for a while, and a controller often does not count, so turn this on for what a player watches or plays on a controller (a cutscene, a match) and off for menus, which saves battery. Android, iOS, macOS, Windows, and Linux desktops with a screen saver service hold it until told otherwise. A browser holds it while the page is visible, on HTTPS pages of browsers with a wake lock. Libretro leaves it to the frontend. |
 | [engine::HostEffect::SetKeepScreenOn::field::0](#api-engine-3a-3aHostEffect-3a-3aSetKeepScreenOn-3a-3afield-3a-3a0) | <code>0: bool</code> | True to hold the screen on, false to follow the idle timeout again. Repeating the current state does nothing. |
@@ -212,7 +216,7 @@ goes up when the copy finishes. Other hosts ignore it: there
 
 Asks the player for files to copy into user://. Browsers open a file or folder picker on the next key or pointer press; other hosts ignore it because players copy files into the user:// directory.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/effects.rs#L64)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/effects.rs#L106)
 
 <a id="api-engine-3a-3aHostEffect-3a-3aImportUserContent-3a-3afield-3a-3a0"></a>
 
@@ -224,7 +228,7 @@ Asks the player for files to copy into user://. Browsers open a file or folder p
 
 Whether the picker chooses files or a whole folder.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/effects.rs#L64)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/effects.rs#L106)
 
 <a id="api-engine-3a-3aHostEffect-3a-3aReportError"></a>
 
@@ -240,7 +244,7 @@ log with `engine::log` at a level instead.
 
 Sends an owned error message to the host's reporting surface, such as the libretro on-screen message or the browser console. Routine diagnostics belong in engine::log at a level instead.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/effects.rs#L34)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/effects.rs#L76)
 
 <a id="api-engine-3a-3aHostEffect-3a-3aReportError-3a-3afield-3a-3a0"></a>
 
@@ -252,7 +256,7 @@ Sends an owned error message to the host's reporting surface, such as the libret
 
 Owned diagnostic text for the host reporting surface. The host chooses its presentation rather than requiring a particular dialog API.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/effects.rs#L34)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/effects.rs#L76)
 
 <a id="api-engine-3a-3aHostEffect-3a-3aRequestGraphicsReset"></a>
 
@@ -264,7 +268,7 @@ RequestGraphicsReset
 
 Requests host graphics recovery where supported. It is an intent message, not evidence that every host currently implements context recreation.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/effects.rs#L35)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/effects.rs#L77)
 
 <a id="api-engine-3a-3aHostEffect-3a-3aRequestOutputSize"></a>
 
@@ -276,7 +280,7 @@ RequestOutputSize { width: u32, height: u32 }
 
 Requests a physical output width and height, subject to host capabilities. This does not mutate the renderer's logical viewport configuration.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/effects.rs#L26)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/effects.rs#L68)
 
 <a id="api-engine-3a-3aHostEffect-3a-3aRequestOutputSize-3a-3afield-3a-3aheight"></a>
 
@@ -288,7 +292,7 @@ height: u32
 
 Requested physical output height. A logical coordinate change instead uses Renderer::set_logical_viewport.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/effects.rs#L28)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/effects.rs#L70)
 
 <a id="api-engine-3a-3aHostEffect-3a-3aRequestOutputSize-3a-3afield-3a-3awidth"></a>
 
@@ -300,7 +304,7 @@ width: u32
 
 Requested physical output width. Host restrictions may prevent honoring it; this is not the renderer logical width.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/effects.rs#L27)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/effects.rs#L69)
 
 <a id="api-engine-3a-3aHostEffect-3a-3aRequestQuit"></a>
 
@@ -312,7 +316,7 @@ RequestQuit
 
 Requests normal host shutdown after the callback. Game code need not close a native window or call a browser API.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/effects.rs#L25)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/effects.rs#L67)
 
 <a id="api-engine-3a-3aHostEffect-3a-3aSampleFrameStages"></a>
 
@@ -332,7 +336,7 @@ what it recorded to a file and logs where. Recording reads clocks
 around every stage, which costs time of its own: compare a build
 without the feature to see how much.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/effects.rs#L74)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/effects.rs#L116)
 
 <a id="api-engine-3a-3aHostEffect-3a-3aSampleFrameStages-3a-3afield-3a-3a0"></a>
 
@@ -344,7 +348,7 @@ without the feature to see how much.
 
 Start recording with the next frame, or stop after this one and write the record.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/effects.rs#L74)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/effects.rs#L116)
 
 <a id="api-engine-3a-3aHostEffect-3a-3aSetCursorVisible"></a>
 
@@ -359,7 +363,7 @@ ignored elsewhere.
 
 Shows or hides the mouse cursor over the game on desktop and in browsers. Other hosts ignore it.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/effects.rs#L45)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/effects.rs#L87)
 
 <a id="api-engine-3a-3aHostEffect-3a-3aSetCursorVisible-3a-3afield-3a-3a0"></a>
 
@@ -371,7 +375,7 @@ Shows or hides the mouse cursor over the game on desktop and in browsers. Other 
 
 False hides the cursor while it is over the game; true restores the platform cursor.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/effects.rs#L45)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/effects.rs#L87)
 
 <a id="api-engine-3a-3aHostEffect-3a-3aSetFullscreen"></a>
 
@@ -385,12 +389,12 @@ Enter or leave fullscreen. Desktop switches to borderless fullscreen
 on the current monitor. Browsers only allow entering from a user
 gesture, so the page enters on the next key press, click or tap.
 Android and iOS are always fullscreen, and libretro leaves it to the
-frontend. Under `FullscreenPolicy::OnTouchscreens` a page that leaves
-enters again at the next tap.
+frontend. Under a `FullscreenPolicy` that covers the device, a
+page that leaves enters again at the next gesture.
 
 Enters or leaves fullscreen. Desktop uses borderless fullscreen on the current monitor; browsers enter on the next key or pointer press; Android, iOS and libretro ignore it.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/effects.rs#L42)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/effects.rs#L84)
 
 <a id="api-engine-3a-3aHostEffect-3a-3aSetFullscreen-3a-3afield-3a-3a0"></a>
 
@@ -402,7 +406,7 @@ Enters or leaves fullscreen. Desktop uses borderless fullscreen on the current m
 
 True to enter fullscreen, false to return to a window. Repeating the current state does nothing.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/effects.rs#L42)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/effects.rs#L84)
 
 <a id="api-engine-3a-3aHostEffect-3a-3aSetKeepScreenOn"></a>
 
@@ -424,7 +428,7 @@ with a wake lock. Libretro leaves it to the frontend.
 
 Keeps the screen on with no player input, or returns to the device's idle timeout. Off until a game asks. Browsers hold it while the page is visible, on secure pages with a wake lock; libretro ignores it.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/effects.rs#L55)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/effects.rs#L97)
 
 <a id="api-engine-3a-3aHostEffect-3a-3aSetKeepScreenOn-3a-3afield-3a-3a0"></a>
 
@@ -436,7 +440,7 @@ Keeps the screen on with no player input, or returns to the device's idle timeou
 
 True to hold the screen on, false to follow the idle timeout again. Repeating the current state does nothing.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/effects.rs#L55)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/effects.rs#L97)
 
 <a id="api-engine-3a-3aHostEffect-3a-3aSetWindowTitle"></a>
 
@@ -448,7 +452,7 @@ SetWindowTitle(alloc::string::String)
 
 Requests a runtime title change with owned text. The host decides how a title is represented in its environment.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/effects.rs#L30)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/effects.rs#L72)
 
 <a id="api-engine-3a-3aHostEffect-3a-3aSetWindowTitle-3a-3afield-3a-3a0"></a>
 
@@ -460,7 +464,7 @@ Requests a runtime title change with owned text. The host decides how a title is
 
 Owned replacement title text for the host. This runtime request differs from GameConfig’s initial static title.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/effects.rs#L30)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/effects.rs#L72)
 
 ### Trait implementation inventory
 
@@ -583,7 +587,7 @@ impl<T> core::convert::From<T> for T
 enum UserContentImport
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/effects.rs#L90)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/effects.rs#L132)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -608,7 +612,7 @@ Files
 One or more files, copied to the top of `user://` under their own
 names (`user://castle.pak`).
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/effects.rs#L93)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/effects.rs#L135)
 
 <a id="api-engine-3a-3aUserContentImport-3a-3aFolder"></a>
 
@@ -621,7 +625,7 @@ Folder
 A folder, copied with its name and subfolders: a chosen `levels`
 folder arrives as `user://levels/...`.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/effects.rs#L96)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/effects.rs#L138)
 
 ### Trait implementation inventory
 
@@ -750,7 +754,7 @@ impl<T> core::convert::From<T> for T
 enum FrameStageSampling
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/effects.rs#L79)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/effects.rs#L121)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -774,7 +778,7 @@ Start
 Start recording, with the next frame. Starting again while recording
 changes nothing.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/effects.rs#L82)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/effects.rs#L124)
 
 <a id="api-engine-3a-3aFrameStageSampling-3a-3aStop"></a>
 
@@ -786,7 +790,7 @@ Stop
 
 Stop after this frame and write the record.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/effects.rs#L84)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/effects.rs#L126)
 
 ### Trait implementation inventory
 

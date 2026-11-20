@@ -42,11 +42,14 @@ impl Game for ReferenceGame {
 
 <!-- API: engine::GameConfig -->
 
-`fullscreen` takes a `FullscreenPolicy`. `WhenAsked`, the default, makes the
-game fullscreen only through `HostEffect::SetFullscreen`. `OnTouchscreens`
-also enters it at every tap in a phone's or tablet's browser, as Android and
-iOS apps always are, and keeps a desktop's page windowed (see
-[HostEffect](/reference/host-effect/)).
+`fullscreen` takes a `FullscreenPolicy`. `FullscreenPolicy::WHEN_ASKED`, the
+default, makes the game fullscreen only through `HostEffect::SetFullscreen`.
+Each kind of device is added on its own:
+`FullscreenPolicy::WHEN_ASKED.on_touchscreens()` also enters it at every tap
+in a phone's or tablet's browser, as Android and iOS apps always are, and
+`.on_televisions()` at every key press, click or tap in a TV's browser (LG
+webOS, Samsung Tizen, Android TV, Fire TV and others). A desktop's page stays
+windowed (see [HostEffect](/reference/host-effect/)).
 
 <!-- API: engine::FullscreenPolicy -->
 

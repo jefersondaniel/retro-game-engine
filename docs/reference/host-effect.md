@@ -46,12 +46,16 @@ enters on the player's next key press, mouse press or tap after the request;
 Escape leaves it without telling the game. Android and iOS games are always
 fullscreen, and a libretro frontend owns its window and cursor.
 
-A game that should be fullscreen on a phone or tablet, as an app is, says so
-in its config: with `GameConfig::fullscreen = FullscreenPolicy::OnTouchscreens`
-each tap on the canvas while the page is windowed enters fullscreen, again
-after the player leaves it, and a desktop keeps the page windowed. Safari on
-an iPhone has no fullscreen for a page; there, only adding the page to the
-home screen with a web app manifest hides the browser's bars.
+A game that should be fullscreen on a phone, a tablet or a TV, as an app is
+there, says so in its config, for each kind of device on its own. With
+`GameConfig::fullscreen = FullscreenPolicy::WHEN_ASKED.on_touchscreens()` each
+tap on the canvas while the page is windowed enters fullscreen, again after
+the player leaves it; with `.on_televisions()` a TV's browser enters at any
+key press, click or tap, as a remote's buttons are keys. A desktop keeps the
+page windowed. A TV is told apart by its user agent, or as an Android browser
+without a touchscreen. Safari on an iPhone has no fullscreen for a page;
+there, only adding the page to the home screen with a web app manifest hides
+the browser's bars.
 
 `ImportUserContent` is how a browser player adds their own files to
 `user://`, since a web page cannot read their disk. `UserContentImport::Folder`
