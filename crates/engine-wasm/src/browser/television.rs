@@ -3,8 +3,8 @@
 //! a game there is fullscreen as an app would be.
 //!
 //! Browsers don't say what screen they run on, so this reads
-//! `navigator.userAgent` and `navigator.maxTouchPoints` once. A television
-//! is either:
+//! `navigator.userAgent`, `navigator.maxTouchPoints` and the
+//! `(any-pointer: none)` media query once. A television is either:
 //!
 //! - a browser whose user agent names a TV system: `SmartTV` or `SMART-TV`
 //!   in any case (LG webOS's `Web0S; Linux/SmartTV`, Samsung Tizen's
@@ -13,11 +13,14 @@
 //!   (Sony), `Android TV`, `GoogleTV`, `Chromecast` and `CrKey` (Google's),
 //!   `MIBOX` (Xiaomi), or an Amazon Fire TV model, a word starting `AFT`
 //!   (`AFTMM`, `AFTKA`), as its Silk browser names the device; or
-//! - an **Android** browser without a touchscreen
-//!   (`navigator.maxTouchPoints == 0`). Many Android TV sets and boxes give
-//!   the same user agent as a phone, with only the model to tell them apart;
-//!   what does is that every Android phone and tablet has a touchscreen and
-//!   no Android TV has one.
+//! - an **Android** browser with neither a touchscreen
+//!   (`navigator.maxTouchPoints == 0`) nor any pointer (`(any-pointer:
+//!   none)`). Many Android TV sets and boxes give the same user agent as a
+//!   phone, with only the model to tell them apart; what does is that every
+//!   Android phone and tablet has a touchscreen, and a TV's remote is a
+//!   D-pad, which points at nothing. Android with a mouse and no touch
+//!   (Samsung DeX, an emulator or Android on a PC) is a desktop, and so is a
+//!   TV box with an air mouse: it stays windowed.
 //!
 //! A TV that is neither keeps the desktop behaviour: the game stays windowed
 //! until it asks (`SetFullscreen`). A desktop browser is never taken for a
@@ -43,20 +46,43 @@ const CHROMECAST: &str = "CrKey";
 const FIRE_TV_MODEL_PREFIX: &str = "AFT";
 /// The word every Android browser's user agent has.
 const ANDROID: &str = "Android";
+/// What a device with no pointing device at all matches: no touchscreen, no
+/// mouse, no pen.
+const NO_POINTER: &str = "(any-pointer: none)";
 
 /// Whether this page's browser runs on a television.
 pub(crate) fn browser_is_on_a_television() -> bool {
-    let Some(navigator) = web_sys::window().map(|window| window.navigator()) else {
+    let Some(window) = web_sys::window() else {
         return false;
     };
+    let navigator = window.navigator();
     let user_agent = navigator.user_agent().unwrap_or_default();
-    is_television(&user_agent, navigator.max_touch_points())
+    let pointer = !window
+        .match_media(NO_POINTER)
+        .ok()
+        .flatten()
+        .is_some_and(|query| query.matches());
+    let pointers = Pointers {
+        touch_points: navigator.max_touch_points(),
+        pointer,
+    };
+    is_television(&user_agent, pointers)
 }
 
-/// Whether a browser with this `navigator.userAgent` and
-/// `navigator.maxTouchPoints` runs on a television (see the module's list).
-pub(crate) fn is_television(user_agent: &str, touch_points: i32) -> bool {
-    names_a_television(user_agent) || (user_agent.contains(ANDROID) && touch_points == 0)
+/// The pointing devices a browser reports.
+#[derive(Clone, Copy)]
+pub(crate) struct Pointers {
+    /// `navigator.maxTouchPoints`: 0 without a touchscreen.
+    pub(crate) touch_points: i32,
+    /// Whether it has any pointing device: a touchscreen, a mouse, a pen.
+    pub(crate) pointer: bool,
+}
+
+/// Whether a browser with this `navigator.userAgent` and these pointers runs
+/// on a television (see the module's list).
+pub(crate) fn is_television(user_agent: &str, pointers: Pointers) -> bool {
+    names_a_television(user_agent)
+        || (user_agent.contains(ANDROID) && pointers.touch_points == 0 && !pointers.pointer)
 }
 
 fn names_a_television(user_agent: &str) -> bool {
@@ -84,9 +110,20 @@ fn is_fire_tv_model(word: &str) -> bool {
 mod tests {
     use super::*;
 
-    /// What a touchscreen reports, and what a screen without one does.
-    const TOUCHSCREEN: i32 = 5;
-    const NO_TOUCHSCREEN: i32 = 0;
+    /// A touchscreen, a mouse without one, and a remote's D-pad, which points
+    /// at nothing.
+    const TOUCHSCREEN: Pointers = Pointers {
+        touch_points: 5,
+        pointer: true,
+    };
+    const MOUSE: Pointers = Pointers {
+        touch_points: 0,
+        pointer: true,
+    };
+    const D_PAD: Pointers = Pointers {
+        touch_points: 0,
+        pointer: false,
+    };
 
     #[test]
     fn television_browsers_are_told_apart_by_their_user_agent() {
@@ -114,22 +151,26 @@ mod tests {
     }
 
     #[test]
-    fn an_android_browser_without_a_touchscreen_is_a_television() {
+    fn an_android_browser_with_no_pointer_at_all_is_a_television() {
         // An Android TV set that gives a phone's user agent.
         let set = "Mozilla/5.0 (Linux; Android 11; 55C725) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/118.0 Safari/537.36";
-        assert!(is_television(set, NO_TOUCHSCREEN));
+        assert!(is_television(set, D_PAD));
         assert!(
             !is_television(set, TOUCHSCREEN),
             "the same user agent on a phone"
+        );
+        assert!(
+            !is_television(set, MOUSE),
+            "on Android with a mouse and no touch: DeX, an emulator, a PC"
         );
     }
 
     #[test]
     fn desktop_and_phone_browsers_are_not_televisions() {
-        for (user_agent, touch_points) in [
-            ("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/155.0.0.0 Safari/537.36", NO_TOUCHSCREEN),
-            ("Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:140.0) Gecko/20100101 Firefox/140.0", NO_TOUCHSCREEN),
-            ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15", NO_TOUCHSCREEN),
+        for (user_agent, pointers) in [
+            ("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/155.0.0.0 Safari/537.36", MOUSE),
+            ("Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:140.0) Gecko/20100101 Firefox/140.0", MOUSE),
+            ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15", MOUSE),
             // A Windows laptop with a touchscreen.
             ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/155.0 Safari/537.36", TOUCHSCREEN),
             ("Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/155.0 Mobile Safari/537.36", TOUCHSCREEN),
@@ -137,7 +178,8 @@ mod tests {
             // A word that only starts like a Fire TV model.
             ("Mozilla/5.0 (Linux; Android 13; Aftershock-X) AppleWebKit/537.36 Chrome/150.0 Mobile Safari/537.36", TOUCHSCREEN),
         ] {
-            assert!(!is_television(user_agent, touch_points), "{user_agent}");
+            assert!(!is_television(user_agent, pointers), "{user_agent}");
+            assert!(!is_television(user_agent, D_PAD) || user_agent.contains(ANDROID), "{user_agent}");
         }
     }
 }

@@ -30,9 +30,13 @@ have no notion of a TV either (ADR 0080's survey).
 - A television is a browser whose user agent names a TV system (`SmartTV`,
   `SMART-TV`, `Web0S`, `NetCast`, `HbbTV`, `BRAVIA`, `Android TV`,
   `GoogleTV`, `Chromecast`, `CrKey`, `MIBOX`, a Fire TV model `AFT…`), or an
-  Android browser that reports no touch points (`navigator.maxTouchPoints`),
-  since many Android TV sets give a phone's user agent and every Android
-  phone and tablet has a touchscreen. Read once, at startup.
+  Android browser with no pointing device at all (`navigator.maxTouchPoints
+  == 0` and `(any-pointer: none)`), since many Android TV sets give a phone's
+  user agent, every Android phone and tablet has a touchscreen, and a TV's
+  remote is a D-pad. Android with a mouse and no touch (Samsung DeX, an
+  emulator, Android on a PC) is not taken for one. Read once, at startup.
+- The device is placed first: a television the game leaves out stays
+  windowed, even one with a touch input when the game covers touchscreens.
 - The policy's standing request runs after what the game asked of the same
   gesture (`UserGestures::defer_standing`), now that it can wait for keys and
   clicks too: a file picker the game asked for still comes first.
@@ -41,8 +45,9 @@ have no notion of a TV either (ADR 0080's survey).
 
 - A game for the couch gets the whole TV with one call in its config, and a
   game that prefers a window on TVs leaves it out.
-- A TV the list doesn't name and that reports touch points stays windowed, as
-  before. A desktop browser whose user agent was changed to a TV's enters
-  fullscreen at its first key press.
+- A TV the list doesn't name and that reports a pointer (an air mouse, a touch
+  input) stays windowed, as before, and can still use `SetFullscreen(true)`.
+  A desktop browser whose user agent was changed to a TV's enters fullscreen
+  at its first key press.
 - Games written against ADR 0080's `FullscreenPolicy::OnTouchscreens` write
   `FullscreenPolicy::WHEN_ASKED.on_touchscreens()`.

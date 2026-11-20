@@ -53,7 +53,7 @@ tap on the canvas while the page is windowed enters fullscreen, again after
 the player leaves it; with `.on_televisions()` a TV's browser enters at any
 key press, click or tap, as a remote's buttons are keys. A desktop keeps the
 page windowed. A TV is told apart by its user agent, or as an Android browser
-without a touchscreen. Safari on an iPhone has no fullscreen for a page;
+with no pointer at all, as a remote's D-pad. Safari on an iPhone has no fullscreen for a page;
 there, only adding the page to the home screen with a web app manifest hides
 the browser's bars.
 

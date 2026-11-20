@@ -48,15 +48,7 @@ impl CanvasFullscreen {
         policy: FullscreenPolicy,
     ) -> Self {
         let canvas = canvas.clone();
-        // A television's remote is keys and a mouse; a touchscreen is told
-        // apart from a desktop only by its touches.
-        let waits = if policy.covers_televisions() && browser_is_on_a_television() {
-            Some(Waits::AnyGesture)
-        } else if policy.covers_touchscreens() {
-            Some(Waits::Touch)
-        } else {
-            None
-        };
+        let waits = standing_gesture(policy, browser_is_on_a_television());
         if let Some(waits) = waits {
             enter_at_every(waits, canvas.clone(), gestures.downgrade());
         }
@@ -96,6 +88,18 @@ impl Drop for CanvasFullscreen {
     fn drop(&mut self) {
         self.gestures.cancel(ENTER_FULLSCREEN);
         self.gestures.cancel(ENTER_FULLSCREEN_STANDING);
+    }
+}
+
+/// Which gestures enter fullscreen under `policy`, on a television or not. A
+/// television is placed first: one the game leaves out stays windowed even
+/// where it has a touch input, and a touchscreen is told apart from a desktop
+/// only by its touches. A television's remote is keys and a mouse.
+fn standing_gesture(policy: FullscreenPolicy, on_a_television: bool) -> Option<Waits> {
+    if on_a_television {
+        policy.covers_televisions().then_some(Waits::AnyGesture)
+    } else {
+        policy.covers_touchscreens().then_some(Waits::Touch)
     }
 }
 
@@ -140,4 +144,28 @@ fn activation_unused() -> bool {
     Reflect::get(&user_activation, &"isActive".into())
         .map(|active| active.as_bool().unwrap_or(true))
         .unwrap_or(true)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn each_kind_of_device_enters_fullscreen_only_when_the_game_covers_it() {
+        let touchscreens = FullscreenPolicy::WHEN_ASKED.on_touchscreens();
+        let televisions = FullscreenPolicy::WHEN_ASKED.on_televisions();
+        let both = touchscreens.on_televisions();
+        assert_eq!(standing_gesture(FullscreenPolicy::WHEN_ASKED, false), None);
+        assert_eq!(standing_gesture(FullscreenPolicy::WHEN_ASKED, true), None);
+        assert_eq!(standing_gesture(touchscreens, false), Some(Waits::Touch));
+        assert_eq!(
+            standing_gesture(touchscreens, true),
+            None,
+            "a television with a touch input stays windowed when only touchscreens are covered"
+        );
+        assert_eq!(standing_gesture(televisions, false), None);
+        assert_eq!(standing_gesture(televisions, true), Some(Waits::AnyGesture));
+        assert_eq!(standing_gesture(both, false), Some(Waits::Touch));
+        assert_eq!(standing_gesture(both, true), Some(Waits::AnyGesture));
+    }
 }

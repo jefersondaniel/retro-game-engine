@@ -75,6 +75,7 @@ features = [
     "KeyboardEvent",
     "MediaElementAudioSourceNode",
     "MediaError",
+    "MediaQueryList",
     "MessageEvent",
     "MouseEvent",
     "Navigator",
