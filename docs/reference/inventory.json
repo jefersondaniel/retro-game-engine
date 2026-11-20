@@ -9427,7 +9427,7 @@
       "kind": "enum",
       "signature": "enum FrameStageSampling",
       "docs": "What `HostEffect::SampleFrameStages` asks for.",
-      "source": "crates/engine-core/src/effects.rs#L79",
+      "source": "crates/engine-core/src/effects.rs#L121",
       "dependency": false,
       "members": [
         {
@@ -9437,7 +9437,7 @@
           "kind": "variant",
           "signature": "Start",
           "docs": "Start recording, with the next frame. Starting again while recording\nchanges nothing.",
-          "source": "crates/engine-core/src/effects.rs#L82",
+          "source": "crates/engine-core/src/effects.rs#L124",
           "links": {}
         },
         {
@@ -9447,7 +9447,7 @@
           "kind": "variant",
           "signature": "Stop",
           "docs": "Stop after this frame and write the record.",
-          "source": "crates/engine-core/src/effects.rs#L84",
+          "source": "crates/engine-core/src/effects.rs#L126",
           "links": {}
         }
       ],
@@ -9632,30 +9632,60 @@
     "engine::FullscreenPolicy": {
       "hidden": false,
       "symbol": "engine::FullscreenPolicy",
-      "kind": "enum",
-      "signature": "enum FullscreenPolicy",
-      "docs": "When a game is fullscreen without asking each time with\n`HostEffect::SetFullscreen`: `GameConfig::fullscreen` (ADR 0080).",
-      "source": "crates/engine-core/src/effects.rs#L9",
+      "kind": "struct",
+      "signature": "struct FullscreenPolicy",
+      "docs": "Where a game is fullscreen without asking each time with\n`HostEffect::SetFullscreen`: `GameConfig::fullscreen` (ADRs 0080, 0081).\nEach kind of device is chosen on its own, from `WHEN_ASKED`:\n\n```\n# use engine_core::FullscreenPolicy;\nlet policy = FullscreenPolicy::WHEN_ASKED.on_touchscreens().on_televisions();\nassert!(policy.covers_touchscreens() && policy.covers_televisions());\n```\n\nBrowsers allow entering fullscreen only during a gesture, so a covered\nbrowser enters at every gesture of its kind while the page is windowed:\nthe first, and the first after the player leaves. A desktop browser keeps\nthe page windowed. Where the browser has no fullscreen for a page (Safari\non an iPhone) the gestures do nothing more. Other hosts treat every policy\nas `WHEN_ASKED`: Android and iOS apps are fullscreen anyway.",
+      "source": "crates/engine-core/src/effects.rs#L23",
       "dependency": false,
       "members": [
         {
           "hidden": false,
-          "impl_context": null,
-          "symbol": "engine::FullscreenPolicy::OnTouchscreens",
-          "kind": "variant",
-          "signature": "OnTouchscreens",
-          "docs": "Also on touchscreens, as an Android or iOS app always is: a browser\npage enters fullscreen at every tap on the game while it is windowed,\nthe first and the first after the player leaves, since browsers allow\nit only during a gesture. Keys and mouse buttons don't, so a desktop\nkeeps the page windowed. Where the browser has no fullscreen for a\npage (Safari on an iPhone) taps do nothing more. Other hosts treat it\nas `WhenAsked`.",
-          "source": "crates/engine-core/src/effects.rs#L20",
+          "impl_context": "impl engine::FullscreenPolicy",
+          "symbol": "engine::FullscreenPolicy::WHEN_ASKED",
+          "kind": "assoc_const",
+          "signature": "const WHEN_ASKED: Self",
+          "docs": "Only when the game asks: the default.",
+          "source": "crates/engine-core/src/effects.rs#L30",
           "links": {}
         },
         {
           "hidden": false,
-          "impl_context": null,
-          "symbol": "engine::FullscreenPolicy::WhenAsked",
-          "kind": "variant",
-          "signature": "WhenAsked",
-          "docs": "Only when the game asks. Android and iOS apps are fullscreen anyway.",
-          "source": "crates/engine-core/src/effects.rs#L12",
+          "impl_context": "impl engine::FullscreenPolicy",
+          "symbol": "engine::FullscreenPolicy::covers_televisions",
+          "kind": "function",
+          "signature": "const fn covers_televisions(self) -> bool",
+          "docs": "Whether a TV's browser enters fullscreen at every key press, click or tap.",
+          "source": "crates/engine-core/src/effects.rs#L60",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::FullscreenPolicy",
+          "symbol": "engine::FullscreenPolicy::covers_touchscreens",
+          "kind": "function",
+          "signature": "const fn covers_touchscreens(self) -> bool",
+          "docs": "Whether a phone's or tablet's browser enters fullscreen at every tap.",
+          "source": "crates/engine-core/src/effects.rs#L55",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::FullscreenPolicy",
+          "symbol": "engine::FullscreenPolicy::on_televisions",
+          "kind": "function",
+          "signature": "const fn on_televisions(self) -> Self",
+          "docs": "Also in the browser of a television (LG webOS, Samsung Tizen, Fire\nTV and others its user agent names): at every key press, click or\ntap, as a remote's buttons are keys and its pointer a mouse.",
+          "source": "crates/engine-core/src/effects.rs#L47",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::FullscreenPolicy",
+          "symbol": "engine::FullscreenPolicy::on_touchscreens",
+          "kind": "function",
+          "signature": "const fn on_touchscreens(self) -> Self",
+          "docs": "Also in the browser of a phone or tablet: at every tap on the game,\nas an Android or iOS app always is. Keys and mouse buttons don't.",
+          "source": "crates/engine-core/src/effects.rs#L37",
           "links": {}
         }
       ],
@@ -9849,7 +9879,7 @@
           "symbol": "engine::GameConfig::field::fullscreen",
           "kind": "field",
           "signature": "fullscreen: engine::FullscreenPolicy",
-          "docs": "Whether hosts make the game fullscreen without `HostEffect::SetFullscreen`:\n`OnTouchscreens` enters it at every tap in a phone's or tablet's browser.",
+          "docs": "Whether hosts make the game fullscreen without `HostEffect::SetFullscreen`:\n`on_touchscreens()` and `on_televisions()` enter it in those browsers.",
           "source": "crates/engine-core/src/game.rs#L75",
           "links": {}
         },
@@ -10819,7 +10849,7 @@
       "kind": "enum",
       "signature": "enum HostEffect",
       "docs": "",
-      "source": "crates/engine-core/src/effects.rs#L24",
+      "source": "crates/engine-core/src/effects.rs#L66",
       "dependency": false,
       "members": [
         {
@@ -10829,7 +10859,7 @@
           "kind": "variant",
           "signature": "ImportUserContent(engine::UserContentImport)",
           "docs": "Ask a browser player to choose files to add to `user://`, the\nplayer's own content. A web page cannot read the player's disk, so\nthe player picks them: the picker opens on the player's next key\npress or click (browsers allow it only then; show a prompt), and the\nengine copies the choice into the browser's private storage for this\ngame, where it stays between visits. `Assets::user_content_revision`\ngoes up when the copy finishes. Other hosts ignore it: there\n`user://` is a folder players copy files into.",
-          "source": "crates/engine-core/src/effects.rs#L64",
+          "source": "crates/engine-core/src/effects.rs#L106",
           "links": {}
         },
         {
@@ -10839,7 +10869,7 @@
           "kind": "field",
           "signature": "0: engine::UserContentImport",
           "docs": "",
-          "source": "crates/engine-core/src/effects.rs#L64",
+          "source": "crates/engine-core/src/effects.rs#L106",
           "links": {}
         },
         {
@@ -10849,7 +10879,7 @@
           "kind": "variant",
           "signature": "ReportError(alloc::string::String)",
           "docs": "Report an error where the host shows them (the libretro on-screen\nmessage; the console or stderr elsewhere). For routine diagnostics,\nlog with `engine::log` at a level instead.",
-          "source": "crates/engine-core/src/effects.rs#L34",
+          "source": "crates/engine-core/src/effects.rs#L76",
           "links": {}
         },
         {
@@ -10859,7 +10889,7 @@
           "kind": "field",
           "signature": "0: alloc::string::String",
           "docs": "",
-          "source": "crates/engine-core/src/effects.rs#L34",
+          "source": "crates/engine-core/src/effects.rs#L76",
           "links": {}
         },
         {
@@ -10869,7 +10899,7 @@
           "kind": "variant",
           "signature": "RequestGraphicsReset",
           "docs": "",
-          "source": "crates/engine-core/src/effects.rs#L35",
+          "source": "crates/engine-core/src/effects.rs#L77",
           "links": {}
         },
         {
@@ -10879,7 +10909,7 @@
           "kind": "variant",
           "signature": "RequestOutputSize { width: u32, height: u32 }",
           "docs": "",
-          "source": "crates/engine-core/src/effects.rs#L26",
+          "source": "crates/engine-core/src/effects.rs#L68",
           "links": {}
         },
         {
@@ -10889,7 +10919,7 @@
           "kind": "field",
           "signature": "height: u32",
           "docs": "",
-          "source": "crates/engine-core/src/effects.rs#L28",
+          "source": "crates/engine-core/src/effects.rs#L70",
           "links": {}
         },
         {
@@ -10899,7 +10929,7 @@
           "kind": "field",
           "signature": "width: u32",
           "docs": "",
-          "source": "crates/engine-core/src/effects.rs#L27",
+          "source": "crates/engine-core/src/effects.rs#L69",
           "links": {}
         },
         {
@@ -10909,7 +10939,7 @@
           "kind": "variant",
           "signature": "RequestQuit",
           "docs": "",
-          "source": "crates/engine-core/src/effects.rs#L25",
+          "source": "crates/engine-core/src/effects.rs#L67",
           "links": {}
         },
         {
@@ -10919,7 +10949,7 @@
           "kind": "variant",
           "signature": "SampleFrameStages(engine::FrameStageSampling)",
           "docs": "Start or stop recording how long each stage of the host's frames\ntakes (preparing, the game's frame, audio, the renderer's stages,\npresenting, swapping), for a measurement. Only a native host built\nwith its `frame-stages` feature records; every other host, and a\nnative host built without it, ignores this. Recording starts with the\nnext frame and stops after the frame that asks; the host then writes\nwhat it recorded to a file and logs where. Recording reads clocks\naround every stage, which costs time of its own: compare a build\nwithout the feature to see how much.",
-          "source": "crates/engine-core/src/effects.rs#L74",
+          "source": "crates/engine-core/src/effects.rs#L116",
           "links": {}
         },
         {
@@ -10929,7 +10959,7 @@
           "kind": "field",
           "signature": "0: engine::FrameStageSampling",
           "docs": "",
-          "source": "crates/engine-core/src/effects.rs#L74",
+          "source": "crates/engine-core/src/effects.rs#L116",
           "links": {}
         },
         {
@@ -10939,7 +10969,7 @@
           "kind": "variant",
           "signature": "SetCursorVisible(bool)",
           "docs": "Show or hide the mouse cursor over the game. Desktop and browsers;\nignored elsewhere.",
-          "source": "crates/engine-core/src/effects.rs#L45",
+          "source": "crates/engine-core/src/effects.rs#L87",
           "links": {}
         },
         {
@@ -10949,7 +10979,7 @@
           "kind": "field",
           "signature": "0: bool",
           "docs": "",
-          "source": "crates/engine-core/src/effects.rs#L45",
+          "source": "crates/engine-core/src/effects.rs#L87",
           "links": {}
         },
         {
@@ -10958,8 +10988,8 @@
           "symbol": "engine::HostEffect::SetFullscreen",
           "kind": "variant",
           "signature": "SetFullscreen(bool)",
-          "docs": "Enter or leave fullscreen. Desktop switches to borderless fullscreen\non the current monitor. Browsers only allow entering from a user\ngesture, so the page enters on the next key press, click or tap.\nAndroid and iOS are always fullscreen, and libretro leaves it to the\nfrontend. Under `FullscreenPolicy::OnTouchscreens` a page that leaves\nenters again at the next tap.",
-          "source": "crates/engine-core/src/effects.rs#L42",
+          "docs": "Enter or leave fullscreen. Desktop switches to borderless fullscreen\non the current monitor. Browsers only allow entering from a user\ngesture, so the page enters on the next key press, click or tap.\nAndroid and iOS are always fullscreen, and libretro leaves it to the\nfrontend. Under a `FullscreenPolicy` that covers the device, a\npage that leaves enters again at the next gesture.",
+          "source": "crates/engine-core/src/effects.rs#L84",
           "links": {}
         },
         {
@@ -10969,7 +10999,7 @@
           "kind": "field",
           "signature": "0: bool",
           "docs": "",
-          "source": "crates/engine-core/src/effects.rs#L42",
+          "source": "crates/engine-core/src/effects.rs#L84",
           "links": {}
         },
         {
@@ -10979,7 +11009,7 @@
           "kind": "variant",
           "signature": "SetKeepScreenOn(bool)",
           "docs": "Keep the screen on with no player input, or return to the device's idle\ntimeout. Off until a game asks; repeating the current state does nothing.\nScreens sleep when no key or touch has arrived for a while, and a\ncontroller often does not count, so turn this on for what a player\nwatches or plays on a controller (a cutscene, a match) and off for\nmenus, which saves battery. Android, iOS, macOS, Windows, and Linux\ndesktops with a screen saver service hold it until told otherwise. A\nbrowser holds it while the page is visible, on HTTPS pages of browsers\nwith a wake lock. Libretro leaves it to the frontend.",
-          "source": "crates/engine-core/src/effects.rs#L55",
+          "source": "crates/engine-core/src/effects.rs#L97",
           "links": {}
         },
         {
@@ -10989,7 +11019,7 @@
           "kind": "field",
           "signature": "0: bool",
           "docs": "",
-          "source": "crates/engine-core/src/effects.rs#L55",
+          "source": "crates/engine-core/src/effects.rs#L97",
           "links": {}
         },
         {
@@ -10999,7 +11029,7 @@
           "kind": "variant",
           "signature": "SetWindowTitle(alloc::string::String)",
           "docs": "",
-          "source": "crates/engine-core/src/effects.rs#L30",
+          "source": "crates/engine-core/src/effects.rs#L72",
           "links": {}
         },
         {
@@ -11009,7 +11039,7 @@
           "kind": "field",
           "signature": "0: alloc::string::String",
           "docs": "",
-          "source": "crates/engine-core/src/effects.rs#L30",
+          "source": "crates/engine-core/src/effects.rs#L72",
           "links": {}
         }
       ],
@@ -29162,7 +29192,7 @@
       "kind": "enum",
       "signature": "enum UserContentImport",
       "docs": "What `HostEffect::ImportUserContent` asks the player to choose. A file\nwith the same path as one already imported replaces it.",
-      "source": "crates/engine-core/src/effects.rs#L90",
+      "source": "crates/engine-core/src/effects.rs#L132",
       "dependency": false,
       "members": [
         {
@@ -29172,7 +29202,7 @@
           "kind": "variant",
           "signature": "Files",
           "docs": "One or more files, copied to the top of `user://` under their own\nnames (`user://castle.pak`).",
-          "source": "crates/engine-core/src/effects.rs#L93",
+          "source": "crates/engine-core/src/effects.rs#L135",
           "links": {}
         },
         {
@@ -29182,7 +29212,7 @@
           "kind": "variant",
           "signature": "Folder",
           "docs": "A folder, copied with its name and subfolders: a chosen `levels`\nfolder arrives as `user://levels/...`.",
-          "source": "crates/engine-core/src/effects.rs#L96",
+          "source": "crates/engine-core/src/effects.rs#L138",
           "links": {}
         }
       ],

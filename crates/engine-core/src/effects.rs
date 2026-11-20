@@ -3,21 +3,63 @@
 //! Effects are data-only messages from framework/game code to the active host.
 //! Host-specific behavior belongs in host-runner crates, not in this module.
 
-/// When a game is fullscreen without asking each time with
-/// `HostEffect::SetFullscreen`: `GameConfig::fullscreen` (ADR 0080).
+/// Where a game is fullscreen without asking each time with
+/// `HostEffect::SetFullscreen`: `GameConfig::fullscreen` (ADRs 0080, 0081).
+/// Each kind of device is chosen on its own, from `WHEN_ASKED`:
+///
+/// ```
+/// # use engine_core::FullscreenPolicy;
+/// let policy = FullscreenPolicy::WHEN_ASKED.on_touchscreens().on_televisions();
+/// assert!(policy.covers_touchscreens() && policy.covers_televisions());
+/// ```
+///
+/// Browsers allow entering fullscreen only during a gesture, so a covered
+/// browser enters at every gesture of its kind while the page is windowed:
+/// the first, and the first after the player leaves. A desktop browser keeps
+/// the page windowed. Where the browser has no fullscreen for a page (Safari
+/// on an iPhone) the gestures do nothing more. Other hosts treat every policy
+/// as `WHEN_ASKED`: Android and iOS apps are fullscreen anyway.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
-pub enum FullscreenPolicy {
-    /// Only when the game asks. Android and iOS apps are fullscreen anyway.
-    #[default]
-    WhenAsked,
-    /// Also on touchscreens, as an Android or iOS app always is: a browser
-    /// page enters fullscreen at every tap on the game while it is windowed,
-    /// the first and the first after the player leaves, since browsers allow
-    /// it only during a gesture. Keys and mouse buttons don't, so a desktop
-    /// keeps the page windowed. Where the browser has no fullscreen for a
-    /// page (Safari on an iPhone) taps do nothing more. Other hosts treat it
-    /// as `WhenAsked`.
-    OnTouchscreens,
+pub struct FullscreenPolicy {
+    touchscreens: bool,
+    televisions: bool,
+}
+
+impl FullscreenPolicy {
+    /// Only when the game asks: the default.
+    pub const WHEN_ASKED: Self = Self {
+        touchscreens: false,
+        televisions: false,
+    };
+
+    /// Also in the browser of a phone or tablet: at every tap on the game,
+    /// as an Android or iOS app always is. Keys and mouse buttons don't.
+    pub const fn on_touchscreens(self) -> Self {
+        Self {
+            touchscreens: true,
+            ..self
+        }
+    }
+
+    /// Also in the browser of a television (LG webOS, Samsung Tizen, Fire
+    /// TV and others its user agent names): at every key press, click or
+    /// tap, as a remote's buttons are keys and its pointer a mouse.
+    pub const fn on_televisions(self) -> Self {
+        Self {
+            televisions: true,
+            ..self
+        }
+    }
+
+    /// Whether a phone's or tablet's browser enters fullscreen at every tap.
+    pub const fn covers_touchscreens(self) -> bool {
+        self.touchscreens
+    }
+
+    /// Whether a TV's browser enters fullscreen at every key press, click or tap.
+    pub const fn covers_televisions(self) -> bool {
+        self.televisions
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -37,8 +79,8 @@ pub enum HostEffect {
     /// on the current monitor. Browsers only allow entering from a user
     /// gesture, so the page enters on the next key press, click or tap.
     /// Android and iOS are always fullscreen, and libretro leaves it to the
-    /// frontend. Under `FullscreenPolicy::OnTouchscreens` a page that leaves
-    /// enters again at the next tap.
+    /// frontend. Under a `FullscreenPolicy` that covers the device, a
+    /// page that leaves enters again at the next gesture.
     SetFullscreen(bool),
     /// Show or hide the mouse cursor over the game. Desktop and browsers;
     /// ignored elsewhere.

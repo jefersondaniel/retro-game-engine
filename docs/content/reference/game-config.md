@@ -60,7 +60,7 @@ Available in the checked configurations: libretro, native, wasm.
 | --- | --- | --- |
 | [engine::GameConfig::field::asset_path_case](#api-engine-3a-3aGameConfig-3a-3afield-3a-3aasset-5fpath-5fcase) | <code>asset_path_case: engine::AssetPathCase</code> | How asset paths match stored names. `Insensitive` suits content authored on Windows. |
 | [engine::GameConfig::field::audio](#api-engine-3a-3aGameConfig-3a-3afield-3a-3aaudio) | <code>audio: engine::AudioConfig</code> | Initial sample-rate/channel configuration for software mixers. Graph-based browser audio may choose its own device format. |
-| [engine::GameConfig::field::fullscreen](#api-engine-3a-3aGameConfig-3a-3afield-3a-3afullscreen) | <code>fullscreen: engine::FullscreenPolicy</code> | Whether hosts make the game fullscreen without `HostEffect::SetFullscreen`: `OnTouchscreens` enters it at every tap in a phone's or tablet's browser. |
+| [engine::GameConfig::field::fullscreen](#api-engine-3a-3aGameConfig-3a-3afield-3a-3afullscreen) | <code>fullscreen: engine::FullscreenPolicy</code> | Whether hosts make the game fullscreen without `HostEffect::SetFullscreen`: `on_touchscreens()` and `on_televisions()` enter it in those browsers. |
 | [engine::GameConfig::field::input](#api-engine-3a-3aGameConfig-3a-3afield-3a-3ainput) | <code>input: engine::InputConfig</code> | Portable player, keyboard and action binding configuration validated before input sampling. Define action slots here before querying them in frames. |
 | [engine::GameConfig::field::internal_resolution](#api-engine-3a-3aGameConfig-3a-3afield-3a-3ainternal-5fresolution) | <code>internal_resolution: engine::UVec2</code> | Initial logical width and height, defaulting to 640 by 480. This is the game coordinate space, not the physical output size; zero or unsupported dimensions are rejected. |
 | [engine::GameConfig::field::present_filter](#api-engine-3a-3aGameConfig-3a-3afield-3a-3apresent-5ffilter) | <code>present_filter: engine::PresentFilter</code> | How hosts scale the offscreen image onto the output; `Renderer::set_present_filter` changes it later. |
@@ -104,7 +104,7 @@ fullscreen: engine::FullscreenPolicy
 ```
 
 Whether hosts make the game fullscreen without `HostEffect::SetFullscreen`:
-`OnTouchscreens` enters it at every tap in a phone's or tablet's browser.
+`on_touchscreens()` and `on_televisions()` enter it in those browsers.
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L75)
 
@@ -359,63 +359,146 @@ impl<T> core::convert::From<T> for T
 
 
 
-`fullscreen` takes a `FullscreenPolicy`. `WhenAsked`, the default, makes the
-game fullscreen only through `HostEffect::SetFullscreen`. `OnTouchscreens`
-also enters it at every tap in a phone's or tablet's browser, as Android and
-iOS apps always are, and keeps a desktop's page windowed (see
-[HostEffect](/reference/host-effect/)).
+`fullscreen` takes a `FullscreenPolicy`. `FullscreenPolicy::WHEN_ASKED`, the
+default, makes the game fullscreen only through `HostEffect::SetFullscreen`.
+Each kind of device is added on its own:
+`FullscreenPolicy::WHEN_ASKED.on_touchscreens()` also enters it at every tap
+in a phone's or tablet's browser, as Android and iOS apps always are, and
+`.on_televisions()` at every key press, click or tap in a TV's browser (LG
+webOS, Samsung Tizen, Android TV, Fire TV and others). A desktop's page stays
+windowed (see [HostEffect](/reference/host-effect/)).
 
 <a id="api-engine-3a-3aFullscreenPolicy"></a>
 
 ## API: `engine::FullscreenPolicy`
 
 ```rust
-enum FullscreenPolicy
+struct FullscreenPolicy
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/effects.rs#L9)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/effects.rs#L23)
 
 Available in the checked configurations: libretro, native, wasm.
 
-When a game is fullscreen without asking each time with
-`HostEffect::SetFullscreen`: `GameConfig::fullscreen` (ADR 0080).
+Where a game is fullscreen without asking each time with
+`HostEffect::SetFullscreen`: `GameConfig::fullscreen` (ADRs 0080, 0081).
+Each kind of device is chosen on its own, from `WHEN_ASKED`:
+
+```
+# use engine_core::FullscreenPolicy;
+let policy = FullscreenPolicy::WHEN_ASKED.on_touchscreens().on_televisions();
+assert!(policy.covers_touchscreens() && policy.covers_televisions());
+```
+
+Browsers allow entering fullscreen only during a gesture, so a covered
+browser enters at every gesture of its kind while the page is windowed:
+the first, and the first after the player leaves. A desktop browser keeps
+the page windowed. Where the browser has no fullscreen for a page (Safari
+on an iPhone) the gestures do nothing more. Other hosts treat every policy
+as `WHEN_ASKED`: Android and iOS apps are fullscreen anyway.
 
 ### Members
 
 | Member | Signature | Description |
 | --- | --- | --- |
-| [engine::FullscreenPolicy::OnTouchscreens](#api-engine-3a-3aFullscreenPolicy-3a-3aOnTouchscreens) | <code>OnTouchscreens</code> | Also on touchscreens, as an Android or iOS app always is: a browser page enters fullscreen at every tap on the game while it is windowed, the first and the first after the player leaves, since browsers allow it only during a gesture. Keys and mouse buttons don't, so a desktop keeps the page windowed. Where the browser has no fullscreen for a page (Safari on an iPhone) taps do nothing more. Other hosts treat it as `WhenAsked`. |
-| [engine::FullscreenPolicy::WhenAsked](#api-engine-3a-3aFullscreenPolicy-3a-3aWhenAsked) | <code>WhenAsked</code> | Only when the game asks. Android and iOS apps are fullscreen anyway. |
+| [engine::FullscreenPolicy::WHEN_ASKED](#api-engine-3a-3aFullscreenPolicy-3a-3aWHEN-5fASKED) | <code>const WHEN_ASKED: Self</code> | Only when the game asks: the default. |
+| [engine::FullscreenPolicy::covers_televisions](#api-engine-3a-3aFullscreenPolicy-3a-3acovers-5ftelevisions) | <code>const fn covers_televisions(self) -&gt; bool</code> | Whether a TV's browser enters fullscreen at every key press, click or tap. |
+| [engine::FullscreenPolicy::covers_touchscreens](#api-engine-3a-3aFullscreenPolicy-3a-3acovers-5ftouchscreens) | <code>const fn covers_touchscreens(self) -&gt; bool</code> | Whether a phone's or tablet's browser enters fullscreen at every tap. |
+| [engine::FullscreenPolicy::on_televisions](#api-engine-3a-3aFullscreenPolicy-3a-3aon-5ftelevisions) | <code>const fn on_televisions(self) -&gt; Self</code> | Also in the browser of a television (LG webOS, Samsung Tizen, Fire TV and others its user agent names): at every key press, click or tap, as a remote's buttons are keys and its pointer a mouse. |
+| [engine::FullscreenPolicy::on_touchscreens](#api-engine-3a-3aFullscreenPolicy-3a-3aon-5ftouchscreens) | <code>const fn on_touchscreens(self) -&gt; Self</code> | Also in the browser of a phone or tablet: at every tap on the game, as an Android or iOS app always is. Keys and mouse buttons don't. |
 
-<a id="api-engine-3a-3aFullscreenPolicy-3a-3aOnTouchscreens"></a>
+<a id="api-engine-3a-3aFullscreenPolicy-3a-3aWHEN-5fASKED"></a>
 
-#### `engine::FullscreenPolicy::OnTouchscreens`
-
-```rust
-OnTouchscreens
-```
-
-Also on touchscreens, as an Android or iOS app always is: a browser
-page enters fullscreen at every tap on the game while it is windowed,
-the first and the first after the player leaves, since browsers allow
-it only during a gesture. Keys and mouse buttons don't, so a desktop
-keeps the page windowed. Where the browser has no fullscreen for a
-page (Safari on an iPhone) taps do nothing more. Other hosts treat it
-as `WhenAsked`.
-
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/effects.rs#L20)
-
-<a id="api-engine-3a-3aFullscreenPolicy-3a-3aWhenAsked"></a>
-
-#### `engine::FullscreenPolicy::WhenAsked`
+#### `engine::FullscreenPolicy::WHEN_ASKED`
 
 ```rust
-WhenAsked
+const WHEN_ASKED: Self
 ```
 
-Only when the game asks. Android and iOS apps are fullscreen anyway.
+Implementation bounds:
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/effects.rs#L12)
+```rust
+impl engine::FullscreenPolicy
+```
+
+Only when the game asks: the default.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/effects.rs#L30)
+
+<a id="api-engine-3a-3aFullscreenPolicy-3a-3acovers-5ftelevisions"></a>
+
+#### `engine::FullscreenPolicy::covers_televisions`
+
+```rust
+const fn covers_televisions(self) -> bool
+```
+
+Implementation bounds:
+
+```rust
+impl engine::FullscreenPolicy
+```
+
+Whether a TV's browser enters fullscreen at every key press, click or tap.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/effects.rs#L60)
+
+<a id="api-engine-3a-3aFullscreenPolicy-3a-3acovers-5ftouchscreens"></a>
+
+#### `engine::FullscreenPolicy::covers_touchscreens`
+
+```rust
+const fn covers_touchscreens(self) -> bool
+```
+
+Implementation bounds:
+
+```rust
+impl engine::FullscreenPolicy
+```
+
+Whether a phone's or tablet's browser enters fullscreen at every tap.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/effects.rs#L55)
+
+<a id="api-engine-3a-3aFullscreenPolicy-3a-3aon-5ftelevisions"></a>
+
+#### `engine::FullscreenPolicy::on_televisions`
+
+```rust
+const fn on_televisions(self) -> Self
+```
+
+Implementation bounds:
+
+```rust
+impl engine::FullscreenPolicy
+```
+
+Also in the browser of a television (LG webOS, Samsung Tizen, Fire
+TV and others its user agent names): at every key press, click or
+tap, as a remote's buttons are keys and its pointer a mouse.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/effects.rs#L47)
+
+<a id="api-engine-3a-3aFullscreenPolicy-3a-3aon-5ftouchscreens"></a>
+
+#### `engine::FullscreenPolicy::on_touchscreens`
+
+```rust
+const fn on_touchscreens(self) -> Self
+```
+
+Implementation bounds:
+
+```rust
+impl engine::FullscreenPolicy
+```
+
+Also in the browser of a phone or tablet: at every tap on the game,
+as an Android or iOS app always is. Keys and mouse buttons don't.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/effects.rs#L37)
 
 ### Trait implementation inventory
 

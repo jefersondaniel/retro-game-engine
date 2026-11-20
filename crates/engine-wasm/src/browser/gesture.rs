@@ -37,6 +37,9 @@ pub(crate) enum Waits {
 struct Pending {
     key: &'static str,
     waits: Waits,
+    /// Asked once for every gesture to come rather than for the next one:
+    /// runs after the others of the same gesture.
+    standing: bool,
     action: Action,
 }
 
@@ -76,11 +79,34 @@ impl UserGestures {
         waits: Waits,
         action: impl FnOnce() + 'static,
     ) {
+        self.push(key, waits, false, action);
+    }
+
+    /// As `defer_until`, for an action that defers itself again each time
+    /// it runs, a wish standing for every gesture: it runs after what the
+    /// game asked of the same gesture.
+    pub(crate) fn defer_standing(
+        &self,
+        key: &'static str,
+        waits: Waits,
+        action: impl FnOnce() + 'static,
+    ) {
+        self.push(key, waits, true, action);
+    }
+
+    fn push(
+        &self,
+        key: &'static str,
+        waits: Waits,
+        standing: bool,
+        action: impl FnOnce() + 'static,
+    ) {
         let mut pending = self.pending.borrow_mut();
         pending.retain(|pending| pending.key != key);
         pending.push(Pending {
             key,
             waits,
+            standing,
             action: Box::new(action),
         });
     }
@@ -101,10 +127,10 @@ impl UserGestures {
     /// browser allows these actions. An action may defer another; that one
     /// waits for the next activation.
     ///
-    /// Actions waiting for any gesture run first, in the order they were
-    /// asked for, then those waiting for a touch: a gesture's activation can
-    /// be consumed once (entering fullscreen does), and what the game asked
-    /// for, such as a file picker, comes before the page's standing wish.
+    /// What the game asked of this gesture runs first, in the order it was
+    /// asked, then the standing wishes: a gesture's activation can be
+    /// consumed once (entering fullscreen does), and a file picker the game
+    /// asked for comes before a policy's fullscreen.
     pub(crate) fn run(&self, activation: Activation) {
         let due = {
             let mut pending = self.pending.borrow_mut();
@@ -116,7 +142,7 @@ impl UserGestures {
                 .partition(|pending| accepts(pending.waits, activation));
             *pending = waiting;
             // Stable: the order of asking holds within each kind.
-            due.sort_by_key(|pending| pending.waits == Waits::Touch);
+            due.sort_by_key(|pending| pending.standing);
             due
         };
         for pending in due {
@@ -182,17 +208,17 @@ mod tests {
     }
 
     #[test]
-    fn what_any_gesture_waits_for_runs_before_what_a_touch_waits_for() {
+    fn what_the_game_asked_runs_before_a_standing_wish_of_the_same_gesture() {
         let gestures = UserGestures::default();
         let order = Rc::new(RefCell::new(Vec::new()));
         let record = |name: &'static str| {
             let order = Rc::clone(&order);
             move || order.borrow_mut().push(name)
         };
-        gestures.defer_until("page fullscreen", Waits::Touch, record("page fullscreen"));
+        gestures.defer_standing("policy fullscreen", Waits::AnyGesture, record("policy"));
         gestures.defer("picker", record("picker"));
-        gestures.run(Activation::Touch);
-        assert_eq!(*order.borrow(), ["picker", "page fullscreen"]);
+        gestures.run(Activation::KeyOrMouse);
+        assert_eq!(*order.borrow(), ["picker", "policy"]);
     }
 
     #[test]

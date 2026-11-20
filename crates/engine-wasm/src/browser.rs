@@ -13,6 +13,7 @@ mod fullscreen;
 mod gesture;
 mod listener;
 mod output;
+mod television;
 mod wake_lock;
 pub(crate) use fullscreen::CanvasFullscreen;
 pub(crate) use gesture::{Activation, UserGestures, Waits, WeakUserGestures};
