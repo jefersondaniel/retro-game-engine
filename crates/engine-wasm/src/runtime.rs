@@ -49,6 +49,9 @@ const STORAGE_LOAD_TIMEOUT: Duration = Duration::from_secs(10);
 pub(crate) fn run<G: Game>() -> anyhow::Result<()> {
     let diagnostics = Diagnostics::new();
     let config = G::config();
+    // Before the rest of startup allocates, so what it loads lands in the
+    // reserved space (ADR 0083).
+    diagnostics.heap_reserved(crate::heap::reserve(config.web_heap));
     let input_config = config.input.validate()?;
     let size = validate_internal_resolution(config.internal_resolution)?;
     let canvas = canvas(config.title, size)?;

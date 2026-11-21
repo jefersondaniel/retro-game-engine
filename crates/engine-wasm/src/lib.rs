@@ -13,6 +13,7 @@ mod allocation_counter;
 mod audio;
 mod browser;
 mod diagnostics;
+mod heap;
 mod host_effects;
 mod input;
 mod lifecycle;

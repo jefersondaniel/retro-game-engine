@@ -95,6 +95,31 @@ impl Diagnostics {
         );
     }
 
+    pub(crate) fn heap_reserved(&self, reserve: crate::heap::HeapReserve) {
+        const MEBIBYTE: f64 = 1024.0 * 1024.0;
+        match reserve {
+            crate::heap::HeapReserve::NotNeeded => {}
+            crate::heap::HeapReserve::Grown {
+                from_bytes,
+                to_bytes,
+            } => self.info(
+                DiagnosticKey::Memory,
+                format!(
+                    "WebAssembly memory reserved at startup: {:.1} MiB to {:.1} MiB",
+                    from_bytes as f64 / MEBIBYTE,
+                    to_bytes as f64 / MEBIBYTE
+                ),
+            ),
+            crate::heap::HeapReserve::Refused { missing_bytes } => self.warn(
+                DiagnosticKey::Memory,
+                format!(
+                    "the browser refused to reserve {:.1} MiB of WebAssembly memory at startup; it grows as the game loads instead",
+                    missing_bytes as f64 / MEBIBYTE
+                ),
+            ),
+        }
+    }
+
     pub(crate) fn webgl_context_restored(&self) {
         self.info(
             DiagnosticKey::GraphicsContext,
@@ -259,6 +284,7 @@ enum DiagnosticKey {
     GraphicsContext,
     GraphicsError,
     Lifecycle,
+    Memory,
     AudioSuppress,
     AudioUnlock,
     AudioPlayback,
