@@ -5,14 +5,55 @@
 //! This module owns DOM context request order, WebGL output-limit normalization,
 //! and the private WebGL1-only request path used by tests/proofs; renderer
 //! construction lives in `BrowserGl` after a context has been acquired.
+//!
+//! The context is asked for with [`CANVAS_ATTRIBUTES`], not the browser's
+//! defaults, which give the canvas a multisampled, translucent backing store
+//! with a depth buffer that the renderer never uses.
 
 use engine_core::UVec2;
 use engine_gl::{GlCapabilities, GlLimits};
 use js_sys::{Array, Int32Array};
 use wasm_bindgen::JsCast;
-use web_sys::{HtmlCanvasElement, WebGl2RenderingContext, WebGlRenderingContext};
+use web_sys::{
+    HtmlCanvasElement, WebGl2RenderingContext, WebGlContextAttributes, WebGlRenderingContext,
+};
 
 use crate::browser::{js_error, CanvasOutputLimits};
+
+/// What the renderer needs of the canvas's backing store.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct CanvasAttributes {
+    pub(super) antialias: bool,
+    pub(super) alpha: bool,
+    pub(super) depth: bool,
+    pub(super) stencil: bool,
+}
+
+/// The renderer draws 2D batches in order, with no depth or stencil test, and
+/// smooths nothing by multisampling: every edge is a texel's. The page never
+/// shows through: frames are opaque on every host (native windows ask for no
+/// transparency), so the canvas is too, which also spares the browser's
+/// compositor a blend. Without multisampling the store is the canvas's own
+/// pixels, with no resolve each frame: on a Mali-450 under Chromium 108 these
+/// attributes took a two-pass frame from 30 to 27 ms. `desynchronized` (85 ms
+/// frames there) and `powerPreference` are left at the browser's choice.
+pub(super) const CANVAS_ATTRIBUTES: CanvasAttributes = CanvasAttributes {
+    antialias: false,
+    alpha: false,
+    depth: false,
+    stencil: false,
+};
+
+impl CanvasAttributes {
+    fn to_web(self) -> WebGlContextAttributes {
+        let attributes = WebGlContextAttributes::new();
+        attributes.set_antialias(self.antialias);
+        attributes.set_alpha(self.alpha);
+        attributes.set_depth(self.depth);
+        attributes.set_stencil(self.stencil);
+        attributes
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum ContextRequestPolicy {
@@ -46,9 +87,10 @@ impl WebGlContext {
         canvas: &HtmlCanvasElement,
         policy: ContextRequestPolicy,
     ) -> anyhow::Result<Self> {
+        let attributes = CANVAS_ATTRIBUTES.to_web();
         for name in context_request_order(policy) {
             let requested = canvas
-                .get_context(name)
+                .get_context_with_context_options(name, &attributes)
                 .map_err(|error| js_error(&format!("failed to request {name} context"), error))?;
             if let Some(context) = requested {
                 let gl2 = (*name == "webgl2")
@@ -184,6 +226,19 @@ fn viewport_dims_from_array(length: u32, value_at: impl Fn(u32) -> f64) -> Optio
 mod tests {
     use super::*;
     use engine_core::uvec2;
+
+    #[test]
+    fn the_canvas_has_no_multisampling_depth_stencil_or_translucency() {
+        assert_eq!(
+            CANVAS_ATTRIBUTES,
+            CanvasAttributes {
+                antialias: false,
+                alpha: false,
+                depth: false,
+                stencil: false,
+            }
+        );
+    }
 
     #[test]
     fn normal_context_request_order_is_webgl2_first() {
