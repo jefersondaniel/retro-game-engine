@@ -38,7 +38,8 @@ Godot's GLES3 renderer makes no `glGetError` call after its uploads
   per kind and gives one a call: with no error that is one call. It can't
   tell its own error from one an earlier, unchecked call left, so it judges
   by kind: `OUT_OF_MEMORY` fails the allocation whoever set it
-  (the texture is deleted and the frame fails, as before); `CONTEXT_LOST_WEBGL`
+  (the texture is deleted and the frame fails, which stops the game, as
+  before); `CONTEXT_LOST_WEBGL`
   fails it and the loss path takes over; any other error is taken for an
   earlier call's, since the allocation's own arguments are valid by
   construction: the texture is kept and the error goes to the console through
@@ -50,17 +51,20 @@ Godot's GLES3 renderer makes no `glGetError` call after its uploads
 
 ## Consequences
 
-- A fight's frames make no `getError` call; a frame that creates a texture
+- A frame that creates no texture makes no `getError` call; one that does
   makes one per creation.
 - A buffer upload that failed is not retried: Chromium leaves the buffer with
   an empty store and skips the draws that read it (`INVALID_OPERATION`), so
-  that layer run is missing from the picture until it is uploaded again. A
-  failed region upload leaves those texels stale until the texture's next
-  upload. Both are reported at the next allocation check, or not at all if
-  none follows. Current Chromium creates WebGL contexts that are lost on a
+  that layer run is missing from the picture until its data changes and is
+  uploaded again. A failed region upload leaves those texels stale until the
+  texture is uploaded whole: the plan has moved past that revision, so later
+  region uploads don't send them. Both are read at the next allocation
+  check, or not at all if none follows. Current Chromium creates WebGL contexts that are lost on a
   real `OUT_OF_MEMORY` from the driver (`GLES2CommandBufferStub`), so the
   common cause of such a failure becomes a context loss and a rebuild;
   Chromium 108 asked for this only through a context attribute WebGL did not
   set, so there the draws are skipped.
-- A stale `OUT_OF_MEMORY` can fail a valid texture creation once; it uploads
-  again on a later frame.
+- An `OUT_OF_MEMORY` left by an unchecked upload fails the next texture
+  creation's frame, which stops the game as a checked one did, only later.
+  Nothing new stops the game: any error stopped it before, and now only
+  these two kinds do.

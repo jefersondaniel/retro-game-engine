@@ -20,8 +20,8 @@
 //! by kind ([`check_allocation`]):
 //!
 //! - `OUT_OF_MEMORY`: the allocation failed, whoever set the flag. The GPU is
-//!   out of memory either way; the texture is deleted, the frame fails, and the
-//!   residency plan uploads it again on a later frame.
+//!   out of memory either way; the texture is deleted and the frame fails,
+//!   which stops the game unless the context was lost, as it did before.
 //! - `CONTEXT_LOST_WEBGL`: the context is gone; the frame fails and the next
 //!   poll handles the loss.
 //! - Any other error: an earlier call's. The allocation's own arguments are
@@ -32,10 +32,12 @@
 //! What an unchecked failure does instead of failing the frame: a buffer
 //! upload that failed leaves an empty store, and Chromium skips the draws that
 //! read it with an `INVALID_OPERATION`, so that run is missing from the picture
-//! until it is uploaded again. Current Chromium creates WebGL contexts that are
-//! lost on a real `OUT_OF_MEMORY` from the driver, which the loss path then
-//! rebuilds. A failed region upload leaves those texels stale until the
-//! texture's next upload. Either error is logged at the next allocation check.
+//! until its data changes and is uploaded again. Current Chromium creates WebGL
+//! contexts that are lost on a real `OUT_OF_MEMORY` from the driver, which the
+//! loss path then rebuilds. A failed region upload leaves those texels stale
+//! until the texture is uploaded whole: the plan has moved past that revision,
+//! so later region uploads don't send them. Either error is read at the next
+//! allocation check: an `OUT_OF_MEMORY` fails that frame, any other is logged.
 
 use std::fmt;
 

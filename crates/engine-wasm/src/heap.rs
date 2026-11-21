@@ -41,24 +41,25 @@ pub(crate) fn reserve(heap: WebHeap) -> HeapReserve {
     let Some(missing) = bytes_to_reserve(heap.reserved_bytes(), current) else {
         return HeapReserve::NotNeeded;
     };
-    if allocate_and_free(missing) {
+    // More than an allocation can ask for is refused like any other size
+    // the browser won't give.
+    let allocated = usize::try_from(missing).is_ok_and(allocate_and_free);
+    if allocated {
         HeapReserve::Grown {
             from_bytes: current,
             to_bytes: memory_bytes(),
         }
     } else {
         HeapReserve::Refused {
-            missing_bytes: missing as u64,
+            missing_bytes: missing,
         }
     }
 }
 
 /// How much to allocate so the memory holds `wanted` bytes, when it holds
-/// `current`: `None` when it already does or the size doesn't fit an
-/// allocation.
-fn bytes_to_reserve(wanted: u64, current: u64) -> Option<usize> {
-    let missing = wanted.checked_sub(current).filter(|missing| *missing > 0)?;
-    usize::try_from(missing).ok()
+/// `current`: `None` when it already does.
+fn bytes_to_reserve(wanted: u64, current: u64) -> Option<u64> {
+    wanted.checked_sub(current).filter(|missing| *missing > 0)
 }
 
 /// Allocate `bytes` and free them at once, leaving the space to the
@@ -103,7 +104,7 @@ mod tests {
     fn reserves_what_the_memory_lacks() {
         assert_eq!(
             bytes_to_reserve(64 * MEBIBYTE, 2 * MEBIBYTE),
-            Some(62 * MEBIBYTE as usize)
+            Some(62 * MEBIBYTE)
         );
     }
 
@@ -112,6 +113,16 @@ mod tests {
         assert_eq!(bytes_to_reserve(2 * MEBIBYTE, 64 * MEBIBYTE), None);
         assert_eq!(bytes_to_reserve(64 * MEBIBYTE, 64 * MEBIBYTE), None);
         assert_eq!(bytes_to_reserve(0, 2 * MEBIBYTE), None);
+    }
+
+    #[test]
+    fn a_size_past_what_one_allocation_can_ask_is_still_missing() {
+        // On the web an allocation's size is 32 bits: the reserve is then
+        // refused, with its warning, not taken for unneeded.
+        assert_eq!(
+            bytes_to_reserve(8192 * MEBIBYTE, 2 * MEBIBYTE),
+            Some(8190 * MEBIBYTE)
+        );
     }
 
     #[test]
