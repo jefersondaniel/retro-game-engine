@@ -12,8 +12,8 @@
 
 use engine_core::{
     host::{begin_render_frame, RenderRun, RendererOutputContext},
-    ClearMode, ProjectionFit, RenderPrimitiveStats, RenderStats, Renderer, RendererBackendCaps,
-    UVec2,
+    ClearMode, FrameImage, ProjectionFit, RenderPrimitiveStats, RenderStats, Renderer,
+    RendererBackendCaps, UVec2,
 };
 use engine_gl::{
     DrawableFrameIndex, GlClearColor, LayerRunCache, RendererRunSource, SubmissionCommand,
@@ -34,6 +34,10 @@ enum FrameStart {
 }
 
 use crate::browser::CanvasOutputLimits;
+
+/// The target of repeated frames drawn while the scene goes straight to the
+/// canvas: their prewarm quads have no area, so one pixel is enough.
+const REPEAT_TARGET_SIZE: UVec2 = UVec2::ONE;
 
 mod buffers;
 mod color_target;
@@ -84,6 +88,13 @@ pub(crate) struct BrowserGl {
     /// logical render resolutions, and while frames are not cleared (ADR
     /// 0040, ADR 0049, ADR 0060).
     presenter: Option<present::LogicalPresenter>,
+    /// Where a repeated frame draws its prewarm quads while the scene goes
+    /// straight to the canvas (`render_straight`), made on first use.
+    repeat_target: Option<color_target::ColorTarget>,
+    /// The backing-store size the last frame drawn onto the canvas was drawn
+    /// at; `None` before the first and after a context loss. The browser keeps
+    /// showing that frame until the canvas is drawn on or resized.
+    canvas_frame_size: Option<UVec2>,
     /// Which submissions the GPU finished (ADR 0071).
     fences: fences::WebGlFences,
     /// The context engine-core's submission reports are for, and the serial
@@ -160,6 +171,8 @@ impl BrowserGl {
             texture_scratch: TextureResidencyScratch::new(),
             next_drawable_frame: 0,
             presenter: None,
+            repeat_target: None,
+            canvas_frame_size: None,
             fences,
             gpu_context: next_gpu_context(),
             submission_serial: 0,
@@ -282,15 +295,22 @@ impl BrowserGl {
             renderer.required_frame_image(),
             physical_output_size,
         );
+        let output_fit = viewport.fit_to_physical_output(physical_output_size);
         let result = match offscreen {
+            Some(image)
+                if draws_straight_to_canvas(image, output_fit, renderer.required_frame_image()) =>
+            {
+                self.render_straight(renderer, output_fit, repeat)
+            }
             Some(image) => self.render_offscreen(renderer, image, physical_output_size, repeat),
             None => {
                 if let Some(presenter) = &mut self.presenter {
                     presenter.forget_last_frame();
                 }
-                let fit = viewport.fit_to_physical_output(physical_output_size);
                 let start = FrameStart::Clear(renderer.clear_color().into());
-                self.render_inner(renderer, fit, start)
+                let result = self.render_inner(renderer, output_fit, start);
+                self.canvas_frame_size = Some(physical_output_size);
+                result
             }
         };
         self.finish_submission(renderer);
@@ -349,7 +369,61 @@ impl BrowserGl {
                 filter,
                 renderer.present_color(),
             );
+        self.canvas_frame_size = Some(physical_output_size);
         // The present pass changed bindings these caches track.
+        self.state.invalidate();
+        self.textures.invalidate_binding();
+        self.program.invalidate_attribute_cache();
+        result
+    }
+
+    /// Draw the scene straight onto the canvas, where the offscreen image
+    /// would only be copied 1:1 (`draws_straight_to_canvas`, ADR 0084).
+    ///
+    /// The canvas is then what holds the last frame (ADR 0075): Blink marks it
+    /// changed only on a clear or a draw while no framebuffer is bound, and
+    /// keeps showing the last frame until then. So a repeated frame leaves it
+    /// alone while it was last drawn at this size, and draws its prewarm
+    /// quads, which draw nothing but get their textures uploaded, into a 1x1
+    /// target. A canvas resized or never drawn on holds no frame, and the
+    /// frame is drawn as usual, as ADR 0075 says for an image just made.
+    fn render_straight(
+        &mut self,
+        renderer: &mut Renderer,
+        output_fit: ProjectionFit,
+        repeat: bool,
+    ) -> anyhow::Result<RenderStats> {
+        let store = output_fit.physical_output_size;
+        if !canvas_shows_frame_again(repeat, self.canvas_frame_size, store) {
+            if let Some(presenter) = &mut self.presenter {
+                presenter.forget_last_frame();
+            }
+            let start = FrameStart::Clear(renderer.clear_color().into());
+            let result = self.render_inner(renderer, output_fit, start);
+            self.canvas_frame_size = Some(store);
+            return result;
+        }
+        if self.repeat_target.is_none() {
+            self.repeat_target = Some(color_target::ColorTarget::new(
+                &self.context.gl,
+                REPEAT_TARGET_SIZE,
+            )?);
+        }
+        self.repeat_target
+            .as_ref()
+            .expect("repeat target created above")
+            .bind(&self.context.gl);
+        self.textures.invalidate_binding();
+        self.state.invalidate();
+        // The same fit as the frames drawn on the canvas, so text keeps its
+        // output scale; the viewport is larger than the target, which only
+        // clips, and the quads have no area.
+        let result = self.render_inner(renderer, output_fit, FrameStart::Repeat);
+        self.program.unbind_attributes(&self.context.gl);
+        // Every path ends a frame with the canvas bound.
+        self.context
+            .gl
+            .bind_framebuffer(web_sys::WebGlRenderingContext::FRAMEBUFFER, None);
         self.state.invalidate();
         self.textures.invalidate_binding();
         self.program.invalidate_attribute_cache();
@@ -510,6 +584,9 @@ impl BrowserGl {
         if let Some(presenter) = self.presenter.take() {
             presenter.delete_with_current_context(&self.context.gl);
         }
+        if let Some(target) = self.repeat_target.take() {
+            target.delete(&self.context.gl);
+        }
         self.textures
             .delete_all_with_current_context(&self.context.gl);
         self.texture_residency
@@ -547,6 +624,8 @@ impl BrowserGl {
     fn abandon_gpu_objects(&mut self) {
         // Lost with the context; dropping releases the JS references only.
         self.presenter = None;
+        self.repeat_target = None;
+        self.canvas_frame_size = None;
         self.fences.forget_all();
         self.gpu_context = next_gpu_context();
         self.textures.forget_all_after_context_loss();
@@ -756,6 +835,28 @@ fn submit_commands(
     outcome
 }
 
+/// Whether the offscreen pass would only copy the image 1:1 onto the canvas:
+/// the image is the size the frame covers there, and no frame needs it kept
+/// (`ClearMode::Never`, a present color, `FrameImage::Kept`). Then the scene
+/// is drawn straight onto the canvas, with the same projection. The canvas's
+/// store is capped at the logical size under the logical render resolutions
+/// (`browser/output_cap.rs`), which makes this the usual case there.
+fn draws_straight_to_canvas(
+    image: ProjectionFit,
+    output_fit: ProjectionFit,
+    frame_image: FrameImage,
+) -> bool {
+    frame_image == FrameImage::WhenNeeded
+        && image.physical_output_size == output_fit.content_size_physical
+}
+
+/// Whether a frame drawn straight to the canvas leaves it alone: a repeated
+/// frame, while the canvas still shows the last frame (drawn at this store
+/// size, since a resize empties it).
+fn canvas_shows_frame_again(repeat: bool, canvas_frame_size: Option<UVec2>, store: UVec2) -> bool {
+    repeat && canvas_frame_size == Some(store)
+}
+
 fn map_render_stats(
     batch_stats: engine_gl::BatchStats,
     outcome: &SubmitOutcome,
@@ -788,7 +889,48 @@ fn map_render_stats(
 #[cfg(test)]
 mod tests {
     use super::context::query_webgl_limits;
-    use super::{map_render_stats, SubmitOutcome};
+    use super::{
+        canvas_shows_frame_again, draws_straight_to_canvas, map_render_stats, SubmitOutcome,
+    };
+    use engine_core::{uvec2, FrameImage, Projection, RenderResolution, UVec2, ViewportConfig};
+
+    fn straight(output: UVec2, frame_image: FrameImage) -> bool {
+        let viewport = ViewportConfig {
+            size: uvec2(1280, 720),
+            projection: Projection::Letterbox,
+        };
+        let image = viewport
+            .offscreen_fit(RenderResolution::LogicalCapped, frame_image, output)
+            .expect("the logical render resolutions always have an image");
+        draws_straight_to_canvas(image, viewport.fit_to_physical_output(output), frame_image)
+    }
+
+    #[test]
+    fn a_store_at_the_logical_size_is_drawn_straight() {
+        assert!(straight(uvec2(1477, 720), FrameImage::WhenNeeded));
+        // Smaller than the logical size: the image is the content's size.
+        assert!(straight(uvec2(960, 457), FrameImage::WhenNeeded));
+    }
+
+    #[test]
+    fn a_repeated_frame_leaves_the_canvas_alone_only_while_it_shows_the_last_frame() {
+        let store = uvec2(1477, 720);
+        assert!(canvas_shows_frame_again(true, Some(store), store));
+        assert!(!canvas_shows_frame_again(false, Some(store), store));
+        // Resized since, or never drawn on (or lost): it holds no frame.
+        assert!(!canvas_shows_frame_again(
+            true,
+            Some(uvec2(1280, 720)),
+            store
+        ));
+        assert!(!canvas_shows_frame_again(true, None, store));
+    }
+
+    #[test]
+    fn a_larger_store_or_a_kept_image_goes_through_the_offscreen_pass() {
+        assert!(!straight(uvec2(1920, 936), FrameImage::WhenNeeded));
+        assert!(!straight(uvec2(1477, 720), FrameImage::Kept));
+    }
 
     #[test]
     fn render_source_does_not_use_allocating_transitional_hot_path_helpers() {
