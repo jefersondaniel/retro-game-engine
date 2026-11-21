@@ -308,7 +308,8 @@ impl BrowserGl {
                 })
             }),
         };
-        let result = match (offscreen, choose_frame_path(situation)) {
+        let path = choose_frame_path(situation);
+        let result = match (offscreen, path) {
             (Some(_), FramePath::KeepCanvas) => self.repeat_over_canvas(renderer, output_fit),
             (Some(_), FramePath::Straight) => self.render_straight(renderer, output_fit),
             (Some(image), FramePath::Offscreen) => {
@@ -325,6 +326,15 @@ impl BrowserGl {
             }
         };
         self.finish_submission(renderer);
+        if offscreen.is_some() && path == FramePath::KeepCanvas {
+            // Nothing presents a frame that leaves the canvas alone, so
+            // nothing sends its commands on: its uploads and the fence just
+            // inserted (ADR 0071) would wait in the command buffer. Chromium's
+            // `flush` sends them without waiting for the GPU process and
+            // doesn't mark the canvas changed (`WebGLRenderingContextBase::flush`
+            // at 108.0.5359.128).
+            self.context.gl.flush();
+        }
         self.clear_frame_scratch();
         if let Ok(stats) = &result {
             renderer.record_render(stats);
