@@ -300,6 +300,7 @@ impl<G: Game> WasmRuntime<G> {
         self.input_collector.apply_rumble(&mut self.rumble);
         self.storage_driver.pump(&mut self.storage, dt);
         self.input_collector.set_viewport(self.renderer.viewport());
+        let output_snapshot = self.follow_renderer_output_after_game_frame(output_snapshot);
 
         let rendered = self
             .gl
@@ -441,6 +442,48 @@ impl<G: Game> WasmRuntime<G> {
     }
 
     fn prepare_output_for_frame(&mut self) -> CanvasOutputSnapshot {
+        self.follow_renderer_output();
+        let update = self
+            .output_state
+            .borrow_mut()
+            .prepare_for_frame(&self.canvas);
+        if let Some(transition) = update.clamp_transition {
+            self.log_output_clamp_transition(transition);
+        }
+        // The browser may make the canvas's layer again at a new size or
+        // ratio although the store kept its size (ADR 0084).
+        if update.presentation_size_changed || update.dpr_changed {
+            self.gl.forget_canvas_frame();
+        }
+        self.input_collector.set_output_snapshot(update.snapshot);
+        update.snapshot
+    }
+
+    /// After `Game::frame`, which may have changed the render resolution,
+    /// the viewport or the present filter: a store capped for the old ones is
+    /// resized before this frame is rendered, and pointer mapping gets the new
+    /// one with the new viewport. Two comparisons when nothing changed.
+    fn follow_renderer_output_after_game_frame(
+        &mut self,
+        snapshot: CanvasOutputSnapshot,
+    ) -> CanvasOutputSnapshot {
+        self.follow_renderer_output();
+        let resized = self
+            .output_state
+            .borrow_mut()
+            .apply_changed_backing_store(&self.canvas);
+        match resized {
+            Some(snapshot) => {
+                self.input_collector.set_output_snapshot(snapshot);
+                snapshot
+            }
+            None => snapshot,
+        }
+    }
+
+    /// Cap the store and set `image-rendering` for the renderer's render
+    /// resolution, viewport and present filter.
+    fn follow_renderer_output(&mut self) {
         // A frame made at the logical size needs no larger store: the
         // compositor scales it onto the page (`output_cap.rs`, ADR 0084).
         let cap = LogicalOutputCap::for_frame(
@@ -456,20 +499,6 @@ impl<G: Game> WasmRuntime<G> {
             }
             self.gl.forget_canvas_frame();
         }
-        let update = self
-            .output_state
-            .borrow_mut()
-            .prepare_for_frame(&self.canvas);
-        if let Some(transition) = update.clamp_transition {
-            self.log_output_clamp_transition(transition);
-        }
-        // The browser may make the canvas's layer again at a new size or
-        // ratio although the store kept its size (ADR 0084).
-        if update.presentation_size_changed || update.dpr_changed {
-            self.gl.forget_canvas_frame();
-        }
-        self.input_collector.set_output_snapshot(update.snapshot);
-        update.snapshot
     }
 
     fn log_output_clamp_transition(&self, transition: CanvasOutputClampTransition) {

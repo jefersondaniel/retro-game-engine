@@ -206,6 +206,21 @@ impl CanvasOutputState {
         update
     }
 
+    /// Resize the store now if its size changed since `prepare_for_frame`
+    /// (a cap set after the game's frame), giving the new snapshot.
+    pub(crate) fn apply_changed_backing_store(
+        &mut self,
+        canvas: &HtmlCanvasElement,
+    ) -> Option<CanvasOutputSnapshot> {
+        if !self.backing_store_dirty {
+            return None;
+        }
+        self.apply_backing_store(canvas);
+        self.backing_store_dirty = false;
+        self.diagnostics.backing_store_changes += 1;
+        Some(self.snapshot())
+    }
+
     pub(crate) fn snapshot_for_pointer(
         &mut self,
         canvas: &HtmlCanvasElement,
@@ -593,6 +608,31 @@ mod tests {
         moved.origin_presentation = vec2(10.0, 20.0);
         observe(&mut state, moved);
         assert!(!state.take_presentation_size_changed());
+    }
+
+    #[test]
+    fn a_cap_set_after_the_frame_began_changes_the_store_at_once() {
+        use engine_core::{Projection, RenderResolution, ViewportConfig};
+        let mut state = CanvasOutputState::new(
+            uvec2(1920, 1080),
+            CanvasOutputLimits::with_max_size(uvec2(4096, 4096)),
+        );
+        state.backing_store_dirty = false;
+        let viewport = ViewportConfig {
+            size: uvec2(1280, 720),
+            projection: Projection::Letterbox,
+        };
+        state.set_logical_cap(LogicalOutputCap::for_frame(
+            RenderResolution::LogicalCapped,
+            viewport,
+        ));
+        assert_eq!(state.snapshot().physical_output_size, uvec2(1280, 720));
+        assert!(state.backing_store_dirty);
+        // Back to `Output`: the store follows the page again.
+        state.backing_store_dirty = false;
+        state.set_logical_cap(None);
+        assert_eq!(state.snapshot().physical_output_size, uvec2(1920, 1080));
+        assert!(state.backing_store_dirty);
     }
 
     #[test]
