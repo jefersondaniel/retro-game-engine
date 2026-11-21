@@ -81,6 +81,9 @@ pub(crate) struct CanvasOutputUpdate {
     pub snapshot: CanvasOutputSnapshot,
     pub backing_store_changed: bool,
     pub dpr_changed: bool,
+    /// The canvas's size on the page changed (not only its position) since
+    /// the last frame; set by `prepare_for_frame` only.
+    pub presentation_size_changed: bool,
     pub clamp_transition: Option<CanvasOutputClampTransition>,
 }
 
@@ -107,6 +110,9 @@ pub(crate) struct CanvasOutputState {
     suppressed_clamp_transitions: u32,
     layout_dirty: bool,
     backing_store_dirty: bool,
+    /// The presentation size changed since the last frame took it: pointer
+    /// events observe the layout too, so it is kept until a frame does.
+    presentation_size_changed: bool,
     diagnostics: CanvasOutputDiagnostics,
 }
 
@@ -132,6 +138,7 @@ impl CanvasOutputState {
             suppressed_clamp_transitions: 0,
             layout_dirty: true,
             backing_store_dirty: true,
+            presentation_size_changed: false,
             diagnostics: CanvasOutputDiagnostics::default(),
         }
     }
@@ -195,6 +202,7 @@ impl CanvasOutputState {
             self.backing_store_dirty = false;
         }
         update.clamp_transition = self.take_clamp_transition();
+        update.presentation_size_changed = self.take_presentation_size_changed();
         update
     }
 
@@ -238,6 +246,8 @@ impl CanvasOutputState {
     fn prepare_observed_output(&mut self, metrics: CanvasOutputMetrics) -> CanvasOutputUpdate {
         let previous_backing_store = self.physical_output_size;
         let rect_changed = metrics.presentation_rect != self.presentation_rect;
+        self.presentation_size_changed |=
+            metrics.presentation_rect.size_presentation != self.presentation_rect.size_presentation;
         if rect_changed {
             self.presentation_rect = metrics.presentation_rect;
         }
@@ -262,6 +272,7 @@ impl CanvasOutputState {
             snapshot: self.snapshot(),
             backing_store_changed,
             dpr_changed,
+            presentation_size_changed: false,
             clamp_transition: None,
         }
     }
@@ -319,6 +330,10 @@ impl CanvasOutputState {
         if changed {
             self.diagnostics.backing_store_mutations += 1;
         }
+    }
+
+    fn take_presentation_size_changed(&mut self) -> bool {
+        std::mem::take(&mut self.presentation_size_changed)
     }
 
     fn take_clamp_transition(&mut self) -> Option<CanvasOutputClampTransition> {
@@ -554,6 +569,30 @@ mod tests {
             origin_presentation: Vec2::ZERO,
             size_presentation: vec2(width, height),
         }
+    }
+
+    #[test]
+    fn a_size_change_seen_by_a_pointer_event_is_kept_for_the_next_frame() {
+        let mut state = CanvasOutputState::new(
+            uvec2(640, 360),
+            CanvasOutputLimits::with_max_size(uvec2(4096, 4096)),
+        );
+        let observe = |state: &mut CanvasOutputState, presentation_rect| {
+            state.prepare_observed_output(CanvasOutputMetrics {
+                presentation_rect,
+                observed_dpr: 1.0,
+            });
+        };
+        // A pointer event observes the new size first, then the frame does.
+        observe(&mut state, rect(800.0, 450.0));
+        observe(&mut state, rect(800.0, 450.0));
+        assert!(state.take_presentation_size_changed());
+        assert!(!state.take_presentation_size_changed());
+        // A move alone is not a size change.
+        let mut moved = rect(800.0, 450.0);
+        moved.origin_presentation = vec2(10.0, 20.0);
+        observe(&mut state, moved);
+        assert!(!state.take_presentation_size_changed());
     }
 
     #[test]

@@ -243,6 +243,11 @@ impl<G: Game> WasmRuntime<G> {
 
         self.diagnostics.begin_frame();
         let dt = self.frame_clock.advance(timestamp_ms);
+        if self.frame_clock.resumed() {
+            // A browser may drop a hidden page's canvas without losing the
+            // context; the next frame is drawn even if it is a repeat.
+            self.gl.forget_canvas_frame();
+        }
         self.host_effects.clear();
         if !self.start_game_when_storage_loaded()? {
             return Ok(());
@@ -449,6 +454,7 @@ impl<G: Game> WasmRuntime<G> {
                 Ok(()) => self.canvas_image_rendering = rendering,
                 Err(error) => self.diagnostics.canvas_image_rendering_failed(&error),
             }
+            self.gl.forget_canvas_frame();
         }
         let update = self
             .output_state
@@ -456,6 +462,11 @@ impl<G: Game> WasmRuntime<G> {
             .prepare_for_frame(&self.canvas);
         if let Some(transition) = update.clamp_transition {
             self.log_output_clamp_transition(transition);
+        }
+        // The browser may make the canvas's layer again at a new size or
+        // ratio although the store kept its size (ADR 0084).
+        if update.presentation_size_changed || update.dpr_changed {
+            self.gl.forget_canvas_frame();
         }
         self.input_collector.set_output_snapshot(update.snapshot);
         update.snapshot

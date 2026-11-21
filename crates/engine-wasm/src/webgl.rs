@@ -468,6 +468,13 @@ impl BrowserGl {
         self.canvas_frame_size = (drawn && as_drawn).then_some(store);
     }
 
+    /// The canvas may no longer show the last frame (the page was hidden,
+    /// its size or ratio changed, or the canvas's `image-rendering` did):
+    /// the next frame is drawn even if it is a repeat.
+    pub(crate) fn forget_canvas_frame(&mut self) {
+        self.canvas_frame_size = None;
+    }
+
     fn skip_unavailable_surface(&mut self) -> RenderStats {
         self.submission_planner
             .skip_surface_unavailable(&mut self.submission_scratch);
