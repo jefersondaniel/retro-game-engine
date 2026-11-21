@@ -14,6 +14,7 @@ use wasm_bindgen::prelude::Closure;
 use wasm_bindgen::JsCast;
 use web_sys::{Event, EventTarget, HtmlCanvasElement, ResizeObserver};
 
+use super::output_cap::LogicalOutputCap;
 use super::set_canvas_presentation_size;
 
 pub(crate) const DEFAULT_MAX_CANVAS_PIXELS: u32 = 16_777_216;
@@ -97,6 +98,9 @@ pub(crate) struct CanvasOutputState {
     requested_physical_output_size: UVec2,
     physical_output_size: UVec2,
     limits: CanvasOutputLimits,
+    /// The logical viewport the store is capped for, while the frame is made
+    /// at the logical size (`output_cap.rs`).
+    logical_cap: Option<LogicalOutputCap>,
     current_clamp_reason: Option<CanvasOutputClampReason>,
     reported_clamp_reason: Option<CanvasOutputClampReason>,
     clamp_transition_cooldown: u8,
@@ -121,6 +125,7 @@ impl CanvasOutputState {
             requested_physical_output_size,
             physical_output_size: clamp.size,
             limits,
+            logical_cap: None,
             current_clamp_reason: clamp.reason,
             reported_clamp_reason: None,
             clamp_transition_cooldown: 0,
@@ -154,6 +159,15 @@ impl CanvasOutputState {
             return;
         }
         self.limits = limits;
+        self.update_physical_output_size();
+    }
+
+    /// Cap the store for `cap`'s logical viewport, or stop capping it.
+    pub(crate) fn set_logical_cap(&mut self, cap: Option<LogicalOutputCap>) {
+        if cap == self.logical_cap {
+            return;
+        }
+        self.logical_cap = cap;
         self.update_physical_output_size();
     }
 
@@ -274,7 +288,11 @@ impl CanvasOutputState {
     fn update_physical_output_size(&mut self) {
         self.requested_physical_output_size =
             desired_physical_size(self.presentation_rect, self.observed_dpr);
-        let clamp = clamp_physical_size(self.requested_physical_output_size, self.limits);
+        let capped = match self.logical_cap {
+            Some(cap) => cap.limit(self.requested_physical_output_size),
+            None => self.requested_physical_output_size,
+        };
+        let clamp = clamp_physical_size(capped, self.limits);
         if clamp.reason.is_some() {
             self.diagnostics.clamped_sizes += 1;
         }

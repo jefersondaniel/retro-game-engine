@@ -31,8 +31,9 @@ use wasm_bindgen::prelude::Closure;
 use crate::audio::WebAudioBackend;
 use crate::browser::{
     canvas, install_canvas_output_listeners, normalize_size, request_animation_frame,
-    set_document_title, CanvasFullscreen, CanvasOutputClampReason, CanvasOutputClampTransition,
-    CanvasOutputListeners, CanvasOutputSnapshot, CanvasOutputState, ScreenWakeLock, UserGestures,
+    set_canvas_image_rendering, set_document_title, CanvasFullscreen, CanvasImageRendering,
+    CanvasOutputClampReason, CanvasOutputClampTransition, CanvasOutputListeners,
+    CanvasOutputSnapshot, CanvasOutputState, LogicalOutputCap, ScreenWakeLock, UserGestures,
 };
 use crate::diagnostics::Diagnostics;
 use crate::input::BrowserInput;
@@ -160,6 +161,7 @@ pub(crate) fn run<G: Game>() -> anyhow::Result<()> {
         _output_listeners: output_listeners,
         _lifecycle_listeners: lifecycle_listeners,
         presentation_size: size,
+        canvas_image_rendering: CanvasImageRendering::PageDefault,
         frame: 0,
         frame_clock,
         asset_path_case: config.asset_path_case,
@@ -221,6 +223,9 @@ struct WasmRuntime<G: Game> {
     _output_listeners: CanvasOutputListeners,
     _lifecycle_listeners: LifecycleListeners,
     presentation_size: UVec2,
+    /// The canvas's `image-rendering` as last set (`PageDefault` at first:
+    /// the engine has set nothing).
+    canvas_image_rendering: CanvasImageRendering,
     frame: u64,
     frame_clock: FrameClock,
     asset_path_case: engine_core::AssetPathCase,
@@ -431,6 +436,20 @@ impl<G: Game> WasmRuntime<G> {
     }
 
     fn prepare_output_for_frame(&mut self) -> CanvasOutputSnapshot {
+        // A frame made at the logical size needs no larger store: the
+        // compositor scales it onto the page (`output_cap.rs`, ADR 0084).
+        let cap = LogicalOutputCap::for_frame(
+            self.renderer.render_resolution(),
+            self.renderer.viewport(),
+        );
+        self.output_state.borrow_mut().set_logical_cap(cap);
+        let rendering = CanvasImageRendering::for_frame(cap, self.renderer.present_filter());
+        if rendering != self.canvas_image_rendering {
+            match set_canvas_image_rendering(&self.canvas, rendering) {
+                Ok(()) => self.canvas_image_rendering = rendering,
+                Err(error) => self.diagnostics.canvas_image_rendering_failed(&error),
+            }
+        }
         let update = self
             .output_state
             .borrow_mut()

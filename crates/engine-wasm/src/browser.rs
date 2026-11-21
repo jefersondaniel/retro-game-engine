@@ -13,6 +13,7 @@ mod fullscreen;
 mod gesture;
 mod listener;
 mod output;
+mod output_cap;
 mod television;
 mod wake_lock;
 pub(crate) use fullscreen::CanvasFullscreen;
@@ -24,6 +25,7 @@ pub(crate) use output::{
     install_canvas_output_listeners, CanvasOutputClampReason, CanvasOutputClampTransition,
     CanvasOutputLimits, CanvasOutputListeners, CanvasOutputSnapshot, CanvasOutputState,
 };
+pub(crate) use output_cap::{CanvasImageRendering, LogicalOutputCap};
 
 pub(crate) fn request_animation_frame(callback: &Closure<dyn FnMut(f64)>) -> anyhow::Result<i32> {
     let window = web_sys::window().ok_or_else(|| anyhow::anyhow!("window is unavailable"))?;
@@ -86,6 +88,24 @@ pub(crate) fn set_canvas_presentation_size(
         .set_property("height", &format!("{}px", size.y))
         .map_err(|error| js_error("failed to set canvas CSS height", error))?;
     Ok(())
+}
+
+/// Give the canvas the CSS `image-rendering` the compositor scales its
+/// backing store with, or remove the engine's so the page's own applies.
+pub(crate) fn set_canvas_image_rendering(
+    canvas: &HtmlCanvasElement,
+    rendering: CanvasImageRendering,
+) -> anyhow::Result<()> {
+    let style = canvas.style();
+    match rendering.css_value() {
+        Some(value) => style
+            .set_property("image-rendering", value)
+            .map_err(|error| js_error("failed to set the canvas's image-rendering", error)),
+        None => style
+            .remove_property("image-rendering")
+            .map(drop)
+            .map_err(|error| js_error("failed to remove the canvas's image-rendering", error)),
+    }
 }
 
 pub(crate) fn normalize_size(size: UVec2) -> UVec2 {
