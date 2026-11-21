@@ -12,8 +12,12 @@
 //! call is cheap.
 //!
 //! An unchecked call that failed leaves its error flag set, and the next check
-//! reads it. A check can't tell its own allocation's error from one left
-//! earlier, so it judges by kind ([`classify_allocation_error`]):
+//! reads it. GL keeps one flag per kind of error and `getError` gives one of
+//! them a call, in an order of its own, so a check reads until none is left:
+//! an earlier call's `INVALID_OPERATION` must not hide this allocation's
+//! `OUT_OF_MEMORY`. With no error, the usual case, that is one call. A check
+//! can't tell its own allocation's error from one left earlier, so it judges
+//! by kind ([`check_allocation`]):
 //!
 //! - `OUT_OF_MEMORY`: the allocation failed, whoever set the flag. The GPU is
 //!   out of memory either way; the texture is deleted, the frame fails, and the
@@ -80,15 +84,29 @@ pub(super) enum AllocationCheck {
     Failed(GlErrorCode),
 }
 
-/// Judge the error `getError` returned right after a storage allocation.
-pub(super) fn classify_allocation_error(error: u32) -> AllocationCheck {
-    match error {
-        WebGlRenderingContext::NO_ERROR => AllocationCheck::Allocated,
-        WebGlRenderingContext::OUT_OF_MEMORY | WebGlRenderingContext::CONTEXT_LOST_WEBGL => {
-            AllocationCheck::Failed(GlErrorCode::new(error))
+/// The kinds of error WebGL has, so the most flags one check can find set:
+/// `INVALID_ENUM`, `INVALID_VALUE`, `INVALID_OPERATION`,
+/// `INVALID_FRAMEBUFFER_OPERATION`, `OUT_OF_MEMORY` and `CONTEXT_LOST_WEBGL`.
+const GL_ERROR_KINDS: usize = 6;
+
+/// Judge the error flags right after a storage allocation. `next_error` is
+/// `getError`: it is asked until it has no error left or one fails the
+/// allocation. Of several earlier errors the last one read is kept.
+pub(super) fn check_allocation(mut next_error: impl FnMut() -> u32) -> AllocationCheck {
+    let mut check = AllocationCheck::Allocated;
+    for _ in 0..GL_ERROR_KINDS {
+        match next_error() {
+            WebGlRenderingContext::NO_ERROR => break,
+            error @ (WebGlRenderingContext::OUT_OF_MEMORY
+            | WebGlRenderingContext::CONTEXT_LOST_WEBGL) => {
+                return AllocationCheck::Failed(GlErrorCode::new(error));
+            }
+            earlier => {
+                check = AllocationCheck::AllocatedAfterEarlierError(GlErrorCode::new(earlier));
+            }
         }
-        other => AllocationCheck::AllocatedAfterEarlierError(GlErrorCode::new(other)),
     }
+    check
 }
 
 #[cfg(test)]
@@ -115,6 +133,25 @@ mod tests {
         assert!(result.is_ok());
     }
 
+    /// A `getError` that gives `errors` one a call, then `NO_ERROR`, and
+    /// counts its calls.
+    fn check(errors: &[u32]) -> (AllocationCheck, usize) {
+        let mut calls = 0;
+        let check = check_allocation(|| {
+            calls += 1;
+            errors
+                .get(calls - 1)
+                .copied()
+                .unwrap_or(WebGlRenderingContext::NO_ERROR)
+        });
+        (check, calls)
+    }
+
+    #[test]
+    fn no_error_takes_one_call() {
+        assert_eq!(check(&[]), (AllocationCheck::Allocated, 1));
+    }
+
     #[test]
     fn out_of_memory_and_a_lost_context_fail_the_allocation() {
         for error in [
@@ -122,7 +159,7 @@ mod tests {
             WebGlRenderingContext::CONTEXT_LOST_WEBGL,
         ] {
             assert_eq!(
-                classify_allocation_error(error),
+                check(&[error]).0,
                 AllocationCheck::Failed(GlErrorCode::new(error))
             );
         }
@@ -137,14 +174,31 @@ mod tests {
             WebGlRenderingContext::INVALID_FRAMEBUFFER_OPERATION,
         ] {
             assert_eq!(
-                classify_allocation_error(error),
-                AllocationCheck::AllocatedAfterEarlierError(GlErrorCode::new(error))
+                check(&[error]),
+                (
+                    AllocationCheck::AllocatedAfterEarlierError(GlErrorCode::new(error)),
+                    2
+                )
             );
         }
+    }
+
+    #[test]
+    fn an_earlier_error_does_not_hide_an_allocation_that_failed() {
         assert_eq!(
-            classify_allocation_error(WebGlRenderingContext::NO_ERROR),
-            AllocationCheck::Allocated
+            check(&[
+                WebGlRenderingContext::INVALID_OPERATION,
+                WebGlRenderingContext::OUT_OF_MEMORY
+            ])
+            .0,
+            AllocationCheck::Failed(GlErrorCode::new(WebGlRenderingContext::OUT_OF_MEMORY))
         );
+    }
+
+    #[test]
+    fn a_check_stops_asking_after_every_kind_of_error() {
+        let endless = [WebGlRenderingContext::INVALID_VALUE; 2 * GL_ERROR_KINDS];
+        assert_eq!(check(&endless).1, GL_ERROR_KINDS);
     }
 
     #[test]

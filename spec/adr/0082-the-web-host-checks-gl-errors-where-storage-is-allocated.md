@@ -27,8 +27,10 @@ Godot's GLES3 renderer makes no `glGetError` call after its uploads
   storage is allocated (first upload, a whole re-upload). Buffer actions,
   region uploads into an existing texture (`texSubImage2D`), draws and state
   changes are not checked.
-- A check can't tell its own error from one an earlier, unchecked call left,
-  so it judges by kind: `OUT_OF_MEMORY` fails the allocation whoever set it
+- A check reads `getError` until no error is left, since GL keeps one flag
+  per kind and gives one a call: with no error that is one call. It can't
+  tell its own error from one an earlier, unchecked call left, so it judges
+  by kind: `OUT_OF_MEMORY` fails the allocation whoever set it
   (the texture is deleted and the frame fails, as before); `CONTEXT_LOST_WEBGL`
   fails it and the loss path takes over; any other error is taken for an
   earlier call's, since the allocation's own arguments are valid by

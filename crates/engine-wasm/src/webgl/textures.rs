@@ -28,7 +28,7 @@ use engine_gl::{
 };
 use web_sys::{WebGlRenderingContext, WebGlTexture};
 
-use super::upload::{classify_allocation_error, AllocationCheck, GlErrorCode};
+use super::upload::{check_allocation, AllocationCheck, GlErrorCode};
 use crate::browser::js_error;
 
 #[derive(Default)]
@@ -342,7 +342,7 @@ fn upload_texture(
     )
     .map_err(|error| js_error("failed to upload texture", error))?;
     // The one check the web host makes: storage is allocated here.
-    match classify_allocation_error(gl.get_error()) {
+    match check_allocation(|| gl.get_error()) {
         AllocationCheck::Allocated => Ok(None),
         AllocationCheck::AllocatedAfterEarlierError(earlier) => Ok(Some(earlier)),
         AllocationCheck::Failed(error) => {
