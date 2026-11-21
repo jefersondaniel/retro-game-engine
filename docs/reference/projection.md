@@ -43,6 +43,11 @@ logical pixel gets the same number of screen pixels.
 what the output shows, so a screen smaller than the logical size sets its size.
 `PresentFilter` (`GameConfig::present_filter`,
 `Renderer::set_present_filter`) chooses nearest or linear scaling of the image.
+In a browser, under `Letterbox` and `Stretch`, the canvas's backing store is
+kept at about the logical size and the browser scales it onto the page, with
+the canvas's `image-rendering` set from the filter (`pixelated` or `auto`);
+a cleared frame that the image would only copy 1:1 is drawn straight onto the
+canvas.
 
 <!-- BEGIN COMPILED: reference-render-resolution -->
 
@@ -69,16 +74,19 @@ pub fn set_pixel_perfect(ctx: &mut FrameContext<'_>, pixel_perfect: bool) {
 `ClearMode::Never` (`Renderer::set_clear_mode`) draws each frame over the one
 before, for trails or pictures painted over several frames. Screens keep
 nothing between frames, so those frames go into the offscreen image, which
-the engine keeps. `Logical` and `LogicalCapped` have it anyway; `Output` and
-libretro use one while clearing stops, starting from the clear color, and
-copy it to the screen each frame. `FrameImage::Kept`
+the engine keeps. `Logical` and `LogicalCapped` have it anyway, except that
+in a browser a cleared frame the image would only copy 1:1 goes straight to
+the canvas; `Output` and libretro use one while clearing stops, starting from
+the clear color, and copy it to the screen each frame. `FrameImage::Kept`
 (`Renderer::set_frame_image`) puts cleared frames in it too, so the first
 `Never` frame draws over the frame before on every host.
 `Renderer::repeat_frame` shows the last frame again instead of drawing it,
 under either clear mode: for frames in which a game changed nothing, and for
 frames it isn't ready to show yet. Only an image that holds the last frame
 can show it again, so on `Output` and libretro a cleared frame is drawn as
-usual unless `FrameImage::Kept` is set.
+usual unless `FrameImage::Kept` is set. In a browser, a frame that went
+straight to the canvas is shown again by the canvas itself, while its size
+stays the same.
 
 <!-- API: engine::ClearMode -->
 

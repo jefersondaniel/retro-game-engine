@@ -125,3 +125,4 @@ that hold the full history.
 | [0081](0081-games-can-be-fullscreen-on-televisions.md) | A game can be fullscreen on televisions | Accepted |
 | [0082](0082-the-web-host-checks-gl-errors-where-storage-is-allocated.md) | The web host checks GL errors only where texture storage is allocated | Accepted |
 | [0083](0083-games-reserve-their-webassembly-memory-at-startup.md) | A game can reserve its WebAssembly memory at startup | Accepted |
+| [0084](0084-the-web-host-lets-the-compositor-scale-a-logical-frame.md) | The web host lets the compositor scale a frame made at the logical size | Accepted |
