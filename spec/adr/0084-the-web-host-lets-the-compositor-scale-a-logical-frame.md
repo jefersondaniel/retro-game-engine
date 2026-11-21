@@ -39,11 +39,23 @@ with `image-rendering: pixelated`).
   drawn straight onto the canvas with the same projection, without the image.
 - On that path the canvas holds the last frame for `Renderer::repeat_frame`:
   Chromium keeps showing a WebGL canvas until it is cleared or drawn on while
-  no framebuffer is bound (`MarkContextChanged`, read at 108.0.5359.128). A
-  repeated frame leaves it alone while it was last drawn at the same store
-  size and draws its prewarm quads into a 1x1 target; a canvas resized, or
-  not drawn on since its context was made, holds no frame, and the frame is
-  drawn as usual, as 0075 says of an image just made.
+  no framebuffer is bound (`MarkContextChanged`, read at 108.0.5359.128). It
+  holds it only when it got the frame as drawn (under the identity present
+  color, without an error, on a store of some size), and forgets it when its
+  store is resized, its context is made again or reset, the page was hidden
+  or left, its size on the page or the device pixel ratio changes, or its
+  `image-rendering` changes.
+- A repeated frame shows the last frame from the canvas where the frame would
+  go straight to it; else from the image, through the present pass (after a
+  present color, the image as drawn, as 0060 promises); else from the canvas,
+  where the image is needed now but was not kept. A frame that leaves the
+  canvas alone draws its prewarm quads into a 1x1 target and ends with a
+  `flush`, which in Chromium neither marks the canvas changed nor waits for
+  the GPU process, so uploads and the fences of 0071 go on. With nothing
+  holding the frame it is drawn as usual, as 0075 says of an image just made.
+- The cap and `image-rendering` follow the render resolution, viewport and
+  present filter before and after `Game::frame`, so a change made in a frame
+  is rendered on a store made for it.
 
 ## Consequences
 
@@ -62,7 +74,11 @@ with `image-rendering: pixelated`).
   rect and the store together.
 - A game that switches to `ClearMode::Never` or a present color after cleared
   frames on the direct path starts from the clear color, not from the frame
-  before (0060). A game that must draw over it sets `FrameImage::Kept` first.
-- Not checked: Firefox's and Safari's sources on the repeated frame, and
-  whether a browser drops a canvas's shown frame on its own (a hidden page, a
-  GPU process restart) while frames are repeated.
+  before (0060). If it asks that on a repeated frame, the canvas keeps the
+  last frame without the change until the repeats end, where a native host
+  shows the kept image with it at once. A game that must draw over the frame
+  before, or tint it while repeating, sets `FrameImage::Kept` first.
+- Not checked: Firefox's and Safari's sources on the repeated frame. What
+  forgets the canvas's frame covers the cases where a browser may drop it
+  (a hidden page, a new layer at another size or ratio); no run saw one
+  dropped, and a GPU process restart without a context loss is not covered.
