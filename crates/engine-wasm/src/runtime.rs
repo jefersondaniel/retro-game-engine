@@ -288,9 +288,13 @@ impl<G: Game> WasmRuntime<G> {
         self.storage_driver.pump(&mut self.storage, dt);
         self.input_collector.set_viewport(self.renderer.viewport());
 
-        self.render_stats = self
+        let rendered = self
             .gl
-            .render(&mut self.renderer, output_snapshot.physical_output_size)?;
+            .render(&mut self.renderer, output_snapshot.physical_output_size);
+        if let Some(error) = self.gl.take_earlier_gl_error() {
+            self.diagnostics.webgl_error_left_by_earlier_call(error);
+        }
+        self.render_stats = rendered?;
         self.apply_host_effects()?;
 
         self.frame += 1;

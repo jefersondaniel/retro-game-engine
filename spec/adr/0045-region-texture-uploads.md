@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-11-01
+- Amended by: [0082](0082-the-web-host-checks-gl-errors-where-storage-is-allocated.md) (the web host doesn't check region uploads, so a failed one leaves texels stale)
 
 ## Context
 

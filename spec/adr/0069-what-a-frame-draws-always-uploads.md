@@ -3,6 +3,7 @@
 - Status: Accepted
 - Date: 2026-11-11
 - Supersedes: [0020](0020-per-frame-texture-upload-budget.md) (deferring the textures a frame draws only; its pacing of other uploads stands)
+- Amended by: [0082](0082-the-web-host-checks-gl-errors-where-storage-is-allocated.md) (on the web host only a texture's storage allocation is checked, so a failed buffer or region upload no longer fails the frame)
 
 ## Context
 

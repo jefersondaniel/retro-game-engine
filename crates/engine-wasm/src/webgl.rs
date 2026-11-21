@@ -53,6 +53,7 @@ use context_loss::{ContextLossListeners, ContextLossTracker};
 use shader::ShaderPrograms;
 use state::WebGlState;
 use textures::WebGlTextures;
+use upload::GlErrorCode;
 
 const MAX_LOGICAL_VIEWPORT_SIDE: u32 = 16_384;
 
@@ -249,6 +250,12 @@ impl BrowserGl {
         );
         self.sampled_textures.clear();
         self.fences.insert_after(self.submission_serial);
+    }
+
+    /// An error a texture upload's check found that an earlier, unchecked
+    /// call had left, once; the runtime reports it (ADR 0082).
+    pub(crate) fn take_earlier_gl_error(&mut self) -> Option<GlErrorCode> {
+        self.textures.take_earlier_error()
     }
 
     pub(crate) fn is_context_lost(&self) -> bool {

@@ -123,3 +123,4 @@ that hold the full history.
 | [0079](0079-android-browser-pads-in-the-standard-order.md) | On Android the web host reads every pad in the standard order | Accepted |
 | [0080](0080-games-can-be-fullscreen-on-touchscreens.md) | A game can be fullscreen on touchscreens | Accepted |
 | [0081](0081-games-can-be-fullscreen-on-televisions.md) | A game can be fullscreen on televisions | Accepted |
+| [0082](0082-the-web-host-checks-gl-errors-where-storage-is-allocated.md) | The web host checks GL errors only where texture storage is allocated | Accepted |
