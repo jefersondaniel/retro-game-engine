@@ -20,10 +20,11 @@ native host's checks are cheap.
 
 A check can also read an error that is not the game's. Chromium 108's web
 view on the Mali-450 stick logs `GL_INVALID_ENUM` while it creates the
-canvas's own framebuffer, and there the frame that made the first check
-failed, which stops the game: three starts of three, each at that frame. With
+canvas's own framebuffer, and there the first check, made after a
+`bufferData` that can't raise it, read `INVALID_ENUM` and failed its frame,
+which stops the game: four starts of four, each at that frame. With
 `getError` answered `NO_ERROR` by the page the same build ran, and drew
-correctly. (The value that check read was not captured.) Engines that run in browsers don't poll:
+correctly. The error is read once a run and never again. Engines that run in browsers don't poll:
 Godot's GLES3 renderer makes no `glGetError` call after its uploads
 (`drivers/gles3`, godotengine/godot@4.4-stable), and three.js (r170) calls
 `getError` only to describe a shader program that failed to link.
