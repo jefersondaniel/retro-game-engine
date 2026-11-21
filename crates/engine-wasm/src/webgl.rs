@@ -36,6 +36,7 @@ enum FrameStart {
 use crate::browser::CanvasOutputLimits;
 
 mod buffers;
+mod color_target;
 mod context;
 mod context_loss;
 mod fences;

@@ -21,10 +21,9 @@ use engine_gl::{
     PRESENT_TEXTURE_UNIFORM, PRESENT_TEX_COORD_ATTRIBUTE, PRESENT_TEX_COORD_LOCATION,
     PRESENT_VERTEX_FLOATS,
 };
-use web_sys::{
-    WebGlBuffer, WebGlFramebuffer, WebGlProgram, WebGlRenderingContext as Gl, WebGlTexture,
-    WebGlUniformLocation,
-};
+use web_sys::{WebGlBuffer, WebGlProgram, WebGlRenderingContext as Gl, WebGlUniformLocation};
+
+use super::color_target::ColorTarget;
 
 pub(super) struct LogicalPresenter {
     program: WebGlProgram,
@@ -38,8 +37,7 @@ pub(super) struct LogicalPresenter {
 }
 
 struct Target {
-    framebuffer: WebGlFramebuffer,
-    texture: WebGlTexture,
+    color: ColorTarget,
     size: UVec2,
     filter: PresentFilter,
     /// Whether the image holds the last frame shown: false once a frame
@@ -110,7 +108,7 @@ impl LogicalPresenter {
             self.target = Some(create_target(gl, size)?);
         }
         let target = self.target.as_mut().expect("target created above");
-        gl.bind_framebuffer(Gl::FRAMEBUFFER, Some(&target.framebuffer));
+        target.color.bind(gl);
         let held = target.holds_last_frame;
         if !held {
             gl.disable(Gl::SCISSOR_TEST);
@@ -153,7 +151,7 @@ impl LogicalPresenter {
         gl.clear(Gl::COLOR_BUFFER_BIT);
         gl.use_program(Some(&self.program));
         gl.active_texture(Gl::TEXTURE0);
-        gl.bind_texture(Gl::TEXTURE_2D, Some(&target.texture));
+        gl.bind_texture(Gl::TEXTURE_2D, Some(&target.color.texture));
         if target.filter != filter {
             let value = match filter {
                 PresentFilter::Nearest => Gl::NEAREST,
@@ -200,8 +198,7 @@ impl LogicalPresenter {
 
     fn delete_target(&mut self, gl: &Gl) {
         if let Some(target) = self.target.take() {
-            gl.delete_framebuffer(Some(&target.framebuffer));
-            gl.delete_texture(Some(&target.texture));
+            target.color.delete(gl);
         }
     }
 
@@ -213,59 +210,8 @@ impl LogicalPresenter {
 }
 
 fn create_target(gl: &Gl, size: UVec2) -> anyhow::Result<Target> {
-    let texture = gl
-        .create_texture()
-        .ok_or_else(|| anyhow::anyhow!("failed to create the logical-resolution texture"))?;
-    gl.bind_texture(Gl::TEXTURE_2D, Some(&texture));
-    let allocated = gl.tex_image_2d_with_i32_and_i32_and_i32_and_format_and_type_and_opt_u8_array(
-        Gl::TEXTURE_2D,
-        0,
-        Gl::RGBA as i32,
-        size.x as i32,
-        size.y as i32,
-        0,
-        Gl::RGBA,
-        Gl::UNSIGNED_BYTE,
-        None,
-    );
-    if let Err(error) = allocated {
-        gl.delete_texture(Some(&texture));
-        anyhow::bail!("allocating the logical-resolution texture failed: {error:?}");
-    }
-    for (parameter, value) in [
-        (Gl::TEXTURE_MIN_FILTER, Gl::NEAREST),
-        (Gl::TEXTURE_MAG_FILTER, Gl::NEAREST),
-        (Gl::TEXTURE_WRAP_S, Gl::CLAMP_TO_EDGE),
-        (Gl::TEXTURE_WRAP_T, Gl::CLAMP_TO_EDGE),
-    ] {
-        gl.tex_parameteri(Gl::TEXTURE_2D, parameter, value as i32);
-    }
-    let Some(framebuffer) = gl.create_framebuffer() else {
-        gl.delete_texture(Some(&texture));
-        anyhow::bail!("failed to create the logical-resolution framebuffer");
-    };
-    gl.bind_framebuffer(Gl::FRAMEBUFFER, Some(&framebuffer));
-    gl.framebuffer_texture_2d(
-        Gl::FRAMEBUFFER,
-        Gl::COLOR_ATTACHMENT0,
-        Gl::TEXTURE_2D,
-        Some(&texture),
-        0,
-    );
-    let status = gl.check_framebuffer_status(Gl::FRAMEBUFFER);
-    if status != Gl::FRAMEBUFFER_COMPLETE {
-        gl.bind_framebuffer(Gl::FRAMEBUFFER, None);
-        gl.delete_framebuffer(Some(&framebuffer));
-        gl.delete_texture(Some(&texture));
-        anyhow::bail!(
-            "offscreen target {}x{} is incomplete (status {status:#x})",
-            size.x,
-            size.y
-        );
-    }
     Ok(Target {
-        framebuffer,
-        texture,
+        color: ColorTarget::new(gl, size)?,
         size,
         filter: PresentFilter::Nearest,
         holds_last_frame: false,
