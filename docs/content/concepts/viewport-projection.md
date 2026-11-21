@@ -119,8 +119,9 @@ A game also calls it on a frame it isn't ready to show, such as a new screen
 whose text waits for a font still downloading: whatever changed, the frame
 before stays on screen, under either clear mode. That needs an image holding
 the frame before: `Logical` and `LogicalCapped` have one on native hosts, and
-in a browser the canvas itself keeps showing the frame before while its size
-doesn't change; on `Output` and libretro, set `FrameImage::Kept`.
+in a browser the canvas itself keeps showing the frame before while it keeps
+its size and the page isn't hidden; on `Output` and libretro, set
+`FrameImage::Kept`.
 
 `ctx.renderer.set_present_color(..)` changes the whole picture as it is
 shown, a screen-wide fade or flash on top of what the layers drew. It changes

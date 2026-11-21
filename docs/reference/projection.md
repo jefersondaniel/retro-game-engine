@@ -85,8 +85,9 @@ under either clear mode: for frames in which a game changed nothing, and for
 frames it isn't ready to show yet. Only an image that holds the last frame
 can show it again, so on `Output` and libretro a cleared frame is drawn as
 usual unless `FrameImage::Kept` is set. In a browser, a frame that went
-straight to the canvas is shown again by the canvas itself, while its size
-stays the same.
+straight to the canvas is shown again by the canvas itself, while the canvas
+keeps its size and the page wasn't hidden; a present color or `Never` asked
+on such a repeated frame shows once the repeats end.
 
 <!-- API: engine::ClearMode -->
 
