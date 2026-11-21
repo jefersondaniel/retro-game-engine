@@ -296,20 +296,31 @@ impl BrowserGl {
             physical_output_size,
         );
         let output_fit = viewport.fit_to_physical_output(physical_output_size);
-        let result = match offscreen {
-            Some(image)
-                if draws_straight_to_canvas(image, output_fit, renderer.required_frame_image()) =>
-            {
-                self.render_straight(renderer, output_fit, repeat)
+        let situation = FrameSituation {
+            straight: offscreen.is_some_and(|image| {
+                draws_straight_to_canvas(image, output_fit, renderer.required_frame_image())
+            }),
+            repeat,
+            canvas_holds_last_frame: self.canvas_frame_size == Some(physical_output_size),
+            image_holds_last_frame: offscreen.is_some_and(|image| {
+                self.presenter.as_ref().is_some_and(|presenter| {
+                    presenter.holds_last_frame_at(image.physical_output_size)
+                })
+            }),
+        };
+        let result = match (offscreen, choose_frame_path(situation)) {
+            (Some(_), FramePath::KeepCanvas) => self.repeat_over_canvas(renderer, output_fit),
+            (Some(_), FramePath::Straight) => self.render_straight(renderer, output_fit),
+            (Some(image), FramePath::Offscreen) => {
+                self.render_offscreen(renderer, image, physical_output_size, repeat)
             }
-            Some(image) => self.render_offscreen(renderer, image, physical_output_size, repeat),
-            None => {
+            (None, _) => {
                 if let Some(presenter) = &mut self.presenter {
                     presenter.forget_last_frame();
                 }
                 let start = FrameStart::Clear(renderer.clear_color().into());
                 let result = self.render_inner(renderer, output_fit, start);
-                self.canvas_frame_size = Some(physical_output_size);
+                self.note_canvas_frame(&result, physical_output_size, true);
                 result
             }
         };
@@ -369,7 +380,10 @@ impl BrowserGl {
                 filter,
                 renderer.present_color(),
             );
-        self.canvas_frame_size = Some(physical_output_size);
+        // A tinted copy is not the frame as drawn: a repeat under the
+        // identity must show the image again (ADR 0060).
+        let as_drawn = renderer.present_color().is_identity();
+        self.note_canvas_frame(&result, physical_output_size, as_drawn);
         // The present pass changed bindings these caches track.
         self.state.invalidate();
         self.textures.invalidate_binding();
@@ -379,30 +393,31 @@ impl BrowserGl {
 
     /// Draw the scene straight onto the canvas, where the offscreen image
     /// would only be copied 1:1 (`draws_straight_to_canvas`, ADR 0084).
-    ///
-    /// The canvas is then what holds the last frame (ADR 0075): Blink marks it
-    /// changed only on a clear or a draw while no framebuffer is bound, and
-    /// keeps showing the last frame until then. So a repeated frame leaves it
-    /// alone while it was last drawn at this size, and draws its prewarm
-    /// quads, which draw nothing but get their textures uploaded, into a 1x1
-    /// target. A canvas resized or never drawn on holds no frame, and the
-    /// frame is drawn as usual, as ADR 0075 says for an image just made.
     fn render_straight(
         &mut self,
         renderer: &mut Renderer,
         output_fit: ProjectionFit,
-        repeat: bool,
     ) -> anyhow::Result<RenderStats> {
-        let store = output_fit.physical_output_size;
-        if !canvas_shows_frame_again(repeat, self.canvas_frame_size, store) {
-            if let Some(presenter) = &mut self.presenter {
-                presenter.forget_last_frame();
-            }
-            let start = FrameStart::Clear(renderer.clear_color().into());
-            let result = self.render_inner(renderer, output_fit, start);
-            self.canvas_frame_size = Some(store);
-            return result;
+        if let Some(presenter) = &mut self.presenter {
+            presenter.forget_last_frame();
         }
+        let start = FrameStart::Clear(renderer.clear_color().into());
+        let result = self.render_inner(renderer, output_fit, start);
+        self.note_canvas_frame(&result, output_fit.physical_output_size, true);
+        result
+    }
+
+    /// Show the last frame again by leaving the canvas alone, which still
+    /// shows it (`FramePath::KeepCanvas`, ADR 0084): Chromium marks a WebGL
+    /// canvas changed only on a clear or a draw while no framebuffer is
+    /// bound, and keeps showing the last frame until then. The frame's
+    /// prewarm quads, which have no area but get their textures uploaded, go
+    /// to a 1x1 target.
+    fn repeat_over_canvas(
+        &mut self,
+        renderer: &mut Renderer,
+        output_fit: ProjectionFit,
+    ) -> anyhow::Result<RenderStats> {
         if self.repeat_target.is_none() {
             self.repeat_target = Some(color_target::ColorTarget::new(
                 &self.context.gl,
@@ -428,6 +443,19 @@ impl BrowserGl {
         self.textures.invalidate_binding();
         self.program.invalidate_attribute_cache();
         result
+    }
+
+    /// Remember whether the canvas now shows the frame as drawn: only after a
+    /// frame drawn without error on a store of some size, and not through a
+    /// present color.
+    fn note_canvas_frame(
+        &mut self,
+        result: &anyhow::Result<RenderStats>,
+        store: UVec2,
+        as_drawn: bool,
+    ) {
+        let drawn = result.is_ok() && store.x > 0 && store.y > 0;
+        self.canvas_frame_size = (drawn && as_drawn).then_some(store);
     }
 
     fn skip_unavailable_surface(&mut self) -> RenderStats {
@@ -587,6 +615,7 @@ impl BrowserGl {
         if let Some(target) = self.repeat_target.take() {
             target.delete(&self.context.gl);
         }
+        self.canvas_frame_size = None;
         self.textures
             .delete_all_with_current_context(&self.context.gl);
         self.texture_residency
@@ -850,11 +879,55 @@ fn draws_straight_to_canvas(
         && image.physical_output_size == output_fit.content_size_physical
 }
 
-/// Whether a frame drawn straight to the canvas leaves it alone: a repeated
-/// frame, while the canvas still shows the last frame (drawn at this store
-/// size, since a resize empties it).
-fn canvas_shows_frame_again(repeat: bool, canvas_frame_size: Option<UVec2>, store: UVec2) -> bool {
-    repeat && canvas_frame_size == Some(store)
+/// What decides how a frame is drawn, once there is an offscreen image for
+/// it (`ViewportConfig::offscreen_fit` gave one).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct FrameSituation {
+    /// The image would only be copied 1:1 (`draws_straight_to_canvas`).
+    straight: bool,
+    /// The game asked to show the last frame again (`Renderer::repeat_frame`).
+    repeat: bool,
+    /// The canvas still shows the last frame as drawn, at this store size.
+    canvas_holds_last_frame: bool,
+    /// The image holds the last frame, at the size this frame needs.
+    image_holds_last_frame: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum FramePath {
+    /// Drawn straight onto the canvas.
+    Straight,
+    /// The canvas is left as it is; only prewarm quads are drawn, elsewhere.
+    KeepCanvas,
+    /// Drawn into the image, or the image is shown again, then copied onto
+    /// the canvas.
+    Offscreen,
+}
+
+/// A repeated frame shows the last frame again wherever something holds it
+/// (ADR 0075, ADR 0084): the canvas, where the frame would go straight to
+/// it; else the image, shown through the present pass; else the canvas
+/// again, where the image is needed now but was not kept (a present color
+/// or `ClearMode::Never` asked on a repeated frame waits until the repeats
+/// end). With nothing holding it, the frame is drawn as usual.
+fn choose_frame_path(situation: FrameSituation) -> FramePath {
+    let drawn = if situation.straight {
+        FramePath::Straight
+    } else {
+        FramePath::Offscreen
+    };
+    if !situation.repeat {
+        return drawn;
+    }
+    if situation.straight && situation.canvas_holds_last_frame {
+        FramePath::KeepCanvas
+    } else if situation.image_holds_last_frame {
+        FramePath::Offscreen
+    } else if situation.canvas_holds_last_frame {
+        FramePath::KeepCanvas
+    } else {
+        drawn
+    }
 }
 
 fn map_render_stats(
@@ -890,7 +963,8 @@ fn map_render_stats(
 mod tests {
     use super::context::query_webgl_limits;
     use super::{
-        canvas_shows_frame_again, draws_straight_to_canvas, map_render_stats, SubmitOutcome,
+        choose_frame_path, draws_straight_to_canvas, map_render_stats, FramePath, FrameSituation,
+        SubmitOutcome,
     };
     use engine_core::{uvec2, FrameImage, Projection, RenderResolution, UVec2, ViewportConfig};
 
@@ -912,18 +986,51 @@ mod tests {
         assert!(straight(uvec2(960, 457), FrameImage::WhenNeeded));
     }
 
+    fn path(
+        straight: bool,
+        repeat: bool,
+        canvas_holds_last_frame: bool,
+        image_holds_last_frame: bool,
+    ) -> FramePath {
+        choose_frame_path(FrameSituation {
+            straight,
+            repeat,
+            canvas_holds_last_frame,
+            image_holds_last_frame,
+        })
+    }
+
     #[test]
-    fn a_repeated_frame_leaves_the_canvas_alone_only_while_it_shows_the_last_frame() {
-        let store = uvec2(1477, 720);
-        assert!(canvas_shows_frame_again(true, Some(store), store));
-        assert!(!canvas_shows_frame_again(false, Some(store), store));
-        // Resized since, or never drawn on (or lost): it holds no frame.
-        assert!(!canvas_shows_frame_again(
-            true,
-            Some(uvec2(1280, 720)),
-            store
-        ));
-        assert!(!canvas_shows_frame_again(true, None, store));
+    fn a_frame_that_is_not_repeated_is_drawn() {
+        assert_eq!(path(true, false, true, true), FramePath::Straight);
+        assert_eq!(path(false, false, true, true), FramePath::Offscreen);
+    }
+
+    #[test]
+    fn a_repeated_straight_frame_leaves_a_canvas_that_shows_the_last_frame() {
+        assert_eq!(path(true, true, true, false), FramePath::KeepCanvas);
+        assert_eq!(path(true, true, true, true), FramePath::KeepCanvas);
+    }
+
+    #[test]
+    fn a_repeat_after_a_present_color_shows_the_image_as_it_was_drawn() {
+        // The canvas got a tinted copy, so it doesn't hold the frame as
+        // drawn; the image does (ADR 0060).
+        assert_eq!(path(true, true, false, true), FramePath::Offscreen);
+    }
+
+    #[test]
+    fn a_repeat_that_needs_the_image_now_keeps_the_canvas_when_the_image_was_not_kept() {
+        // Cleared frames went straight to the canvas, then a present color
+        // or `ClearMode::Never` came with a repeat.
+        assert_eq!(path(false, true, true, false), FramePath::KeepCanvas);
+        assert_eq!(path(false, true, false, true), FramePath::Offscreen);
+    }
+
+    #[test]
+    fn a_repeat_with_nothing_holding_the_last_frame_is_drawn_as_usual() {
+        assert_eq!(path(true, true, false, false), FramePath::Straight);
+        assert_eq!(path(false, true, false, false), FramePath::Offscreen);
     }
 
     #[test]

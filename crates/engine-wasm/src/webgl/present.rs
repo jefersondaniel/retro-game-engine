@@ -119,6 +119,13 @@ impl LogicalPresenter {
         Ok(held)
     }
 
+    /// Whether the image holds the last frame shown, at `size`.
+    pub(super) fn holds_last_frame_at(&self, size: UVec2) -> bool {
+        self.target
+            .as_ref()
+            .is_some_and(|target| target.size == size && target.holds_last_frame)
+    }
+
     /// A frame went straight to the canvas: the image no longer holds the
     /// last frame shown.
     pub(super) fn forget_last_frame(&mut self) {
