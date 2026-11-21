@@ -16,7 +16,14 @@ under Chromium 108 on Mali GPUs, two calls inside a frame took its callback
 from 1.3 to 32 ms on a Mali-G52 TV and from 1.1 to 13 ms on a Mali-450 stick;
 a fight made about 2.5 a frame, and in desktop Chrome they were 40% of the
 callback. Native GL drivers answer `glGetError` from the client side, so the
-native host's checks are cheap. Engines that run in browsers don't poll:
+native host's checks are cheap.
+
+A check can also read an error that is not the game's. Chromium 108's web
+view on the Mali-450 stick logs `GL_INVALID_ENUM` while it creates the
+canvas's own framebuffer, and there the frame that made the first check
+failed, which stops the game: three starts of three, each at that frame. With
+`getError` answered `NO_ERROR` by the page the same build ran, and drew
+correctly. (The value that check read was not captured.) Engines that run in browsers don't poll:
 Godot's GLES3 renderer makes no `glGetError` call after its uploads
 (`drivers/gles3`, godotengine/godot@4.4-stable), and three.js (r170) calls
 `getError` only to describe a shader program that failed to link.
