@@ -46,6 +46,7 @@
 
 use std::collections::HashSet;
 
+use crate::planning_probe::{measure, ProbePart};
 use crate::text::TextSnap;
 use crate::Transform2D;
 
@@ -357,7 +358,7 @@ impl Renderer {
         else {
             return nothing;
         };
-        let baked = self.layer_needs_baking(span.layer);
+        let baked = measure(ProbePart::LayerScan, || self.layer_needs_baking(span.layer));
         let viewport = self.viewport.size;
         let (space, cull) = if baked {
             (LayerSpace::Baked, Cull::screen(viewport))
@@ -396,7 +397,9 @@ impl Renderer {
         }
         if let Some(layer) = self.layers.get_mut(&span.layer) {
             layer.order.return_items(items);
-            record_uses(&mut layer.changes.uses, &primitives[first_primitive..]);
+            measure(ProbePart::LayerScan, || {
+                record_uses(&mut layer.changes.uses, &primitives[first_primitive..])
+            });
         }
         let incomplete = self.pending.waiting_on_loads
             || self.ttf_glyph_cache.incomplete_items() != glyph_gaps_before;

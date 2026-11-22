@@ -23,6 +23,7 @@
 use std::ops::Range;
 
 use engine_core::host::{RenderRun, RunExtraction, RunKey, RunStamp};
+use engine_core::planning_probe::{measure, ProbePart};
 use engine_core::{LayerColor, RenderPrimitive};
 
 use crate::batch::{BatchFrame, BatchPlanner, BatchScratch, GeometryUpload, PrimitiveStats};
@@ -198,9 +199,15 @@ impl LayerRunCache {
                 self.stats.reused += 1;
             } else {
                 self.primitives.clear();
-                let extraction = source.extract_run(next, &mut self.primitives);
-                planner.build_frame_into(&self.primitives, &mut self.run_scratch)?;
-                self.replace_run(next, extraction, &runs[next]);
+                let extraction = measure(ProbePart::Extraction, || {
+                    source.extract_run(next, &mut self.primitives)
+                });
+                measure(ProbePart::Batching, || {
+                    planner.build_frame_into(&self.primitives, &mut self.run_scratch)
+                })?;
+                measure(ProbePart::Placement, || {
+                    self.replace_run(next, extraction, &runs[next])
+                });
                 self.stats.rebuilt += 1;
             }
             next += 1;
@@ -385,8 +392,12 @@ impl LayerRunCache {
                 self.stats.reused += 1;
             } else {
                 self.primitives.clear();
-                let extraction = source.extract_run(index, &mut self.primitives);
-                let planned = planner.build_frame_into(&self.primitives, &mut self.run_scratch)?;
+                let extraction = measure(ProbePart::Extraction, || {
+                    source.extract_run(index, &mut self.primitives)
+                });
+                let planned = measure(ProbePart::Batching, || {
+                    planner.build_frame_into(&self.primitives, &mut self.run_scratch)
+                })?;
                 send_geometry(
                     &mut self.frame,
                     planned,

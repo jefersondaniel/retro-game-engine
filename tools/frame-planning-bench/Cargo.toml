@@ -10,6 +10,12 @@ description = "Time of each stage of the renderer's per-frame CPU planning, with
 # engine workspace so it never joins the regular builds.
 [workspace]
 
+[features]
+# Also time the parts of rebuilding a layer run (`runs`), with the engine's
+# `planning-probes`: each adds two clock readings per rebuilt run and per
+# text item, so measure the stages themselves without it.
+probes = ["engine-gl/planning-probes"]
+
 [dependencies]
 anyhow = "1.0"
 engine-core = { path = "../../crates/engine-core" }

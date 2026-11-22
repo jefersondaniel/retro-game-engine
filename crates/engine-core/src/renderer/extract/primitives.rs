@@ -26,6 +26,7 @@
 
 use glam::vec2;
 
+use crate::planning_probe::{measure, ProbePart};
 use crate::resources::FontState;
 use crate::text::{prepare_text_glyphs, render_text_primitives, TextRenderContext};
 use crate::{Image, ImageData, ImageSnapshot, IndexTextureSnapshot, TextureFilter, Transform2D};
@@ -320,20 +321,16 @@ fn extract_text(
             }
             _ => return,
         };
-        render_text_primitives(
-            text,
-            payload,
-            ttf_glyph_cache,
-            primitives,
-            TextRenderContext {
-                item,
-                output: output_context,
-                transform,
-                state,
-                bitmap_font_id: stores.bitmap_font_texture_id(font),
-            },
-            palette,
-        );
+        let context = TextRenderContext {
+            item,
+            output: output_context,
+            transform,
+            state,
+            bitmap_font_id: stores.bitmap_font_texture_id(font),
+        };
+        measure(ProbePart::TextLayout, || {
+            render_text_primitives(text, payload, ttf_glyph_cache, primitives, context, palette)
+        });
     });
 }
 
