@@ -540,4 +540,6 @@ fn append_batches(
 }
 
 #[cfg(test)]
+mod pinned_output_tests;
+#[cfg(test)]
 mod tests;
