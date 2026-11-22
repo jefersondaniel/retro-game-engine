@@ -115,47 +115,52 @@ pub(crate) fn push_quad(
     let v0 = quad.source_rect.y as f32 / height;
     let u1 = (quad.source_rect.x + quad.source_rect.width) as f32 / width;
     let v1 = (quad.source_rect.y + quad.source_rect.height) as f32 / height;
-    let c = quad.color_mod;
-    let t = quad.color_transform;
     let [top_left, top_right, bottom_left, bottom_right] = quad.positions;
-
-    push_vertex(
-        vertices, top_left.x, top_left.y, FLAT_W, u0, v0, c, t, palette,
-    );
-    push_vertex(
-        vertices,
-        top_right.x,
-        top_right.y,
-        FLAT_W,
-        u1,
-        v0,
-        c,
-        t,
-        palette,
-    );
-    push_vertex(
-        vertices,
-        bottom_left.x,
-        bottom_left.y,
-        FLAT_W,
-        u0,
-        v1,
-        c,
-        t,
-        palette,
-    );
-    push_vertex(
-        vertices,
-        bottom_right.x,
-        bottom_right.y,
-        FLAT_W,
-        u1,
-        v1,
-        c,
-        t,
-        palette,
-    );
+    // What every vertex of the quad shares, after its position and texture
+    // coordinate: written once, copied into each.
+    let shared = shared_attributes(quad.color_mod, quad.color_transform, palette);
+    let corner = |x: f32, y: f32, u: f32, v: f32| {
+        let mut vertex = [0.0; FLOATS_PER_VERTEX];
+        vertex[..POSITION_AND_UV_FLOATS].copy_from_slice(&[x, y, FLAT_W, u, v]);
+        vertex[POSITION_AND_UV_FLOATS..].copy_from_slice(&shared);
+        vertex
+    };
+    let corners = [
+        corner(top_left.x, top_left.y, u0, v0),
+        corner(top_right.x, top_right.y, u1, v0),
+        corner(bottom_left.x, bottom_left.y, u0, v1),
+        corner(bottom_right.x, bottom_right.y, u1, v1),
+    ];
+    vertices.extend_from_slice(corners.as_flattened());
     indices.extend_from_slice(&[base, base + 1, base + 2, base + 2, base + 1, base + 3]);
+}
+
+/// Floats of a vertex before its color: position with `w`, then texture
+/// coordinate.
+const POSITION_AND_UV_FLOATS: usize = 5;
+
+/// A vertex's floats after its position and texture coordinate.
+fn shared_attributes(
+    color: Color,
+    transform: ColorTransform,
+    palette: f32,
+) -> [f32; FLOATS_PER_VERTEX - POSITION_AND_UV_FLOATS] {
+    let add = transform.add_color();
+    let weights = transform.grayscale_weights();
+    [
+        color.r,
+        color.g,
+        color.b,
+        color.a,
+        add.r,
+        add.g,
+        add.b,
+        if transform.is_inverted() { 1.0 } else { 0.0 },
+        transform.desaturate_amount(),
+        weights.red(),
+        weights.green(),
+        palette,
+    ]
 }
 
 pub(crate) fn push_mesh(
