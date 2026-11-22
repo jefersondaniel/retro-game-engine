@@ -10205,7 +10205,7 @@
       "kind": "struct",
       "signature": "struct GpuCompletion",
       "docs": "Every submission of `context` up to `finished_through` is known finished.",
-      "source": "crates/engine-core/src/renderer/gpu_uses.rs#L44",
+      "source": "crates/engine-core/src/renderer/gpu_uses.rs#L50",
       "dependency": false,
       "members": [
         {
@@ -10215,7 +10215,7 @@
           "kind": "field",
           "signature": "context: u64",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/gpu_uses.rs#L45",
+          "source": "crates/engine-core/src/renderer/gpu_uses.rs#L51",
           "links": {}
         },
         {
@@ -10225,7 +10225,7 @@
           "kind": "field",
           "signature": "finished_through: u64",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/gpu_uses.rs#L46",
+          "source": "crates/engine-core/src/renderer/gpu_uses.rs#L52",
           "links": {}
         }
       ],
@@ -10292,7 +10292,7 @@
       "kind": "struct",
       "signature": "struct GpuSubmission<'a>",
       "docs": "One submission a host made: a serial that grows with every submission\nof `context`, and the ids of the textures its draws may sample (listing\nmore than were drawn is safe).",
-      "source": "crates/engine-core/src/renderer/gpu_uses.rs#L36",
+      "source": "crates/engine-core/src/renderer/gpu_uses.rs#L42",
       "dependency": false,
       "members": [
         {
@@ -10302,7 +10302,7 @@
           "kind": "field",
           "signature": "context: u64",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/gpu_uses.rs#L37",
+          "source": "crates/engine-core/src/renderer/gpu_uses.rs#L43",
           "links": {}
         },
         {
@@ -10312,7 +10312,7 @@
           "kind": "field",
           "signature": "serial: u64",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/gpu_uses.rs#L38",
+          "source": "crates/engine-core/src/renderer/gpu_uses.rs#L44",
           "links": {}
         },
         {
@@ -10322,7 +10322,7 @@
           "kind": "field",
           "signature": "textures: &'a [u64]",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/gpu_uses.rs#L39",
+          "source": "crates/engine-core/src/renderer/gpu_uses.rs#L45",
           "links": {}
         }
       ],
