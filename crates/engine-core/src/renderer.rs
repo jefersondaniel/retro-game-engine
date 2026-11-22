@@ -537,6 +537,9 @@ impl Renderer {
             return Ok(());
         }
         if let Some(state) = self.layers.remove(&layer) {
+            self.runs
+                .changed_layers
+                .forget(layer, state.changes.marks());
             for entry in state.order.all_entries() {
                 match entry.kind {
                     OrderedItemKind::Sprite(item) => {

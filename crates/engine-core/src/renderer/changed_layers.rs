@@ -14,8 +14,11 @@
 //! change and marks the layer in the same call, so no change can be missed.
 //! What changes for every layer at once (the output, a graphics reset, the
 //! draw order, the glyph cache key) makes the pass look at every layer
-//! instead. A mark keeps a layer from joining a list twice, so a list never
-//! holds more entries than there are layers.
+//! instead. A mark keeps a layer from joining a list twice, and a destroyed
+//! layer leaves the lists (`ChangedLayers::forget`), so a list never holds
+//! more entries than there are layers, however long the host goes without
+//! planning a frame. Each pass empties its list every frame it plans, even
+//! when it has nothing to do, as glyph preparation with no text.
 
 use super::LayerId;
 
@@ -84,6 +87,22 @@ impl ChangedLayers {
         taken.clear();
         taken.append(&mut self.glyphs);
         self.glyphs = taken;
+    }
+
+    /// `layer` was destroyed with `marks`: take it off the lists it is on.
+    pub(super) fn forget(&mut self, layer: LayerId, marks: ChangeMarks) {
+        if marks.runs {
+            self.runs.retain(|id| *id != layer);
+        }
+        if marks.glyphs {
+            self.glyphs.retain(|id| *id != layer);
+        }
+    }
+
+    /// How many layers each list holds: runs, then glyphs.
+    #[cfg(test)]
+    pub(super) fn lengths(&self) -> [usize; 2] {
+        [self.runs.len(), self.glyphs.len()]
     }
 }
 

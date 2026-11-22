@@ -367,6 +367,9 @@ pub(in crate::renderer) fn prepare_text_for_rendering(
     }
     renderer.runs.glyphs_preparing = preparing;
     if renderer.texts.is_empty() {
+        // No layer has letters to prepare; a text created later marks its
+        // layer again.
+        take_glyph_marks(renderer, None);
         renderer.ttf_glyph_cache.finish_frame();
         return;
     }
@@ -442,21 +445,29 @@ fn glyph_preparation_runs(
     visits.clear();
     let every = renderer.runs.glyphs_checked_with != Some(cache_key);
     renderer.runs.glyphs_checked_with = Some(cache_key);
-    let marked = renderer.runs.changed_layers.take_glyphs();
     if every {
         visits.extend(0..run_count as u32);
+        take_glyph_marks(renderer, None);
+    } else {
+        take_glyph_marks(renderer, Some(&mut visits));
     }
+    visits.sort_unstable();
+    visits
+}
+
+/// Empty the list of layers marked for glyph preparation, unmarking them,
+/// and add their runs to `visits` when given.
+fn take_glyph_marks(renderer: &mut Renderer, mut visits: Option<&mut Vec<u32>>) {
+    let marked = renderer.runs.changed_layers.take_glyphs();
     for id in &marked {
         if let Some(layer) = renderer.layers.get_mut(id) {
             layer.changes.marks_mut().glyphs_checked();
-            if !every {
+            if let Some(visits) = visits.as_deref_mut() {
                 visits.extend_from_slice(layer.order.run_indices());
             }
         }
     }
     renderer.runs.changed_layers.return_glyphs(marked);
-    visits.sort_unstable();
-    visits
 }
 
 /// Hand on a sprite's quad, or one quad per tile its source rectangle

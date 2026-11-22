@@ -217,6 +217,10 @@ impl LayerChanges {
         }
     }
 
+    pub(super) fn marks(&self) -> ChangeMarks {
+        self.marks
+    }
+
     pub(super) fn marks_mut(&mut self) -> &mut ChangeMarks {
         &mut self.marks
     }
@@ -329,6 +333,12 @@ impl Renderer {
     /// Whether the last frame prepared `layer`'s glyphs.
     pub(crate) fn prepared_glyphs_for_tests(&self, layer: LayerId) -> bool {
         self.layers[&layer].changes.preparing_glyphs
+    }
+
+    /// How many layers wait to be looked at by the run list, then by glyph
+    /// preparation.
+    pub(crate) fn changed_layers_for_tests(&self) -> [usize; 2] {
+        self.runs.changed_layers.lengths()
     }
 }
 
