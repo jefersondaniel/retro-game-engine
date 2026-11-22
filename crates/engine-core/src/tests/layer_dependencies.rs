@@ -293,3 +293,51 @@ fn a_baked_layer_that_moved_forgets_what_it_no_longer_draws() -> Result<()> {
     assert_eq!(restamped(&moved, &stamps(&mut renderer)), [false]);
     Ok(())
 }
+
+/// A split level whose two runs each cull an item, extracted at the origin;
+/// then the level moves right by 200, within the margin, and its first run
+/// alone is extracted again there, so the runs culled against different
+/// areas. Returns the level and the stamps of the first extraction.
+fn split_level_whose_runs_culled_at_different_places(
+    renderer: &mut Renderer,
+) -> Result<(LayerId, Vec<RunStamp>)> {
+    let image = white(renderer, 4)?;
+    let far = 4.0 * renderer.viewport().size.x as f32;
+    let level = layer(renderer, 0)?;
+    let bullets = layer(renderer, 0)?;
+    let at = |z, x| SpriteInit::new(level).z(z).position(vec2(x, 0.0));
+    renderer.create_sprite(SpriteSource::Image(image), at(0, 0.0))?;
+    renderer.create_sprite(SpriteSource::Image(image), at(0, far))?;
+    renderer.create_sprite(SpriteSource::Image(image), SpriteInit::new(bullets).z(1))?;
+    renderer.create_sprite(SpriteSource::Image(image), at(2, 0.0))?;
+    renderer.create_sprite(SpriteSource::Image(image), at(2, -far))?;
+    let before = extract_all(renderer);
+    assert_eq!(before.len(), 3);
+
+    renderer.set_layer_transform(level, Transform2D::translation(vec2(-200.0, 0.0)))?;
+    assert_eq!(restamped(&before, &stamps(renderer)), [false; 3]);
+    let context = context(renderer);
+    extract_run_into(renderer, 0, context, &mut Vec::new());
+    Ok((level, before))
+}
+
+#[test]
+fn a_split_layer_is_extracted_again_once_its_view_leaves_any_of_its_runs_areas() -> Result<()> {
+    // The default viewport is 640 wide, so a run culls against its view
+    // plus 320 on each side: the first run now keeps x in -120..1160, the
+    // second still keeps -320..960.
+    for (left, view) in [
+        ("the first run's new area", -150.0),
+        ("the second run's old area", 350.0),
+    ] {
+        let mut renderer = test_renderer(RendererConfig::default())?;
+        let (level, before) = split_level_whose_runs_culled_at_different_places(&mut renderer)?;
+        renderer.set_layer_transform(level, Transform2D::translation(vec2(-view, 0.0)))?;
+        assert_eq!(
+            restamped(&before, &stamps(&mut renderer)),
+            [true, false, true],
+            "the view at {view} leaves {left}"
+        );
+    }
+    Ok(())
+}

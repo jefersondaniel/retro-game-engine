@@ -314,4 +314,42 @@ mod tests {
         assert_eq!(layer_cull_area(view), area(-160.0, -90.0, 640.0, 360.0));
         assert!(layer_view(glam::uvec2(640, 360), Transform2D::scale_uniform(0.0)).is_none());
     }
+
+    #[test]
+    fn an_intersection_contains_only_views_both_areas_contain() {
+        let left = area(0.0, 0.0, 100.0, 100.0);
+        let right = area(50.0, 20.0, 100.0, 100.0);
+        let both = left.intersection(right);
+        assert_eq!(both, area(50.0, 20.0, 50.0, 80.0));
+        assert!(both.contains(area(60.0, 30.0, 10.0, 10.0)));
+        // Each area alone contains these; the intersection does not.
+        assert!(left.contains(area(10.0, 30.0, 10.0, 10.0)));
+        assert!(!both.contains(area(10.0, 30.0, 10.0, 10.0)));
+        assert!(right.contains(area(110.0, 30.0, 10.0, 10.0)));
+        assert!(!both.contains(area(110.0, 30.0, 10.0, 10.0)));
+    }
+
+    #[test]
+    fn an_area_within_another_is_their_intersection() {
+        let outer = area(-50.0, -50.0, 200.0, 200.0);
+        let inner = area(10.0, 10.0, 20.0, 20.0);
+        assert_eq!(outer.intersection(inner), inner);
+        assert_eq!(inner.intersection(outer), inner);
+    }
+
+    #[test]
+    fn areas_that_do_not_meet_intersect_in_one_that_contains_nothing() {
+        let left = area(0.0, 0.0, 100.0, 100.0);
+        let right = area(200.0, 0.0, 100.0, 100.0);
+        let neither = left.intersection(right);
+        for view in [
+            left,
+            right,
+            area(50.0, 10.0, 0.0, 0.0),
+            area(150.0, 10.0, 0.0, 0.0),
+            area(250.0, 10.0, 1.0, 1.0),
+        ] {
+            assert!(!neither.contains(view), "{view:?}");
+        }
+    }
 }
