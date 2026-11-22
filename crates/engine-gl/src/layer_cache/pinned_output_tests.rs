@@ -13,6 +13,17 @@
 //! filtered images, hidden layers, interleaved layers, prewarm, and frames
 //! that rebuild, reuse and rearrange runs.
 //!
+//! Later scenes reach what those leave out: atlas neighbors that differ only
+//! in filter, alpha mode, region or palette row; palette and atlas page
+//! changes under drawn sprites; images drawn as tiles; repeating meshes with
+//! seams or differing only in wrap; meshes of three and five vertices;
+//! batches split by each of a host's limits (quads, bytes, 16-bit indices)
+//! in the second run rebuilt in a frame; a run culled whole; screen-space
+//! item clips alone; bitmap text mixing palette and RGBA pages with
+//! non-ASCII and missing letters; wrapped text that shrinks to nothing and
+//! grows; and TrueType letters spread over several glyph pages. Their hashes
+//! too were taken from the planning before the rework, on the same scenes.
+//!
 //! Rotations are by 2^-13 radians, whose sine every math library returns as
 //! the angle and whose cosine as 1: what the platform's `sin_cos` returns for
 //! larger angles may differ in its last bit, which would make the hashes
@@ -20,12 +31,13 @@
 
 use engine_core::host::{begin_render_frame, RenderRun, RendererOutputContext, RuntimeBuilder};
 use engine_core::{
-    uvec2, vec2, Atlas, BitmapFontData, BitmapFontMetrics, BitmapFontPageData, BitmapFontPageId,
-    BitmapGlyph, BitmapGlyphRect, BlendMode, ClipRect, Color, ColorTransform, ImageData,
-    IndexedImageData, ItemClip, ItemId, LayerClip, LayerColor, LayerConfig, LayerId, MaskPolicy,
-    MeshGeometry, MeshInit, MeshMutation, MeshSource, MeshVertex, MeshWrap, Palette, Renderer,
-    RendererConfig, SpriteInit, SpriteMutation, SpriteRegionRect, SpriteSource, TextInit,
-    TextOptions, TextSnap, TextureFilter, TextureWrap, Transform2D, TtfFontData, ViewportConfig,
+    uvec2, vec2, Atlas, AtlasConfig, BitmapFontColorMode, BitmapFontData, BitmapFontMetrics,
+    BitmapFontPageData, BitmapFontPageId, BitmapGlyph, BitmapGlyphRect, BlendMode, ClipRect, Color,
+    ColorTransform, ImageData, IndexedImageData, ItemClip, ItemId, LayerClip, LayerColor,
+    LayerConfig, LayerId, MaskPolicy, MeshGeometry, MeshInit, MeshMutation, MeshSource, MeshVertex,
+    MeshWrap, Palette, Renderer, RendererBackendCaps, RendererConfig, SpriteInit, SpriteMutation,
+    SpriteRegionRect, SpriteSource, TextInit, TextOptions, TextSnap, TextureFilter, TextureWrap,
+    Transform2D, TtfFontData, ViewportConfig,
 };
 
 use std::collections::HashMap;
@@ -188,19 +200,37 @@ struct PlanningHost {
     frame: u64,
 }
 
+/// What a scene's host differs in: its batch limits and the largest texture
+/// its renderer may make.
+#[derive(Clone, Copy)]
+struct HostSetup {
+    limits: GlLimits,
+    max_texture_size: u32,
+}
+
+impl HostSetup {
+    const DEFAULT: Self = Self {
+        limits: GlLimits::baseline_2d(),
+        max_texture_size: 4096,
+    };
+}
+
 impl PlanningHost {
-    fn new() -> Self {
+    fn new(setup: HostSetup) -> Self {
         let renderer = RuntimeBuilder::new()
             .expect("runtime")
             .take_renderer(RendererConfig {
                 viewport: ViewportConfig::letterbox(uvec2(VIEW_WIDTH, VIEW_HEIGHT)),
+                backend_caps: RendererBackendCaps {
+                    max_texture_size: uvec2(setup.max_texture_size, setup.max_texture_size),
+                    ..RendererBackendCaps::default()
+                },
                 ..RendererConfig::default()
             })
             .expect("renderer");
         Self {
             renderer,
-            planner: BatchPlanner::new(GlCapabilities::webgl1(GlLimits::baseline_2d()))
-                .expect("planner"),
+            planner: BatchPlanner::new(GlCapabilities::webgl1(setup.limits)).expect("planner"),
             cache: LayerRunCache::new(),
             runs: Vec::new(),
             residency: TextureResidency::new(),
@@ -338,547 +368,88 @@ fn bitmap_font() -> BitmapFontData {
 /// A scene: built once, then changed before each frame.
 type Update = Box<dyn FnMut(&mut Renderer, u64)>;
 
-fn sprites_scene(renderer: &mut Renderer) -> Update {
-    let back = layer(renderer, 1);
-    let front = layer(renderer, 2);
-    let atlas: Atlas = renderer.create_atlas().expect("atlas");
-    let own = renderer.create_image(rgba_image(20, 12, 1)).expect("image");
-    let packed: Vec<_> = (0..4)
-        .map(|seed| {
-            renderer
-                .create_image_in(atlas, rgba_image(6 + seed, 5, 10 + seed))
-                .expect("packed")
-        })
-        .collect();
-    let sheet_image = renderer.create_image(rgba_image(32, 16, 3)).expect("image");
-    let sheet = renderer.create_sprite_sheet(sheet_image).expect("sheet");
-    let region = renderer
-        .sprite_region(&sheet, SpriteRegionRect::new(8, 4, 12, 9).expect("rect"))
-        .expect("region");
-    let linear = renderer
-        .create_image(rgba_image(9, 7, 4).with_filter(TextureFilter::Linear))
-        .expect("image");
-    let premultiplied = renderer
-        .create_image(ImageData::premultiplied_rgba8(5, 5, pixels(5, 5, 5)).expect("image"))
-        .expect("image");
-    let mut items: Vec<ItemId> = Vec::new();
-    let mut add = |renderer: &mut Renderer, source: SpriteSource, init: SpriteInit| {
-        items.push(renderer.create_sprite(source, init).expect("sprite"));
-    };
-    add(
-        renderer,
-        SpriteSource::Image(own),
-        SpriteInit::new(back).position(vec2(3.25, 4.5)),
-    );
-    for (index, &image) in packed.iter().enumerate() {
-        add(
-            renderer,
-            SpriteSource::Image(image),
-            SpriteInit::new(back)
-                .z(index as i32 + 1)
-                .position(vec2(10.0 + index as f32 * 7.5, 30.0))
-                .flip_h(index % 2 == 0)
-                .flip_v(index % 3 == 0)
-                .color_mod(Color::rgba(1.0, 0.5, 0.25, 0.75)),
-        );
-    }
-    add(
-        renderer,
-        SpriteSource::SpriteRegion(region),
-        SpriteInit::new(back)
-            .z(10)
-            .position(vec2(60.0, 10.0))
-            .scale(vec2(2.0, -1.5))
-            .origin(vec2(6.0, 4.5)),
-    );
-    add(
-        renderer,
-        SpriteSource::Image(linear),
-        SpriteInit::new(front)
-            .position(vec2(80.0, 60.0))
-            .rotation(SMALL_ROTATION)
-            .scale_uniform(3.0),
-    );
-    add(
-        renderer,
-        SpriteSource::Image(premultiplied),
-        SpriteInit::new(front)
-            .z(1)
-            .position(vec2(20.0, 70.0))
-            .local_transform(Transform2D {
-                m11: 1.0,
-                m12: 0.25,
-                m21: -0.5,
-                m22: 1.25,
-                tx: 3.0,
-                ty: -2.0,
-            }),
-    );
-    // Off the view: culled.
-    add(
-        renderer,
-        SpriteSource::Image(own),
-        SpriteInit::new(front).z(2).position(vec2(500.0, 500.0)),
-    );
-    Box::new(move |renderer, frame| {
-        renderer
-            .set_layer_transform(
-                back,
-                Transform2D::translation(vec2(-(frame as f32) * 1.5, 0.5)),
-            )
-            .expect("move");
-        if frame == 2 {
-            renderer
-                .update_sprite(
-                    items[1],
-                    SpriteMutation::new()
-                        .flip_h(true)
-                        .position(vec2(12.0, 31.0)),
-                )
-                .expect("update");
-        }
-        if frame == 3 {
-            renderer
-                .update_sprite(items[6], SpriteMutation::new().rotation(-SMALL_ROTATION))
-                .expect("update");
-        }
-    })
-}
+mod edge_scenes;
+mod scenes;
 
-fn blend_scene(renderer: &mut Renderer) -> Update {
-    let layer = layer(renderer, 0);
-    let atlas = renderer.create_atlas().expect("atlas");
-    let image = renderer
-        .create_image_in(atlas, rgba_image(8, 8, 20))
-        .expect("image");
-    let blends = [
-        BlendMode::None,
-        BlendMode::Alpha,
-        BlendMode::Add,
-        BlendMode::Subtract,
-        BlendMode::Multiply,
-        BlendMode::alpha_src_dst_u8(128, 128),
-        BlendMode::alpha_src_dst_u8(255, 255),
-        BlendMode::alpha_src_dst_u8(64, 192),
-        BlendMode::Alpha,
-    ];
-    let mut items = Vec::new();
-    for (index, blend) in blends.into_iter().enumerate() {
-        // Two of each, so neighbours with one blend batch together.
-        for copy in 0..2 {
-            items.push(
-                renderer
-                    .create_sprite(
-                        SpriteSource::Image(image),
-                        SpriteInit::new(layer)
-                            .z((index * 2 + copy) as i32)
-                            .blend(blend)
-                            .position(vec2(index as f32 * 9.0, copy as f32 * 9.0)),
-                    )
-                    .expect("sprite"),
-            );
-        }
-    }
-    Box::new(move |renderer, frame| {
-        if frame % 2 == 1 {
-            renderer
-                .update_sprite(
-                    items[frame as usize],
-                    SpriteMutation::new().position(vec2(frame as f32, 50.0)),
-                )
-                .expect("update");
-        }
-    })
-}
-
-fn clip_scene(renderer: &mut Renderer) -> Update {
-    let layer_clipped = layer(renderer, 0);
-    let screen_clipped = layer(renderer, 1);
-    let items_clipped = layer(renderer, 2);
-    let image = renderer
-        .create_image(rgba_image(16, 16, 30))
-        .expect("image");
-    renderer
-        .set_layer_clip(
-            layer_clipped,
-            LayerClip::layer(ClipRect::xywh(4.0, 4.0, 40.0, 30.0).expect("clip")),
-        )
-        .expect("clip");
-    renderer
-        .set_layer_clip(
-            screen_clipped,
-            LayerClip::screen(ClipRect::xywh(50.0, 10.0, 60.0, 50.0).expect("clip")),
-        )
-        .expect("clip");
-    for (index, layer) in [layer_clipped, screen_clipped].into_iter().enumerate() {
-        for column in 0..4 {
-            renderer
-                .create_sprite(
-                    SpriteSource::Image(image),
-                    SpriteInit::new(layer)
-                        .z(column)
-                        .position(vec2(column as f32 * 14.0 + index as f32 * 45.0, 8.0)),
-                )
-                .expect("sprite");
-        }
-    }
-    let local = renderer
-        .create_sprite(
-            SpriteSource::Image(image),
-            SpriteInit::new(items_clipped)
-                .position(vec2(10.0, 70.0))
-                .clip(ItemClip::local_xywh(2.0, 2.0, 9.0, 11.0).expect("clip")),
-        )
-        .expect("sprite");
-    renderer
-        .create_sprite(
-            SpriteSource::Image(image),
-            SpriteInit::new(items_clipped)
-                .z(1)
-                .position(vec2(40.0, 70.0))
-                .clip(ItemClip::screen_xywh(42.5, 71.0, 6.0, 30.0).expect("clip")),
-        )
-        .expect("sprite");
-    // Clipped away entirely.
-    renderer
-        .create_sprite(
-            SpriteSource::Image(image),
-            SpriteInit::new(items_clipped)
-                .z(2)
-                .position(vec2(70.0, 70.0))
-                .clip(ItemClip::screen_xywh(400.0, 400.0, 6.0, 6.0).expect("clip")),
-        )
-        .expect("sprite");
-    Box::new(move |renderer, frame| {
-        renderer
-            .set_layer_transform(
-                layer_clipped,
-                Transform2D::translation(vec2(frame as f32 * 2.0, 0.0)),
-            )
-            .expect("move");
-        renderer
-            .set_layer_transform(
-                screen_clipped,
-                Transform2D::translation(vec2(0.0, frame as f32 * 3.0)),
-            )
-            .expect("move");
-        if frame == 3 {
-            renderer
-                .update_sprite(local, SpriteMutation::new().position(vec2(12.0, 71.0)))
-                .expect("update");
-        }
-    })
-}
-
-fn mesh_scene(renderer: &mut Renderer) -> Update {
-    let layer = layer(renderer, 0);
-    let atlas = renderer.create_atlas().expect("atlas");
-    let own = renderer.create_image(rgba_image(16, 8, 40)).expect("image");
-    let packed = renderer
-        .create_image_in(atlas, rgba_image(8, 8, 41))
-        .expect("image");
-    let linear = renderer
-        .create_image(rgba_image(8, 4, 42).with_filter(TextureFilter::Linear))
-        .expect("image");
-    let indexed_image = renderer
-        .create_indexed_image(indexed(8, 8, 43))
-        .expect("indexed");
-    let variant = renderer
-        .palette_variant(indexed_image, palette(0), MaskPolicy::Index0Transparent)
-        .expect("variant");
-    let vertex = |x: f32, y: f32, u: f32, v: f32| {
-        MeshVertex::new(vec2(x, y), vec2(u, v), Color::rgba(1.0, u, v, 1.0))
-    };
-    let quad = |uv: f32| {
-        MeshGeometry::indexed_triangles(
-            vec![
-                vertex(0.0, 0.0, 0.0, 0.0),
-                vertex(20.0, 0.0, uv, 0.0),
-                vertex(0.0, 12.0, 0.0, uv),
-                vertex(20.0, 12.0, uv, uv),
-            ],
-            vec![0, 1, 2, 2, 1, 3],
-        )
-        .expect("geometry")
-    };
-    let fan = MeshGeometry::indexed_triangles(
-        vec![
-            vertex(0.0, 0.0, 0.5, 0.5).w(0.5),
-            vertex(10.0, -5.0, 1.0, 0.0).w(1.0),
-            vertex(12.0, 6.0, 1.0, 1.0).w(2.0),
-            vertex(-4.0, 8.0, 0.0, 1.0),
-        ],
-        vec![0, 1, 2, 0, 2, 3],
-    )
-    .expect("geometry");
-    let mut meshes = Vec::new();
-    let mut add = |renderer: &mut Renderer, init: MeshInit| {
-        meshes.push(renderer.create_mesh(init).expect("mesh"));
-    };
-    add(
-        renderer,
-        MeshInit::new(layer, MeshSource::Image(own), quad(1.0)).position(vec2(2.0, 2.0)),
-    );
-    add(
-        renderer,
-        MeshInit::new(layer, MeshSource::Image(packed), quad(1.0))
-            .z(1)
-            .position(vec2(30.0, 2.0))
-            .rotation(SMALL_ROTATION)
-            .color_transform(ColorTransform::grayscale(0.5)),
-    );
-    add(
-        renderer,
-        MeshInit::new(layer, MeshSource::Image(packed), quad(2.5))
-            .z(2)
-            .position(vec2(60.0, 2.0))
-            .wrap(MeshWrap::both(TextureWrap::Repeat)),
-    );
-    add(
-        renderer,
-        MeshInit::new(layer, MeshSource::Image(linear), quad(3.0))
-            .z(3)
-            .position(vec2(90.0, 2.0))
-            .wrap(MeshWrap::new(TextureWrap::Repeat, TextureWrap::ClampToEdge)),
-    );
-    add(
-        renderer,
-        MeshInit::new(layer, MeshSource::PaletteVariant(variant), fan)
-            .z(4)
-            .position(vec2(20.0, 50.0))
-            .scale(vec2(2.0, 1.5)),
-    );
-    add(
-        renderer,
-        MeshInit::new(layer, MeshSource::PaletteVariant(variant), quad(1.5))
-            .z(5)
-            .position(vec2(60.0, 50.0))
-            .wrap(MeshWrap::both(TextureWrap::Repeat))
-            .blend(BlendMode::Add),
-    );
-    Box::new(move |renderer, frame| {
-        if frame == 2 {
-            renderer
-                .update_mesh(meshes[0], MeshMutation::new().position(vec2(4.0, 3.0)))
-                .expect("update");
-        }
-        renderer
-            .set_layer_transform(
-                layer,
-                Transform2D::translation(vec2(0.0, frame as f32 * 0.5)),
-            )
-            .expect("move");
-    })
-}
-
-fn text_scene(renderer: &mut Renderer) -> Update {
-    let hud = layer(renderer, 0);
-    let free = layer(renderer, 1);
-    let bitmap = renderer.create_bitmap_font(bitmap_font()).expect("font");
-    let ttf = renderer
-        .create_ttf_font(
-            TtfFontData::from_bytes(include_bytes!(
-                "../../../../examples/assets/kenney-fonts/Fonts/Kenney Pixel.ttf"
-            ))
-            .expect("ttf"),
-        )
-        .expect("font");
-    let counter = renderer
-        .create_text(
-            TextInit::new(bitmap, hud)
-                .text("0123")
-                .font_size_px(8)
-                .position(vec2(4.0, 4.0)),
-        )
-        .expect("text");
-    renderer
-        .create_text(
-            TextInit::new(bitmap, hud)
-                .text("AB cd 12\nEab")
-                .font_size_px(16)
-                .z(1)
-                .position(vec2(4.5, 20.25))
-                .color(Color::rgba(1.0, 1.0, 0.5, 0.5))
-                .blend(BlendMode::alpha_src_dst_u8(200, 100)),
-        )
-        .expect("text");
-    renderer
-        .create_text(
-            TextInit::new(ttf, free)
-                .text("Hello, run")
-                .font_size_px(12)
-                .position(vec2(10.3, 60.6))
-                .options(TextOptions::default().snap(TextSnap::Never)),
-        )
-        .expect("text");
-    renderer
-        .create_text(
-            TextInit::new(ttf, hud)
-                .text("snapped text that wraps")
-                .font_size_px(10)
-                .z(2)
-                .position(vec2(30.3, 80.6))
-                .options(TextOptions::default().max_width(60.0)),
-        )
-        .expect("text");
-    Box::new(move |renderer, frame| {
-        renderer
-            .set_text(counter, &format!("{}", 1000 + frame * 7))
-            .expect("text");
-        renderer
-            .set_layer_transform(free, Transform2D::translation(vec2(frame as f32, 0.0)))
-            .expect("move");
-    })
-}
-
-fn palette_and_color_scene(renderer: &mut Renderer) -> Update {
-    let characters = layer(renderer, 0);
-    let effects = layer(renderer, 1);
-    let palettes = [palette(1), palette(2)];
-    let mut frames = Vec::new();
-    for seed in 0..4 {
-        let indexed_image = renderer
-            .create_indexed_image(indexed(12, 10, 50 + seed))
-            .expect("indexed");
-        frames.push(
-            renderer
-                .palette_variant(
-                    indexed_image,
-                    palettes[seed as usize % 2].clone(),
-                    MaskPolicy::Index0Transparent,
-                )
-                .expect("variant"),
-        );
-    }
-    let animated: Vec<ItemId> = (0..3)
-        .map(|index| {
-            renderer
-                .create_sprite(
-                    SpriteSource::PaletteVariant(frames[index]),
-                    SpriteInit::new(characters)
-                        .z(index as i32)
-                        .position(vec2(10.0 + index as f32 * 20.0, 30.0))
-                        .flip_h(index == 1),
-                )
-                .expect("sprite")
-        })
-        .collect();
-    let image = renderer
-        .create_image(rgba_image(10, 10, 60))
-        .expect("image");
-    let transforms = [
-        ColorTransform::identity(),
-        ColorTransform::flash(Color::rgb(0.25, -0.5, 0.125)),
-        ColorTransform::grayscale(0.75),
-        ColorTransform::inverted(),
-        ColorTransform::identity()
-            .desaturate(0.5)
-            .add(Color::rgb(0.1, 0.2, 0.3)),
-    ];
-    for (index, transform) in transforms.into_iter().enumerate() {
-        renderer
-            .create_sprite(
-                SpriteSource::Image(image),
-                SpriteInit::new(effects)
-                    .z(index as i32)
-                    .position(vec2(index as f32 * 12.0, 70.0))
-                    .color_transform(transform),
-            )
-            .expect("sprite");
-    }
-    Box::new(move |renderer, frame| {
-        let sprite = animated[frame as usize % animated.len()];
-        renderer
-            .update_sprite(
-                sprite,
-                SpriteMutation::new().source(SpriteSource::PaletteVariant(
-                    frames[frame as usize % frames.len()],
-                )),
-            )
-            .expect("update");
-        let color = match frame % 3 {
-            0 => LayerColor::identity(),
-            1 => LayerColor::tint(Color::rgba(0.5, 1.0, 0.75, 0.5)),
-            _ => LayerColor::fade_to(Color::rgb(1.0, 0.0, 0.0), 0.25).with_invert(),
-        };
-        renderer.set_layer_color(effects, color).expect("color");
-    })
-}
-
-fn layers_scene(renderer: &mut Renderer) -> Update {
-    // Two layers sharing a priority interleave by z into several runs each.
-    let first = layer(renderer, 5);
-    let second = layer(renderer, 5);
-    let hidden = layer(renderer, 6);
-    let late = layer(renderer, 7);
-    let image = renderer.create_image(rgba_image(6, 6, 70)).expect("image");
-    let other = renderer.create_image(rgba_image(7, 5, 71)).expect("image");
-    let mut sprites = Vec::new();
-    for index in 0..6 {
-        let layer = if index % 2 == 0 { first } else { second };
-        sprites.push(
-            renderer
-                .create_sprite(
-                    SpriteSource::Image(image),
-                    SpriteInit::new(layer)
-                        .z(index)
-                        .position(vec2(index as f32 * 8.0, 4.0)),
-                )
-                .expect("sprite"),
-        );
-    }
-    renderer
-        .create_sprite(SpriteSource::Image(other), SpriteInit::new(hidden))
-        .expect("sprite");
-    renderer.set_layer_visible(hidden, false).expect("hide");
-    let late_sprite = renderer
-        .create_sprite(
-            SpriteSource::Image(other),
-            SpriteInit::new(late).position(vec2(30.0, 30.0)),
-        )
-        .expect("sprite");
-    let prewarmed = renderer.create_image(rgba_image(4, 4, 72)).expect("image");
-    renderer.prewarm(&SpriteSource::Image(prewarmed));
-    Box::new(move |renderer, frame| match frame {
-        2 => {
-            renderer.set_layer_visible(hidden, true).expect("show");
-        }
-        3 => {
-            // Moves run boundaries: the interleaving changes.
-            renderer
-                .update_sprite(sprites[1], SpriteMutation::new().z(10))
-                .expect("update");
-            renderer.destroy_item(late_sprite).expect("destroy");
-        }
-        4 => {
-            renderer.set_layer_visible(hidden, false).expect("hide");
-            renderer.set_layer_visible(late, false).expect("hide");
-        }
-        _ => {}
-    })
-}
+use edge_scenes::*;
+use scenes::*;
 
 type SceneBuilder = fn(&mut Renderer) -> Update;
 
-/// Each scene and the hash of everything its frames planned, taken from the
-/// planning before the layer run rebuild was reworked.
-const PINNED: [(&str, SceneBuilder, u64); 7] = [
-    ("sprites", sprites_scene, 0x5f52_1be4_e02e_8cff),
-    ("blends", blend_scene, 0x9dfc_7ec2_44c2_9045),
-    ("clips", clip_scene, 0x2fd8_479a_3ccb_1b70),
-    ("meshes", mesh_scene, 0xa4ae_9eb5_6f5e_4006),
-    ("text", text_scene, 0x1664_599d_9f73_3724),
-    (
+/// A scene, the host it plans on, and the hash of everything its frames
+/// planned, taken from the planning before the layer run rebuild was
+/// reworked.
+struct PinnedScene {
+    name: &'static str,
+    build: SceneBuilder,
+    setup: HostSetup,
+    expected: u64,
+}
+
+const fn pinned(name: &'static str, build: SceneBuilder, expected: u64) -> PinnedScene {
+    PinnedScene {
+        name,
+        build,
+        setup: HostSetup::DEFAULT,
+        expected,
+    }
+}
+
+const PINNED: [PinnedScene; 14] = [
+    pinned("sprites", sprites_scene, 0x5f52_1be4_e02e_8cff),
+    pinned("blends", blend_scene, 0x9dfc_7ec2_44c2_9045),
+    pinned("clips", clip_scene, 0x2fd8_479a_3ccb_1b70),
+    pinned("meshes", mesh_scene, 0xa4ae_9eb5_6f5e_4006),
+    pinned("text", text_scene, 0x1664_599d_9f73_3724),
+    pinned(
         "palette and color",
         palette_and_color_scene,
         0xf95f_0567_f6a3_1ec5,
     ),
-    ("layers", layers_scene, 0x0f07_e4c8_48df_938e),
+    pinned("layers", layers_scene, 0x0f07_e4c8_48df_938e),
+    pinned(
+        "atlas variants",
+        atlas_variants_scene,
+        0x188b_e83c_bde2_451c,
+    ),
+    PinnedScene {
+        name: "tiles and seams",
+        build: tiled_and_seams_scene,
+        setup: HostSetup {
+            max_texture_size: TILED_MAX_TEXTURE_SIZE,
+            ..HostSetup::DEFAULT
+        },
+        expected: 0x71ee_9cf5_271d_504a,
+    },
+    pinned(
+        "batch limits, default",
+        batch_limit_scene,
+        0xf2d9_6723_9881_9599,
+    ),
+    PinnedScene {
+        name: "batch limits, three quads",
+        build: batch_limit_scene,
+        setup: THREE_QUADS,
+        expected: 0x2d8b_aabe_bf46_0ed9,
+    },
+    PinnedScene {
+        name: "batch limits, bytes",
+        build: batch_bytes_scene,
+        setup: SMALL_BATCH_BYTES,
+        expected: 0x7b3e_14b6_ce42_13e8,
+    },
+    PinnedScene {
+        name: "index limit",
+        build: index_limit_scene,
+        setup: LARGE_BATCH_BYTES,
+        expected: 0xad3c_a121_07df_ac8c,
+    },
+    pinned("extended text", extended_text_scene, 0x8801_b799_50b5_d640),
 ];
 
-fn scene_hash(build: SceneBuilder) -> u64 {
-    let mut host = PlanningHost::new();
-    let mut update = build(&mut host.renderer);
+fn scene_hash(scene: &PinnedScene) -> u64 {
+    let mut host = PlanningHost::new(scene.setup);
+    let mut update = (scene.build)(&mut host.renderer);
     let mut hash = Fnv::new();
     for frame in 0..FRAMES {
         update(&mut host.renderer, frame);
@@ -889,11 +460,10 @@ fn scene_hash(build: SceneBuilder) -> u64 {
 
 #[test]
 fn every_scene_plans_what_it_planned_before() {
-    let mut actual = Vec::new();
-    for (name, build, expected) in PINNED {
-        let hash = scene_hash(build);
-        actual.push((name, hash, expected));
-    }
+    let actual: Vec<(&str, u64, u64)> = PINNED
+        .iter()
+        .map(|scene| (scene.name, scene_hash(scene), scene.expected))
+        .collect();
     let table: String = actual
         .iter()
         .map(|(name, hash, _)| format!("    {name:?}: 0x{hash:016x},\n"))
@@ -906,7 +476,7 @@ fn every_scene_plans_what_it_planned_before() {
 
 #[test]
 fn a_scene_plans_the_same_every_time() {
-    for (_, build, _) in PINNED {
-        assert_eq!(scene_hash(build), scene_hash(build));
+    for scene in &PINNED {
+        assert_eq!(scene_hash(scene), scene_hash(scene), "{}", scene.name);
     }
 }
