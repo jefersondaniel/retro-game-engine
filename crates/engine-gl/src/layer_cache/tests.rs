@@ -34,9 +34,9 @@ struct Host {
 }
 
 /// The buffers of each slot, as a host would hold them.
-type GpuBuffers = HashMap<GeometrySlot, (Vec<u8>, Vec<u8>)>;
+pub(super) type GpuBuffers = HashMap<GeometrySlot, (Vec<u8>, Vec<u8>)>;
 
-fn apply_actions(gpu: &mut GpuBuffers, actions: &[BufferAction], frame: &BatchFrame) {
+pub(super) fn apply_actions(gpu: &mut GpuBuffers, actions: &[BufferAction], frame: &BatchFrame) {
     let vertices = vertex_bytes(frame.vertices());
     let indices = index_bytes(frame.indices());
     for action in actions {
@@ -63,14 +63,14 @@ fn apply_actions(gpu: &mut GpuBuffers, actions: &[BufferAction], frame: &BatchFr
 
 /// What a draw of each of the frame's batches reads from the buffers.
 #[derive(Debug, PartialEq)]
-struct ResolvedDraw {
+pub(super) struct ResolvedDraw {
     vertices: Vec<u8>,
     indices: Vec<u8>,
     transform: LayerTransform,
     color: LayerColor,
 }
 
-fn resolve_draws(gpu: &GpuBuffers, frame: &BatchFrame) -> Vec<ResolvedDraw> {
+pub(super) fn resolve_draws(gpu: &GpuBuffers, frame: &BatchFrame) -> Vec<ResolvedDraw> {
     frame
         .batches()
         .iter()

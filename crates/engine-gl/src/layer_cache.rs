@@ -682,6 +682,8 @@ fn append_batches(
 mod rearrange;
 
 #[cfg(test)]
+mod kept_list_tests;
+#[cfg(test)]
 mod pinned_output_tests;
 #[cfg(test)]
 mod tests;
