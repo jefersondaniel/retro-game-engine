@@ -141,7 +141,13 @@ fn hash_frame(hash: &mut Fnv, frame: &BatchFrame) {
     for batch in frame.batches() {
         let key = &batch.key;
         hash.texture_key(&key.texture);
-        hash.debug(&(key.filter, key.shader, key.wrap, key.path, key.state));
+        hash.debug(&(
+            key.filter,
+            as_pinned(key.shader),
+            key.wrap,
+            key.path,
+            key.state,
+        ));
         hash.texture_key(&batch.texture.key());
         hash.debug(&batch.geometry);
         for count in [
@@ -157,7 +163,7 @@ fn hash_frame(hash: &mut Fnv, frame: &BatchFrame) {
         hash.debug(&batch.color);
         hash.debug(&batch.repeat_rect);
         hash.debug(&batch.repeat_seams);
-        hash.debug(&batch.program());
+        hash.debug(&as_pinned(batch.program()));
     }
     hash.number(frame.first_prewarm_batch as u64);
     hash.debug(&frame.uploads.runs);
@@ -173,6 +179,32 @@ fn hash_frame(hash: &mut Fnv, frame: &BatchFrame) {
         stats.uploaded_index_bytes,
         stats.total_geometry_bytes,
     ));
+}
+
+/// The shader variant as the pins hashed it, before `untinted` existed: the
+/// same `Debug` text, of the five fields it had then, so the hashes still
+/// prove every other part of the batches unchanged.
+fn as_pinned(variant: crate::ShaderVariant) -> pinned::ShaderVariant {
+    pinned::ShaderVariant {
+        repeat: variant.repeat,
+        color_effects: variant.color_effects,
+        palette: variant.palette,
+        premultiplied: variant.premultiplied,
+        seams: variant.seams,
+    }
+}
+
+mod pinned {
+    /// Read only through its `Debug` text, which carries the type's name.
+    #[derive(Debug)]
+    #[allow(dead_code)]
+    pub(super) struct ShaderVariant {
+        pub(super) repeat: bool,
+        pub(super) color_effects: bool,
+        pub(super) palette: bool,
+        pub(super) premultiplied: bool,
+        pub(super) seams: bool,
+    }
 }
 
 /// Plans frames as a host whose GL calls all succeed, so textures become
