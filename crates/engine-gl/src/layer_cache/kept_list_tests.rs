@@ -31,7 +31,8 @@ mod scene;
 use scene::*;
 
 use super::tests::{
-    apply_actions, assert_uploads_carry_their_pixels, resolve_draws, GpuBuffers, ResolvedDraw,
+    apply_actions, assert_extracted_in_draw_order, assert_uploads_carry_their_pixels,
+    resolve_draws, GpuBuffers, RecordingSource, ResolvedDraw,
 };
 use super::*;
 use crate::test_support::drawable_target;
@@ -140,6 +141,8 @@ struct Host {
     released_textures: Vec<u64>,
     /// Sampler changes the last planned frame applied.
     sampler_updates: u32,
+    /// The runs the last frame extracted, in the order it did.
+    extracted: Vec<usize>,
 }
 
 impl Host {
@@ -160,6 +163,7 @@ impl Host {
             policy,
             released_textures: Vec::new(),
             sampler_updates: 0,
+            extracted: Vec::new(),
         }
     }
 
@@ -209,15 +213,20 @@ impl Host {
         if end == FrameEnd::ListedOnly {
             return None;
         }
+        self.extracted.clear();
         let frame = self
             .cache
             .build_frame(
                 &self.runs,
-                &mut RendererRunSource::new(&mut self.world.renderer, context),
+                &mut RecordingSource {
+                    inner: RendererRunSource::new(&mut self.world.renderer, context),
+                    extracted: &mut self.extracted,
+                },
                 &self.planner,
                 &self.residency,
             )
             .expect("frame");
+        assert_extracted_in_draw_order(&self.extracted);
         let stats = frame.stats();
         let stats = format!(
             "reused {} rebuilt {} culled {} primitives {:?} batches {} vertex bytes {} index bytes {} geometry bytes {}",

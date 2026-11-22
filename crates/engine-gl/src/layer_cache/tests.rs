@@ -31,6 +31,35 @@ struct Host {
     /// What the GPU buffers hold: the planned actions applied literally, so
     /// every frame of every test checks that they leave the right geometry.
     gpu: GpuBuffers,
+    /// The runs the last frame extracted, in the order it did.
+    extracted: Vec<usize>,
+}
+
+/// A run source that notes which runs the cache extracts, in order.
+pub(super) struct RecordingSource<'a> {
+    pub(super) inner: RendererRunSource<'a>,
+    pub(super) extracted: &'a mut Vec<usize>,
+}
+
+impl RunSource for RecordingSource<'_> {
+    fn extract_run(&mut self, index: usize, sink: &mut dyn PrimitiveSink) -> RunExtraction {
+        self.extracted.push(index);
+        self.inner.extract_run(index, sink)
+    }
+
+    fn extract_prewarm(&mut self, primitives: &mut Vec<RenderPrimitive>) {
+        self.inner.extract_prewarm(primitives);
+    }
+}
+
+/// A frame extracts runs in draw order, each at most once, so a layer's
+/// first run comes before its others: the first resets what the layer's
+/// runs report (`volatile`, in `engine_core`'s `extract_run_into`).
+pub(super) fn assert_extracted_in_draw_order(extracted: &[usize]) {
+    assert!(
+        extracted.windows(2).all(|pair| pair[0] < pair[1]),
+        "runs extracted out of draw order: {extracted:?}"
+    );
 }
 
 /// Every upload applied sends as many bytes as its texture holds. A kept
@@ -146,6 +175,7 @@ impl Host {
             submission_scratch: SubmissionScratch::new(),
             frame: 0,
             gpu: GpuBuffers::new(),
+            extracted: Vec::new(),
         }
     }
 
@@ -180,15 +210,20 @@ impl Host {
                 .fit_to_physical_output(uvec2(100, 100)),
         );
         begin_render_frame(&mut self.renderer, context, &mut self.runs);
+        self.extracted.clear();
         let batch_frame = self
             .cache
             .build_frame(
                 &self.runs,
-                &mut RendererRunSource::new(&mut self.renderer, context),
+                &mut RecordingSource {
+                    inner: RendererRunSource::new(&mut self.renderer, context),
+                    extracted: &mut self.extracted,
+                },
                 &self.planner,
                 &self.residency,
             )
             .expect("frame");
+        assert_extracted_in_draw_order(&self.extracted);
         let stats = batch_frame.stats();
         let transforms = batch_frame
             .batches()
@@ -1074,4 +1109,90 @@ fn a_new_residency_has_every_kept_run_checked_again() {
     let next = host.frame();
     assert_eq!(next.stats.layers_rebuilt, 2);
     host.assert_matches_a_fresh_build();
+}
+
+impl Host {
+    /// A level and its bullets share a priority, and the level's sprites
+    /// draw on both sides of the bullet's, so the runs are the level's
+    /// first, the bullets', and the level's second. Returns the level's
+    /// sprites, one per run, and the bullet.
+    fn split_level(&mut self, second: SpriteSource) -> (LayerId, [ItemId; 2], ItemId) {
+        let image = self
+            .renderer
+            .create_image(ImageData::rgba8(2, 2, vec![255; 16]).expect("image"))
+            .expect("image");
+        let level = self
+            .renderer
+            .create_layer(LayerConfig { priority: 0 })
+            .expect("layer");
+        let bullets = self
+            .renderer
+            .create_layer(LayerConfig { priority: 0 })
+            .expect("layer");
+        let mut sprite = |layer, source, z| {
+            self.renderer
+                .create_sprite(source, SpriteInit::new(layer).z(z))
+                .expect("sprite")
+        };
+        let first = sprite(level, SpriteSource::Image(image), 0);
+        let bullet = sprite(bullets, SpriteSource::Image(image), 1);
+        let second = sprite(level, second, 2);
+        (level, [first, second], bullet)
+    }
+}
+
+/// The runs of the level of `Host::split_level`.
+const LEVEL_RUNS: [usize; 2] = [0, 2];
+
+#[test]
+fn a_changed_split_layer_has_all_its_runs_extracted_first_one_first() {
+    let mut host = Host::new();
+    let image = host
+        .renderer
+        .create_image(ImageData::rgba8(2, 2, vec![255; 16]).expect("image"))
+        .expect("image");
+    let (_, [_, second], bullet) = host.split_level(SpriteSource::Image(image));
+    host.frame();
+    assert_eq!(host.extracted, [0, 1, 2]);
+
+    // A change to the level's second run alone restamps all of its runs.
+    host.move_sprite(second, 20.0);
+    let changed = host.frame();
+    assert_eq!(host.extracted, LEVEL_RUNS);
+    assert_eq!(changed.stats.layers_rebuilt, 2);
+
+    // So does a change to where its runs end: the bullet moving above the
+    // level joins them into one, extracted with the bullets' changed run.
+    host.renderer
+        .update_sprite(bullet, SpriteMutation::new().z(3))
+        .expect("update");
+    host.frame();
+    assert_eq!(host.extracted, [0, 1]);
+    host.assert_matches_a_fresh_build();
+}
+
+#[test]
+fn a_split_layer_still_loading_has_all_its_runs_extracted_every_frame_first_one_first() {
+    let mut runtime = RuntimeBuilder::new().expect("runtime");
+    let mut assets = runtime.take_assets().expect("assets");
+    // Kept open, so the load stays pending.
+    let _channels = assets.load_channels().expect("channels");
+    let late = assets.load_image("late.png");
+    let mut host = Host::new();
+    host.renderer = runtime
+        .take_renderer(RendererConfig {
+            viewport: ViewportConfig::stretch(uvec2(100, 100)),
+            ..RendererConfig::default()
+        })
+        .expect("renderer");
+    host.split_level(SpriteSource::Image(late));
+    host.frame();
+    assert_eq!(host.extracted, [0, 1, 2]);
+
+    // The level waits for its file: it is extracted again every frame, its
+    // first run first, which keeps it waiting.
+    for _ in 0..3 {
+        host.frame();
+        assert_eq!(host.extracted, LEVEL_RUNS);
+    }
 }
