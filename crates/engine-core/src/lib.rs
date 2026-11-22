@@ -23,6 +23,7 @@ mod storage;
 mod text;
 mod time;
 mod transform;
+mod web_heap;
 mod worker;
 
 pub use assets::Assets;
@@ -100,6 +101,7 @@ pub use storage::{
 pub use text::{TextAlign, TextInit, TextMutation, TextOptions, TextSnap};
 pub use time::{FramePacing, FrameTime};
 pub use transform::Transform2D;
+pub use web_heap::WebHeap;
 
 #[cfg(test)]
 mod allocation_counter;

@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-11-09
+- Amended by: [0084](0084-the-web-host-lets-the-compositor-scale-a-logical-frame.md) (on the web, cleared frames at the logical resolutions can go straight to the canvas, so the first `Never` frame starts from the clear color unless `FrameImage::Kept` was set)
 
 ## Context
 

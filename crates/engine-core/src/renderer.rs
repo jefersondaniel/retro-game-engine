@@ -369,12 +369,15 @@ impl Renderer {
     /// clear mode, and still upload what was prewarmed. It holds for one
     /// render.
     ///
-    /// Only an offscreen image that holds the last frame can show it again:
-    /// one the render resolution has (`Logical`, `LogicalCapped` on native
-    /// and web hosts) or one `FrameImage::Kept` asks for, while it wasn't
-    /// just made or resized. Otherwise hosts draw as usual, which is the
-    /// same only if nothing changed; a game that must not show a frame
-    /// keeps an image with `FrameImage::Kept`.
+    /// Only what holds the last frame can show it again: an offscreen image
+    /// the render resolution has (`Logical`, `LogicalCapped` on native hosts)
+    /// or one `FrameImage::Kept` asks for, while it wasn't just made or
+    /// resized; on the web host at those resolutions, also the canvas a
+    /// frame went straight to, while its store kept its size, the page
+    /// wasn't hidden and the frame was shown under the identity present
+    /// color (ADR 0084). Otherwise hosts draw as usual, which is the same
+    /// only if nothing changed; a game that must not show a frame keeps an
+    /// image with `FrameImage::Kept`.
     pub fn repeat_frame(&mut self) {
         self.repeat_requested = true;
     }

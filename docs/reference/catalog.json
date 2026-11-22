@@ -322,6 +322,11 @@
       "page": "game-config",
       "family": "Lifecycle"
     },
+    "engine::WebHeap": {
+      "audience": "game",
+      "page": "game-config",
+      "family": "Lifecycle"
+    },
     "engine::Result": {
       "audience": "game",
       "page": "result",

@@ -53,6 +53,15 @@ windowed (see [HostEffect](/reference/host-effect/)).
 
 <!-- API: engine::FullscreenPolicy -->
 
+`web_heap` takes a `WebHeap`: how much WebAssembly memory the game expects to
+need in a browser. `WebHeap::GROWS_AS_NEEDED`, the default, lets the memory
+grow as the game allocates. `WebHeap::reserve_mebibytes(n)` has the web host
+grow it to `n` MiB once at startup, so loading doesn't grow it in many small
+steps, each of which copies the whole memory on 32-bit devices. Untouched
+reserved memory costs address space, not RAM. Other hosts ignore it.
+
+<!-- API: engine::WebHeap -->
+
 ## Continue
 
 Related types: [Game](/reference/game/), [FrameContext](/reference/frame-context/), [HostEffect](/reference/host-effect/).
