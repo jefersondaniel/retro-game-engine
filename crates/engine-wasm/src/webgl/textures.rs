@@ -13,26 +13,33 @@
 //!
 //! `UploadRegions` updates rectangles of an existing texture with
 //! `texSubImage2D`, packing rows into a reused scratch buffer (ADR 0045).
-
-use std::collections::HashMap;
+//!
+//! Only a whole upload, which allocates the texture's storage, asks
+//! `getError`, since the call waits for the GPU process (`upload.rs`, ADR
+//! 0082). An error an earlier, unchecked call left is kept for the runtime to
+//! report, and the texture with it.
 
 use engine_core::TextureFilter;
 use engine_gl::{
-    region_texels, DrawOrdinal, ResidentTextureKey, SamplerKey, TextureAction, TextureFormat,
-    TextureRevision, TextureUploadSource,
+    region_texels, DrawOrdinal, ResidentTextureKey, ResidentTextureMap, SamplerKey, TextureAction,
+    TextureFormat, TextureRevision, TextureUploadSource,
 };
 use web_sys::{WebGlRenderingContext, WebGlTexture};
 
+use super::upload::{check_allocation, AllocationCheck, GlErrorCode};
 use crate::browser::js_error;
 
 #[derive(Default)]
 pub(super) struct WebGlTextures {
-    handles: HashMap<ResidentTextureKey, WebGlTexture>,
+    handles: ResidentTextureMap<WebGlTexture>,
     bound: Option<ResidentTextureKey>,
     bound_palette: Option<ResidentTextureKey>,
     /// Rows of a changed rectangle, packed for `texSubImage2D`.
     region_scratch: Vec<u8>,
     diagnostics: TextureDiagnostics,
+    /// The last error an allocation check found that an earlier, unchecked
+    /// call had left, until the runtime takes it to report.
+    earlier_error: Option<GlErrorCode>,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -80,13 +87,15 @@ impl WebGlTextures {
         gl: &WebGlRenderingContext,
         key: ResidentTextureKey,
     ) -> anyhow::Result<bool> {
+        // Only a texture with a name is ever bound, and deleting a name
+        // forgets its binding, so a bound key needs no lookup.
+        if self.bound == Some(key) {
+            return Ok(false);
+        }
         let texture = self
             .handles
             .get(&key)
             .ok_or_else(|| anyhow::anyhow!("missing resident WebGL texture for draw"))?;
-        if self.bound == Some(key) {
-            return Ok(false);
-        }
         gl.bind_texture(WebGlRenderingContext::TEXTURE_2D, Some(texture));
         self.bound = Some(key);
         Ok(true)
@@ -98,13 +107,13 @@ impl WebGlTextures {
         gl: &WebGlRenderingContext,
         key: ResidentTextureKey,
     ) -> anyhow::Result<bool> {
+        if self.bound_palette == Some(key) {
+            return Ok(false);
+        }
         let texture = self
             .handles
             .get(&key)
             .ok_or_else(|| anyhow::anyhow!("missing resident WebGL palette page for draw"))?;
-        if self.bound_palette == Some(key) {
-            return Ok(false);
-        }
         gl.active_texture(WebGlRenderingContext::TEXTURE1);
         gl.bind_texture(WebGlRenderingContext::TEXTURE_2D, Some(texture));
         gl.active_texture(WebGlRenderingContext::TEXTURE0);
@@ -150,6 +159,19 @@ impl WebGlTextures {
         self.diagnostics = TextureDiagnostics::default();
     }
 
+    /// The error an allocation check found left by an earlier call, if any
+    /// since the last time this was asked.
+    pub(super) fn take_earlier_error(&mut self) -> Option<GlErrorCode> {
+        self.earlier_error.take()
+    }
+
+    /// Keep an error an earlier call left, for the runtime to report.
+    fn note_earlier_error(&mut self, earlier: Option<GlErrorCode>) {
+        if earlier.is_some() {
+            self.earlier_error = earlier;
+        }
+    }
+
     fn apply_actions_while(
         &mut self,
         gl: &WebGlRenderingContext,
@@ -192,9 +214,12 @@ impl WebGlTextures {
         match action {
             TextureAction::CreateAndUpload { key, upload, .. } => {
                 let texture = create_texture(gl)?;
-                if let Err(error) = upload_texture(gl, &texture, upload, "texture") {
-                    gl.delete_texture(Some(&texture));
-                    return Err(error);
+                match upload_texture(gl, &texture, upload) {
+                    Ok(earlier) => self.note_earlier_error(earlier),
+                    Err(error) => {
+                        gl.delete_texture(Some(&texture));
+                        return Err(error);
+                    }
                 }
                 self.handles.insert(*key, texture);
                 self.bound = Some(*key);
@@ -210,7 +235,8 @@ impl WebGlTextures {
                 let texture = self.handles.get(key).ok_or_else(|| {
                     anyhow::anyhow!("shared plan uploaded an unknown WebGL resident texture")
                 })?;
-                upload_texture(gl, texture, upload, "texture")?;
+                let earlier = upload_texture(gl, texture, upload)?;
+                self.note_earlier_error(earlier);
                 self.bound = Some(*key);
                 self.diagnostics.texture_uploads += 1;
                 self.diagnostics.texture_upload_bytes += upload.bytes();
@@ -289,12 +315,14 @@ fn create_texture(gl: &WebGlRenderingContext) -> anyhow::Result<WebGlTexture> {
     Ok(texture)
 }
 
+/// Allocate the texture's storage and fill it. Returns the error an earlier,
+/// unchecked call left, when the check found one that isn't this
+/// allocation's (`upload.rs`).
 fn upload_texture(
     gl: &WebGlRenderingContext,
     texture: &WebGlTexture,
     upload: &TextureUploadSource,
-    label: &str,
-) -> anyhow::Result<()> {
+) -> anyhow::Result<Option<GlErrorCode>> {
     let size = upload.size();
     let format = match upload.format() {
         TextureFormat::Rgba8 => WebGlRenderingContext::RGBA,
@@ -312,12 +340,20 @@ fn upload_texture(
         WebGlRenderingContext::UNSIGNED_BYTE,
         Some(upload.pixels()),
     )
-    .map_err(|error| js_error(&format!("failed to upload {label}"), error))?;
-    super::upload::check_error(gl.get_error(), "texture upload")
+    .map_err(|error| js_error("failed to upload texture", error))?;
+    // The one check the web host makes: storage is allocated here.
+    match check_allocation(|| gl.get_error()) {
+        AllocationCheck::Allocated => Ok(None),
+        AllocationCheck::AllocatedAfterEarlierError(earlier) => Ok(Some(earlier)),
+        AllocationCheck::Failed(error) => {
+            anyhow::bail!("texture upload failed with GL error {error}")
+        }
+    }
 }
 
 /// Upload the rectangles written since `since` into an existing texture of
-/// the same size; returns the bytes sent.
+/// the same size; returns the bytes sent. Not checked with `getError`: the
+/// storage exists, and a failure only leaves texels stale (`upload.rs`).
 fn upload_regions(
     gl: &WebGlRenderingContext,
     texture: &WebGlTexture,
@@ -348,7 +384,6 @@ fn upload_regions(
         )
         .map_err(|error| js_error("failed to upload texture region", error))?;
     }
-    super::upload::check_error(gl.get_error(), "texture region upload")?;
     Ok(bytes)
 }
 

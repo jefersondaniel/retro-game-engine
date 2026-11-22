@@ -237,6 +237,25 @@ pub fn region_texels<'a>(
     scratch
 }
 
+/// A texture a batch samples, as residency sees it: which texture, and the
+/// revision and size the batch was extracted against.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct SampledTexture {
+    pub(crate) identity: TextureIdentity,
+    pub(crate) revision: TextureRevision,
+    pub(crate) size: TextureSize,
+}
+
+impl SampledTexture {
+    fn of(view: &TextureView<'_>) -> Self {
+        Self {
+            identity: view.identity,
+            revision: view.revision,
+            size: view.size,
+        }
+    }
+}
+
 struct TextureView<'a> {
     identity: TextureIdentity,
     revision: TextureRevision,
@@ -356,6 +375,17 @@ impl BatchTexture {
 
     pub fn upload_source(&self) -> TextureUploadSource {
         TextureUploadSource::from_batch_texture(self)
+    }
+
+    /// What the residency plan compares of the texture on unit 0, without
+    /// the upload source's clones of its pixels and change log.
+    pub(crate) fn sampled(&self) -> SampledTexture {
+        SampledTexture::of(&self.view())
+    }
+
+    /// As `sampled`, for an indexed batch's palette page on unit 1.
+    pub(crate) fn sampled_palette(&self) -> Option<SampledTexture> {
+        self.palette_view().map(|view| SampledTexture::of(&view))
     }
 
     /// The palette page bound to unit 1 for indexed batches.

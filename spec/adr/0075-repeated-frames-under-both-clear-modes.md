@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-11-11
+- Amended by: [0084](0084-the-web-host-lets-the-compositor-scale-a-logical-frame.md) (on the web, where frames go straight to the canvas, the canvas holds the last frame while its store keeps its size)
 
 ## Context
 
