@@ -37,7 +37,9 @@ use engine_core::TextureFilter;
 use crate::batch::{Batch, BatchFrame};
 use crate::capabilities::GlPlanError;
 use crate::submission::{DrawOrdinal, DrawableBatch};
-use crate::texture::{TextureIdentity, TextureRevision, TextureSize, TextureUploadSource};
+use crate::texture::{
+    SampledTexture, TextureIdentity, TextureRevision, TextureSize, TextureUploadSource,
+};
 
 mod budget;
 mod steady;
@@ -555,15 +557,14 @@ impl TextureResidency {
     /// frame have dropped their pixels, so they are only drawn while this
     /// holds.
     pub fn holds_current(&self, texture: &crate::BatchTexture) -> bool {
-        let current = |identity, revision, size| {
+        let current = |sampled: SampledTexture| {
             self.residents
-                .get(ResidentTextureKey::new(identity))
-                .is_some_and(|resident| resident.size == size && resident.revision.covers(revision))
+                .get(ResidentTextureKey::new(sampled.identity))
+                .is_some_and(|resident| {
+                    resident.size == sampled.size && resident.revision.covers(sampled.revision)
+                })
         };
-        current(texture.identity(), texture.revision(), texture.size())
-            && texture.palette_upload_source().is_none_or(|palette| {
-                current(palette.identity(), palette.revision(), palette.size())
-            })
+        current(texture.sampled()) && texture.sampled_palette().is_none_or(current)
     }
 
     /// Delete the GPU textures of freed sources in the next planned frame,
