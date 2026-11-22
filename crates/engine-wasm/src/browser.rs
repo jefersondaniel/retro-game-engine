@@ -139,8 +139,8 @@ pub(crate) fn frame_time(now_ms: f64, started_ms: f64) -> engine_core::FrameTime
 /// True while the page is visible and its document has focus. The frame
 /// loop asks it through `lifecycle::PageFocus`, only when it may have changed.
 pub(crate) fn page_focused() -> bool {
-    web_sys::window()
-        .and_then(|window| window.document())
+    with_window(|window| window.document())
+        .flatten()
         .map(|document| !document.hidden() && document.has_focus().unwrap_or(true))
         .unwrap_or(true)
 }

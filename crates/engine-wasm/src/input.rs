@@ -85,6 +85,10 @@ fn page_time(milliseconds: f64) -> Duration {
     Duration::from_secs_f64((milliseconds / 1000.0).max(0.0))
 }
 
+/// The page clock now, read every frame: event `timeStamp`s and
+/// `Gamepad.timestamp` can be later than the frame's `requestAnimationFrame`
+/// time, so the sample is stamped with the clock read now, after every
+/// transition it replays. No event gives the time (ADR 0085).
 #[cfg(target_arch = "wasm32")]
 fn page_now() -> Duration {
     page_time(crate::browser::now_ms())
@@ -327,6 +331,12 @@ impl BrowserInput {
 
     pub(crate) fn sample_into(&mut self, bindings: &InputBindings, out: &mut SampledInputs) {
         self.state.borrow_mut().sample_into(bindings, out)
+    }
+
+    /// The page may have come back (`lifecycle::PageFocus`): the next sample
+    /// polls the pads (`gamepad_polling.rs`).
+    pub(crate) fn note_page_event(&mut self) {
+        self.state.borrow_mut().gamepad_polling.note_page_event();
     }
 
     pub(crate) fn set_viewport(&mut self, viewport: ViewportConfig) {

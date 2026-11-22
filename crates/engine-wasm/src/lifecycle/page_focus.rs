@@ -15,6 +15,9 @@
 //! - at least every `RECHECK_INTERVAL_MS`, for a change no event reports to
 //!   this window, such as the browser window losing focus while a frame
 //!   inside the page has it.
+//!
+//! The same events tell the pad polling that the page may have come back
+//! (`event_pending`), so it needs no listeners of its own.
 
 use std::cell::Cell;
 use std::rc::Rc;
@@ -49,6 +52,12 @@ impl PageFocus {
             focused: true,
             asked_at_ms: None,
         }
+    }
+
+    /// Whether a focus or visibility event came since the last `focused`,
+    /// which it leaves for `focused` to answer.
+    pub(crate) fn event_pending(&self) -> bool {
+        self.changed.get()
     }
 
     /// Whether the page is focused at `now_ms` on the page clock.
@@ -167,6 +176,20 @@ mod tests {
         focus.changed.set(true);
         assert!(focus.focused_asking(48.0, || page.ask()));
         assert_eq!(page.asked.get(), 3);
+    }
+
+    #[test]
+    fn an_event_stays_pending_until_the_focus_is_asked() {
+        let page = Page::new(true);
+        let mut focus = PageFocus::new();
+        focus.focused_asking(0.0, || page.ask());
+        assert!(!focus.event_pending());
+        focus.changed.set(true);
+        assert!(focus.event_pending());
+        assert!(focus.event_pending(), "looking leaves it");
+        focus.focused_asking(16.0, || page.ask());
+        assert!(!focus.event_pending());
+        assert_eq!(page.asked.get(), 2);
     }
 
     #[test]
