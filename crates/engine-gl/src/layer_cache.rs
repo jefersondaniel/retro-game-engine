@@ -338,7 +338,8 @@ impl LayerRunCache {
             &mut self.run_batches,
             0,
             planner.capabilities(),
-        );
+        )
+        .for_prewarm();
         for primitive in &self.primitives {
             writer.append(primitive)?;
         }

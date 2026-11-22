@@ -38,8 +38,11 @@ batch binds it.
   `vec4(clamp(sampled.rgb, 0, sampled.a), sampled.a)`. It never has
   `color_effects`. The vertex layout and attribute locations don't change.
 - A batch draws with it (`Batch::program`) only when every vertex color it
-  wrote is exactly `(1, 1, 1, 1)`, none of its primitives has a color
-  transform, its blend lowers to a source scale of exactly `SourceScale::ONE`
+  wrote is exactly `(1, 1, 1, 1)` and every vertex's `w` exactly 1 (a mesh
+  in perspective, ADR 0058, interpolates even a constant color as
+  `interp(c/w) / interp(1/w)`, which fp16 hardware need not return as
+  exactly 1.0), none of its primitives has a color transform, it draws
+  (prewarm batches, which draw nothing, keep the general program), its blend lowers to a source scale of exactly `SourceScale::ONE`
   (every mode but `AlphaSrcDst` with weights other than (1, 0)), and its
   layer color this frame multiplies by exactly white and adds, greys and
   inverts nothing. Like the color effects upgrade, one tinted primitive takes
@@ -53,7 +56,9 @@ batch binds it.
 - Hosts compile the general programs at startup and an untinted one when a
   batch first asks for it (`ShaderVariant::compiles_at_startup`), so startup
   compiles 16 programs as before. If the driver refuses an untinted program,
-  its general twin draws instead, for the rest of the context.
+  its general twin draws instead, for the rest of the context, and any GL
+  error the refusal left is read off then, so a later upload's error check
+  doesn't fail the frame.
 
 ## Consequences
 

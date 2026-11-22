@@ -913,6 +913,27 @@ fn prewarm_geometry_takes_a_slot_only_while_requested() {
     assert_eq!(done.stats.batches, 1);
 }
 
+#[test]
+fn prewarm_batches_keep_the_general_program() {
+    let mut host = Host::new();
+    host.layer_with_sprites(0, 1);
+    let image = host
+        .renderer
+        .create_image(ImageData::rgba8(2, 2, vec![255; 16]).expect("image"))
+        .expect("image");
+    host.frame();
+
+    // White, flat and untransformed like the sprite, but it draws nothing,
+    // so it costs no untinted compile and no switch of its own.
+    host.renderer.prewarm(&SpriteSource::Image(image));
+    let warming = host.frame();
+    assert_eq!(warming.stats.batches, 2);
+    assert_eq!(
+        warming.program_commands,
+        [UNTINTED, ShaderVariant::default()]
+    );
+}
+
 /// Whether a batch still holds its texture's CPU pixels.
 fn holds_pixels(batch: &Batch) -> bool {
     match &batch.texture {

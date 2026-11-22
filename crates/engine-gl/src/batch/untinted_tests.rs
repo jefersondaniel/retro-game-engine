@@ -12,7 +12,7 @@ use engine_core::{
     RenderTexture, SpriteRegionRect, TextureFilter,
 };
 
-use super::{build_render_batches, BatchFrame};
+use super::{build_render_batches, BatchFrame, BatchPlanner, BatchScratch};
 use crate::{GlCapabilities, GlLimits, ShaderVariant};
 
 fn texture() -> RenderTexture {
@@ -53,6 +53,16 @@ fn white_quad(x: f32) -> RenderPrimitive {
 
 /// A clamped mesh of four vertices, the third of them `third_color`.
 fn mesh(x: f32, third_color: Color, color_mod: Color) -> RenderPrimitive {
+    mesh_in_perspective(x, third_color, color_mod, 1.0)
+}
+
+/// Like `mesh`, with the third vertex's homogeneous weight `third_w`.
+fn mesh_in_perspective(
+    x: f32,
+    third_color: Color,
+    color_mod: Color,
+    third_w: f32,
+) -> RenderPrimitive {
     let corner = |dx: f32, dy: f32, color| {
         MeshVertex::new(vec2(x + 2.0 * dx, 2.0 * dy), vec2(dx, dy), color)
     };
@@ -60,7 +70,10 @@ fn mesh(x: f32, third_color: Color, color_mod: Color) -> RenderPrimitive {
         vec![
             corner(0.0, 0.0, Color::WHITE),
             corner(1.0, 0.0, Color::WHITE),
-            corner(0.0, 1.0, third_color),
+            MeshVertex {
+                w: third_w,
+                ..corner(0.0, 1.0, third_color)
+            },
             corner(1.0, 1.0, Color::WHITE),
         ],
         vec![0, 1, 2, 2, 1, 3],
@@ -207,4 +220,37 @@ fn blend_modes_with_a_source_scale_of_one_keep_the_untinted_program() {
         assert!(frame.batches()[0].key.shader.untinted, "{blend:?}");
         assert_eq!(untinted(&frame), [false], "{blend:?}");
     }
+}
+
+#[test]
+fn a_white_mesh_in_perspective_takes_its_batch_off_the_untinted_program() {
+    // A constant color interpolated in perspective need not come out as
+    // exactly 1.0 on fp16 hardware, so only flat vertices are untinted.
+    let frame = build(vec![
+        white_quad(0.0),
+        mesh_in_perspective(2.0, Color::WHITE, Color::WHITE, 2.0),
+        white_quad(4.0),
+    ]);
+    assert_eq!(untinted(&frame), [false]);
+    assert_eq!(frame.batches().len(), 1);
+
+    let flat = build(vec![mesh_in_perspective(
+        2.0,
+        Color::WHITE,
+        Color::WHITE,
+        1.0,
+    )]);
+    assert_eq!(untinted(&flat), [true]);
+}
+
+#[test]
+fn prewarm_batches_keep_the_general_program() {
+    let planner =
+        BatchPlanner::new(GlCapabilities::webgl1(GlLimits::baseline_2d())).expect("planner");
+    let mut scratch = BatchScratch::new();
+    let frame = planner
+        .build_frame_with_prewarm_into(&[white_quad(0.0)], &[white_quad(2.0)], &mut scratch)
+        .expect("frame");
+    assert_eq!(frame.first_prewarm_batch, 1);
+    assert_eq!(untinted(frame), [true, false]);
 }

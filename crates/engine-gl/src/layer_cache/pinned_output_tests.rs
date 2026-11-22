@@ -531,7 +531,8 @@ const PINNED_UNTINTED: [(&str, usize, usize); 14] = [
     ("meshes", 0, 30),
     ("text", 15, 30),
     ("palette and color", 15, 20),
-    ("layers", 32, 32),
+    // Its one prewarm batch keeps the general program.
+    ("layers", 31, 32),
     ("atlas variants", 35, 35),
     // Its meshes have gradients of vertex colors.
     ("tiles and seams", 150, 175),

@@ -90,8 +90,9 @@ impl Batch {
     /// inverts needs the effects program, whatever its primitives asked for;
     /// identity transforms give the same result there.
     ///
-    /// A batch whose primitives are all untinted (white vertices, no color
-    /// transform) draws with the untinted program while nothing else tints
+    /// A batch whose primitives are all untinted (white, flat vertices, no
+    /// color transform) and that draws (not prewarm) draws with the untinted
+    /// program while nothing else tints
     /// it: a source scale of exactly one, so any blend mode but `AlphaSrcDst`
     /// with weights other than (1, 0), and a layer color that leaves colors
     /// unchanged. A kept run gets its layer's color every frame, so a layer
@@ -478,7 +479,8 @@ fn build_frame_into(
         &mut frame.batches,
         frame.first_prewarm_batch,
         capabilities,
-    );
+    )
+    .for_prewarm();
     for primitive in prewarm {
         writer.append(primitive)?;
     }

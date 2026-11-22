@@ -53,7 +53,7 @@
 //!   color stops growing. Palette pages hold straight colors, so no variant
 //!   is both.
 //! - With `untinted`, the batch's tint is the identity: every vertex color is
-//!   exactly white, no color effects, a source scale of exactly one, and an
+//!   exactly white and every vertex flat, no color effects, a source scale of exactly one, and an
 //!   identity layer color (`Batch::program`). The program has no color
 //!   varying, and the fragment stage writes the sampled color premultiplied
 //!   and nothing else: what the tinted math gives there, since multiplying

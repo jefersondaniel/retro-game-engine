@@ -163,8 +163,11 @@ fn shared_attributes(
     ]
 }
 
-/// Write `mesh`'s vertices and indices, and return whether every vertex
-/// color it wrote is exactly white.
+/// Write `mesh`'s vertices and indices, and return whether every vertex it
+/// wrote is untinted: its color exactly white and its `w` exactly 1. A
+/// constant color interpolated in perspective is `interp(c/w) / interp(1/w)`,
+/// which an fp16 GPU need not return as exactly 1.0, so a mesh drawn in
+/// perspective keeps the general program (ADR 0086).
 pub(crate) fn push_mesh(
     vertices: &mut Vec<f32>,
     indices: &mut Vec<u16>,
@@ -172,13 +175,13 @@ pub(crate) fn push_mesh(
     palette: f32,
     base: u16,
 ) -> bool {
-    let mut white = true;
+    let mut untinted = true;
     for vertex in mesh.vertices() {
-        white &= is_white(vertex.color);
+        untinted &= is_white(vertex.color) && vertex.w == FLAT_W;
         push_render_vertex(vertices, vertex, palette);
     }
     indices.extend(mesh.indices().iter().map(|index| base + *index as u16));
-    white
+    untinted
 }
 
 /// Whether `color` leaves what it multiplies unchanged, exactly: the tint

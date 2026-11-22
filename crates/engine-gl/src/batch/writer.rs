@@ -42,6 +42,10 @@ pub(crate) struct BatchWriter<'a> {
     /// Batches before this one are closed: no primitive joins them.
     first_open_batch: usize,
     capabilities: ValidatedCapabilities,
+    /// Whether these batches only upload textures (prewarm): they draw
+    /// nothing, so they keep the general programs and never cost an
+    /// untinted program's compile or a program switch.
+    prewarm: bool,
     primitives: PrimitiveStats,
     max_batch_geometry_bytes: u32,
     /// The first error a primitive met as a `PrimitiveSink`, which can't
@@ -69,10 +73,18 @@ impl<'a> BatchWriter<'a> {
             batches,
             first_open_batch,
             capabilities,
+            prewarm: false,
             primitives: PrimitiveStats::default(),
             max_batch_geometry_bytes: 0,
             error: None,
         }
+    }
+
+    /// A writer of prewarm batches, which always draw with the general
+    /// programs.
+    pub(crate) fn for_prewarm(mut self) -> Self {
+        self.prewarm = true;
+        self
     }
 
     /// What was written: the kinds of primitive, and the largest batch's
@@ -120,10 +132,11 @@ impl<'a> BatchWriter<'a> {
             base,
         );
         self.primitives.quads += 1;
-        let white = is_white(quad.color_mod);
+        // A quad is flat: every corner's `w` is 1.
+        let untinted_vertices = is_white(quad.color_mod);
         self.close_primitive(
             quad.color_transform,
-            white,
+            untinted_vertices,
             VERTICES_PER_QUAD,
             INDICES_PER_QUAD,
             1,
@@ -157,7 +170,7 @@ impl<'a> BatchWriter<'a> {
             index_count,
             max_index,
         )?;
-        let white = push_mesh(
+        let untinted_vertices = push_mesh(
             self.vertices,
             self.indices,
             mesh,
@@ -165,7 +178,13 @@ impl<'a> BatchWriter<'a> {
             base,
         );
         self.primitives.meshes += 1;
-        self.close_primitive(mesh.color_transform, white, vertex_count, index_count, 0);
+        self.close_primitive(
+            mesh.color_transform,
+            untinted_vertices,
+            vertex_count,
+            index_count,
+            0,
+        );
         Ok(())
     }
 
@@ -233,11 +252,12 @@ impl<'a> BatchWriter<'a> {
     }
 
     /// Count a primitive whose geometry was just written into the open batch,
-    /// `white` if every vertex color it wrote is exactly white.
+    /// with `untinted_vertices` if every vertex it wrote is exactly white and
+    /// flat (`w` 1).
     fn close_primitive(
         &mut self,
         color_transform: ColorTransform,
-        white: bool,
+        untinted_vertices: bool,
         vertex_count: usize,
         index_count: usize,
         quads: usize,
@@ -252,7 +272,8 @@ impl<'a> BatchWriter<'a> {
         // program; identity transforms give the same result there. Likewise
         // one tinted primitive takes it off the untinted program.
         batch.key.shader.color_effects |= !color_transform.is_identity();
-        batch.key.shader.untinted &= white && color_transform.is_identity();
+        batch.key.shader.untinted &=
+            untinted_vertices && color_transform.is_identity() && !self.prewarm;
         batch.vertex_count += vertex_count;
         batch.index_count += index_count;
         batch.quad_count += quads;
