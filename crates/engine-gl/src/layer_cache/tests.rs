@@ -1058,3 +1058,20 @@ fn a_new_run_that_fails_after_a_quad_fails_the_frame_and_the_next_one_plans_whol
     host.assert_matches_a_fresh_build();
     host.assert_slots_are_unique();
 }
+
+#[test]
+fn a_new_residency_has_every_kept_run_checked_again() {
+    let mut host = Host::new();
+    host.layer_with_sprites(0, 2);
+    host.layer_with_sprites(10, 1);
+    host.frame();
+    // The runs written by the first frame are checked, and found resident.
+    let steady = host.frame();
+    assert_eq!(steady.stats.layers_rebuilt, 0);
+
+    // A host that starts over with a new residency, which holds nothing.
+    host.residency = TextureResidency::new();
+    let next = host.frame();
+    assert_eq!(next.stats.layers_rebuilt, 2);
+    host.assert_matches_a_fresh_build();
+}

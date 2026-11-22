@@ -466,7 +466,7 @@ struct TextureFrameUse {
     priority: UploadPriority,
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct TextureResidency {
     residents: HashMap<ResidentTextureKey, ResidentTexture>,
     reset_rebuild_pending: bool,
@@ -476,6 +476,20 @@ pub struct TextureResidency {
     released: Vec<ResidentTextureKey>,
     /// See `epoch`.
     epoch: u64,
+}
+
+impl Default for TextureResidency {
+    fn default() -> Self {
+        Self {
+            residents: HashMap::default(),
+            reset_rebuild_pending: false,
+            last_committed_frame: None,
+            released: Vec::new(),
+            // Its own from the start: a residency that only ever adds
+            // residents keeps it, and must not share it with another.
+            epoch: next_residency_epoch(),
+        }
+    }
 }
 
 impl TextureResidency {
@@ -488,8 +502,8 @@ impl TextureResidency {
     /// removed or replaced a resident (`commit_action`), or a context was
     /// lost. While it stays, a batch that held current still does, so
     /// `LayerRunCache` checks a kept run once per change, not once per
-    /// frame. Epochs are unique in the process; 0 is a residency that has
-    /// lost nothing yet.
+    /// frame. Epochs are unique in the process, from a residency's creation
+    /// on: no two residencies, nor two states of one, share an epoch.
     pub fn epoch(&self) -> u64 {
         self.epoch
     }
