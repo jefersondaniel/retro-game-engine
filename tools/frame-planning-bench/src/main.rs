@@ -59,6 +59,7 @@ fn main() -> Result<()> {
         SceneKind::Static,
         SceneKind::Busy,
         SceneKind::BusySteady,
+        SceneKind::Churn,
         SceneKind::ManyLayers,
         SceneKind::ManyLayersX4,
         SceneKind::ManyLayersMixedFilters,
@@ -117,6 +118,9 @@ fn run_scene(kind: SceneKind, frames: usize) -> Result<SceneRun> {
             totals.draw_commands += shape.draw_commands;
             totals.texture_uses += shape.texture_uses;
             totals.resident_textures += shape.resident_textures;
+            totals.program_switches += shape.program_switches;
+            totals.general_program_switches += shape.general_program_switches;
+            totals.untinted_draws += shape.untinted_draws;
         }
     }
     Ok(SceneRun {

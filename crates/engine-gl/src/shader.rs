@@ -7,7 +7,9 @@
 //! (`ATTRIBUTE`, `VARYING`, `TEXTURE`, `FRAG_COLOR`) so the body cannot drift
 //! between dialects.
 //!
-//! Draws pick a `ShaderVariant`, and hosts compile every variant at startup:
+//! Draws pick a `ShaderVariant`. Hosts compile every variant at startup but
+//! the untinted ones, which they compile when a batch first asks for one
+//! (`ShaderVariant::compiles_at_startup`):
 //!
 //! - Without `repeat`, the fragment shader samples the interpolated varying
 //!   directly. A coordinate computed in the fragment shader runs at `mediump`
@@ -50,6 +52,14 @@
 //!   combined alpha does (ADR 0032): up to an opacity of 1, past which the
 //!   color stops growing. Palette pages hold straight colors, so no variant
 //!   is both.
+//! - With `untinted`, the batch's tint is the identity: every vertex color is
+//!   exactly white and every vertex flat, no color effects, a source scale of exactly one, and an
+//!   identity layer color (`Batch::program`). The program has no color
+//!   varying, and the fragment stage writes the sampled color premultiplied
+//!   and nothing else: what the tinted math gives there, since multiplying
+//!   by 1.0 and clamping a sampled color to 0..1 are exact (ADR 0086). On
+//!   Utgard-class GPUs that math is a third of a frame's GPU time, however
+//!   the tint is supplied, so it is saved only where it can be skipped.
 //!
 //! Attribute locations are fixed by the contract order (`a_position` is 0, and
 //! so on), so every program shares one vertex attribute setup.
@@ -79,12 +89,16 @@ pub struct ShaderVariant {
     /// `palette`. A program of its own, so every other repeat runs exactly
     /// the code it ran without seams.
     pub seams: bool,
+    /// The tint is the identity, so the program skips the tint math and has
+    /// no color varying. Never set with `color_effects`.
+    pub untinted: bool,
 }
 
 impl ShaderVariant {
-    pub const COUNT: usize = 16;
+    pub const COUNT: usize = 24;
 
-    /// Every variant, in `index` order.
+    /// Every variant, in `index` order: the general ones, then the
+    /// untinted twins of those without color effects.
     pub const ALL: [Self; Self::COUNT] = [
         Self::new(false, false),
         Self::new(true, false),
@@ -106,10 +120,35 @@ impl ShaderVariant {
         Self::new(true, true)
             .with_premultiplied(true)
             .with_seams(true),
+        Self::new(false, false).with_untinted(true),
+        Self::new(true, false).with_untinted(true),
+        Self::new(false, false)
+            .with_palette(true)
+            .with_untinted(true),
+        Self::new(true, false)
+            .with_palette(true)
+            .with_untinted(true),
+        Self::new(false, false)
+            .with_premultiplied(true)
+            .with_untinted(true),
+        Self::new(true, false)
+            .with_premultiplied(true)
+            .with_untinted(true),
+        Self::new(true, false).with_seams(true).with_untinted(true),
+        Self::new(true, false)
+            .with_premultiplied(true)
+            .with_seams(true)
+            .with_untinted(true),
     ];
 
-    /// Programs per kind of texel: straight, palette, premultiplied.
+    /// Variants that aren't untinted: the programs hosts compile at startup.
+    pub const GENERAL_COUNT: usize = 16;
+
+    /// General programs per kind of texel: straight, palette, premultiplied.
     const PER_TEXEL_KIND: usize = 4;
+
+    /// Untinted programs per kind of texel: without and with repeat.
+    const UNTINTED_PER_TEXEL_KIND: usize = 2;
 
     pub const fn new(repeat: bool, color_effects: bool) -> Self {
         Self {
@@ -118,6 +157,7 @@ impl ShaderVariant {
             palette: false,
             premultiplied: false,
             seams: false,
+            untinted: false,
         }
     }
 
@@ -136,8 +176,34 @@ impl ShaderVariant {
         self
     }
 
+    pub const fn with_untinted(mut self, untinted: bool) -> Self {
+        self.untinted = untinted;
+        self
+    }
+
+    /// Whether hosts compile this program at startup. An untinted one
+    /// compiles when a batch first asks for it, so the programs that can
+    /// draw anything are ready before the first frame and startup compiles
+    /// no more than it did before untinted programs existed. If the driver
+    /// refuses one, its general twin (`with_untinted(false)`) draws instead,
+    /// with the same pixels.
+    pub const fn compiles_at_startup(self) -> bool {
+        !self.untinted
+    }
+
     /// Dense index into `ALL`, for host program tables.
     pub const fn index(self) -> usize {
+        // After the sixteen general ones: straight, palette, then
+        // premultiplied, each without and with repeat, then the seam ones,
+        // straight then premultiplied.
+        if self.untinted {
+            let within = if self.seams {
+                3 * Self::UNTINTED_PER_TEXEL_KIND + (self.premultiplied as usize)
+            } else {
+                (self.repeat as usize) + self.texel_kind() * Self::UNTINTED_PER_TEXEL_KIND
+            };
+            return Self::GENERAL_COUNT + within;
+        }
         // After the twelve without seams: straight then premultiplied, each
         // without and with color effects.
         if self.seams {
@@ -145,16 +211,21 @@ impl ShaderVariant {
                 + (self.color_effects as usize)
                 + ((self.premultiplied as usize) << 1);
         }
-        let texel_kind = if self.palette {
+        (self.repeat as usize)
+            + ((self.color_effects as usize) << 1)
+            + self.texel_kind() * Self::PER_TEXEL_KIND
+    }
+
+    /// 0 for straight colors, 1 for palette indices, 2 for premultiplied
+    /// colors.
+    const fn texel_kind(self) -> usize {
+        if self.palette {
             1
         } else if self.premultiplied {
             2
         } else {
             0
-        };
-        (self.repeat as usize)
-            + ((self.color_effects as usize) << 1)
-            + texel_kind * Self::PER_TEXEL_KIND
+        }
     }
 }
 
@@ -195,7 +266,8 @@ pub const STANDARD_SHADER_CONTRACT: ShaderContract = ShaderContract {
     // `u_palette` exists only in palette variants, `u_layer_add` and
     // `u_layer_fx` only in color effects variants, `u_repeat_rect` and
     // `u_repeat_axes` only in repeat variants, `u_repeat_seams` only in seam
-    // variants.
+    // variants, and `u_source_scale` and `u_layer_multiply` in every variant
+    // but the untinted ones.
     uniforms: &[
         "u_texture",
         "u_resolution",
@@ -275,11 +347,13 @@ uniform vec2 u_resolution;
 // two uniforms instead of every vertex.
 uniform vec3 u_layer_x;
 uniform vec3 u_layer_y;
+VARYING UV_PRECISION vec2 v_tex_coord;
+#ifndef UNTINTED
 // The layer color (`LayerColor`), so recoloring a layer changes these instead
 // of every vertex.
 uniform vec4 u_layer_multiply;
-VARYING UV_PRECISION vec2 v_tex_coord;
 VARYING vec4 v_color;
+#endif
 #ifdef COLOR_EFFECTS
 uniform vec3 u_layer_add;
 // The layer's inversion, grey and grey weights (red, green), folded into the
@@ -301,7 +375,9 @@ void main() {
     float w = a_position.z;
     gl_Position = vec4(clip * vec2(1.0, -1.0) * w, 0.0, w);
     v_tex_coord = a_tex_coord;
+#ifndef UNTINTED
     v_color = a_color * u_layer_multiply;
+#endif
 #ifdef COLOR_EFFECTS
     v_color_add = a_color_add * u_layer_multiply.rgb + u_layer_add;
     v_color_fx = vec4(
@@ -316,14 +392,18 @@ void main() {
 ";
 
 // Without COLOR_EFFECTS the result equals the full math with an identity
-// transform: mix(x, y, 0.0) and + 0.0 are exact. The output is premultiplied
-// (ADR 0032): `lower_blend` relies on it so transparent texels never change
-// the destination, whatever the blend mode.
+// transform: mix(x, y, 0.0) and + 0.0 are exact. With UNTINTED it equals the
+// math without COLOR_EFFECTS for a tint and a source scale of exactly one
+// (ADR 0086). The output is premultiplied (ADR 0032): `lower_blend` relies on
+// it so transparent texels never change the destination, whatever the blend
+// mode.
 const FRAGMENT_BODY: &str = "
 uniform sampler2D u_texture;
-uniform vec2 u_source_scale;
 VARYING UV_PRECISION vec2 v_tex_coord;
+#ifndef UNTINTED
+uniform vec2 u_source_scale;
 VARYING vec4 v_color;
+#endif
 #ifdef COLOR_EFFECTS
 VARYING vec3 v_color_add;
 VARYING vec4 v_color_fx;
@@ -389,6 +469,16 @@ void main() {
 #ifdef PALETTE
     sampled = TEXTURE(u_palette, vec2(sampled.r * (255.0 / 256.0) + (0.5 / 256.0), v_palette));
 #endif
+#ifdef UNTINTED
+    // The tinted math below with a tint and source scale of one: a sampled
+    // color is within 0..1 already, and multiplying by one is exact.
+#ifdef PREMULTIPLIED
+    // A premultiplied color stays clamped to its alpha, as there.
+    FRAG_COLOR = vec4(clamp(sampled.rgb, 0.0, sampled.a), sampled.a);
+#else
+    FRAG_COLOR = vec4(sampled.rgb * sampled.a, sampled.a);
+#endif
+#else
 #ifdef COLOR_EFFECTS
     float desaturate = clamp(v_color_fx.y, 0.0, 1.0);
     vec3 weights = vec3(v_color_fx.z, v_color_fx.w, 1.0 - v_color_fx.z - v_color_fx.w);
@@ -423,6 +513,7 @@ void main() {
                       min(alpha, 1.0) * u_source_scale.y);
 #else
     FRAG_COLOR = vec4(source.rgb * (source.a * u_source_scale.x), source.a * u_source_scale.y);
+#endif
 #endif
 }
 ";
@@ -461,6 +552,9 @@ pub fn shader_source(dialect: ShaderDialect, variant: ShaderVariant) -> ShaderSo
     }
     if variant.seams {
         defines.push_str("#define REPEAT_SEAMS\n");
+    }
+    if variant.untinted {
+        defines.push_str("#define UNTINTED\n");
     }
     ShaderSource {
         dialect,

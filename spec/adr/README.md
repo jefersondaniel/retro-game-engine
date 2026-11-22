@@ -73,7 +73,7 @@ that hold the full history.
 | [0029](0029-releases-and-docs-deploys.md) | Releases with release-please, and docs deployed per release | Accepted |
 | [0030](0030-gpu-palettes-atlases-and-large-images.md) | Indexed images draw with a GPU palette lookup, from atlases or tiles | Superseded by 0042 (who sets the resident budget only) and 0043 (image placement) |
 | [0031](0031-android-api-22-and-opensl-es.md) | Android apps run from API 22, with OpenSL ES audio | Superseded by 0038 (dependency set only) |
-| [0032](0032-premultiplied-blending-and-color-transforms.md) | Premultiplied blending and palette-style color transforms | Accepted |
+| [0032](0032-premultiplied-blending-and-color-transforms.md) | Premultiplied blending and palette-style color transforms | Accepted; amended by 0086 (untinted shader programs) |
 | [0033](0033-texture-prewarm.md) | Texture prewarm requests within the upload budget | Accepted |
 | [0034](0034-loop-regions-in-frames-on-every-sound.md) | Direct-call audio: loop regions in frames, group volume, and unlock queueing | Accepted |
 | [0035](0035-audio-formats-streaming-and-pcm-streams.md) | Audio formats, resident budget, streaming, and game-fed PCM streams | Accepted |
@@ -112,7 +112,7 @@ that hold the full history.
 | [0068](0068-atlases-reuse-freed-space-and-free-what-nothing-draws.md) | Atlases reuse freed space, count their memory, and free only what nothing draws | Accepted |
 | [0069](0069-what-a-frame-draws-always-uploads.md) | What a frame draws always uploads; the budget paces prewarm | Accepted |
 | [0070](0070-adding-to-an-atlas-within-a-limit.md) | Adding to an atlas within a limit, and what each page holds | Accepted |
-| [0071](0071-no-writes-into-textures-the-gpu-may-be-reading.md) | No writes into textures the GPU may still be reading | Accepted |
+| [0071](0071-no-writes-into-textures-the-gpu-may-be-reading.md) | No writes into textures the GPU may still be reading | Accepted; amended by 0088 (which submissions the web host fences) |
 | [0072](0072-truetype-outlines-read-when-drawn.md) | TrueType outlines read when a glyph is drawn | Accepted |
 | [0073](0073-truetype-fallback-faces.md) | TrueType fonts draw missing characters from fallback faces | Accepted |
 | [0074](0074-program-files-app-source.md) | `app://`: files shipped beside the program | Accepted |
@@ -123,4 +123,10 @@ that hold the full history.
 | [0079](0079-android-browser-pads-in-the-standard-order.md) | On Android the web host reads every pad in the standard order | Accepted |
 | [0080](0080-games-can-be-fullscreen-on-touchscreens.md) | A game can be fullscreen on touchscreens | Accepted |
 | [0081](0081-games-can-be-fullscreen-on-televisions.md) | A game can be fullscreen on televisions | Accepted |
+| [0082](0082-the-web-host-checks-gl-errors-where-storage-is-allocated.md) | The web host checks GL errors only where texture storage is allocated | Accepted |
+| [0083](0083-games-reserve-their-webassembly-memory-at-startup.md) | A game can reserve its WebAssembly memory at startup | Accepted |
+| [0084](0084-the-web-host-lets-the-compositor-scale-a-logical-frame.md) | The web host lets the compositor scale a frame made at the logical size | Accepted |
+| [0085](0085-the-web-host-asks-the-browser-each-frame-only-what-no-event-says.md) | The web host asks the browser each frame only what no event says | Accepted |
+| [0086](0086-untinted-shader-programs.md) | Batches with no tint draw with untinted shader programs | Accepted |
 | [0087](0087-a-frame-visits-the-layers-that-changed.md) | A frame visits the layers that changed, not every layer | Accepted |
+| [0088](0088-the-web-host-fences-only-submissions-a-placement-may-need.md) | The web host fences only the submissions a placement may need | Accepted |

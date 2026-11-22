@@ -231,7 +231,7 @@ impl engine::Renderer
 
 Removes the layer's clip without changing its transform or the clips of individual items.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L520)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L523)
 
 <a id="api-engine-3a-3aRenderer-3a-3aclear-5fmode"></a>
 
@@ -412,7 +412,7 @@ impl engine::Renderer
 
 Creates an owner-local layer with the requested ordering priority. Store the returned LayerId for transforms, clipping and scene cleanup.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L435)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L438)
 
 <a id="api-engine-3a-3aRenderer-3a-3acreate-5fmesh"></a>
 
@@ -561,7 +561,7 @@ impl engine::Renderer
 
 Removes the layer and all retained items in it. Separately loaded image/font/audio resources still require their own owner cleanup.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L535)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L538)
 
 <a id="api-engine-3a-3aRenderer-3a-3adestroy-5fpalette-5fvariant"></a>
 
@@ -913,7 +913,7 @@ What the palette pages of every palette variant take now (ADR 0070).
 They belong to the renderer, not to an atlas: every atlas's indexed
 images draw through them.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/palette_rows.rs#L444)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/palette_rows.rs#L459)
 
 <a id="api-engine-3a-3aRenderer-3a-3apalette-5fvariant"></a>
 
@@ -969,7 +969,7 @@ impl engine::Renderer
 How hosts scale the offscreen image onto the output. Starts as
 `GameConfig::present_filter`.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L405)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L408)
 
 <a id="api-engine-3a-3aRenderer-3a-3aprewarm"></a>
 
@@ -1039,7 +1039,7 @@ impl engine::Renderer
 Where hosts rasterize: at the output's resolution or at the logical
 size. Starts as `GameConfig::render_resolution`.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L393)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L396)
 
 <a id="api-engine-3a-3aRenderer-3a-3arepeat-5fframe"></a>
 
@@ -1065,14 +1065,17 @@ whatever changed. Hosts present the kept image as it is under either
 clear mode, and still upload what was prewarmed. It holds for one
 render.
 
-Only an offscreen image that holds the last frame can show it again:
-one the render resolution has (`Logical`, `LogicalCapped` on native
-and web hosts) or one `FrameImage::Kept` asks for, while it wasn't
-just made or resized. Otherwise hosts draw as usual, which is the
-same only if nothing changed; a game that must not show a frame
-keeps an image with `FrameImage::Kept`.
+Only what holds the last frame can show it again: an offscreen image
+the render resolution has (`Logical`, `LogicalCapped` on native hosts)
+or one `FrameImage::Kept` asks for, while it wasn't just made or
+resized; on the web host at those resolutions, also the canvas a
+frame went straight to, while its store kept its size, the page
+wasn't hidden and the frame was shown under the identity present
+color (ADR 0084). Otherwise hosts draw as usual, which is the same
+only if nothing changed; a game that must not show a frame keeps an
+image with `FrameImage::Kept`.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L381)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L384)
 
 <a id="api-engine-3a-3aRenderer-3a-3arequired-5fframe-5fimage"></a>
 
@@ -1168,7 +1171,7 @@ impl engine::Renderer
 
 Assigns a layer- or screen-space clip to the layer. It combines with each item's clip when final scissor bounds are resolved.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L488)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L491)
 
 <a id="api-engine-3a-3aRenderer-3a-3aset-5flayer-5fcolor"></a>
 
@@ -1191,7 +1194,7 @@ rebuilds the layer (ADR 0051).
 
 Replaces the color effect applied to everything on the layer, after each item's own color and before the clamp and blend. It never rebuilds the layer. Fails with StaleHandle for a destroyed layer.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L473)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L476)
 
 <a id="api-engine-3a-3aRenderer-3a-3aset-5flayer-5ftransform"></a>
 
@@ -1209,7 +1212,7 @@ impl engine::Renderer
 
 Replaces the layer transform applied after each item's local transform. Use a camera translation here rather than moving every world item.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L454)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L457)
 
 <a id="api-engine-3a-3aRenderer-3a-3aset-5flayer-5fvisible"></a>
 
@@ -1228,7 +1231,7 @@ impl engine::Renderer
 Show or hide every item on a layer without changing the items' own
 `visible`: an item draws when both it and its layer are visible.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L505)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L508)
 
 <a id="api-engine-3a-3aRenderer-3a-3aset-5flogical-5fviewport"></a>
 
@@ -1286,7 +1289,7 @@ impl engine::Renderer
 
 Switch the filter from the next rendered frame.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L410)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L413)
 
 <a id="api-engine-3a-3aRenderer-3a-3aset-5frender-5fresolution"></a>
 
@@ -1305,7 +1308,7 @@ impl engine::Renderer
 Switch rasterization from the next rendered frame. Games can offer
 both as a display option.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L399)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L402)
 
 <a id="api-engine-3a-3aRenderer-3a-3aset-5ftext"></a>
 
@@ -1348,7 +1351,7 @@ Change the texture budget from the next rendered frame, for example
 to upload faster behind a loading screen and return to the usual
 budget for play.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L431)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L434)
 
 <a id="api-engine-3a-3aRenderer-3a-3asprite-5fregion"></a>
 
@@ -1502,7 +1505,7 @@ impl engine::Renderer
 How much texture data the host uploads per frame and keeps on the
 GPU. Starts as `GameConfig::texture_budget`.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L424)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L427)
 
 <a id="api-engine-3a-3aRenderer-3a-3atry-5fcreate-5fimage-5fin"></a>
 

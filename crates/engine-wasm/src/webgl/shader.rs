@@ -2,7 +2,10 @@
 //! vertex layout they share.
 //!
 //! This module compiles the shared GLSL ES 1.00 sources from `engine-gl` for
-//! every variant at startup, binds attribute locations to the shared contract
+//! every general variant at startup, and for an untinted one (ADR 0086) when
+//! a batch first asks for it, so startup compiles no more programs than
+//! before they existed; if the browser refuses one, its general twin draws
+//! instead, with the same pixels. It binds attribute locations to the shared contract
 //! order before linking, and applies the standard vertex layout for each draw.
 //! Attribute byte offsets come from `STANDARD_VERTEX_LAYOUT`; draw-time
 //! `vertex_base` is folded into those offsets because WebGL1 has no
@@ -20,7 +23,8 @@ use engine_gl::{
 use web_sys::{WebGlProgram, WebGlRenderingContext, WebGlShader, WebGlUniformLocation};
 
 pub(super) struct ShaderPrograms {
-    programs: Vec<VariantProgram>,
+    /// One slot per variant, by `ShaderVariant::index`.
+    programs: Vec<ProgramSlot>,
     current: Option<ShaderVariant>,
     resolution: UVec2,
     source_scale: SourceScale,
@@ -31,13 +35,24 @@ pub(super) struct ShaderPrograms {
     frame_attribute_applications: u32,
 }
 
+/// A variant's program, if it has one yet.
+enum ProgramSlot {
+    Compiled(VariantProgram),
+    /// An untinted variant no batch has drawn with yet.
+    NotCompiled,
+    /// An untinted variant the browser failed to compile or link; its
+    /// general twin draws instead.
+    Refused,
+}
+
 struct VariantProgram {
     program: WebGlProgram,
     resolution: WebGlUniformLocation,
-    source_scale: WebGlUniformLocation,
     layer_x: WebGlUniformLocation,
     layer_y: WebGlUniformLocation,
-    layer_multiply: WebGlUniformLocation,
+    /// Every program but the untinted ones declares these.
+    source_scale: Option<WebGlUniformLocation>,
+    layer_multiply: Option<WebGlUniformLocation>,
     /// Only color effects programs declare it.
     layer_add: Option<WebGlUniformLocation>,
     layer_fx: Option<WebGlUniformLocation>,
@@ -67,8 +82,12 @@ impl ShaderPrograms {
             frame_attribute_applications: 0,
         };
         for variant in ShaderVariant::ALL {
+            if !variant.compiles_at_startup() {
+                programs.programs.push(ProgramSlot::NotCompiled);
+                continue;
+            }
             match VariantProgram::new(gl, variant) {
-                Ok(program) => programs.programs.push(program),
+                Ok(program) => programs.programs.push(ProgramSlot::Compiled(program)),
                 Err(error) => {
                     programs.delete_with_current_context(gl);
                     return Err(error);
@@ -80,8 +99,10 @@ impl ShaderPrograms {
 
     pub(super) fn delete_with_current_context(&mut self, gl: &WebGlRenderingContext) {
         gl.use_program(None);
-        for program in self.programs.drain(..) {
-            gl.delete_program(Some(&program.program));
+        for slot in self.programs.drain(..) {
+            if let ProgramSlot::Compiled(program) = slot {
+                gl.delete_program(Some(&program.program));
+            }
         }
         self.current = None;
         self.last_vertex_base = None;
@@ -111,10 +132,11 @@ impl ShaderPrograms {
         gl: &WebGlRenderingContext,
         variant: ShaderVariant,
     ) -> bool {
+        let variant = self.compiled(gl, variant);
         if self.current == Some(variant) {
             return false;
         }
-        let program = &mut self.programs[variant.index()];
+        let program = compiled_program(&mut self.programs, variant);
         gl.use_program(Some(&program.program));
         if program.applied_resolution != Some(self.resolution) {
             gl.uniform2f(
@@ -132,6 +154,33 @@ impl ShaderPrograms {
         true
     }
 
+    /// `variant`, compiled now if it is an untinted one drawn for the first
+    /// time, or its general twin if the browser refused it.
+    fn compiled(&mut self, gl: &WebGlRenderingContext, variant: ShaderVariant) -> ShaderVariant {
+        let slot = &mut self.programs[variant.index()];
+        match slot {
+            ProgramSlot::Compiled(_) => variant,
+            ProgramSlot::Refused => variant.with_untinted(false),
+            ProgramSlot::NotCompiled => match VariantProgram::new(gl, variant) {
+                Ok(program) => {
+                    *slot = ProgramSlot::Compiled(program);
+                    // Compiling made the new program current.
+                    self.current = None;
+                    variant
+                }
+                Err(error) => {
+                    engine_core::log::warn!(
+                        "the untinted program {variant:?} failed; its general twin draws instead: {error:#}"
+                    );
+                    *slot = ProgramSlot::Refused;
+                    self.current = None;
+                    drain_errors(gl);
+                    variant.with_untinted(false)
+                }
+            },
+        }
+    }
+
     /// Returns whether the current program's uniform changed.
     pub(super) fn set_repeat(
         &mut self,
@@ -140,7 +189,7 @@ impl ShaderPrograms {
     ) -> bool {
         self.repeat = repeat;
         match self.current {
-            Some(variant) => self.programs[variant.index()].apply_repeat(gl, repeat),
+            Some(variant) => compiled_program(&mut self.programs, variant).apply_repeat(gl, repeat),
             None => false,
         }
     }
@@ -153,7 +202,9 @@ impl ShaderPrograms {
     ) -> bool {
         self.layer_transform = transform;
         match self.current {
-            Some(variant) => self.programs[variant.index()].apply_layer_transform(gl, transform),
+            Some(variant) => {
+                compiled_program(&mut self.programs, variant).apply_layer_transform(gl, transform)
+            }
             None => false,
         }
     }
@@ -166,7 +217,9 @@ impl ShaderPrograms {
     ) -> bool {
         self.layer_color = color;
         match self.current {
-            Some(variant) => self.programs[variant.index()].apply_layer_color(gl, color),
+            Some(variant) => {
+                compiled_program(&mut self.programs, variant).apply_layer_color(gl, color)
+            }
             None => false,
         }
     }
@@ -179,7 +232,9 @@ impl ShaderPrograms {
     ) -> bool {
         self.source_scale = scale;
         match self.current {
-            Some(variant) => self.programs[variant.index()].apply_source_scale(gl, scale),
+            Some(variant) => {
+                compiled_program(&mut self.programs, variant).apply_source_scale(gl, scale)
+            }
             None => false,
         }
     }
@@ -227,6 +282,35 @@ impl ShaderPrograms {
     }
 }
 
+/// How many queued GL errors a refusal reads off at most: a lost context
+/// reports one on every call, and must not keep the loop going.
+const MOST_ERRORS_DRAINED: usize = 16;
+
+/// Read off the GL errors a refused program left (out of memory, a browser
+/// quirk): the next upload checks `get_error` for its own, and would fail the
+/// frame on an error the fallback already dealt with.
+///
+/// `getError` waits for the GPU process, which is why the frame reads it
+/// only where storage is allocated. A refusal happens at most once per
+/// variant and context, so reading it here costs no frame anything.
+fn drain_errors(gl: &WebGlRenderingContext) {
+    for _ in 0..MOST_ERRORS_DRAINED {
+        if gl.get_error() == WebGlRenderingContext::NO_ERROR {
+            break;
+        }
+    }
+}
+
+/// The program of `variant`, which `ShaderPrograms::compiled` returned.
+fn compiled_program(programs: &mut [ProgramSlot], variant: ShaderVariant) -> &mut VariantProgram {
+    match &mut programs[variant.index()] {
+        ProgramSlot::Compiled(program) => program,
+        ProgramSlot::NotCompiled | ProgramSlot::Refused => {
+            unreachable!("{variant:?} has no program")
+        }
+    }
+}
+
 impl VariantProgram {
     fn new(gl: &WebGlRenderingContext, variant: ShaderVariant) -> anyhow::Result<Self> {
         let source = shader_source(ShaderDialect::GlslEs100, variant);
@@ -254,10 +338,18 @@ impl VariantProgram {
             Ok(Self {
                 program: program.clone(),
                 resolution: uniform_location(gl, &program, "u_resolution")?,
-                source_scale: uniform_location(gl, &program, "u_source_scale")?,
+                source_scale: if variant.untinted {
+                    None
+                } else {
+                    Some(uniform_location(gl, &program, "u_source_scale")?)
+                },
                 layer_x: uniform_location(gl, &program, "u_layer_x")?,
                 layer_y: uniform_location(gl, &program, "u_layer_y")?,
-                layer_multiply: uniform_location(gl, &program, "u_layer_multiply")?,
+                layer_multiply: if variant.untinted {
+                    None
+                } else {
+                    Some(uniform_location(gl, &program, "u_layer_multiply")?)
+                },
                 layer_fx: if variant.color_effects {
                     Some(uniform_location(gl, &program, "u_layer_fx")?)
                 } else {
@@ -313,13 +405,18 @@ impl VariantProgram {
     }
 
     fn apply_layer_color(&mut self, gl: &WebGlRenderingContext, color: LayerColor) -> bool {
+        // An untinted program has no layer color: it draws only under the
+        // identity.
+        let Some(multiply_location) = &self.layer_multiply else {
+            return false;
+        };
         if self.applied_layer_color == Some(color) {
             return false;
         }
         let multiply = color.multiply_color();
         let add = color.add_color();
         gl.uniform4f(
-            Some(&self.layer_multiply),
+            Some(multiply_location),
             multiply.r,
             multiply.g,
             multiply.b,
@@ -354,10 +451,13 @@ impl VariantProgram {
     }
 
     fn apply_source_scale(&mut self, gl: &WebGlRenderingContext, scale: SourceScale) -> bool {
+        let Some(location) = &self.source_scale else {
+            return false;
+        };
         if self.applied_source_scale == Some(scale) {
             return false;
         }
-        gl.uniform2f(Some(&self.source_scale), scale.rgb, scale.alpha);
+        gl.uniform2f(Some(location), scale.rgb, scale.alpha);
         self.applied_source_scale = Some(scale);
         true
     }

@@ -84,9 +84,18 @@ impl LayerRunCache {
                     .extend_from_slice(&self.previous_batches[old]);
                 self.stats.reused += 1;
             } else {
-                let (extraction, written) = measure(ProbePart::Extraction, || {
+                let written = measure(ProbePart::Extraction, || {
                     self.write_run(index, source, planner)
-                })?;
+                });
+                let (extraction, written) = match written {
+                    Ok(written) => written,
+                    Err(error) => {
+                        // Placed with the runs, its slot is given back with
+                        // theirs when the failed frame is forgotten.
+                        self.runs.push(placed);
+                        return Err(error);
+                    }
+                };
                 send_geometry(
                     &mut self.frame,
                     &written,

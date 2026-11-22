@@ -50,7 +50,7 @@ impl Game for ReferenceGame {
 struct FrameContext<'a>
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L97)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L102)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -83,7 +83,7 @@ assets: &'a mut engine::Assets
 
 Mutable asset owner for submitting loads, checking pure-data readiness and releasing generic/binary entries. Retain returned handles, not this borrowed facade.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L116)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L121)
 
 <a id="api-engine-3a-3aFrameContext-3a-3afield-3a-3aaudio"></a>
 
@@ -95,7 +95,7 @@ audio: &'a mut engine::Audio
 
 Mutable direct-call audio facade. Sound resources and individual playback handles have different lifetimes; loading can remain pending after a play request.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L118)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L123)
 
 <a id="api-engine-3a-3aFrameContext-3a-3afield-3a-3adt"></a>
 
@@ -110,7 +110,7 @@ zero on the first frame and after the game was hidden or suspended.
 
 Elapsed host frame duration, capped at 250 ms on every host and zero after a hidden or suspended gap. Convert it explicitly to seconds for velocity integration; implement any fixed-step accumulator in game code.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L101)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L106)
 
 <a id="api-engine-3a-3aFrameContext-3a-3afield-3a-3afocused"></a>
 
@@ -124,7 +124,7 @@ True while the game's window or page has focus and is visible.
 Libretro is always focused. The engine never pauses on focus loss;
 the game decides.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L107)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L112)
 
 <a id="api-engine-3a-3aFrameContext-3a-3afield-3a-3aframe"></a>
 
@@ -136,7 +136,7 @@ frame: u64
 
 Host frame counter for this callback. It identifies runtime progression, not a serialized simulation tick or deterministic replay contract.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L98)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L103)
 
 <a id="api-engine-3a-3aFrameContext-3a-3afield-3a-3ahost-5feffects"></a>
 
@@ -150,7 +150,7 @@ Requests emitted during `frame` or `on_graphics_reset` for the host to
 apply. Requests emitted during `new` are not supported; use `GameConfig`
 for initial configuration and return an error to reject startup.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L126)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L131)
 
 <a id="api-engine-3a-3aFrameContext-3a-3afield-3a-3ainput"></a>
 
@@ -162,7 +162,7 @@ input: &'a engine::SampledInputs
 
 Immutable input sampled before this callback: system, players, pointer, text, actions, raw keyboard and controllers, and ordered events. A viewport or binding change now affects later samples, not this value.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L108)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L113)
 
 <a id="api-engine-3a-3aFrameContext-3a-3afield-3a-3ainput-5fbindings"></a>
 
@@ -175,7 +175,7 @@ input_bindings: &'a mut engine::InputBindings
 Keyboard bindings and controller assignment; changes apply from the
 next frame's input.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L111)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L116)
 
 <a id="api-engine-3a-3aFrameContext-3a-3afield-3a-3arender-5fstats"></a>
 
@@ -187,7 +187,7 @@ render_stats: engine::RenderStats
 
 Read-only observations from the previous host render attempt. Skipped output may report zero; these fields do not control batching.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L115)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L120)
 
 <a id="api-engine-3a-3aFrameContext-3a-3afield-3a-3arenderer"></a>
 
@@ -199,7 +199,7 @@ renderer: &'a mut engine::Renderer
 
 Mutable retained renderer owner. Create resources/items once and patch them as game state changes; host extraction occurs outside the callback.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L117)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L122)
 
 <a id="api-engine-3a-3aFrameContext-3a-3afield-3a-3arumble"></a>
 
@@ -212,7 +212,7 @@ rumble: &'a mut engine::Rumble
 Controller rumble requests, applied after the frame; the last request
 for a slot in a frame wins.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L114)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L119)
 
 <a id="api-engine-3a-3aFrameContext-3a-3afield-3a-3astorage"></a>
 
@@ -224,7 +224,7 @@ storage: &'a mut engine::Storage
 
 Saved game data, loaded before `Game::new`.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L120)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L125)
 
 <a id="api-engine-3a-3aFrameContext-3a-3afield-3a-3atime"></a>
 
@@ -236,7 +236,7 @@ time: engine::FrameTime
 
 Monotonic and wall-clock time, and how the host paces frames.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L103)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L108)
 
 <a id="api-engine-3a-3aFrameContext-3a-3afield-3a-3aworkers"></a>
 
@@ -248,7 +248,7 @@ workers: &'a mut engine::Workers
 
 Background workers registered in `Game::workers`.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L122)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L127)
 
 ### Trait implementation inventory
 

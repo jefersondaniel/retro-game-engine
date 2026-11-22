@@ -140,6 +140,13 @@ pub fn print_scene(run: &SceneRun) {
         mean(totals.texture_actions as f64),
     );
     println!(
+        "  per frame: {:.2} draws, {:.2} of them untinted, {:.2} program switches ({:.2} without untinted programs)",
+        run.totals.draw_commands as f64 / frames,
+        run.totals.untinted_draws as f64 / frames,
+        run.totals.program_switches as f64 / frames,
+        run.totals.general_program_switches as f64 / frames,
+    );
+    println!(
         "  {:<12}{:>10}{:>11}{:>11}{:>14}",
         "stage", "mean ns", "median ns", "total ms", "allocs/frame"
     );

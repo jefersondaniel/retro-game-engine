@@ -153,7 +153,13 @@ fn hash_frame(hash: &mut Fnv, frame: &BatchFrame) {
     for batch in frame.batches() {
         let key = &batch.key;
         hash.texture_key(&key.texture);
-        hash.debug(&(key.filter, key.shader, key.wrap, key.path, key.state));
+        hash.debug(&(
+            key.filter,
+            as_pinned(key.shader),
+            key.wrap,
+            key.path,
+            key.state,
+        ));
         hash.texture_key(&batch.texture.key());
         hash.debug(&batch.geometry);
         for count in [
@@ -169,7 +175,7 @@ fn hash_frame(hash: &mut Fnv, frame: &BatchFrame) {
         hash.debug(&batch.color);
         hash.debug(&batch.repeat_rect);
         hash.debug(&batch.repeat_seams);
-        hash.debug(&batch.program());
+        hash.debug(&as_pinned(batch.program()));
     }
     hash.number(frame.first_prewarm_batch as u64);
     hash.debug(&frame.uploads.runs);
@@ -187,6 +193,33 @@ fn hash_frame(hash: &mut Fnv, frame: &BatchFrame) {
     ));
 }
 
+/// The shader variant as the pins hashed it, before `untinted` existed: the
+/// same `Debug` text, of the five fields it had then, so the hashes still
+/// prove every other part of the batches unchanged. Which batches draw
+/// untinted is pinned apart (`PINNED_UNTINTED`).
+fn as_pinned(variant: crate::ShaderVariant) -> pinned::ShaderVariant {
+    pinned::ShaderVariant {
+        repeat: variant.repeat,
+        color_effects: variant.color_effects,
+        palette: variant.palette,
+        premultiplied: variant.premultiplied,
+        seams: variant.seams,
+    }
+}
+
+mod pinned {
+    /// Read only through its `Debug` text, which carries the type's name.
+    #[derive(Debug)]
+    #[allow(dead_code)]
+    pub(super) struct ShaderVariant {
+        pub(super) repeat: bool,
+        pub(super) color_effects: bool,
+        pub(super) palette: bool,
+        pub(super) premultiplied: bool,
+        pub(super) seams: bool,
+    }
+}
+
 /// Plans frames as a host whose GL calls all succeed, so textures become
 /// resident and unchanged runs are reused from the second frame on.
 struct PlanningHost {
@@ -198,6 +231,9 @@ struct PlanningHost {
     texture_scratch: TextureResidencyScratch,
     submission_scratch: SubmissionScratch,
     frame: u64,
+    /// Batches planned so far, and how many of them draw untinted.
+    batches: usize,
+    untinted_batches: usize,
 }
 
 /// What a scene's host differs in: its batch limits and the largest texture
@@ -237,6 +273,8 @@ impl PlanningHost {
             texture_scratch: TextureResidencyScratch::new(),
             submission_scratch: SubmissionScratch::new(),
             frame: 0,
+            batches: 0,
+            untinted_batches: 0,
         }
     }
 
@@ -258,6 +296,12 @@ impl PlanningHost {
             )
             .expect("frame");
         hash_frame(hash, frame);
+        self.batches += frame.batches().len();
+        self.untinted_batches += frame
+            .batches()
+            .iter()
+            .filter(|batch| batch.program().untinted)
+            .count();
         let submission = SubmissionPlanner::new()
             .plan_frame_into(
                 crate::test_support::drawable_target(VIEW_WIDTH * 3, VIEW_HEIGHT * 2),
@@ -472,6 +516,52 @@ fn every_scene_plans_what_it_planned_before() {
         actual.iter().all(|(_, hash, expected)| hash == expected),
         "planned output changed; this run's hashes:\n{table}"
     );
+}
+
+/// Each scene, how many of its frames' batches draw untinted, and of how
+/// many, taken when untinted programs were added: everything white with no
+/// color transform, no layer color and no weighted blend that scales the
+/// source (`Batch::program`).
+const PINNED_UNTINTED: [(&str, usize, usize); 14] = [
+    ("sprites", 20, 25),
+    // The three `AlphaSrcDst` weights scale the source.
+    ("blends", 30, 45),
+    ("clips", 20, 20),
+    // Every mesh has a gradient of vertex colors.
+    ("meshes", 0, 30),
+    ("text", 15, 30),
+    ("palette and color", 15, 20),
+    // Its one prewarm batch keeps the general program.
+    ("layers", 31, 32),
+    ("atlas variants", 35, 35),
+    // Its meshes have gradients of vertex colors.
+    ("tiles and seams", 150, 175),
+    ("batch limits, default", 43, 43),
+    ("batch limits, three quads", 58, 58),
+    ("batch limits, bytes", 71, 71),
+    ("index limit", 15, 15),
+    ("extended text", 61, 61),
+];
+
+#[test]
+fn every_scene_draws_untinted_what_it_did_when_untinted_programs_came() {
+    let mut actual = Vec::new();
+    for (scene, (pinned_name, ..)) in PINNED.iter().zip(PINNED_UNTINTED) {
+        assert_eq!(scene.name, pinned_name);
+        let mut host = PlanningHost::new(scene.setup);
+        let mut update = (scene.build)(&mut host.renderer);
+        let mut hash = Fnv::new();
+        for frame in 0..FRAMES {
+            update(&mut host.renderer, frame);
+            host.plan_frame(&mut hash);
+        }
+        actual.push((scene.name, host.untinted_batches, host.batches));
+    }
+    let table: String = actual
+        .iter()
+        .map(|(name, untinted, batches)| format!("    ({name:?}, {untinted}, {batches}),\n"))
+        .collect();
+    assert_eq!(actual, PINNED_UNTINTED, "this run's counts:\n{table}");
 }
 
 #[test]

@@ -508,7 +508,8 @@ impl LayerRunCache {
             &mut self.run_batches,
             0,
             planner.capabilities(),
-        );
+        )
+        .for_prewarm();
         for primitive in &self.primitives {
             writer.append(primitive)?;
         }
@@ -601,7 +602,11 @@ impl LayerRunCache {
     /// extracts every run and sends all geometry, and releases the old slots if
     /// the host still has them.
     pub fn forget(&mut self) {
-        self.awaiting_upload = false;
+        // A frame never applied never sent its releases: they go with the
+        // next one.
+        if std::mem::take(&mut self.awaiting_upload) {
+            self.released.append(&mut self.frame.uploads.releases);
+        }
         for slot in self
             .runs
             .drain(..)
@@ -616,6 +621,13 @@ impl LayerRunCache {
             self.released.push(slot);
             self.slots.free.push(slot);
         }
+        // A slot released in the unapplied frame and taken again by one of its
+        // runs came in twice, and failing frames one after another would keep
+        // adding it. Once each, the list holds at most every slot handed out.
+        // Sorting in place allocates nothing, and the order does not matter:
+        // the host applies every release before any replacement.
+        self.released.sort_unstable();
+        self.released.dedup();
         self.previous_runs.clear();
         self.previous_cursor = 0;
         self.frame.clear();

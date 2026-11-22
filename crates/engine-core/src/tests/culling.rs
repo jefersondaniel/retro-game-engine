@@ -251,3 +251,60 @@ fn a_layer_squashed_flat_culls_nothing() -> Result<()> {
     assert_eq!(extracted[0], (vec![far], 0));
     Ok(())
 }
+
+#[test]
+fn a_layer_moving_towards_the_dropped_tiles_of_a_sprite_is_extracted_again() -> Result<()> {
+    let mut renderer = test_renderer(RendererConfig {
+        backend_caps: RendererBackendCaps {
+            max_texture_size: uvec2(64, 64),
+            ..RendererBackendCaps::default()
+        },
+        ..RendererConfig::default()
+    })?;
+    let world = renderer.create_layer(LayerConfig::default())?;
+    // A 256 x 64 picture drawn as 64 x 64 tiles; the area the layer keeps
+    // ends at x = 960, so only its first tile is kept.
+    let wide = renderer.create_image(ImageData::rgba8(256, 64, vec![255; 256 * 64 * 4])?)?;
+    let banner = renderer.create_sprite(
+        SpriteSource::Image(wide),
+        SpriteInit::new(world).position(vec2(900.0, 0.0)),
+    )?;
+    let (_, extracted) = runs(&mut renderer);
+    assert_eq!(extracted[0], (vec![banner], 0), "part of it is kept");
+
+    // The camera moves on until the whole banner is on screen.
+    let before = stamps(&mut renderer)[0].stamp;
+    renderer.set_layer_transform(world, Transform2D::translation(vec2(-500.0, 0.0)))?;
+    let (runs_now, extracted) = runs(&mut renderer);
+    assert_ne!(runs_now[0].stamp, before);
+    assert_eq!(extracted[0], (vec![banner; 4], 0));
+    Ok(())
+}
+
+#[test]
+fn a_layer_moving_towards_the_dropped_glyphs_of_a_text_is_extracted_again() -> Result<()> {
+    let mut renderer = test_renderer(RendererConfig::default())?;
+    let world = renderer.create_layer(LayerConfig::default())?;
+    let font = renderer.create_ttf_font(kenney_ttf())?;
+    // Text that does not snap stays in layer space. It starts inside the
+    // area the layer keeps, which ends at x = 960, and runs past it.
+    let words = renderer.create_text(
+        TextInit::new(font, world)
+            .text("WWWWWWWWWWWWWWWWWWWW")
+            .font_size_px(32)
+            .position(vec2(900.0, 200.0))
+            .options(TextOptions::default().snap(TextSnap::Never)),
+    )?;
+    let (_, extracted) = runs(&mut renderer);
+    let kept = extracted[0].0.len();
+    assert_eq!(extracted[0].1, 0, "part of it is kept");
+    assert!((1..20).contains(&kept), "{kept} glyphs kept");
+
+    let before = stamps(&mut renderer)[0].stamp;
+    renderer.set_layer_transform(world, Transform2D::translation(vec2(-600.0, 0.0)))?;
+    let (runs_now, extracted) = runs(&mut renderer);
+    assert_ne!(runs_now[0].stamp, before);
+    assert!(extracted[0].0.len() > kept);
+    assert!(extracted[0].0.iter().all(|item| *item == words));
+    Ok(())
+}

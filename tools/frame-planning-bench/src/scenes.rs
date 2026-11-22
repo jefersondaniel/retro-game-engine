@@ -11,12 +11,18 @@
 //! - `busy-steady`: the same scene where, once warmed up, only the
 //!   backgrounds scroll, which leaves the fixed per-frame cost without any
 //!   rebuild.
+//! - `churn`: the busy scene with no room for textures it does not draw, so
+//!   the residency plan uploads, evicts and frees textures on most frames:
+//!   each animated sprite's new frame uploads and its last one is evicted,
+//!   and a sprite takes a new image every few frames while the old one is
+//!   unloaded.
 //! - `many-layers`: 80 layers of which most draw nothing, and three are
 //!   rebuilt every frame (`many_layers.rs`); `many-layers-x4` has four times
 //!   the layers that draw nothing, and `many-layers-mixed-filters` samples
 //!   one atlas page two ways.
 //!
-//! `Scene::update` is the game's part of a frame. It allocates nothing.
+//! `Scene::update` is the game's part of a frame. It allocates nothing,
+//! except where the churn scene makes a new image.
 
 mod many_layers;
 
@@ -26,7 +32,7 @@ use engine_core::{
     uvec2, vec2, Atlas, BitmapFontData, BitmapFontMetrics, BitmapFontPageData, BitmapFontPageId,
     BitmapGlyph, BitmapGlyphRect, BlendMode, Color, Font, Image, ImageData, IndexedImageData,
     ItemClip, ItemId, LayerConfig, LayerId, MaskPolicy, Palette, PaletteVariant, Renderer,
-    RendererConfig, SpriteInit, SpriteMutation, SpriteSource, TextInit, Transform2D,
+    RendererConfig, SpriteInit, SpriteMutation, SpriteSource, TextInit, TextureBudget, Transform2D,
     ViewportConfig,
 };
 
@@ -39,6 +45,7 @@ pub enum SceneKind {
     Static,
     Busy,
     BusySteady,
+    Churn,
     ManyLayers,
     ManyLayersX4,
     ManyLayersMixedFilters,
@@ -50,6 +57,7 @@ impl SceneKind {
             SceneKind::Static => "static",
             SceneKind::Busy => "busy",
             SceneKind::BusySteady => "busy-steady",
+            SceneKind::Churn => "churn",
             SceneKind::ManyLayers => "many-layers",
             SceneKind::ManyLayersX4 => "many-layers-x4",
             SceneKind::ManyLayersMixedFilters => "many-layers-mixed-filters",
@@ -77,7 +85,16 @@ pub struct Scene {
     animated: Vec<AnimatedSprite>,
     bars: Vec<ItemId>,
     timer: Option<ItemId>,
+    /// The churn scene's sprite whose image is replaced, and that image.
+    swapped: Option<SwappedSprite>,
     many_layers: Option<many_layers::ManyLayers>,
+}
+
+/// A sprite that shows a new image every `SWAP_PERIOD_FRAMES`, the old one
+/// unloaded, so the residency plan deletes a freed texture.
+struct SwappedSprite {
+    item: ItemId,
+    image: Image,
 }
 
 /// A palette sprite stepping through its frames, each a palette variant.
@@ -100,11 +117,13 @@ impl Scene {
             animated: Vec::new(),
             bars: Vec::new(),
             timer: None,
+            swapped: None,
             many_layers: None,
         };
         match kind {
             SceneKind::Static => scene.build_static()?,
             SceneKind::Busy | SceneKind::BusySteady => scene.build_busy()?,
+            SceneKind::Churn => scene.build_churn()?,
             SceneKind::ManyLayers | SceneKind::ManyLayersX4 | SceneKind::ManyLayersMixedFilters => {
                 let idle_scale = if kind == SceneKind::ManyLayersX4 {
                     4
@@ -169,6 +188,21 @@ impl Scene {
             let text = std::str::from_utf8(&digits).expect("ASCII digits");
             self.renderer.set_text(timer, text)?;
         }
+        if let Some(swapped) = &mut self.swapped {
+            if frame.is_multiple_of(SWAP_PERIOD_FRAMES) {
+                let image = self.renderer.create_image(rgba_image(
+                    SWAPPED_SIDE,
+                    SWAPPED_SIDE,
+                    frame as u32,
+                )?)?;
+                self.renderer.update_sprite(
+                    swapped.item,
+                    SpriteMutation::new().source(SpriteSource::Image(image)),
+                )?;
+                self.renderer.unload_image(swapped.image)?;
+                swapped.image = image;
+            }
+        }
         Ok(())
     }
 
@@ -191,6 +225,28 @@ impl Scene {
                 SpriteInit::new(layer).position(vec2(index as f32 * 24.0, index as f32 * 16.0)),
             )?;
         }
+        Ok(())
+    }
+
+    /// The busy scene, a sprite whose image is replaced, and a resident
+    /// budget that keeps only what the frame draws.
+    fn build_churn(&mut self) -> Result<()> {
+        self.build_busy()?;
+        let layer = self.layer(i32::MAX)?;
+        let image = self
+            .renderer
+            .create_image(rgba_image(SWAPPED_SIDE, SWAPPED_SIDE, 600)?)?;
+        let item = self.renderer.create_sprite(
+            SpriteSource::Image(image),
+            SpriteInit::new(layer).position(vec2(140.0, 120.0)),
+        )?;
+        self.swapped = Some(SwappedSprite { item, image });
+        // Textures a frame draws are never evicted, so a budget of nothing
+        // evicts every texture as soon as a frame stops drawing it.
+        self.renderer.set_texture_budget(TextureBudget {
+            resident_bytes: 0,
+            ..self.renderer.texture_budget()
+        });
         Ok(())
     }
 
@@ -376,6 +432,9 @@ const BAR_STEPS: u64 = 60;
 const BAR_MAX_SCALE: f32 = 4.0;
 const TIMER_START: u64 = 99;
 const GLYPH_SIDE: u32 = 8;
+/// How often the churn scene's swapped sprite takes a new image, and its side.
+const SWAP_PERIOD_FRAMES: u64 = 8;
+const SWAPPED_SIDE: u32 = 32;
 
 /// Background `index` scrolled for `frame`, the farther ones slower.
 fn background_scroll(index: usize, frame: u64) -> Transform2D {

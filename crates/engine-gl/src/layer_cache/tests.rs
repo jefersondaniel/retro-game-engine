@@ -254,13 +254,14 @@ impl Host {
                 BufferAction::Release { .. } => None,
             })
             .collect();
-        let released = actions
+        let released: Vec<_> = actions
             .iter()
             .filter_map(|action| match *action {
                 BufferAction::Release { slot } => Some(slot),
                 BufferAction::Replace { .. } => None,
             })
             .collect();
+        assert_each_slot_released_once(&released);
         apply_actions(&mut self.gpu, actions, batch_frame);
         // Every batch can be drawn from what the buffers now hold.
         resolve_draws(&self.gpu, batch_frame);
@@ -370,6 +371,19 @@ impl Host {
     }
 }
 
+/// A slot released twice in one frame means the cache counted it twice: a
+/// failed frame handed it on both as a release and as a run's slot.
+fn assert_each_slot_released_once(released: &[GeometrySlot]) {
+    let mut sorted = released.to_vec();
+    sorted.sort();
+    sorted.dedup();
+    assert_eq!(
+        sorted.len(),
+        released.len(),
+        "slots released twice: {released:?}"
+    );
+}
+
 fn vertex_bytes(vertices: &[f32]) -> Vec<u8> {
     vertices
         .iter()
@@ -442,6 +456,10 @@ fn moving_a_layer_only_changes_its_batches_transform() {
     );
 }
 
+/// What white sprites with no color transform draw with while their layer's
+/// color leaves them unchanged.
+const UNTINTED: ShaderVariant = ShaderVariant::new(false, false).with_untinted(true);
+
 #[test]
 fn recoloring_a_layer_only_changes_its_batches_color() {
     let mut host = Host::new();
@@ -452,6 +470,7 @@ fn recoloring_a_layer_only_changes_its_batches_color() {
         first.colors,
         [LayerColor::identity(), LayerColor::identity()]
     );
+    assert_eq!(first.program_commands, [UNTINTED]);
 
     let dark = LayerColor::fade_to(Color::BLACK, 0.5);
     host.renderer.set_layer_color(world, dark).expect("color");
@@ -463,9 +482,46 @@ fn recoloring_a_layer_only_changes_its_batches_color() {
     assert_eq!(faded.color_commands, [LayerColor::identity(), dark]);
     assert_eq!(
         faded.program_commands,
-        [ShaderVariant::default()],
-        "a multiply needs no per-pixel math"
+        [UNTINTED, ShaderVariant::default()],
+        "a multiply takes the faded layer's batches off the untinted program, \
+         and needs no color effects"
     );
+
+    // Back to the identity, from the kept batches.
+    host.renderer
+        .set_layer_color(world, LayerColor::identity())
+        .expect("color");
+    let restored = host.frame();
+    assert_eq!(restored.stats.layers_rebuilt, 0);
+    assert!(restored.replaced.is_empty());
+    assert_eq!(restored.program_commands, [UNTINTED]);
+}
+
+#[test]
+fn every_frame_of_a_fade_draws_tinted_and_its_end_untinted_again() {
+    let mut host = Host::new();
+    let (world, _) = host.layer_with_sprites(0, 3);
+    host.frame();
+    for step in 1..=4 {
+        let alpha = 1.0 - step as f32 / 4.0;
+        host.renderer
+            .set_layer_color(world, LayerColor::opacity(alpha))
+            .expect("color");
+        let frame = host.frame();
+        assert_eq!(frame.stats.layers_rebuilt, 0, "step {step}");
+        assert_eq!(
+            frame.program_commands,
+            [ShaderVariant::default()],
+            "step {step}"
+        );
+    }
+    // Faded back in: an opacity of exactly one is the identity.
+    host.renderer
+        .set_layer_color(world, LayerColor::opacity(1.0))
+        .expect("color");
+    let faded_in = host.frame();
+    assert_eq!(faded_in.stats.layers_rebuilt, 0);
+    assert_eq!(faded_in.program_commands, [UNTINTED]);
 }
 
 #[test]
@@ -483,7 +539,7 @@ fn a_layer_color_that_adds_draws_with_the_effects_program() {
     assert!(faded.replaced.is_empty());
     assert_eq!(
         faded.program_commands,
-        [ShaderVariant::default(), ShaderVariant::new(false, true)]
+        [UNTINTED, ShaderVariant::new(false, true)]
     );
 
     // And back, from the cached batches.
@@ -491,7 +547,7 @@ fn a_layer_color_that_adds_draws_with_the_effects_program() {
         .set_layer_color(world, LayerColor::identity())
         .expect("color");
     let restored = host.frame();
-    assert_eq!(restored.program_commands, [ShaderVariant::default()]);
+    assert_eq!(restored.program_commands, [UNTINTED]);
 }
 
 #[test]
@@ -928,6 +984,27 @@ fn prewarm_geometry_takes_a_slot_only_while_requested() {
     assert_eq!(done.stats.batches, 1);
 }
 
+#[test]
+fn prewarm_batches_keep_the_general_program() {
+    let mut host = Host::new();
+    host.layer_with_sprites(0, 1);
+    let image = host
+        .renderer
+        .create_image(ImageData::rgba8(2, 2, vec![255; 16]).expect("image"))
+        .expect("image");
+    host.frame();
+
+    // White, flat and untransformed like the sprite, but it draws nothing,
+    // so it costs no untinted compile and no switch of its own.
+    host.renderer.prewarm(&SpriteSource::Image(image));
+    let warming = host.frame();
+    assert_eq!(warming.stats.batches, 2);
+    assert_eq!(
+        warming.program_commands,
+        [UNTINTED, ShaderVariant::default()]
+    );
+}
+
 /// Whether a batch still holds its texture's CPU pixels.
 fn holds_pixels(batch: &Batch) -> bool {
     match &batch.texture {
@@ -1092,6 +1169,107 @@ fn a_new_run_that_fails_after_a_quad_fails_the_frame_and_the_next_one_plans_whol
     assert_eq!(next.stats.layers_rebuilt, 3);
     host.assert_matches_a_fresh_build();
     host.assert_slots_are_unique();
+}
+
+impl Host {
+    /// Every buffer the host holds belongs to a run or to the prewarm
+    /// geometry: none was left behind by a slot the cache forgot.
+    fn assert_no_buffers_left_behind(&self) {
+        let mut live: Vec<_> = self.cache.runs.iter().map(|run| run.slot).collect();
+        live.extend(self.cache.prewarm_slot);
+        let mut left_behind: Vec<_> = self
+            .gpu
+            .keys()
+            .filter(|slot| !live.contains(slot))
+            .collect();
+        left_behind.sort();
+        assert!(
+            left_behind.is_empty(),
+            "buffers of unused slots: {left_behind:?}"
+        );
+    }
+}
+
+#[test]
+fn a_frame_that_fails_while_rearranging_gives_back_every_slot() {
+    let mut host = Host::with_small_batches();
+    let (first, _) = host.layer_with_sprites(0, 1);
+    let (last, _) = host.layer_with_sprites(10, 1);
+    host.frame();
+    host.assert_no_buffers_left_behind();
+
+    // The first run goes, so the runs are rearranged; the last one is found
+    // and rebuilt, and fails.
+    host.renderer.destroy_layer(first).expect("destroy");
+    let mesh = host.add_too_large_mesh(last);
+    host.build_only().expect_err("the mesh is over the limit");
+
+    host.renderer.destroy_item(mesh).expect("destroy");
+    host.frame();
+    host.assert_matches_a_fresh_build();
+    host.assert_slots_are_unique();
+    host.assert_no_buffers_left_behind();
+}
+
+#[test]
+fn a_frame_that_fails_after_a_forget_still_releases_what_was_forgotten() {
+    let mut host = Host::with_small_batches();
+    let (layer, _) = host.layer_with_sprites(0, 1);
+    host.layer_with_sprites(10, 1);
+    host.frame();
+
+    host.cache.forget();
+    let mesh = host.add_too_large_mesh(layer);
+    host.build_only().expect_err("the mesh is over the limit");
+
+    host.renderer.destroy_item(mesh).expect("destroy");
+    host.renderer.destroy_layer(layer).expect("destroy");
+    host.frame();
+    host.assert_matches_a_fresh_build();
+    host.assert_slots_are_unique();
+    host.assert_no_buffers_left_behind();
+}
+
+#[test]
+fn failing_frames_one_after_another_release_each_slot_once() {
+    let mut host = Host::with_small_batches();
+    let (layer, _) = host.layer_with_sprites(0, 1);
+    host.layer_with_sprites(10, 1);
+    host.frame();
+
+    host.cache.forget();
+    let mesh = host.add_too_large_mesh(layer);
+    for _ in 0..8 {
+        host.build_only().expect_err("the mesh is over the limit");
+        // Every slot it holds is one the allocator handed out.
+        assert!(host.cache.released.len() <= host.cache.slots.next as usize);
+    }
+
+    host.renderer.destroy_item(mesh).expect("destroy");
+    host.frame();
+    host.assert_matches_a_fresh_build();
+    host.assert_slots_are_unique();
+    host.assert_no_buffers_left_behind();
+}
+
+#[test]
+fn a_frame_never_applied_that_reused_a_released_slot_releases_it_once() {
+    let mut host = Host::new();
+    let (first, _) = host.layer_with_sprites(0, 1);
+    host.layer_with_sprites(10, 1);
+    host.frame();
+
+    // The first run goes and a new one after the last takes its slot, in a
+    // frame the host builds but never applies.
+    host.renderer.destroy_layer(first).expect("destroy");
+    host.layer_with_sprites(20, 1);
+    host.build_only().expect("frame");
+    host.cache.release_snapshots();
+
+    host.frame();
+    host.assert_matches_a_fresh_build();
+    host.assert_slots_are_unique();
+    host.assert_no_buffers_left_behind();
 }
 
 #[test]
