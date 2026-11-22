@@ -45,6 +45,7 @@
 //! `RunKey`, and an empty host cache just extracts every run again.
 
 use std::collections::HashSet;
+use std::hash::BuildHasherDefault;
 
 use crate::planning_probe::{measure, ProbePart};
 use crate::text::TextSnap;
@@ -54,6 +55,7 @@ use super::extract::{
     append_prewarm_primitives, extract_item, extraction_transform, layer_cull_area, layer_view,
     prepare_text_for_rendering, Cull, CullArea, CullingSink, LayerSpace, SourceTextures,
 };
+use super::item_store::IdHasher;
 use super::output_scale::QuantizedOutputScale;
 use super::{
     ItemClip, LayerClip, LayerColor, LayerId, OrderedItemKind, PrimitiveSink, RenderPrimitive,
@@ -474,7 +476,10 @@ impl Renderer {
 /// are skipped before hashing.
 #[derive(Debug, Clone, Default)]
 pub(super) struct UseRecorder {
-    uses: HashSet<Dependency>,
+    /// Keyed by ids the engine makes, so with the cheap hash of
+    /// `item_store::IdHasher`: this is written for each texture a rebuilt
+    /// run changes to.
+    uses: HashSet<Dependency, BuildHasherDefault<IdHasher>>,
     last: Option<(u64, Option<Dependency>)>,
 }
 
