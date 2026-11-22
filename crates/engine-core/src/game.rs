@@ -12,8 +12,8 @@ use glam::UVec2;
 use crate::{
     AssetPathCase, Assets, Audio, AudioConfig, FrameTime, FullscreenPolicy, HostEffect,
     InputBindings, InputConfig, PresentFilter, Projection, RenderResolution, RenderStats, Renderer,
-    Rumble, SampledInputs, Storage, StorageBackend, StorageId, TextureBudget, WorkerRegistry,
-    Workers,
+    Rumble, SampledInputs, Storage, StorageBackend, StorageId, TextureBudget, WebHeap,
+    WorkerRegistry, Workers,
 };
 
 pub type Result<T> = anyhow::Result<T>;
@@ -73,6 +73,10 @@ pub struct GameConfig {
     /// Whether hosts make the game fullscreen without `HostEffect::SetFullscreen`:
     /// `on_touchscreens()` and `on_televisions()` enter it in those browsers.
     pub fullscreen: FullscreenPolicy,
+    /// How much WebAssembly memory the web host reserves at startup, so the
+    /// game's loading doesn't grow it in many small steps; other hosts
+    /// ignore it.
+    pub web_heap: WebHeap,
 }
 
 impl Default for GameConfig {
@@ -89,6 +93,7 @@ impl Default for GameConfig {
             present_filter: PresentFilter::Nearest,
             texture_budget: TextureBudget::default(),
             fullscreen: FullscreenPolicy::WHEN_ASKED,
+            web_heap: WebHeap::GROWS_AS_NEEDED,
         }
     }
 }

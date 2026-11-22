@@ -14,6 +14,7 @@ use wasm_bindgen::prelude::Closure;
 use wasm_bindgen::JsCast;
 use web_sys::{Event, EventTarget, HtmlCanvasElement, ResizeObserver};
 
+use super::output_cap::LogicalOutputCap;
 use super::set_canvas_presentation_size;
 
 pub(crate) const DEFAULT_MAX_CANVAS_PIXELS: u32 = 16_777_216;
@@ -80,6 +81,9 @@ pub(crate) struct CanvasOutputUpdate {
     pub snapshot: CanvasOutputSnapshot,
     pub backing_store_changed: bool,
     pub dpr_changed: bool,
+    /// The canvas's size on the page changed (not only its position) since
+    /// the last frame; set by `prepare_for_frame` only.
+    pub presentation_size_changed: bool,
     pub clamp_transition: Option<CanvasOutputClampTransition>,
 }
 
@@ -97,12 +101,18 @@ pub(crate) struct CanvasOutputState {
     requested_physical_output_size: UVec2,
     physical_output_size: UVec2,
     limits: CanvasOutputLimits,
+    /// The logical viewport the store is capped for, while the frame is made
+    /// at the logical size (`output_cap.rs`).
+    logical_cap: Option<LogicalOutputCap>,
     current_clamp_reason: Option<CanvasOutputClampReason>,
     reported_clamp_reason: Option<CanvasOutputClampReason>,
     clamp_transition_cooldown: u8,
     suppressed_clamp_transitions: u32,
     layout_dirty: bool,
     backing_store_dirty: bool,
+    /// The presentation size changed since the last frame took it: pointer
+    /// events observe the layout too, so it is kept until a frame does.
+    presentation_size_changed: bool,
     diagnostics: CanvasOutputDiagnostics,
 }
 
@@ -121,12 +131,14 @@ impl CanvasOutputState {
             requested_physical_output_size,
             physical_output_size: clamp.size,
             limits,
+            logical_cap: None,
             current_clamp_reason: clamp.reason,
             reported_clamp_reason: None,
             clamp_transition_cooldown: 0,
             suppressed_clamp_transitions: 0,
             layout_dirty: true,
             backing_store_dirty: true,
+            presentation_size_changed: false,
             diagnostics: CanvasOutputDiagnostics::default(),
         }
     }
@@ -157,6 +169,15 @@ impl CanvasOutputState {
         self.update_physical_output_size();
     }
 
+    /// Cap the store for `cap`'s logical viewport, or stop capping it.
+    pub(crate) fn set_logical_cap(&mut self, cap: Option<LogicalOutputCap>) {
+        if cap == self.logical_cap {
+            return;
+        }
+        self.logical_cap = cap;
+        self.update_physical_output_size();
+    }
+
     pub(crate) fn prepare_for_frame(&mut self, canvas: &HtmlCanvasElement) -> CanvasOutputUpdate {
         if self.clamp_transition_cooldown > 0 {
             self.clamp_transition_cooldown -= 1;
@@ -181,7 +202,23 @@ impl CanvasOutputState {
             self.backing_store_dirty = false;
         }
         update.clamp_transition = self.take_clamp_transition();
+        update.presentation_size_changed = self.take_presentation_size_changed();
         update
+    }
+
+    /// Resize the store now if its size changed since `prepare_for_frame`
+    /// (a cap set after the game's frame), giving the new snapshot.
+    pub(crate) fn apply_changed_backing_store(
+        &mut self,
+        canvas: &HtmlCanvasElement,
+    ) -> Option<CanvasOutputSnapshot> {
+        if !self.backing_store_dirty {
+            return None;
+        }
+        self.apply_backing_store(canvas);
+        self.backing_store_dirty = false;
+        self.diagnostics.backing_store_changes += 1;
+        Some(self.snapshot())
     }
 
     pub(crate) fn snapshot_for_pointer(
@@ -224,6 +261,8 @@ impl CanvasOutputState {
     fn prepare_observed_output(&mut self, metrics: CanvasOutputMetrics) -> CanvasOutputUpdate {
         let previous_backing_store = self.physical_output_size;
         let rect_changed = metrics.presentation_rect != self.presentation_rect;
+        self.presentation_size_changed |=
+            metrics.presentation_rect.size_presentation != self.presentation_rect.size_presentation;
         if rect_changed {
             self.presentation_rect = metrics.presentation_rect;
         }
@@ -248,6 +287,7 @@ impl CanvasOutputState {
             snapshot: self.snapshot(),
             backing_store_changed,
             dpr_changed,
+            presentation_size_changed: false,
             clamp_transition: None,
         }
     }
@@ -274,7 +314,11 @@ impl CanvasOutputState {
     fn update_physical_output_size(&mut self) {
         self.requested_physical_output_size =
             desired_physical_size(self.presentation_rect, self.observed_dpr);
-        let clamp = clamp_physical_size(self.requested_physical_output_size, self.limits);
+        let capped = match self.logical_cap {
+            Some(cap) => cap.limit(self.requested_physical_output_size),
+            None => self.requested_physical_output_size,
+        };
+        let clamp = clamp_physical_size(capped, self.limits);
         if clamp.reason.is_some() {
             self.diagnostics.clamped_sizes += 1;
         }
@@ -301,6 +345,10 @@ impl CanvasOutputState {
         if changed {
             self.diagnostics.backing_store_mutations += 1;
         }
+    }
+
+    fn take_presentation_size_changed(&mut self) -> bool {
+        std::mem::take(&mut self.presentation_size_changed)
     }
 
     fn take_clamp_transition(&mut self) -> Option<CanvasOutputClampTransition> {
@@ -387,10 +435,12 @@ struct ClampResult {
     reason: Option<CanvasOutputClampReason>,
 }
 
+/// Read every frame, through the kept window: nothing tells a page every
+/// change of the ratio (a `resolution` media query fires for one value only,
+/// and a page may redefine the property itself), and the store follows it
+/// (ADR 0084).
 fn observed_browser_dpr() -> f64 {
-    web_sys::window()
-        .map(|window| normalize_dpr(window.device_pixel_ratio()))
-        .unwrap_or(1.0)
+    super::with_window(|window| normalize_dpr(window.device_pixel_ratio())).unwrap_or(1.0)
 }
 
 fn normalize_dpr(value: f64) -> f64 {
@@ -536,6 +586,55 @@ mod tests {
             origin_presentation: Vec2::ZERO,
             size_presentation: vec2(width, height),
         }
+    }
+
+    #[test]
+    fn a_size_change_seen_by_a_pointer_event_is_kept_for_the_next_frame() {
+        let mut state = CanvasOutputState::new(
+            uvec2(640, 360),
+            CanvasOutputLimits::with_max_size(uvec2(4096, 4096)),
+        );
+        let observe = |state: &mut CanvasOutputState, presentation_rect| {
+            state.prepare_observed_output(CanvasOutputMetrics {
+                presentation_rect,
+                observed_dpr: 1.0,
+            });
+        };
+        // A pointer event observes the new size first, then the frame does.
+        observe(&mut state, rect(800.0, 450.0));
+        observe(&mut state, rect(800.0, 450.0));
+        assert!(state.take_presentation_size_changed());
+        assert!(!state.take_presentation_size_changed());
+        // A move alone is not a size change.
+        let mut moved = rect(800.0, 450.0);
+        moved.origin_presentation = vec2(10.0, 20.0);
+        observe(&mut state, moved);
+        assert!(!state.take_presentation_size_changed());
+    }
+
+    #[test]
+    fn a_cap_set_after_the_frame_began_changes_the_store_at_once() {
+        use engine_core::{Projection, RenderResolution, ViewportConfig};
+        let mut state = CanvasOutputState::new(
+            uvec2(1920, 1080),
+            CanvasOutputLimits::with_max_size(uvec2(4096, 4096)),
+        );
+        state.backing_store_dirty = false;
+        let viewport = ViewportConfig {
+            size: uvec2(1280, 720),
+            projection: Projection::Letterbox,
+        };
+        state.set_logical_cap(LogicalOutputCap::for_frame(
+            RenderResolution::LogicalCapped,
+            viewport,
+        ));
+        assert_eq!(state.snapshot().physical_output_size, uvec2(1280, 720));
+        assert!(state.backing_store_dirty);
+        // Back to `Output`: the store follows the page again.
+        state.backing_store_dirty = false;
+        state.set_logical_cap(None);
+        assert_eq!(state.snapshot().physical_output_size, uvec2(1920, 1080));
+        assert!(state.backing_store_dirty);
     }
 
     #[test]

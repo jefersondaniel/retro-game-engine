@@ -53,6 +53,7 @@ Built from the game-facing API only, with images made in code
 | `static` | Ten layers of one sprite each; nothing changes, like a menu |
 | `busy` | Shaped like a 2D fight scene: seven backgrounds of one large sprite that scroll every frame, three hidden layers, five palette-variant sprites that animate through 35 indexed images with two shared palettes, two foreground sprites, and a HUD of 109 atlas sprites and 40 glyphs from three bitmap font pages, in several `AlphaSrcDst` weights and four clips, where a timer and two bars change every frame |
 | `busy-steady` | The same scene, warmed up the same way, then only the backgrounds scroll: the fixed per-frame cost without rebuilds |
+| `churn` | The busy scene with a resident budget of nothing, so every texture a frame stops drawing is evicted, and a sprite that takes a new image every 8 frames while the old one is unloaded: uploads, evictions and freed textures on most frames, the residency plan's slow path |
 
 Each scene prints its shape from its last frame (runs, batches, draws,
 quads, resident textures), then how many runs were rebuilt or reused per

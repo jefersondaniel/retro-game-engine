@@ -105,6 +105,7 @@ impl PaletteRows {
         uses: &GpuUses,
     ) -> Result<PaletteRow> {
         let key = (palette.clone(), policy);
+        uses.count_placement();
         let row = match self.free_row(uses) {
             Some(row) => row,
             None => {
@@ -271,6 +272,20 @@ mod tests {
         assert_eq!(rows.page_count(), MOST_BUSY_PAGES_WITH_FREE_ROWS);
         assert_eq!(row.page, 0);
         assert_eq!(uses.busy_writes(), 1);
+    }
+
+    #[test]
+    fn writing_a_row_counts_as_a_placement_and_sharing_one_does_not() {
+        let mut rows = PaletteRows::default();
+        let uses = GpuUses::default();
+        rows.acquire(&palette(1.0), MaskPolicy::Opaque, &uses)
+            .unwrap();
+        rows.acquire(&palette(1.0), MaskPolicy::Opaque, &uses)
+            .unwrap();
+        assert_eq!(uses.placements(), 1);
+        rows.acquire(&palette(0.5), MaskPolicy::Opaque, &uses)
+            .unwrap();
+        assert_eq!(uses.placements(), 2);
     }
 
     #[test]

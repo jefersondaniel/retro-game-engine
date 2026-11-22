@@ -534,6 +534,12 @@ impl Renderer {
         self.gpu_uses.busy_writes() + self.ttf_glyph_cache.busy_page_writes()
     }
 
+    /// Host-facing: placements into atlas, palette and glyph pages so far,
+    /// each of which chose its page by which textures are busy (ADR 0088).
+    pub(crate) fn texture_page_placements(&self) -> u64 {
+        self.gpu_uses.placements() + self.ttf_glyph_cache.placements()
+    }
+
     /// What a draw with `variant` samples: the index texture holding its
     /// source and where in it, the palette page holding its row, and the row.
     pub(crate) fn palette_variant_texture(&self, variant: PaletteVariant) -> Option<IndexedSource> {

@@ -530,10 +530,15 @@ impl HostInput {
     /// changes) so the sample matches what the host reported last.
     fn reconcile(&mut self, time: Duration, out: &mut SampledInputs) {
         let latest = self.latest;
-        for key in KeyboardKey::ALL {
-            let down = latest.keys.contains(*key);
-            if self.replay.levels.keys.contains(*key) != down {
-                self.replay_one(time, PendingKind::Key { key: *key, down }, out);
+        // Replaying a key changes no other key, so when the two sets already
+        // match the scan would find nothing: one comparison stands in for a
+        // test per key on almost every frame.
+        if self.replay.levels.keys != latest.keys {
+            for key in KeyboardKey::ALL {
+                let down = latest.keys.contains(*key);
+                if self.replay.levels.keys.contains(*key) != down {
+                    self.replay_one(time, PendingKind::Key { key: *key, down }, out);
+                }
             }
         }
         for slot in 0..MAX_CONTROLLERS {

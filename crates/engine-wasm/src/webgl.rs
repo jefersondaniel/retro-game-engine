@@ -12,8 +12,8 @@
 
 use engine_core::{
     host::{begin_render_frame, RenderRun, RendererOutputContext},
-    ClearMode, ProjectionFit, RenderPrimitiveStats, RenderStats, Renderer, RendererBackendCaps,
-    UVec2,
+    ClearMode, FrameImage, ProjectionFit, RenderPrimitiveStats, RenderStats, Renderer,
+    RendererBackendCaps, UVec2,
 };
 use engine_gl::{
     DrawableFrameIndex, GlClearColor, LayerRunCache, RendererRunSource, SubmissionCommand,
@@ -35,7 +35,12 @@ enum FrameStart {
 
 use crate::browser::CanvasOutputLimits;
 
+/// The target of repeated frames drawn while the scene goes straight to the
+/// canvas: their prewarm quads have no area, so one pixel is enough.
+const REPEAT_TARGET_SIZE: UVec2 = UVec2::ONE;
+
 mod buffers;
+mod color_target;
 mod context;
 mod context_loss;
 mod fences;
@@ -53,6 +58,7 @@ use context_loss::{ContextLossListeners, ContextLossTracker};
 use shader::ShaderPrograms;
 use state::WebGlState;
 use textures::WebGlTextures;
+use upload::GlErrorCode;
 
 const MAX_LOGICAL_VIEWPORT_SIDE: u32 = 16_384;
 
@@ -82,7 +88,15 @@ pub(crate) struct BrowserGl {
     /// logical render resolutions, and while frames are not cleared (ADR
     /// 0040, ADR 0049, ADR 0060).
     presenter: Option<present::LogicalPresenter>,
-    /// Which submissions the GPU finished (ADR 0071).
+    /// Where a repeated frame draws its prewarm quads while the scene goes
+    /// straight to the canvas (`render_straight`), made on first use.
+    repeat_target: Option<color_target::ColorTarget>,
+    /// The backing-store size the last frame drawn onto the canvas was drawn
+    /// at; `None` before the first and after a context loss. The browser keeps
+    /// showing that frame until the canvas is drawn on or resized.
+    canvas_frame_size: Option<UVec2>,
+    /// Which submissions the GPU finished (ADR 0071), asked only where a
+    /// placement may need it (ADR 0088).
     fences: fences::WebGlFences,
     /// The context engine-core's submission reports are for, and the serial
     /// of the last submission.
@@ -158,6 +172,8 @@ impl BrowserGl {
             texture_scratch: TextureResidencyScratch::new(),
             next_drawable_frame: 0,
             presenter: None,
+            repeat_target: None,
+            canvas_frame_size: None,
             fences,
             gpu_context: next_gpu_context(),
             submission_serial: 0,
@@ -194,6 +210,15 @@ impl BrowserGl {
     /// Apply any context loss or restore since the last tick. Call once per
     /// tick before rendering. On `Restored`, the caller refreshes renderer caps
     /// and runs `Game::on_graphics_reset`.
+    ///
+    /// This is the tick's one `isContextLost()`: a call costs tens of
+    /// microseconds on the slowest browsers. When it says lost, the tracker
+    /// says so until a restore, so `poll_gpu_completion` and `render` read
+    /// the tracker. Nothing between the poll and them calls WebGL but the
+    /// fence query, so a loss they could see first is one that happens
+    /// while the frame draws, which a draw can meet anyway: its calls do
+    /// nothing, an error it returns is dropped (`render`), and the next
+    /// poll abandons every handle.
     pub(crate) fn poll_context(&mut self) -> anyhow::Result<ContextTransition> {
         let events = self.context_loss_listeners.take_events();
         let transition = self
@@ -222,7 +247,7 @@ impl BrowserGl {
     /// The runtime calls it each tick before the game's frame, so images
     /// placed in that frame may go on pages the GPU no longer reads.
     pub(crate) fn poll_gpu_completion(&mut self, renderer: &mut Renderer) {
-        if self.is_context_lost() {
+        if self.context_loss.is_lost() {
             return;
         }
         if let Some(finished_through) = self.fences.poll() {
@@ -236,7 +261,8 @@ impl BrowserGl {
         }
     }
 
-    /// Report the submission `render` just made, and fence it.
+    /// Report the submission `render` just made, and fence it when its frame
+    /// placed texels or the quiet interval is up (`fences.rs`, ADR 0088).
     fn finish_submission(&mut self, renderer: &mut Renderer) {
         self.submission_serial += 1;
         engine_core::host::record_gpu_submission(
@@ -248,9 +274,21 @@ impl BrowserGl {
             },
         );
         self.sampled_textures.clear();
-        self.fences.insert_after(self.submission_serial);
+        // Read after the render, which places the frame's glyphs.
+        let placements = engine_core::host::texture_page_placements(renderer);
+        self.fences
+            .after_submission(self.submission_serial, placements);
     }
 
+    /// An error a texture upload's check found that an earlier, unchecked
+    /// call had left, once; the runtime reports it (ADR 0082).
+    pub(crate) fn take_earlier_gl_error(&mut self) -> Option<GlErrorCode> {
+        self.textures.take_earlier_error()
+    }
+
+    /// Whether the context is lost, asking the context itself. The tick's
+    /// own steps after `poll_context` read `context_loss.is_lost()` instead:
+    /// the poll asked `isContextLost()` that tick (see `poll_context`).
     pub(crate) fn is_context_lost(&self) -> bool {
         self.context_loss.is_lost() || self.context.gl.is_context_lost()
     }
@@ -261,7 +299,7 @@ impl BrowserGl {
         physical_output_size: UVec2,
     ) -> anyhow::Result<RenderStats> {
         let repeat = engine_core::host::take_repeat_request(renderer);
-        if self.is_context_lost() {
+        if self.context_loss.is_lost() {
             return Ok(self.skip_unavailable_surface());
         }
         // The game may change its texture budget between frames.
@@ -274,18 +312,46 @@ impl BrowserGl {
             renderer.required_frame_image(),
             physical_output_size,
         );
-        let result = match offscreen {
-            Some(image) => self.render_offscreen(renderer, image, physical_output_size, repeat),
-            None => {
+        let output_fit = viewport.fit_to_physical_output(physical_output_size);
+        let situation = FrameSituation {
+            straight: offscreen.is_some_and(|image| {
+                draws_straight_to_canvas(image, output_fit, renderer.required_frame_image())
+            }),
+            repeat,
+            canvas_holds_last_frame: self.canvas_frame_size == Some(physical_output_size),
+            image_holds_last_frame: offscreen.is_some_and(|image| {
+                self.presenter.as_ref().is_some_and(|presenter| {
+                    presenter.holds_last_frame_at(image.physical_output_size)
+                })
+            }),
+        };
+        let path = choose_frame_path(situation);
+        let result = match (offscreen, path) {
+            (Some(_), FramePath::KeepCanvas) => self.repeat_over_canvas(renderer, output_fit),
+            (Some(_), FramePath::Straight) => self.render_straight(renderer, output_fit),
+            (Some(image), FramePath::Offscreen) => {
+                self.render_offscreen(renderer, image, physical_output_size, repeat)
+            }
+            (None, _) => {
                 if let Some(presenter) = &mut self.presenter {
                     presenter.forget_last_frame();
                 }
-                let fit = viewport.fit_to_physical_output(physical_output_size);
                 let start = FrameStart::Clear(renderer.clear_color().into());
-                self.render_inner(renderer, fit, start)
+                let result = self.render_inner(renderer, output_fit, start);
+                self.note_canvas_frame(&result, physical_output_size, true);
+                result
             }
         };
         self.finish_submission(renderer);
+        if offscreen.is_some() && path == FramePath::KeepCanvas {
+            // Nothing presents a frame that leaves the canvas alone, so
+            // nothing sends its commands on: its uploads and any fence just
+            // inserted (ADR 0071) would wait in the command buffer. Chromium's
+            // `flush` sends them without waiting for the GPU process and
+            // doesn't mark the canvas changed (`WebGLRenderingContextBase::flush`
+            // at 108.0.5359.128).
+            self.context.gl.flush();
+        }
         self.clear_frame_scratch();
         if let Ok(stats) = &result {
             renderer.record_render(stats);
@@ -341,11 +407,89 @@ impl BrowserGl {
                 filter,
                 renderer.present_color(),
             );
+        // A tinted copy is not the frame as drawn: a repeat under the
+        // identity must show the image again (ADR 0060).
+        let as_drawn = renderer.present_color().is_identity();
+        self.note_canvas_frame(&result, physical_output_size, as_drawn);
         // The present pass changed bindings these caches track.
         self.state.invalidate();
         self.textures.invalidate_binding();
         self.program.invalidate_attribute_cache();
         result
+    }
+
+    /// Draw the scene straight onto the canvas, where the offscreen image
+    /// would only be copied 1:1 (`draws_straight_to_canvas`, ADR 0084).
+    fn render_straight(
+        &mut self,
+        renderer: &mut Renderer,
+        output_fit: ProjectionFit,
+    ) -> anyhow::Result<RenderStats> {
+        if let Some(presenter) = &mut self.presenter {
+            presenter.forget_last_frame();
+        }
+        let start = FrameStart::Clear(renderer.clear_color().into());
+        let result = self.render_inner(renderer, output_fit, start);
+        self.note_canvas_frame(&result, output_fit.physical_output_size, true);
+        result
+    }
+
+    /// Show the last frame again by leaving the canvas alone, which still
+    /// shows it (`FramePath::KeepCanvas`, ADR 0084): Chromium marks a WebGL
+    /// canvas changed only on a clear or a draw while no framebuffer is
+    /// bound, and keeps showing the last frame until then. The frame's
+    /// prewarm quads, which have no area but get their textures uploaded, go
+    /// to a 1x1 target.
+    fn repeat_over_canvas(
+        &mut self,
+        renderer: &mut Renderer,
+        output_fit: ProjectionFit,
+    ) -> anyhow::Result<RenderStats> {
+        if self.repeat_target.is_none() {
+            self.repeat_target = Some(color_target::ColorTarget::new(
+                &self.context.gl,
+                REPEAT_TARGET_SIZE,
+            )?);
+        }
+        self.repeat_target
+            .as_ref()
+            .expect("repeat target created above")
+            .bind(&self.context.gl);
+        self.textures.invalidate_binding();
+        self.state.invalidate();
+        // The same fit as the frames drawn on the canvas, so text keeps its
+        // output scale; the viewport is larger than the target, which only
+        // clips, and the quads have no area.
+        let result = self.render_inner(renderer, output_fit, FrameStart::Repeat);
+        self.program.unbind_attributes(&self.context.gl);
+        // Every path ends a frame with the canvas bound.
+        self.context
+            .gl
+            .bind_framebuffer(web_sys::WebGlRenderingContext::FRAMEBUFFER, None);
+        self.state.invalidate();
+        self.textures.invalidate_binding();
+        self.program.invalidate_attribute_cache();
+        result
+    }
+
+    /// Remember whether the canvas now shows the frame as drawn: only after a
+    /// frame drawn without error on a store of some size, and not through a
+    /// present color.
+    fn note_canvas_frame(
+        &mut self,
+        result: &anyhow::Result<RenderStats>,
+        store: UVec2,
+        as_drawn: bool,
+    ) {
+        let drawn = result.is_ok() && store.x > 0 && store.y > 0;
+        self.canvas_frame_size = (drawn && as_drawn).then_some(store);
+    }
+
+    /// The canvas may no longer show the last frame (the page was hidden,
+    /// its size or ratio changed, or the canvas's `image-rendering` did):
+    /// the next frame is drawn even if it is a repeat.
+    pub(crate) fn forget_canvas_frame(&mut self) {
+        self.canvas_frame_size = None;
     }
 
     fn skip_unavailable_surface(&mut self) -> RenderStats {
@@ -502,6 +646,10 @@ impl BrowserGl {
         if let Some(presenter) = self.presenter.take() {
             presenter.delete_with_current_context(&self.context.gl);
         }
+        if let Some(target) = self.repeat_target.take() {
+            target.delete(&self.context.gl);
+        }
+        self.canvas_frame_size = None;
         self.textures
             .delete_all_with_current_context(&self.context.gl);
         self.texture_residency
@@ -539,6 +687,8 @@ impl BrowserGl {
     fn abandon_gpu_objects(&mut self) {
         // Lost with the context; dropping releases the JS references only.
         self.presenter = None;
+        self.repeat_target = None;
+        self.canvas_frame_size = None;
         self.fences.forget_all();
         self.gpu_context = next_gpu_context();
         self.textures.forget_all_after_context_loss();
@@ -748,6 +898,72 @@ fn submit_commands(
     outcome
 }
 
+/// Whether the offscreen pass would only copy the image 1:1 onto the canvas:
+/// the image is the size the frame covers there, and no frame needs it kept
+/// (`ClearMode::Never`, a present color, `FrameImage::Kept`). Then the scene
+/// is drawn straight onto the canvas, with the same projection. The canvas's
+/// store is capped at the logical size under the logical render resolutions
+/// (`browser/output_cap.rs`), which makes this the usual case there.
+fn draws_straight_to_canvas(
+    image: ProjectionFit,
+    output_fit: ProjectionFit,
+    frame_image: FrameImage,
+) -> bool {
+    frame_image == FrameImage::WhenNeeded
+        && image.physical_output_size == output_fit.content_size_physical
+}
+
+/// What decides how a frame is drawn, once there is an offscreen image for
+/// it (`ViewportConfig::offscreen_fit` gave one).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct FrameSituation {
+    /// The image would only be copied 1:1 (`draws_straight_to_canvas`).
+    straight: bool,
+    /// The game asked to show the last frame again (`Renderer::repeat_frame`).
+    repeat: bool,
+    /// The canvas still shows the last frame as drawn, at this store size.
+    canvas_holds_last_frame: bool,
+    /// The image holds the last frame, at the size this frame needs.
+    image_holds_last_frame: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum FramePath {
+    /// Drawn straight onto the canvas.
+    Straight,
+    /// The canvas is left as it is; only prewarm quads are drawn, elsewhere.
+    KeepCanvas,
+    /// Drawn into the image, or the image is shown again, then copied onto
+    /// the canvas.
+    Offscreen,
+}
+
+/// A repeated frame shows the last frame again wherever something holds it
+/// (ADR 0075, ADR 0084): the canvas, where the frame would go straight to
+/// it; else the image, shown through the present pass; else the canvas
+/// again, where the image is needed now but was not kept (a present color
+/// or `ClearMode::Never` asked on a repeated frame waits until the repeats
+/// end). With nothing holding it, the frame is drawn as usual.
+fn choose_frame_path(situation: FrameSituation) -> FramePath {
+    let drawn = if situation.straight {
+        FramePath::Straight
+    } else {
+        FramePath::Offscreen
+    };
+    if !situation.repeat {
+        return drawn;
+    }
+    if situation.straight && situation.canvas_holds_last_frame {
+        FramePath::KeepCanvas
+    } else if situation.image_holds_last_frame {
+        FramePath::Offscreen
+    } else if situation.canvas_holds_last_frame {
+        FramePath::KeepCanvas
+    } else {
+        drawn
+    }
+}
+
 fn map_render_stats(
     batch_stats: engine_gl::BatchStats,
     outcome: &SubmitOutcome,
@@ -780,7 +996,82 @@ fn map_render_stats(
 #[cfg(test)]
 mod tests {
     use super::context::query_webgl_limits;
-    use super::{map_render_stats, SubmitOutcome};
+    use super::{
+        choose_frame_path, draws_straight_to_canvas, map_render_stats, FramePath, FrameSituation,
+        SubmitOutcome,
+    };
+    use engine_core::{uvec2, FrameImage, Projection, RenderResolution, UVec2, ViewportConfig};
+
+    fn straight(output: UVec2, frame_image: FrameImage) -> bool {
+        let viewport = ViewportConfig {
+            size: uvec2(1280, 720),
+            projection: Projection::Letterbox,
+        };
+        let image = viewport
+            .offscreen_fit(RenderResolution::LogicalCapped, frame_image, output)
+            .expect("the logical render resolutions always have an image");
+        draws_straight_to_canvas(image, viewport.fit_to_physical_output(output), frame_image)
+    }
+
+    #[test]
+    fn a_store_at_the_logical_size_is_drawn_straight() {
+        assert!(straight(uvec2(1477, 720), FrameImage::WhenNeeded));
+        // Smaller than the logical size: the image is the content's size.
+        assert!(straight(uvec2(960, 457), FrameImage::WhenNeeded));
+    }
+
+    fn path(
+        straight: bool,
+        repeat: bool,
+        canvas_holds_last_frame: bool,
+        image_holds_last_frame: bool,
+    ) -> FramePath {
+        choose_frame_path(FrameSituation {
+            straight,
+            repeat,
+            canvas_holds_last_frame,
+            image_holds_last_frame,
+        })
+    }
+
+    #[test]
+    fn a_frame_that_is_not_repeated_is_drawn() {
+        assert_eq!(path(true, false, true, true), FramePath::Straight);
+        assert_eq!(path(false, false, true, true), FramePath::Offscreen);
+    }
+
+    #[test]
+    fn a_repeated_straight_frame_leaves_a_canvas_that_shows_the_last_frame() {
+        assert_eq!(path(true, true, true, false), FramePath::KeepCanvas);
+        assert_eq!(path(true, true, true, true), FramePath::KeepCanvas);
+    }
+
+    #[test]
+    fn a_repeat_after_a_present_color_shows_the_image_as_it_was_drawn() {
+        // The canvas got a tinted copy, so it doesn't hold the frame as
+        // drawn; the image does (ADR 0060).
+        assert_eq!(path(true, true, false, true), FramePath::Offscreen);
+    }
+
+    #[test]
+    fn a_repeat_that_needs_the_image_now_keeps_the_canvas_when_the_image_was_not_kept() {
+        // Cleared frames went straight to the canvas, then a present color
+        // or `ClearMode::Never` came with a repeat.
+        assert_eq!(path(false, true, true, false), FramePath::KeepCanvas);
+        assert_eq!(path(false, true, false, true), FramePath::Offscreen);
+    }
+
+    #[test]
+    fn a_repeat_with_nothing_holding_the_last_frame_is_drawn_as_usual() {
+        assert_eq!(path(true, true, false, false), FramePath::Straight);
+        assert_eq!(path(false, true, false, false), FramePath::Offscreen);
+    }
+
+    #[test]
+    fn a_larger_store_or_a_kept_image_goes_through_the_offscreen_pass() {
+        assert!(!straight(uvec2(1920, 936), FrameImage::WhenNeeded));
+        assert!(!straight(uvec2(1477, 720), FrameImage::Kept));
+    }
 
     #[test]
     fn render_source_does_not_use_allocating_transitional_hot_path_helpers() {
