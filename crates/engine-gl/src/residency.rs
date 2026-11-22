@@ -23,9 +23,14 @@
 //! then write into it, which tile-based GPUs pay for with a copy of the whole
 //! texture. A drawn use makes the whole upload required, prewarm texels
 //! included, so none of it waits for a later frame either.
+//!
+//! Residents live in a dense table of slots (`table.rs`). A frame that needs
+//! no action, almost every frame, is planned by `steady.rs` from those slots
+//! alone. Any other frame is planned in full below, on a copy of the
+//! residents that only a commit makes real.
 
 use std::collections::{HashMap, HashSet};
-use std::hash::Hash;
+use std::hash::{BuildHasherDefault, Hash};
 
 use engine_core::TextureFilter;
 
@@ -35,9 +40,18 @@ use crate::submission::{DrawOrdinal, DrawableBatch};
 use crate::texture::{TextureIdentity, TextureRevision, TextureSize, TextureUploadSource};
 
 mod budget;
+mod steady;
+mod table;
 
 use budget::{plan_evictions, UploadAllowance, UploadPriority};
 pub use budget::{TextureResidentBudget, TextureUploadBudget};
+use steady::{plan_steady_frame, FrameTexture};
+use table::{ResidentSlot, ResidentTable, TextureKeyHasher};
+
+/// The full plan's maps and sets, hashed as the resident table's key map is
+/// (`table.rs`).
+type KeyMap<K, V> = HashMap<K, V, BuildHasherDefault<TextureKeyHasher>>;
+type KeySet<K> = HashSet<K, BuildHasherDefault<TextureKeyHasher>>;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct DrawableFrameIndex(u64);
@@ -314,19 +328,28 @@ impl TextureResidencyScratchCapacities {
 
 #[derive(Debug, Default)]
 pub struct TextureResidencyScratch {
+    /// The frame's uses, for the full plan only.
     uses: Vec<TextureFrameUse>,
     actions: Vec<TextureAction>,
-    planned_residents: HashMap<ResidentTextureKey, ResidentTexture>,
-    live_keys: HashSet<ResidentTextureKey>,
+    planned_residents: KeyMap<ResidentTextureKey, ResidentTexture>,
+    live_keys: KeySet<ResidentTextureKey>,
     /// Residents not drawn this frame, oldest first once sorted.
     eviction_candidates: Vec<EvictionCandidate>,
     /// Textures deferred this frame; later uses of them are deferred too.
-    deferred_keys: HashSet<ResidentTextureKey>,
+    deferred_keys: KeySet<ResidentTextureKey>,
     /// Use ordinals whose draws hosts must skip this frame.
-    deferred_uses: HashSet<TextureUseOrdinal>,
+    deferred_uses: KeySet<TextureUseOrdinal>,
     /// Each texture's first use this frame and the use wanting its newest
     /// revision (`plan_each_use`).
-    first_uses: HashMap<ResidentTextureKey, FirstUse>,
+    first_uses: KeyMap<ResidentTextureKey, FirstUse>,
+    /// Every texture the frame samples, once each, from either plan.
+    frame_textures: Vec<FrameTexture>,
+    /// The slot of each use of a steady frame, which the next frame tries
+    /// first (`steady.rs`); empty after a full plan.
+    use_slots: Vec<ResidentSlot>,
+    /// Per resident slot, the `slot_mark` of the last plan that counted it.
+    slot_marks: Vec<u32>,
+    slot_mark: u32,
     pending_frame: Option<DrawableFrameIndex>,
     stats: TextureResidencyStats,
 }
@@ -344,6 +367,18 @@ impl TextureResidencyScratch {
 
     pub fn reserve(&mut self, capacities: TextureResidencyScratchCapacities) -> anyhow::Result<()> {
         reserve_vec(&mut self.uses, capacities.uses, "texture frame uses")?;
+        reserve_vec(&mut self.use_slots, capacities.uses, "texture use slots")?;
+        // A table has a slot per resident, and more only after deletes.
+        reserve_vec(
+            &mut self.slot_marks,
+            capacities.planned_residents,
+            "resident slot marks",
+        )?;
+        reserve_vec(
+            &mut self.frame_textures,
+            capacities.live_keys,
+            "textures of the frame",
+        )?;
         reserve_vec(&mut self.actions, capacities.actions, "texture actions")?;
         reserve_map(
             &mut self.planned_residents,
@@ -382,31 +417,48 @@ impl TextureResidencyScratch {
         self.deferred_keys.clear();
         self.deferred_uses.clear();
         self.first_uses.clear();
+        self.frame_textures.clear();
+        self.use_slots.clear();
         self.pending_frame = None;
         self.stats = TextureResidencyStats::default();
     }
 
     pub fn release_capacity(&mut self) {
-        self.uses = Vec::new();
-        self.actions = Vec::new();
-        self.planned_residents = HashMap::new();
-        self.live_keys = HashSet::new();
-        self.eviction_candidates = Vec::new();
-        self.deferred_keys = HashSet::new();
-        self.deferred_uses = HashSet::new();
-        self.first_uses = HashMap::new();
-        self.pending_frame = None;
-        self.stats = TextureResidencyStats::default();
+        *self = Self::default();
     }
 
     /// The engine ids of the textures the planned frame's draws and prewarm
-    /// requests sample, some more than once. Hosts report them with each
-    /// submission (ADR 0071), whether or not it was applied whole: a draw
-    /// that ran before a failure may still be on the GPU.
+    /// requests sample, each once. Hosts report them with each submission
+    /// (ADR 0071), whether or not it was applied whole: a draw that ran
+    /// before a failure may still be on the GPU.
     pub fn sampled_texture_ids(&self) -> impl Iterator<Item = u64> + '_ {
-        self.uses
+        self.frame_textures
             .iter()
-            .filter_map(|use_record| use_record.key.identity().engine_id())
+            .filter_map(|texture| texture.key.identity().engine_id())
+    }
+
+    /// Start counting the textures of a plan, for a table of `slots` slots:
+    /// a slot counts once per plan, when its mark is not this plan's.
+    fn begin_slot_marks(&mut self, slots: usize) -> anyhow::Result<()> {
+        if self.slot_marks.len() < slots {
+            reserve_vec(&mut self.slot_marks, slots, "resident slot marks")?;
+            self.slot_marks.resize(slots, 0);
+        }
+        self.slot_mark = self.slot_mark.wrapping_add(1);
+        if self.slot_mark == 0 {
+            // Marks from 2^32 plans ago would look current.
+            self.slot_marks.fill(0);
+            self.slot_mark = 1;
+        }
+        Ok(())
+    }
+
+    /// Mark `slot` as counted by this plan; true if it was not yet.
+    fn mark_slot(&mut self, slot: ResidentSlot) -> bool {
+        let mark = &mut self.slot_marks[slot.index()];
+        let first = *mark != self.slot_mark;
+        *mark = self.slot_mark;
+        first
     }
 
     pub fn capacities(&self) -> TextureResidencyScratchCapacities {
@@ -468,12 +520,19 @@ struct TextureFrameUse {
 
 #[derive(Debug, Default)]
 pub struct TextureResidency {
-    residents: HashMap<ResidentTextureKey, ResidentTexture>,
+    residents: ResidentTable,
+    /// The slot of each use of the last steady frame committed, which the
+    /// next frame's same use tries first (`steady.rs`).
+    use_slot_hints: Vec<ResidentSlot>,
     reset_rebuild_pending: bool,
     last_committed_frame: Option<DrawableFrameIndex>,
     /// Residents whose source the game freed (`queue_released_textures`);
     /// the next planned frames delete them until a delete is applied.
     released: Vec<ResidentTextureKey>,
+    /// Plan every frame in full, for tests that compare the steady plan
+    /// with it.
+    #[cfg(test)]
+    always_plan_in_full: bool,
 }
 
 impl TextureResidency {
@@ -486,7 +545,7 @@ impl TextureResidency {
     }
 
     pub fn contains(&self, key: ResidentTextureKey) -> bool {
-        self.residents.contains_key(&key)
+        self.residents.contains(key)
     }
 
     /// Whether every texture `texture` samples is resident, at the same
@@ -497,7 +556,7 @@ impl TextureResidency {
     pub fn holds_current(&self, texture: &crate::BatchTexture) -> bool {
         let current = |identity, revision, size| {
             self.residents
-                .get(&ResidentTextureKey::new(identity))
+                .get(ResidentTextureKey::new(identity))
                 .is_some_and(|resident| resident.size == size && resident.revision.covers(revision))
         };
         current(texture.identity(), texture.revision(), texture.size())
@@ -518,7 +577,7 @@ impl TextureResidency {
                 TextureIdentity::IndexedImage { id },
             ] {
                 let key = ResidentTextureKey::new(identity);
-                if self.residents.contains_key(&key) && !self.released.contains(&key) {
+                if self.residents.contains(key) && !self.released.contains(&key) {
                     self.released.push(key);
                 }
             }
@@ -604,6 +663,9 @@ impl TextureResidency {
             self.residents.len(),
         ))?;
         scratch.pending_frame = Some(frame);
+        if self.plan_steady(batches.iter().map(Some), policy, scratch)? {
+            return Ok(());
+        }
 
         clone_residents_into(&self.residents, &mut scratch.planned_residents)?;
         forget_released(&self.released, scratch);
@@ -633,6 +695,13 @@ impl TextureResidency {
             self.residents.len(),
         ))?;
         scratch.pending_frame = Some(frame);
+        let batches = batch_frame.batches();
+        let drawn = drawable_batches
+            .iter()
+            .map(|drawable| batches.get(drawable.batch_index().get()));
+        if self.plan_steady(drawn, policy, scratch)? {
+            return Ok(());
+        }
 
         clone_residents_into(&self.residents, &mut scratch.planned_residents)?;
         forget_released(&self.released, scratch);
@@ -654,12 +723,43 @@ impl TextureResidency {
         Ok(())
     }
 
+    /// Plan the frame whose batches are `batches` from the resident slots
+    /// alone, if it needs no action (`steady.rs`). When it does, leave
+    /// `scratch` as it found it for the full plan, and answer false.
+    fn plan_steady<'b>(
+        &self,
+        batches: impl Iterator<Item = Option<&'b Batch>>,
+        policy: &TextureResidencyPolicy,
+        scratch: &mut TextureResidencyScratch,
+    ) -> anyhow::Result<bool> {
+        #[cfg(test)]
+        if self.always_plan_in_full {
+            return Ok(false);
+        }
+        if !self.released.is_empty() {
+            return Ok(false);
+        }
+        let steady = plan_steady_frame(
+            &self.residents,
+            &self.use_slot_hints,
+            batches,
+            policy.resident_budget(),
+            scratch,
+        )?;
+        if !steady {
+            scratch.frame_textures.clear();
+            scratch.use_slots.clear();
+        }
+        Ok(steady)
+    }
+
     pub fn skip_surface_unavailable(&self, scratch: &mut TextureResidencyScratch) {
         scratch.clear();
     }
 
     pub fn forget_all_after_context_loss(&mut self, scratch: &mut TextureResidencyScratch) {
         self.residents.clear();
+        self.use_slot_hints.clear();
         self.released.clear();
         self.reset_rebuild_pending = true;
         scratch.clear();
@@ -679,7 +779,7 @@ impl TextureResidency {
             scratch.clear();
             return Err(error);
         }
-        for key in self.residents.keys().copied() {
+        for key in self.residents.keys() {
             scratch.actions.push(TextureAction::DeleteResident { key });
         }
         scratch.stats.resident_count = self.residents.len() as u32;
@@ -697,17 +797,27 @@ impl TextureResidency {
             self.commit_action(action, scratch.pending_frame);
         }
         let residents = &self.residents;
-        self.released.retain(|key| residents.contains_key(key));
+        self.released.retain(|key| residents.contains(*key));
     }
 
     pub fn commit_planned_frame(&mut self, scratch: &TextureResidencyScratch) {
         let Some(frame) = scratch.pending_frame else {
             return;
         };
-        for use_record in &scratch.uses {
-            if let Some(resident) = self.residents.get_mut(&use_record.key) {
-                resident.last_used = frame;
+        for texture in &scratch.frame_textures {
+            // The slot it had when planned, unless an action of the frame
+            // moved it: a full plan's uploads make new residents.
+            let slot = texture
+                .slot
+                .filter(|&slot| self.residents.at(slot, texture.key).is_some())
+                .or_else(|| self.residents.slot_of(texture.key));
+            if let Some(slot) = slot {
+                self.residents.mark_drawn(slot, frame);
             }
+        }
+        if !scratch.use_slots.is_empty() {
+            self.use_slot_hints.clear();
+            self.use_slot_hints.extend_from_slice(&scratch.use_slots);
         }
         self.last_committed_frame = Some(frame);
         // A paced rebuild keeps reporting `ResetRebuild` until every texture
@@ -746,27 +856,27 @@ impl TextureResidency {
                         bytes: upload.bytes(),
                         sampler: self
                             .residents
-                            .get(key)
+                            .get(*key)
                             .and_then(|resident| resident.sampler),
                         last_used,
                     },
                 );
             }
             TextureAction::UploadRegions { key, upload, .. } => {
-                if let Some(resident) = self.residents.get_mut(key) {
+                self.residents.update(*key, |resident| {
                     resident.revision = upload.revision();
                     if let Some(frame) = frame {
                         resident.last_used = frame;
                     }
-                }
+                });
             }
             TextureAction::SetSampler { key, sampler, .. } => {
-                if let Some(resident) = self.residents.get_mut(key) {
+                self.residents.update(*key, |resident| {
                     resident.sampler = Some(*sampler);
-                }
+                });
             }
             TextureAction::DeleteResident { key } | TextureAction::ForgetResident { key } => {
-                self.residents.remove(key);
+                self.residents.remove(*key);
             }
             TextureAction::ForgetAllResidents => {
                 self.residents.clear();
@@ -1056,16 +1166,20 @@ fn find_first_uses(scratch: &mut TextureResidencyScratch) -> anyhow::Result<()> 
         .first_uses
         .try_reserve(scratch.uses.len())
         .map_err(|_| GlPlanError::capacity("first texture uses"))?;
+    scratch.frame_textures.clear();
     for (index, use_record) in scratch.uses.iter().enumerate() {
         let drawn = use_record.priority == UploadPriority::Required;
-        let first = scratch
-            .first_uses
-            .entry(use_record.key)
-            .or_insert(FirstUse {
+        let first = scratch.first_uses.entry(use_record.key).or_insert_with(|| {
+            scratch.frame_textures.push(FrameTexture {
+                key: use_record.key,
+                slot: None,
+            });
+            FirstUse {
                 index,
                 newest: index,
                 drawn,
-            });
+            }
+        });
         first.drawn |= drawn;
         if !scratch.uses[first.newest]
             .revision
@@ -1077,10 +1191,7 @@ fn find_first_uses(scratch: &mut TextureResidencyScratch) -> anyhow::Result<()> 
     Ok(())
 }
 
-fn finish_stats(
-    residents: &HashMap<ResidentTextureKey, ResidentTexture>,
-    scratch: &mut TextureResidencyScratch,
-) {
+fn finish_stats(residents: &ResidentTable, scratch: &mut TextureResidencyScratch) {
     scratch.stats.resident_count = residents.len() as u32;
     scratch.stats.resident_bytes = scratch
         .planned_residents
@@ -1120,11 +1231,11 @@ fn forget_released(released: &[ResidentTextureKey], scratch: &mut TextureResiden
 /// actions: a frame can free one texture and first draw another.
 fn plan_releases(
     released: &[ResidentTextureKey],
-    residents: &HashMap<ResidentTextureKey, ResidentTexture>,
+    residents: &ResidentTable,
     scratch: &mut TextureResidencyScratch,
 ) -> anyhow::Result<()> {
     for key in released {
-        if residents.contains_key(key) {
+        if residents.contains(*key) {
             push_action(
                 &mut scratch.actions,
                 TextureAction::DeleteResident { key: *key },
@@ -1144,14 +1255,14 @@ fn push_action(actions: &mut Vec<TextureAction>, action: TextureAction) -> anyho
 }
 
 fn clone_residents_into(
-    residents: &HashMap<ResidentTextureKey, ResidentTexture>,
-    planned: &mut HashMap<ResidentTextureKey, ResidentTexture>,
+    residents: &ResidentTable,
+    planned: &mut KeyMap<ResidentTextureKey, ResidentTexture>,
 ) -> anyhow::Result<()> {
     planned.clear();
     planned
         .try_reserve(residents.len())
         .map_err(|_| GlPlanError::capacity("planned texture residents"))?;
-    planned.extend(residents.iter().map(|(key, resident)| (*key, *resident)));
+    planned.extend(residents.iter().map(|(key, resident)| (key, *resident)));
     Ok(())
 }
 
@@ -1163,7 +1274,7 @@ fn reserve_vec<T>(vec: &mut Vec<T>, desired: usize, what: &'static str) -> anyho
 }
 
 fn reserve_map<K, V>(
-    map: &mut HashMap<K, V>,
+    map: &mut KeyMap<K, V>,
     desired: usize,
     what: &'static str,
 ) -> anyhow::Result<()>
@@ -1176,7 +1287,7 @@ where
     Ok(())
 }
 
-fn reserve_set<T>(set: &mut HashSet<T>, desired: usize, what: &'static str) -> anyhow::Result<()>
+fn reserve_set<T>(set: &mut KeySet<T>, desired: usize, what: &'static str) -> anyhow::Result<()>
 where
     T: Eq + Hash,
 {
@@ -1198,5 +1309,7 @@ fn additional_to_reach(len: usize, capacity: usize, desired: usize) -> usize {
 mod budget_tests;
 #[cfg(test)]
 mod region_tests;
+#[cfg(test)]
+mod steady_tests;
 #[cfg(test)]
 mod tests;
