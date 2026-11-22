@@ -94,6 +94,16 @@ impl CullArea {
             && self.max.x >= other.max.x
             && self.max.y >= other.max.y
     }
+
+    /// The part of `self` that `other` covers too: an area contains a view
+    /// only if both do. Areas that do not meet give one that contains
+    /// nothing.
+    pub(in crate::renderer) fn intersection(self, other: CullArea) -> CullArea {
+        CullArea {
+            min: self.min.max(other.min),
+            max: self.max.min(other.max),
+        }
+    }
 }
 
 /// What extraction culls against.

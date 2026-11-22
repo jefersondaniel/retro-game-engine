@@ -193,3 +193,71 @@ fn a_finished_load_leaves_layers_that_were_not_waiting_alone() -> Result<()> {
     );
     Ok(())
 }
+
+/// A level and its bullets share a priority, and the level's items draw on
+/// both sides of the bullet, so the level has two runs: its first draws
+/// `first`, its second `second`. All three runs are extracted, then the
+/// level's first run alone, as a host does when only that run's textures
+/// went. Returns the level and the stamps of the first extraction.
+fn split_level_with_first_run_extracted_again(
+    renderer: &mut Renderer,
+    first: SpriteSource,
+    second: (SpriteSource, Vec2),
+) -> Result<(LayerId, Vec<RunStamp>)> {
+    let image = white(renderer, 2)?;
+    let level = layer(renderer, 0)?;
+    let bullets = layer(renderer, 0)?;
+    renderer.create_sprite(first, SpriteInit::new(level).z(0))?;
+    renderer.create_sprite(SpriteSource::Image(image), SpriteInit::new(bullets).z(1))?;
+    let (source, position) = second;
+    renderer.create_sprite(source, SpriteInit::new(level).z(2).position(position))?;
+    let before = extract_all(renderer);
+    assert_eq!(before.len(), 3);
+
+    let context = context(renderer);
+    assert_eq!(restamped(&before, &stamps(renderer)), [false; 3]);
+    extract_run_into(renderer, 0, context, &mut Vec::new());
+    Ok((level, before))
+}
+
+#[test]
+fn extracting_one_run_of_a_split_layer_keeps_what_its_other_runs_draw_from() -> Result<()> {
+    let mut renderer = test_renderer(RendererConfig::default())?;
+    let indexed = renderer.create_indexed_image(IndexedImageData::new(2, 2, vec![0, 1, 1, 0])?)?;
+    let palette = |r| Palette::from_colors(vec![Color::BLACK, Color::rgb(r, 0.0, 0.0)]);
+    let hero = renderer.palette_variant(indexed, palette(1.0)?, MaskPolicy::Opaque)?;
+    let ground = white(&mut renderer, 4)?;
+    let (_, before) = split_level_with_first_run_extracted_again(
+        &mut renderer,
+        SpriteSource::Image(ground),
+        (SpriteSource::PaletteVariant(hero), Vec2::ZERO),
+    )?;
+
+    // The hero, drawn by the level's second run, changes colors.
+    renderer.update_palette_variant(hero, palette(0.5)?)?;
+    assert_eq!(
+        restamped(&before, &stamps(&mut renderer)),
+        [true, false, true]
+    );
+    Ok(())
+}
+
+#[test]
+fn extracting_one_run_of_a_split_layer_keeps_what_its_other_runs_culled() -> Result<()> {
+    let mut renderer = test_renderer(RendererConfig::default())?;
+    let far = 4.0 * renderer.viewport().size.x as f32;
+    let ground = white(&mut renderer, 4)?;
+    let (level, before) = split_level_with_first_run_extracted_again(
+        &mut renderer,
+        SpriteSource::Image(ground),
+        (SpriteSource::Image(ground), vec2(far, 0.0)),
+    )?;
+
+    // The level scrolls to the item its second run culled.
+    renderer.set_layer_transform(level, Transform2D::translation(vec2(-far, 0.0)))?;
+    assert_eq!(
+        restamped(&before, &stamps(&mut renderer)),
+        [true, false, true]
+    );
+    Ok(())
+}
