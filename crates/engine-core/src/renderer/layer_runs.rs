@@ -129,17 +129,50 @@ pub(super) struct LayerChanges {
     baked: bool,
     /// The last extraction was incomplete.
     volatile: bool,
-    /// The layer-space area the last extraction culled against, if it
-    /// culled anything; the layer is extracted again once its view leaves
-    /// it.
+    /// The layer-space area the layer's runs culled against, if any culled
+    /// anything; the layer is extracted again once its view leaves it.
     cull_area: Option<CullArea>,
-    /// What the last extraction's primitives refer to.
+    /// What the layer's runs' primitives refer to.
     uses: UseRecorder,
+    /// What `uses` and `cull_area` were found for.
+    found_for: Option<FindingsKey>,
     /// What this layer's text glyphs were last completely prepared for. While
     /// it matches, preparing them again would find them all in the cache.
     glyphs_prepared: Option<GlyphStamp>,
     /// This frame's preparation includes this layer.
     preparing_glyphs: bool,
+}
+
+/// What the findings of a layer's runs (`LayerChanges::uses`, `cull_area`)
+/// hold for: the layer's items and run boundaries, its transform when it is
+/// baked, and the renderer's resources and output: the fields of every run's
+/// stamp but `volatile`. A host may extract one run of a layer alone, as when
+/// only that run's textures went, so a run extracted while the key holds adds
+/// to what the layer's other runs found. When it moves, every run's stamp
+/// does, hosts extract them all again, and the first one starts the findings
+/// over. A baked layer that moved culls against the screen at its new place,
+/// so it finds what is on screen now, not what was. A layer in layer space
+/// leaves its transform out, as its stamp does, and keeps the area its runs'
+/// views share.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct FindingsKey {
+    content: u64,
+    transform: u64,
+    order: u64,
+    resources: u64,
+    output: u64,
+}
+
+impl FindingsKey {
+    fn new(state: &RunState, changes: &LayerChanges, baked: bool) -> Self {
+        Self {
+            content: changes.content_revision,
+            transform: if baked { changes.transform_revision } else { 0 },
+            order: changes.order_revision,
+            resources: state.resource_epoch,
+            output: state.output_epoch,
+        }
+    }
 }
 
 /// What decides which glyphs a layer's text needs and whether they are cached:
@@ -371,9 +404,12 @@ impl Renderer {
         // Note what this run alone leaves incomplete.
         let waiting_before = std::mem::replace(&mut self.pending.waiting_on_loads, false);
         let glyph_gaps_before = self.ttf_glyph_cache.incomplete_items();
-        if span.ordinal == 0 {
-            if let Some(layer) = self.layers.get_mut(&span.layer) {
+        if let Some(layer) = self.layers.get_mut(&span.layer) {
+            let key = FindingsKey::new(&self.runs, &layer.changes, baked);
+            if layer.changes.found_for != Some(key) {
+                layer.changes.found_for = Some(key);
                 layer.changes.uses.clear();
+                layer.changes.cull_area = None;
             }
         }
         let mut culled_items = 0;
@@ -412,16 +448,20 @@ impl Renderer {
             || self.ttf_glyph_cache.incomplete_items() != glyph_gaps_before;
         self.pending.waiting_on_loads |= waiting_before;
         if let Some(layer) = self.layers.get_mut(&span.layer) {
-            // A layer's runs share every stamp field, so they are extracted
-            // together; the first one resets what the layer reports.
+            // An incomplete layer's stamp moves every frame, so its runs are
+            // extracted together; the first one resets what they report.
             if span.ordinal == 0 {
                 layer.changes.volatile = false;
-                layer.changes.cull_area = None;
             }
             layer.changes.baked = baked;
             layer.changes.volatile |= incomplete;
             if let (Cull::Layer(area), true) = (cull, culled_items > 0) {
-                layer.changes.cull_area = Some(area);
+                let changes = &mut layer.changes;
+                changes.cull_area = Some(
+                    changes
+                        .cull_area
+                        .map_or(area, |found| found.intersection(area)),
+                );
             }
         }
         RunExtraction {
