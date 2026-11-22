@@ -36,7 +36,7 @@
 //! layer transform on the GPU, so moving such a layer (a camera, parallax,
 //! screen shake) changes one uniform and nothing else. Such runs are culled
 //! against the view plus half a view on every side (`extract/cull.rs`, ADR
-//! 0046); when a layer that culled something moves far enough that its view
+//! 0046); when a layer that dropped something moves far enough that its view
 //! leaves that area, `begin_render_frame` marks it changed so it is
 //! extracted again for the new view. The layer color (ADR 0051) is never part
 //! of what is extracted, so it needs no stamp: every run carries the current
@@ -129,8 +129,9 @@ pub(super) struct LayerChanges {
     baked: bool,
     /// The last extraction was incomplete.
     volatile: bool,
-    /// The layer-space area the layer's runs culled against, if any culled
-    /// anything; the layer is extracted again once its view leaves it.
+    /// The layer-space area the layer's runs culled against, if any dropped
+    /// anything, a whole item or part of one; the layer is extracted again
+    /// once its view leaves it.
     cull_area: Option<CullArea>,
     /// What the layer's runs' primitives refer to.
     uses: UseRecorder,
@@ -413,6 +414,7 @@ impl Renderer {
             }
         }
         let mut culled_items = 0;
+        let mut dropped_a_primitive = false;
         let (items, mut uses) =
             self.layers
                 .get_mut(&span.layer)
@@ -439,6 +441,7 @@ impl Renderer {
                     culled_items += 1;
                 }
             }
+            dropped_a_primitive = sink.dropped_a_primitive();
         }
         if let Some(layer) = self.layers.get_mut(&span.layer) {
             layer.order.return_items(items);
@@ -455,7 +458,10 @@ impl Renderer {
             }
             layer.changes.baked = baked;
             layer.changes.volatile |= incomplete;
-            if let (Cull::Layer(area), true) = (cull, culled_items > 0) {
+            // An item partly kept counts as no culled item, but its dropped
+            // tiles or glyphs need the layer extracted again when it moves
+            // towards them, as much as a culled item does.
+            if let (Cull::Layer(area), true) = (cull, culled_items > 0 || dropped_a_primitive) {
                 let changes = &mut layer.changes;
                 changes.cull_area = Some(
                     changes
