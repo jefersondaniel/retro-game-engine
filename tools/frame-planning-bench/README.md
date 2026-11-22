@@ -53,10 +53,13 @@ Built from the game-facing API only, with images made in code
 | `static` | Ten layers of one sprite each; nothing changes, like a menu |
 | `busy` | Shaped like a 2D fight scene: seven backgrounds of one large sprite that scroll every frame, three hidden layers, five palette-variant sprites that animate through 35 indexed images with two shared palettes, two foreground sprites, and a HUD of 109 atlas sprites and 40 glyphs from three bitmap font pages, in several `AlphaSrcDst` weights and four clips, where a timer and two bars change every frame |
 | `busy-steady` | The same scene, warmed up the same way, then only the backgrounds scroll: the fixed per-frame cost without rebuilds |
+| `many-layers` | Shaped like a game with many layers between its busy moments: 80 layers, of which 40 are hidden, 12 hold only hidden items, 3 hold no items and 10 hold only sprites far off-screen; 12 draw and never change, five of them scrolling and two fading every frame; 3 are rebuilt every frame with 35 quads between them. About 80 textures are resident, drawn once while every layer showed at the start |
+| `many-layers-x4` | The same with four times the layers that draw nothing (275 layers): what a frame costs per layer that draws nothing |
 
 Each scene prints its shape from its last frame (runs, batches, draws,
-quads, resident textures), then how many runs were rebuilt or reused per
-frame.
+quads, resident textures), then per frame on average: runs, runs rebuilt and
+reused, quads written (those of rebuilt runs), draws, the textures the draws
+sample and the resident ones, texture uploads and actions.
 
 ## Reading it
 

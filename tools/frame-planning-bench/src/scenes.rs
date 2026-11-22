@@ -11,8 +11,13 @@
 //! - `busy-steady`: the same scene where, once warmed up, only the
 //!   backgrounds scroll, which leaves the fixed per-frame cost without any
 //!   rebuild.
+//! - `many-layers`: 80 layers of which most draw nothing, and three are
+//!   rebuilt every frame (`many_layers.rs`); `many-layers-x4` has four times
+//!   the layers that draw nothing.
 //!
 //! `Scene::update` is the game's part of a frame. It allocates nothing.
+
+mod many_layers;
 
 use anyhow::Result;
 use engine_core::host::RuntimeBuilder;
@@ -33,6 +38,8 @@ pub enum SceneKind {
     Static,
     Busy,
     BusySteady,
+    ManyLayers,
+    ManyLayersX4,
 }
 
 impl SceneKind {
@@ -41,15 +48,21 @@ impl SceneKind {
             SceneKind::Static => "static",
             SceneKind::Busy => "busy",
             SceneKind::BusySteady => "busy-steady",
+            SceneKind::ManyLayers => "many-layers",
+            SceneKind::ManyLayersX4 => "many-layers-x4",
         }
     }
 }
 
-/// How many layers a scene made, and how many of them are hidden.
+/// How many layers a scene made, and how many of them are hidden, hold no
+/// items, or draw nothing though visible: their items are hidden or
+/// off-screen.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct LayerCount {
     pub total: usize,
     pub hidden: usize,
+    pub without_items: usize,
+    pub drawing_nothing: usize,
 }
 
 pub struct Scene {
@@ -61,6 +74,7 @@ pub struct Scene {
     animated: Vec<AnimatedSprite>,
     bars: Vec<ItemId>,
     timer: Option<ItemId>,
+    many_layers: Option<many_layers::ManyLayers>,
 }
 
 /// A palette sprite stepping through its frames, each a palette variant.
@@ -83,10 +97,23 @@ impl Scene {
             animated: Vec::new(),
             bars: Vec::new(),
             timer: None,
+            many_layers: None,
         };
         match kind {
             SceneKind::Static => scene.build_static()?,
             SceneKind::Busy | SceneKind::BusySteady => scene.build_busy()?,
+            SceneKind::ManyLayers | SceneKind::ManyLayersX4 => {
+                let idle_scale = if kind == SceneKind::ManyLayersX4 {
+                    4
+                } else {
+                    1
+                };
+                scene.many_layers = Some(many_layers::ManyLayers::build(
+                    &mut scene.renderer,
+                    &mut scene.layers,
+                    idle_scale,
+                )?);
+            }
         }
         Ok(scene)
     }
@@ -98,6 +125,9 @@ impl Scene {
     pub fn update(&mut self, frame: u64, settled: bool) -> Result<()> {
         if self.kind == SceneKind::Static {
             return Ok(());
+        }
+        if let Some(scene) = &mut self.many_layers {
+            return scene.update(&mut self.renderer, frame, &mut self.layers);
         }
         for (index, &layer) in self.backgrounds.iter().enumerate() {
             self.renderer

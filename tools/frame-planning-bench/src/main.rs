@@ -55,7 +55,13 @@ fn main() -> Result<()> {
     print_clock_cost();
     print_struct_sizes();
     warm_up_processor()?;
-    for kind in [SceneKind::Static, SceneKind::Busy, SceneKind::BusySteady] {
+    for kind in [
+        SceneKind::Static,
+        SceneKind::Busy,
+        SceneKind::BusySteady,
+        SceneKind::ManyLayers,
+        SceneKind::ManyLayersX4,
+    ] {
         let run = run_scene(kind, frames)?;
         print_scene(&run);
     }
@@ -105,6 +111,11 @@ fn run_scene(kind: SceneKind, frames: usize) -> Result<SceneRun> {
             totals.runs_rebuilt += shape.runs_rebuilt;
             totals.planned_texture_uploads += shape.planned_texture_uploads;
             totals.texture_actions += shape.texture_actions;
+            totals.runs += shape.runs;
+            totals.quads_written += shape.quads_written;
+            totals.draw_commands += shape.draw_commands;
+            totals.texture_uses += shape.texture_uses;
+            totals.resident_textures += shape.resident_textures;
         }
     }
     Ok(SceneRun {

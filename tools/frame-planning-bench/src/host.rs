@@ -22,7 +22,7 @@ use engine_gl::{
     BatchPlanner, DrawableFrameIndex, FramebufferIntent, GlCapabilities, GlClearColor,
     GlFrameTarget, GlLimits, GlLogicalResolution, LayerRunCache, RendererRunSource, ScissorOrigin,
     SubmissionPlanner, SubmissionScratch, TextureResidency, TextureResidencyPolicy,
-    TextureResidencyScratch,
+    TextureResidencyScratch, FLOATS_PER_VERTEX,
 };
 
 use crate::allocations::allocations_so_far;
@@ -87,6 +87,10 @@ pub struct FrameShape {
     pub runs_rebuilt: u32,
     pub planned_texture_uploads: u32,
     pub texture_actions: usize,
+    /// Quads whose vertices were written this frame: those of rebuilt runs.
+    pub quads_written: u32,
+    /// Textures the frame's draws sample.
+    pub texture_uses: usize,
 }
 
 /// Reads the clock and the allocation count at each stage boundary.
@@ -112,6 +116,9 @@ impl StageClock {
         self.last_allocations = allocations;
     }
 }
+
+/// Bytes of a quad's vertices: four of them.
+const QUAD_BYTES: u32 = (4 * FLOATS_PER_VERTEX * std::mem::size_of::<f32>()) as u32;
 
 /// The context number hosts report submissions for; any constant does here,
 /// as there is one context and it is never lost.
@@ -221,6 +228,7 @@ impl PlanningHost {
         self.layer_cache.commit_uploaded();
         self.sampled_textures
             .extend(self.texture_scratch.sampled_texture_ids());
+        let texture_uses = self.sampled_textures.len();
         self.texture_residency
             .commit_applied_texture_actions(&self.texture_scratch, applied_texture_actions);
         self.texture_residency
@@ -268,6 +276,8 @@ impl PlanningHost {
             runs_rebuilt: batch_stats.layers_rebuilt,
             planned_texture_uploads: texture_stats.uploads.planned_uploads,
             texture_actions,
+            quads_written: batch_stats.uploaded_vertex_bytes / QUAD_BYTES,
+            texture_uses,
         })
     }
 }
