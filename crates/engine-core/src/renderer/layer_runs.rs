@@ -144,26 +144,30 @@ pub(super) struct LayerChanges {
 }
 
 /// What the findings of a layer's runs (`LayerChanges::uses`, `cull_area`)
-/// hold for: the layer's items and run boundaries, and the renderer's
-/// resources and output. A host may extract one run of a layer alone, as
-/// when only that run's textures went, so a run extracted while the key
-/// holds adds to what the layer's other runs found. When it moves, every
-/// run's stamp does, hosts extract them all again, and the first one starts
-/// the findings over. A layer's transform is left out: a baked layer that
-/// moved finds what it found before, and one in layer space keeps the area
-/// its runs' views share.
+/// hold for: the layer's items and run boundaries, its transform when it is
+/// baked, and the renderer's resources and output: the fields of every run's
+/// stamp but `volatile`. A host may extract one run of a layer alone, as when
+/// only that run's textures went, so a run extracted while the key holds adds
+/// to what the layer's other runs found. When it moves, every run's stamp
+/// does, hosts extract them all again, and the first one starts the findings
+/// over. A baked layer that moved culls against the screen at its new place,
+/// so it finds what is on screen now, not what was. A layer in layer space
+/// leaves its transform out, as its stamp does, and keeps the area its runs'
+/// views share.
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct FindingsKey {
     content: u64,
+    transform: u64,
     order: u64,
     resources: u64,
     output: u64,
 }
 
 impl FindingsKey {
-    fn new(state: &RunState, changes: &LayerChanges) -> Self {
+    fn new(state: &RunState, changes: &LayerChanges, baked: bool) -> Self {
         Self {
             content: changes.content_revision,
+            transform: if baked { changes.transform_revision } else { 0 },
             order: changes.order_revision,
             resources: state.resource_epoch,
             output: state.output_epoch,
@@ -401,7 +405,7 @@ impl Renderer {
         let waiting_before = std::mem::replace(&mut self.pending.waiting_on_loads, false);
         let glyph_gaps_before = self.ttf_glyph_cache.incomplete_items();
         if let Some(layer) = self.layers.get_mut(&span.layer) {
-            let key = FindingsKey::new(&self.runs, &layer.changes);
+            let key = FindingsKey::new(&self.runs, &layer.changes, baked);
             if layer.changes.found_for != Some(key) {
                 layer.changes.found_for = Some(key);
                 layer.changes.uses.clear();

@@ -261,3 +261,35 @@ fn extracting_one_run_of_a_split_layer_keeps_what_its_other_runs_culled() -> Res
     );
     Ok(())
 }
+
+#[test]
+fn a_baked_layer_that_moved_forgets_what_it_no_longer_draws() -> Result<()> {
+    let mut renderer = test_renderer(RendererConfig::default())?;
+    let indexed = renderer.create_indexed_image(IndexedImageData::new(2, 2, vec![0, 1, 1, 0])?)?;
+    let palette = |r| Palette::from_colors(vec![Color::BLACK, Color::rgb(r, 0.0, 0.0)]);
+    let hero = renderer.palette_variant(indexed, palette(1.0)?, MaskPolicy::Opaque)?;
+    let ground = white(&mut renderer, 4)?;
+    let far = 4.0 * renderer.viewport().size.x as f32;
+    let level = layer(&mut renderer, 0)?;
+    // A clip in layer space bakes the layer transform into positions, so the
+    // layer is culled against the screen and extracted again when it moves.
+    renderer.set_layer_clip(
+        level,
+        LayerClip::layer_xywh(-2.0 * far, -2.0 * far, 4.0 * far, 4.0 * far)?,
+    )?;
+    renderer.create_sprite(SpriteSource::PaletteVariant(hero), SpriteInit::new(level))?;
+    renderer.create_sprite(
+        SpriteSource::Image(ground),
+        SpriteInit::new(level).position(vec2(far, 0.0)),
+    )?;
+    extract_all(&mut renderer);
+
+    // The layer moves so that the ground shows and the hero does not.
+    renderer.set_layer_transform(level, Transform2D::translation(vec2(-far, 0.0)))?;
+    let moved = extract_all(&mut renderer);
+
+    // The hero, off screen and drawn by nothing, changes colors.
+    renderer.update_palette_variant(hero, palette(0.5)?)?;
+    assert_eq!(restamped(&moved, &stamps(&mut renderer)), [false]);
+    Ok(())
+}
