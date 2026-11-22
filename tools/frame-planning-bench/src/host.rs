@@ -19,10 +19,10 @@ use engine_core::host::{self, RenderRun, RendererOutputContext};
 use engine_core::planning_probe::{self, ProbeTotals};
 use engine_core::{GpuCompletion, GpuSubmission, RenderStats, Renderer, UVec2};
 use engine_gl::{
-    BatchPlanner, DrawableFrameIndex, FramebufferIntent, GlCapabilities, GlClearColor,
-    GlFrameTarget, GlLimits, GlLogicalResolution, LayerRunCache, RendererRunSource, ScissorOrigin,
-    SubmissionPlanner, SubmissionScratch, TextureResidency, TextureResidencyPolicy,
-    TextureResidencyScratch,
+    Batch, BatchPlanner, DrawCommand, DrawableFrameIndex, FramebufferIntent, GlCapabilities,
+    GlClearColor, GlFrameTarget, GlLimits, GlLogicalResolution, LayerRunCache, RendererRunSource,
+    ScissorOrigin, ShaderVariant, SubmissionPlanner, SubmissionScratch, TextureResidency,
+    TextureResidencyPolicy, TextureResidencyScratch,
 };
 
 use crate::allocations::allocations_so_far;
@@ -87,6 +87,13 @@ pub struct FrameShape {
     pub runs_rebuilt: u32,
     pub planned_texture_uploads: u32,
     pub texture_actions: usize,
+    /// Program changes the submission asks for, and how many there would be
+    /// with no untinted programs (ADR 0082): the same batches, each drawing
+    /// with its general twin.
+    pub program_switches: u32,
+    pub general_program_switches: u32,
+    /// Draws with an untinted program.
+    pub untinted_draws: u32,
 }
 
 /// Reads the clock and the allocation count at each stage boundary.
@@ -110,6 +117,12 @@ impl StageClock {
         sample.allocations[stage as usize] = allocations - self.last_allocations;
         self.last_time = now;
         self.last_allocations = allocations;
+    }
+
+    /// Leave what ran since the last lap out of every stage.
+    fn skip(&mut self) {
+        self.last_time = Instant::now();
+        self.last_allocations = allocations_so_far();
     }
 }
 
@@ -201,6 +214,8 @@ impl PlanningHost {
         )?;
         let submission_stats = submission_plan.stats();
         clock.lap(Stage::Submission, sample);
+        let programs = count_programs(batch_frame.batches(), submission_plan.draw_commands());
+        clock.skip();
 
         let texture_plan = self
             .texture_residency
@@ -268,6 +283,37 @@ impl PlanningHost {
             runs_rebuilt: batch_stats.layers_rebuilt,
             planned_texture_uploads: texture_stats.uploads.planned_uploads,
             texture_actions,
+            program_switches: programs.switches,
+            general_program_switches: programs.general_switches,
+            untinted_draws: programs.untinted_draws,
         })
     }
+}
+
+struct ProgramCounts {
+    switches: u32,
+    general_switches: u32,
+    untinted_draws: u32,
+}
+
+/// The programs `draws` select, in order, as the submission selects them:
+/// one switch wherever a draw's program differs from the last one's.
+fn count_programs(batches: &[Batch], draws: &[DrawCommand]) -> ProgramCounts {
+    let mut counts = ProgramCounts {
+        switches: 0,
+        general_switches: 0,
+        untinted_draws: 0,
+    };
+    let mut last: Option<ShaderVariant> = None;
+    let mut last_general: Option<ShaderVariant> = None;
+    for draw in draws {
+        let program = batches[draw.batch_index().get()].program();
+        let general = program.with_untinted(false);
+        counts.switches += u32::from(last != Some(program));
+        counts.general_switches += u32::from(last_general != Some(general));
+        counts.untinted_draws += u32::from(program.untinted);
+        last = Some(program);
+        last_general = Some(general);
+    }
+    counts
 }

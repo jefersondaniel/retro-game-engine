@@ -105,6 +105,10 @@ fn run_scene(kind: SceneKind, frames: usize) -> Result<SceneRun> {
             totals.runs_rebuilt += shape.runs_rebuilt;
             totals.planned_texture_uploads += shape.planned_texture_uploads;
             totals.texture_actions += shape.texture_actions;
+            totals.draw_commands += shape.draw_commands;
+            totals.program_switches += shape.program_switches;
+            totals.general_program_switches += shape.general_program_switches;
+            totals.untinted_draws += shape.untinted_draws;
         }
     }
     Ok(SceneRun {
