@@ -1036,3 +1036,62 @@ fn a_new_run_that_fails_after_a_quad_fails_the_frame_and_the_next_one_plans_whol
     host.assert_matches_a_fresh_build();
     host.assert_slots_are_unique();
 }
+
+impl Host {
+    /// Every buffer the host holds belongs to a run or to the prewarm
+    /// geometry: none was left behind by a slot the cache forgot.
+    fn assert_no_buffers_left_behind(&self) {
+        let mut live: Vec<_> = self.cache.runs.iter().map(|run| run.slot).collect();
+        live.extend(self.cache.prewarm_slot);
+        let mut left_behind: Vec<_> = self
+            .gpu
+            .keys()
+            .filter(|slot| !live.contains(slot))
+            .collect();
+        left_behind.sort();
+        assert!(
+            left_behind.is_empty(),
+            "buffers of unused slots: {left_behind:?}"
+        );
+    }
+}
+
+#[test]
+fn a_frame_that_fails_while_rearranging_gives_back_every_slot() {
+    let mut host = Host::with_small_batches();
+    let (first, _) = host.layer_with_sprites(0, 1);
+    let (last, _) = host.layer_with_sprites(10, 1);
+    host.frame();
+    host.assert_no_buffers_left_behind();
+
+    // The first run goes, so the runs are rearranged; the last one is found
+    // and rebuilt, and fails.
+    host.renderer.destroy_layer(first).expect("destroy");
+    let mesh = host.add_too_large_mesh(last);
+    host.build_only().expect_err("the mesh is over the limit");
+
+    host.renderer.destroy_item(mesh).expect("destroy");
+    host.frame();
+    host.assert_matches_a_fresh_build();
+    host.assert_slots_are_unique();
+    host.assert_no_buffers_left_behind();
+}
+
+#[test]
+fn a_frame_that_fails_after_a_forget_still_releases_what_was_forgotten() {
+    let mut host = Host::with_small_batches();
+    let (layer, _) = host.layer_with_sprites(0, 1);
+    host.layer_with_sprites(10, 1);
+    host.frame();
+
+    host.cache.forget();
+    let mesh = host.add_too_large_mesh(layer);
+    host.build_only().expect_err("the mesh is over the limit");
+
+    host.renderer.destroy_item(mesh).expect("destroy");
+    host.renderer.destroy_layer(layer).expect("destroy");
+    host.frame();
+    host.assert_matches_a_fresh_build();
+    host.assert_slots_are_unique();
+    host.assert_no_buffers_left_behind();
+}
