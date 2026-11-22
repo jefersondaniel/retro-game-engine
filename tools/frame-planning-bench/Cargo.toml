@@ -1,0 +1,19 @@
+[package]
+name = "frame-planning-bench"
+version = "0.0.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+publish = false
+description = "Time of each stage of the renderer's per-frame CPU planning, without a GPU or a window."
+
+# Standalone like palette-variant-bench: a measuring tool, kept out of the
+# engine workspace so it never joins the regular builds.
+[workspace]
+
+[dependencies]
+anyhow = "1.0"
+engine-core = { path = "../../crates/engine-core" }
+engine-gl = { path = "../../crates/engine-gl" }
+
+[profile.release]
+debug = false
