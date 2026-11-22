@@ -95,7 +95,8 @@ pub(crate) struct BrowserGl {
     /// at; `None` before the first and after a context loss. The browser keeps
     /// showing that frame until the canvas is drawn on or resized.
     canvas_frame_size: Option<UVec2>,
-    /// Which submissions the GPU finished (ADR 0071).
+    /// Which submissions the GPU finished (ADR 0071), asked only where a
+    /// placement may need it (ADR 0088).
     fences: fences::WebGlFences,
     /// The context engine-core's submission reports are for, and the serial
     /// of the last submission.
@@ -260,7 +261,8 @@ impl BrowserGl {
         }
     }
 
-    /// Report the submission `render` just made, and fence it.
+    /// Report the submission `render` just made, and fence it when its frame
+    /// placed texels or the quiet interval is up (`fences.rs`, ADR 0088).
     fn finish_submission(&mut self, renderer: &mut Renderer) {
         self.submission_serial += 1;
         engine_core::host::record_gpu_submission(
@@ -272,7 +274,10 @@ impl BrowserGl {
             },
         );
         self.sampled_textures.clear();
-        self.fences.insert_after(self.submission_serial);
+        // Read after the render, which places the frame's glyphs.
+        let placements = engine_core::host::texture_page_placements(renderer);
+        self.fences
+            .after_submission(self.submission_serial, placements);
     }
 
     /// An error a texture upload's check found that an earlier, unchecked
@@ -340,7 +345,7 @@ impl BrowserGl {
         self.finish_submission(renderer);
         if offscreen.is_some() && path == FramePath::KeepCanvas {
             // Nothing presents a frame that leaves the canvas alone, so
-            // nothing sends its commands on: its uploads and the fence just
+            // nothing sends its commands on: its uploads and any fence just
             // inserted (ADR 0071) would wait in the command buffer. Chromium's
             // `flush` sends them without waiting for the GPU process and
             // doesn't mark the canvas changed (`WebGLRenderingContextBase::flush`

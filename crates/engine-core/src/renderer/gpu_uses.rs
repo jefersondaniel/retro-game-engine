@@ -20,6 +20,11 @@
 //! Serials and finished serials belong to one GPU context. A report from a
 //! new context forgets everything: its textures are new objects that no
 //! submission of the old one can be sampling.
+//!
+//! Each placement into a page (an image offered to an atlas, a palette row
+//! written, a glyph placed) is counted. A host whose completion reports cost
+//! something reads the count to fence the frames that placed texels, and
+//! fences the others less often (ADR 0088).
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -50,6 +55,9 @@ pub(crate) struct GpuUses {
     /// Writes that had to go into a busy texture: placement holds only a
     /// shared borrow, so the count is atomic.
     busy_writes: AtomicU64,
+    /// Placements that asked which textures are busy, for the same reason
+    /// atomic.
+    placements: AtomicU64,
 }
 
 impl GpuUses {
@@ -93,6 +101,17 @@ impl GpuUses {
     /// Writes that went into a busy texture so far.
     pub(crate) fn busy_writes(&self) -> u64 {
         self.busy_writes.load(Ordering::Relaxed)
+    }
+
+    /// Count a placement into a page, whichever page takes it: what it
+    /// chose depended on which textures are busy.
+    pub(crate) fn count_placement(&self) {
+        self.placements.fetch_add(1, Ordering::Relaxed);
+    }
+
+    /// Placements into pages so far.
+    pub(crate) fn placements(&self) -> u64 {
+        self.placements.load(Ordering::Relaxed)
     }
 
     fn enter(&mut self, context: u64) {

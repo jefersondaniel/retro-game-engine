@@ -575,6 +575,7 @@ Host seams are classified separately from game operations. Dependency types reta
 - [`engine::host::split_source`](/advanced/host-integration/): hidden. Explicit compiler doc(hidden) export.
 - [`engine::host::take_released_textures`](/advanced/host-integration/): hidden. Explicit compiler doc(hidden) export.
 - [`engine::host::take_repeat_request`](/advanced/host-integration/): hidden. Explicit compiler doc(hidden) export.
+- [`engine::host::texture_page_placements`](/advanced/host-integration/): hidden. Explicit compiler doc(hidden) export.
 - [`engine::host::thread_workers`](/advanced/host-integration/): hidden. Explicit compiler doc(hidden) export.
 - [`engine::log`](https://docs.rs/log/0.4/log/): dependency. Dependency-owned logging facade; the engine only installs a per-host sink, described on the HostEffect page.
 - [`engine::project_logical_clip_to_physical_scissor`](/advanced/host-integration/): host. Host rendering extraction/presentation data; game callbacks use retained Renderer operations.

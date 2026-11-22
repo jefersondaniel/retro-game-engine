@@ -223,6 +223,9 @@ impl AtlasPages {
             "atlas image has {} bytes, expected {expected}",
             texels.len(),
         );
+        // Counted even when a limit refuses the image: its admission
+        // depended on which pages are busy too.
+        uses.count_placement();
         let (cell_width, cell_height) = (width + 2 * GUTTER, height + 2 * GUTTER);
         let bytes_per_texel = self.bytes_per_texel;
         let cell = match self.find_cell(cell_width, cell_height, most_new_bytes, uses)? {
@@ -670,6 +673,23 @@ mod tests {
             third.page, first.page,
             "once finished, the page takes images again"
         );
+    }
+
+    #[test]
+    fn every_image_offered_counts_as_a_placement() {
+        let mut pages = pages(64);
+        let uses = GpuUses::default();
+        pages
+            .insert_within(8, 8, &[1; 64], None, &uses)
+            .unwrap()
+            .unwrap();
+        assert_eq!(uses.placements(), 1);
+        // A limit that refuses the image chose by the busy pages too.
+        assert!(pages
+            .insert_within(60, 60, &[2; 3600], Some(0), &uses)
+            .unwrap()
+            .is_none());
+        assert_eq!(uses.placements(), 2);
     }
 
     #[test]

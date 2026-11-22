@@ -10205,7 +10205,7 @@
       "kind": "struct",
       "signature": "struct GpuCompletion",
       "docs": "Every submission of `context` up to `finished_through` is known finished.",
-      "source": "crates/engine-core/src/renderer/gpu_uses.rs#L39",
+      "source": "crates/engine-core/src/renderer/gpu_uses.rs#L44",
       "dependency": false,
       "members": [
         {
@@ -10215,7 +10215,7 @@
           "kind": "field",
           "signature": "context: u64",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/gpu_uses.rs#L40",
+          "source": "crates/engine-core/src/renderer/gpu_uses.rs#L45",
           "links": {}
         },
         {
@@ -10225,7 +10225,7 @@
           "kind": "field",
           "signature": "finished_through: u64",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/gpu_uses.rs#L41",
+          "source": "crates/engine-core/src/renderer/gpu_uses.rs#L46",
           "links": {}
         }
       ],
@@ -10292,7 +10292,7 @@
       "kind": "struct",
       "signature": "struct GpuSubmission<'a>",
       "docs": "One submission a host made: a serial that grows with every submission\nof `context`, and the ids of the textures its draws may sample (listing\nmore than were drawn is safe).",
-      "source": "crates/engine-core/src/renderer/gpu_uses.rs#L31",
+      "source": "crates/engine-core/src/renderer/gpu_uses.rs#L36",
       "dependency": false,
       "members": [
         {
@@ -10302,7 +10302,7 @@
           "kind": "field",
           "signature": "context: u64",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/gpu_uses.rs#L32",
+          "source": "crates/engine-core/src/renderer/gpu_uses.rs#L37",
           "links": {}
         },
         {
@@ -10312,7 +10312,7 @@
           "kind": "field",
           "signature": "serial: u64",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/gpu_uses.rs#L33",
+          "source": "crates/engine-core/src/renderer/gpu_uses.rs#L38",
           "links": {}
         },
         {
@@ -10322,7 +10322,7 @@
           "kind": "field",
           "signature": "textures: &'a [u64]",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/gpu_uses.rs#L34",
+          "source": "crates/engine-core/src/renderer/gpu_uses.rs#L39",
           "links": {}
         }
       ],
@@ -22762,7 +22762,7 @@
           "kind": "function",
           "signature": "fn palette_memory(&self) -> engine::PaletteMemory",
           "docs": "What the palette pages of every palette variant take now (ADR 0070).\nThey belong to the renderer, not to an atlas: every atlas's indexed\nimages draw through them.",
-          "source": "crates/engine-core/src/renderer/palette_rows.rs#L436",
+          "source": "crates/engine-core/src/renderer/palette_rows.rs#L451",
           "links": {}
         },
         {
@@ -30926,7 +30926,7 @@
       "kind": "struct",
       "signature": "struct GameAdapter<G: engine::Game>",
       "docs": "",
-      "source": "crates/engine-core/src/host.rs#L377",
+      "source": "crates/engine-core/src/host.rs#L386",
       "dependency": false,
       "members": [
         {
@@ -30936,7 +30936,7 @@
           "kind": "function",
           "signature": "fn game(&self) -> &G",
           "docs": "",
-          "source": "crates/engine-core/src/host.rs#L386",
+          "source": "crates/engine-core/src/host.rs#L395",
           "links": {}
         },
         {
@@ -30946,7 +30946,7 @@
           "kind": "function",
           "signature": "fn game_mut(&mut self) -> &mut G",
           "docs": "",
-          "source": "crates/engine-core/src/host.rs#L390",
+          "source": "crates/engine-core/src/host.rs#L399",
           "links": {}
         },
         {
@@ -30956,7 +30956,7 @@
           "kind": "trait_function",
           "signature": "fn frame(&mut self, ctx: &mut engine::FrameContext<'_>) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/host.rs#L396",
+          "source": "crates/engine-core/src/host.rs#L405",
           "links": {}
         },
         {
@@ -30966,7 +30966,7 @@
           "kind": "trait_function",
           "signature": "fn on_graphics_reset(&mut self, ctx: &mut engine::FrameContext<'_>) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/host.rs#L400",
+          "source": "crates/engine-core/src/host.rs#L409",
           "links": {}
         },
         {
@@ -30976,7 +30976,7 @@
           "kind": "function",
           "signature": "fn new(ctx: &mut engine::FrameContext<'_>) -> engine::Result<Self>",
           "docs": "",
-          "source": "crates/engine-core/src/host.rs#L382",
+          "source": "crates/engine-core/src/host.rs#L391",
           "links": {}
         }
       ],
@@ -31000,7 +31000,7 @@
       "kind": "trait",
       "signature": "trait HostAdapter",
       "docs": "",
-      "source": "crates/engine-core/src/host.rs#L371",
+      "source": "crates/engine-core/src/host.rs#L380",
       "dependency": false,
       "members": [
         {
@@ -31010,7 +31010,7 @@
           "kind": "function",
           "signature": "fn frame(&mut self, ctx: &mut engine::FrameContext<'_>) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/host.rs#L372",
+          "source": "crates/engine-core/src/host.rs#L381",
           "links": {}
         },
         {
@@ -31020,7 +31020,7 @@
           "kind": "function",
           "signature": "fn on_graphics_reset(&mut self, ctx: &mut engine::FrameContext<'_>) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/host.rs#L373",
+          "source": "crates/engine-core/src/host.rs#L382",
           "links": {}
         }
       ],
@@ -32493,7 +32493,7 @@
       "kind": "function",
       "signature": "fn begin_render_frame(renderer: &mut engine::Renderer, context: engine::host::RendererOutputContext, runs: &mut alloc::vec::Vec<engine::host::RenderRun>)",
       "docs": "Start a frame of run-by-run extraction (ADR 0044): rebuild the draw order\nif needed, prepare text glyphs, and list the frame's runs in draw order.\nHosts compare each run's key and stamp with what they cached, call\n`extract_run_into` for runs that changed, then `extract_prewarm_into`.",
-      "source": "crates/engine-core/src/host.rs#L307",
+      "source": "crates/engine-core/src/host.rs#L316",
       "dependency": false,
       "members": [],
       "trait_impls": [],
@@ -32725,7 +32725,7 @@
       "kind": "function",
       "signature": "fn extract_prewarm_into(renderer: &mut engine::Renderer, primitives: &mut alloc::vec::Vec<engine::RenderPrimitive>)",
       "docs": "Append this frame's prewarm requests as upload-only primitives\n(ADR 0033); call after every run, so real draws get the upload budget\nfirst.",
-      "source": "crates/engine-core/src/host.rs#L332",
+      "source": "crates/engine-core/src/host.rs#L341",
       "dependency": false,
       "members": [],
       "trait_impls": [],
@@ -32744,7 +32744,7 @@
       "kind": "function",
       "signature": "fn extract_render_primitives_into(renderer: &mut engine::Renderer, context: engine::host::RendererOutputContext, scratch: &mut engine::host::RenderPrimitiveScratch)",
       "docs": "Extracts ordered render primitives into host-owned scratch storage, with\nevery layer transform baked into positions.\n\nThis clears previous scratch elements before filling and retains allocation\ncapacity for reuse. Extraction may perform bounded TTF glyph preparation\nbefore primitive emission, so host renderers should treat this as\nrender-phase work and clear scratch contents after consuming the slice.",
-      "source": "crates/engine-core/src/host.rs#L344",
+      "source": "crates/engine-core/src/host.rs#L353",
       "dependency": false,
       "members": [],
       "trait_impls": [],
@@ -32763,7 +32763,7 @@
       "kind": "function",
       "signature": "fn extract_run_into(renderer: &mut engine::Renderer, index: usize, context: engine::host::RendererOutputContext, primitives: &mut alloc::vec::Vec<engine::RenderPrimitive>) -> engine::host::RunExtraction",
       "docs": "Append run `index` of the last `begin_render_frame` list to `primitives`\n(which this does not clear), culled (ADR 0046), and return the transform\nhosts apply to its positions on the GPU and how many items it culled.",
-      "source": "crates/engine-core/src/host.rs#L319",
+      "source": "crates/engine-core/src/host.rs#L328",
       "dependency": false,
       "members": [],
       "trait_impls": [],
@@ -33351,7 +33351,7 @@
       "kind": "function",
       "signature": "fn render_primitives_for_host(renderer: &mut engine::Renderer, context: engine::host::RendererOutputContext) -> alloc::vec::Vec<engine::RenderPrimitive>",
       "docs": "Allocating convenience wrapper for tests and transitional host code.\n\nHost render loops should own `RenderPrimitiveScratch` and call\n`extract_render_primitives_into` instead.",
-      "source": "crates/engine-core/src/host.rs#L361",
+      "source": "crates/engine-core/src/host.rs#L370",
       "dependency": false,
       "members": [],
       "trait_impls": [],
@@ -34216,6 +34216,25 @@
       "kind": "function",
       "signature": "fn take_repeat_request(renderer: &mut engine::Renderer) -> bool",
       "docs": "Whether the game asked this render to show the last frame again\n(`Renderer::repeat_frame`), clearing the request. Hosts honour it while\ntheir offscreen image holds the last frame, under either clear mode\n(ADRs 0060, 0075); every render takes it, so it never outlives one.",
+      "source": "crates/engine-core/src/host.rs#L307",
+      "dependency": false,
+      "members": [],
+      "trait_impls": [],
+      "trait_symbols": {},
+      "compiler_trait_exclusions": {},
+      "aliases": [],
+      "availability": [
+        "libretro",
+        "native",
+        "wasm"
+      ]
+    },
+    "engine::host::texture_page_placements": {
+      "hidden": true,
+      "symbol": "engine::host::texture_page_placements",
+      "kind": "function",
+      "signature": "fn texture_page_placements(renderer: &engine::Renderer) -> u64",
+      "docs": "Placements into atlas, palette and glyph pages so far, a count that only\ngrows. Each chose its page by which textures are busy, so a host that\nfences only some submissions fences the one after a frame whose count\ngrew (ADR 0088).",
       "source": "crates/engine-core/src/host.rs#L298",
       "dependency": false,
       "members": [],
