@@ -423,18 +423,21 @@ fn extract_sprite_quads(
     textures: &mut SourceTextures,
     sink: &mut dyn PrimitiveSink,
 ) {
-    let Some((quad, tiled)) = sprite_quad(renderer, item, slot, layer_transform, textures) else {
-        if renderer
-            .sprites
-            .at(slot, item)
-            .is_some_and(|sprite| renderer.source_loading(&sprite.source))
-        {
-            renderer.pending.waiting_on_loads = true;
+    let quad = match emit_sprite_quad(renderer, item, slot, layer_transform, textures, sink) {
+        SpriteQuad::Sent => return,
+        SpriteQuad::Tiled(quad) => quad,
+        SpriteQuad::Missing => {
+            if renderer
+                .sprites
+                .at(slot, item)
+                .is_some_and(|sprite| renderer.source_loading(&sprite.source))
+            {
+                renderer.pending.waiting_on_loads = true;
+            }
+            return;
         }
-        return;
     };
-    let Some(source) = tile_source(quad.texture).filter(|_| tiled) else {
-        sink.quad(&quad);
+    let Some(source) = tile_source(&quad.texture) else {
         return;
     };
     // A source that cannot be tiled (out of memory or texture ids) draws
@@ -448,7 +451,7 @@ fn extract_sprite_quads(
         };
         sink.primitive(RenderPrimitive::Quad(RenderQuad {
             item,
-            texture: tile_texture(quad.texture, tile),
+            texture: tile_texture(&quad.texture, tile),
             source_rect: tile.texture_rect(part),
             positions: split_quad(quad.positions, quad.source_rect, part),
             color_mod: quad.color_mod,
@@ -458,18 +461,42 @@ fn extract_sprite_quads(
     }
 }
 
-/// A sprite's whole quad, and whether its texture needs tiles.
-fn sprite_quad<'a>(
+/// What became of a sprite's quad. Only returned, never kept, so the size
+/// of `Tiled` costs nothing that boxing it, an allocation per tiled sprite,
+/// would save.
+#[allow(clippy::large_enum_variant)]
+enum SpriteQuad {
+    /// Handed to the sink.
+    Sent,
+    /// Its texture is larger than one GPU texture: the caller splits it
+    /// into tiles.
+    Tiled(RenderQuad),
+    /// The sprite, its layer or its texture isn't there, or a clip leaves
+    /// nothing of it.
+    Missing,
+}
+
+/// Hand a sprite's whole quad to `sink`, unless its texture needs tiles.
+fn emit_sprite_quad(
     renderer: &Renderer,
     item: ItemId,
     slot: u32,
     layer_transform: Transform2D,
-    textures: &'a mut SourceTextures,
-) -> Option<(QuadDraw<'a>, bool)> {
-    let sprite = renderer.sprites.at(slot, item)?;
-    let layer = renderer.layers.get(&sprite.layer)?;
-    let lent = textures.sprite_texture(renderer, &sprite.source)?;
-    let state = state::sprite_state(renderer, sprite, layer)?;
+    textures: &mut SourceTextures,
+    sink: &mut dyn PrimitiveSink,
+) -> SpriteQuad {
+    let Some(sprite) = renderer.sprites.at(slot, item) else {
+        return SpriteQuad::Missing;
+    };
+    let Some(layer) = renderer.layers.get(&sprite.layer) else {
+        return SpriteQuad::Missing;
+    };
+    let Some(lent) = textures.sprite_texture(renderer, &sprite.source) else {
+        return SpriteQuad::Missing;
+    };
+    let Some(state) = state::sprite_state(renderer, sprite, layer) else {
+        return SpriteQuad::Missing;
+    };
     let quad = QuadDraw {
         item,
         texture: lent.texture,
@@ -479,7 +506,11 @@ fn sprite_quad<'a>(
         color_transform: sprite.color_transform,
         state,
     };
-    Some((quad, lent.tiled))
+    if lent.tiled {
+        return SpriteQuad::Tiled(quad.to_render_quad());
+    }
+    sink.quad(&quad);
+    SpriteQuad::Sent
 }
 
 /// The texels a quad samples, as a tiling source; text pages never need tiles.
