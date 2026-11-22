@@ -49,6 +49,9 @@ const STORAGE_LOAD_TIMEOUT: Duration = Duration::from_secs(10);
 pub(crate) fn run<G: Game>() -> anyhow::Result<()> {
     let diagnostics = Diagnostics::new();
     let config = G::config();
+    // Before the rest of startup allocates, so what it loads lands in the
+    // reserved space (ADR 0083).
+    diagnostics.heap_reserved(crate::heap::reserve(config.web_heap));
     let input_config = config.input.validate()?;
     let size = validate_internal_resolution(config.internal_resolution)?;
     let canvas = canvas(config.title, size)?;
@@ -288,9 +291,13 @@ impl<G: Game> WasmRuntime<G> {
         self.storage_driver.pump(&mut self.storage, dt);
         self.input_collector.set_viewport(self.renderer.viewport());
 
-        self.render_stats = self
+        let rendered = self
             .gl
-            .render(&mut self.renderer, output_snapshot.physical_output_size)?;
+            .render(&mut self.renderer, output_snapshot.physical_output_size);
+        if let Some(error) = self.gl.take_earlier_gl_error() {
+            self.diagnostics.webgl_error_left_by_earlier_call(error);
+        }
+        self.render_stats = rendered?;
         self.apply_host_effects()?;
 
         self.frame += 1;

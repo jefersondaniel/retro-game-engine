@@ -9040,7 +9040,7 @@
       "kind": "struct",
       "signature": "struct FrameContext<'a>",
       "docs": "",
-      "source": "crates/engine-core/src/game.rs#L97",
+      "source": "crates/engine-core/src/game.rs#L102",
       "dependency": false,
       "members": [
         {
@@ -9050,7 +9050,7 @@
           "kind": "field",
           "signature": "assets: &'a mut engine::Assets",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L116",
+          "source": "crates/engine-core/src/game.rs#L121",
           "links": {}
         },
         {
@@ -9060,7 +9060,7 @@
           "kind": "field",
           "signature": "audio: &'a mut engine::Audio",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L118",
+          "source": "crates/engine-core/src/game.rs#L123",
           "links": {}
         },
         {
@@ -9070,7 +9070,7 @@
           "kind": "field",
           "signature": "dt: core::time::Duration",
           "docs": "Time since the previous frame, capped at `host::MAX_FRAME_DT` and\nzero on the first frame and after the game was hidden or suspended.",
-          "source": "crates/engine-core/src/game.rs#L101",
+          "source": "crates/engine-core/src/game.rs#L106",
           "links": {}
         },
         {
@@ -9080,7 +9080,7 @@
           "kind": "field",
           "signature": "focused: bool",
           "docs": "True while the game's window or page has focus and is visible.\nLibretro is always focused. The engine never pauses on focus loss;\nthe game decides.",
-          "source": "crates/engine-core/src/game.rs#L107",
+          "source": "crates/engine-core/src/game.rs#L112",
           "links": {}
         },
         {
@@ -9090,7 +9090,7 @@
           "kind": "field",
           "signature": "frame: u64",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L98",
+          "source": "crates/engine-core/src/game.rs#L103",
           "links": {}
         },
         {
@@ -9100,7 +9100,7 @@
           "kind": "field",
           "signature": "host_effects: &'a mut alloc::vec::Vec<engine::HostEffect>",
           "docs": "Requests emitted during `frame` or `on_graphics_reset` for the host to\napply. Requests emitted during `new` are not supported; use `GameConfig`\nfor initial configuration and return an error to reject startup.",
-          "source": "crates/engine-core/src/game.rs#L126",
+          "source": "crates/engine-core/src/game.rs#L131",
           "links": {}
         },
         {
@@ -9110,7 +9110,7 @@
           "kind": "field",
           "signature": "input: &'a engine::SampledInputs",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L108",
+          "source": "crates/engine-core/src/game.rs#L113",
           "links": {}
         },
         {
@@ -9120,7 +9120,7 @@
           "kind": "field",
           "signature": "input_bindings: &'a mut engine::InputBindings",
           "docs": "Keyboard bindings and controller assignment; changes apply from the\nnext frame's input.",
-          "source": "crates/engine-core/src/game.rs#L111",
+          "source": "crates/engine-core/src/game.rs#L116",
           "links": {}
         },
         {
@@ -9130,7 +9130,7 @@
           "kind": "field",
           "signature": "render_stats: engine::RenderStats",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L115",
+          "source": "crates/engine-core/src/game.rs#L120",
           "links": {}
         },
         {
@@ -9140,7 +9140,7 @@
           "kind": "field",
           "signature": "renderer: &'a mut engine::Renderer",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L117",
+          "source": "crates/engine-core/src/game.rs#L122",
           "links": {}
         },
         {
@@ -9150,7 +9150,7 @@
           "kind": "field",
           "signature": "rumble: &'a mut engine::Rumble",
           "docs": "Controller rumble requests, applied after the frame; the last request\nfor a slot in a frame wins.",
-          "source": "crates/engine-core/src/game.rs#L114",
+          "source": "crates/engine-core/src/game.rs#L119",
           "links": {}
         },
         {
@@ -9160,7 +9160,7 @@
           "kind": "field",
           "signature": "storage: &'a mut engine::Storage",
           "docs": "Saved game data, loaded before `Game::new`.",
-          "source": "crates/engine-core/src/game.rs#L120",
+          "source": "crates/engine-core/src/game.rs#L125",
           "links": {}
         },
         {
@@ -9170,7 +9170,7 @@
           "kind": "field",
           "signature": "time: engine::FrameTime",
           "docs": "Monotonic and wall-clock time, and how the host paces frames.",
-          "source": "crates/engine-core/src/game.rs#L103",
+          "source": "crates/engine-core/src/game.rs#L108",
           "links": {}
         },
         {
@@ -9180,7 +9180,7 @@
           "kind": "field",
           "signature": "workers: &'a mut engine::Workers",
           "docs": "Background workers registered in `Game::workers`.",
-          "source": "crates/engine-core/src/game.rs#L122",
+          "source": "crates/engine-core/src/game.rs#L127",
           "links": {}
         }
       ],
@@ -9965,12 +9965,22 @@
         },
         {
           "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::GameConfig::field::web_heap",
+          "kind": "field",
+          "signature": "web_heap: engine::WebHeap",
+          "docs": "How much WebAssembly memory the web host reserves at startup, so the\ngame's loading doesn't grow it in many small steps; other hosts\nignore it.",
+          "source": "crates/engine-core/src/game.rs#L79",
+          "links": {}
+        },
+        {
+          "hidden": false,
           "impl_context": "impl core::default::Default for engine::GameConfig",
           "symbol": "engine::GameConfig::impl::core::default::Default::default",
           "kind": "trait_function",
           "signature": "fn default() -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L79",
+          "source": "crates/engine-core/src/game.rs#L83",
           "links": {}
         }
       ],
@@ -29690,6 +29700,117 @@
       "trait_symbols": {},
       "compiler_trait_exclusions": {},
       "aliases": [],
+      "availability": [
+        "libretro",
+        "native",
+        "wasm"
+      ]
+    },
+    "engine::WebHeap": {
+      "hidden": false,
+      "symbol": "engine::WebHeap",
+      "kind": "struct",
+      "signature": "struct WebHeap",
+      "docs": "How much WebAssembly memory the web host reserves when the game starts.\n\nThe default grows the memory as the game allocates. A game that knows how\nmuch it needs asks for it with [`WebHeap::reserve_mebibytes`]: the host\ngrows the memory to that size before anything else runs, and the\nallocator hands out that space before it grows the memory again. Memory\nthe game never touches costs address space, not RAM.",
+      "source": "crates/engine-core/src/web_heap.rs#L20",
+      "dependency": false,
+      "members": [
+        {
+          "hidden": false,
+          "impl_context": "impl engine::WebHeap",
+          "symbol": "engine::WebHeap::GROWS_AS_NEEDED",
+          "kind": "assoc_const",
+          "signature": "const GROWS_AS_NEEDED: Self",
+          "docs": "Grow the memory only as the game allocates.",
+          "source": "crates/engine-core/src/web_heap.rs#L29",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl core::default::Default for engine::WebHeap",
+          "symbol": "engine::WebHeap::impl::core::default::Default::default",
+          "kind": "trait_function",
+          "signature": "fn default() -> Self",
+          "docs": "",
+          "source": "crates/engine-core/src/web_heap.rs#L47",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::WebHeap",
+          "symbol": "engine::WebHeap::reserve_mebibytes",
+          "kind": "function",
+          "signature": "const fn reserve_mebibytes(mebibytes: u32) -> Self",
+          "docs": "Grow the memory to `mebibytes` MiB at startup. Values under what the\nprogram already holds at startup reserve nothing more.",
+          "source": "crates/engine-core/src/web_heap.rs#L33",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::WebHeap",
+          "symbol": "engine::WebHeap::reserved_bytes",
+          "kind": "function",
+          "signature": "const fn reserved_bytes(self) -> u64",
+          "docs": "The size the memory is grown to at startup, in bytes; zero when it\ngrows as needed.",
+          "source": "crates/engine-core/src/web_heap.rs#L41",
+          "links": {}
+        }
+      ],
+      "trait_impls": [
+        "impl core::clone::Clone for engine::WebHeap",
+        "impl core::cmp::Eq for engine::WebHeap",
+        "impl core::cmp::PartialEq for engine::WebHeap",
+        "impl core::default::Default for engine::WebHeap",
+        "impl core::fmt::Debug for engine::WebHeap",
+        "impl core::marker::Copy for engine::WebHeap",
+        "impl core::marker::Send for engine::WebHeap",
+        "impl core::marker::Sync for engine::WebHeap",
+        "impl core::marker::Unpin for engine::WebHeap",
+        "impl core::panic::RefUnwindSafe for engine::WebHeap",
+        "impl core::panic::UnwindSafe for engine::WebHeap",
+        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>",
+        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>",
+        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>",
+        "impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone",
+        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized",
+        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized",
+        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized",
+        "impl<T> core::convert::From<T> for T"
+      ],
+      "trait_symbols": {
+        "impl core::clone::Clone for engine::WebHeap": "core::clone::Clone",
+        "impl core::cmp::Eq for engine::WebHeap": "core::cmp::Eq",
+        "impl core::cmp::PartialEq for engine::WebHeap": "core::cmp::PartialEq",
+        "impl core::default::Default for engine::WebHeap": "core::default::Default",
+        "impl core::fmt::Debug for engine::WebHeap": "core::fmt::Debug",
+        "impl core::marker::Copy for engine::WebHeap": "core::marker::Copy",
+        "impl core::marker::Send for engine::WebHeap": "core::marker::Send",
+        "impl core::marker::Sync for engine::WebHeap": "core::marker::Sync",
+        "impl core::marker::Unpin for engine::WebHeap": "core::marker::Unpin",
+        "impl core::panic::RefUnwindSafe for engine::WebHeap": "core::panic::RefUnwindSafe",
+        "impl core::panic::UnwindSafe for engine::WebHeap": "core::panic::UnwindSafe",
+        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>": "core::convert::Into",
+        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>": "core::convert::TryFrom",
+        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>": "core::convert::TryInto",
+        "impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone": "alloc::borrow::ToOwned",
+        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized": "core::any::Any",
+        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized": "core::borrow::Borrow",
+        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized": "core::borrow::BorrowMut",
+        "impl<T> core::convert::From<T> for T": "core::convert::From"
+      },
+      "compiler_trait_exclusions": {
+        "impl core::clone::TrivialClone for engine::WebHeap": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::Freeze for engine::WebHeap": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::StructuralPartialEq for engine::WebHeap": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::UnsafeUnpin for engine::WebHeap": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::asserting::Printable for T where T: core::marker::Copy + core::fmt::Debug": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::clone::CloneToUninit for T where T: core::clone::Clone": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::io::size_hint::SizeHint for T where T: ?core::marker::Sized": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::mem::SizedTypeProperties for T": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference."
+      },
+      "aliases": [
+        "engine::prelude::WebHeap"
+      ],
       "availability": [
         "libretro",
         "native",
