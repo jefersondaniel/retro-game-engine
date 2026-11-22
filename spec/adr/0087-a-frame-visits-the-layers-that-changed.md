@@ -1,4 +1,4 @@
-# 0082. A frame visits the layers that changed, not every layer
+# 0087. A frame visits the layers that changed, not every layer
 
 - Status: Accepted
 - Date: 2026-11-22

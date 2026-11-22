@@ -309,7 +309,7 @@ pub fn take_repeat_request(renderer: &mut Renderer) -> bool {
 ///
 /// Keep one `RunList` from frame to frame: a list this renderer filled last
 /// is rewritten only where layers changed, and says which runs those are
-/// (`RunList::changed_since`, ADR 0082), so a host can skip the others.
+/// (`RunList::changed_since`, ADR 0087), so a host can skip the others.
 #[doc(hidden)]
 pub fn begin_render_frame(
     renderer: &mut Renderer,

@@ -24,7 +24,7 @@
 //! textures are resident, so nothing has to upload from a dropped snapshot.
 //!
 //! A steady frame costs what changed in it, not what the scene holds (ADR
-//! 0082). When the host's `RunList` is the one the cache built from last
+//! 0087). When the host's `RunList` is the one the cache built from last
 //! frame, updated in place, it names the runs that may have changed; every
 //! other run has the same key, stamp, transform and color, so its batches
 //! are already right and the cache does not look at it. Nor does it check

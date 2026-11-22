@@ -1,5 +1,5 @@
 //! Which layers changed since a frame's planning last looked at them, so
-//! that planning visits those and not every layer (ADR 0082).
+//! that planning visits those and not every layer (ADR 0087).
 //!
 //! Two passes of `begin_render_frame` need it, and each consumes its own
 //! list:

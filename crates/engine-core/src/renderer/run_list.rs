@@ -1,5 +1,5 @@
 //! The frame's run list, kept by the host between frames and rewritten only
-//! where layers changed (ADR 0082).
+//! where layers changed (ADR 0087).
 //!
 //! `begin_render_frame` fills a host's `RunList` with one `RenderRun` per run
 //! of the draw order (`layer_runs.rs`). When the list is the one this

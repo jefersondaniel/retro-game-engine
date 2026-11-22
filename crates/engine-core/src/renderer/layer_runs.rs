@@ -47,7 +47,7 @@
 //! Every change above marks its layer (`changed_layers.rs`), so a frame
 //! visits only the layers that changed: the run list rewrites their runs
 //! alone (`run_list.rs`), and only their culling areas are checked against
-//! where they moved (ADR 0082).
+//! where they moved (ADR 0087).
 
 use std::collections::HashSet;
 use std::hash::BuildHasherDefault;
