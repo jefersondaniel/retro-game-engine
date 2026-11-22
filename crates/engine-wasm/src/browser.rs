@@ -124,6 +124,9 @@ pub(crate) fn js_error(context: &str, error: wasm_bindgen::JsValue) -> anyhow::E
 
 /// Frame time for the game: page-clock time since `started_ms` (the same
 /// clock as `requestAnimationFrame` and `performance.now()`) and `Date.now()`.
+/// The wall clock is read each frame rather than derived from the page clock
+/// and an origin: those miss a clock set after load and time the page clock
+/// does not count, such as a suspended system (ADR 0085).
 pub(crate) fn frame_time(now_ms: f64, started_ms: f64) -> engine_core::FrameTime {
     let seconds = |ms: f64| std::time::Duration::from_secs_f64((ms / 1000.0).max(0.0));
     engine_core::FrameTime::new_for_host(
