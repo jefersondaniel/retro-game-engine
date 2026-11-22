@@ -209,6 +209,15 @@ impl BrowserGl {
     /// Apply any context loss or restore since the last tick. Call once per
     /// tick before rendering. On `Restored`, the caller refreshes renderer caps
     /// and runs `Game::on_graphics_reset`.
+    ///
+    /// This is the tick's one `isContextLost()`: a call costs tens of
+    /// microseconds on the slowest browsers. When it says lost, the tracker
+    /// says so until a restore, so `poll_gpu_completion` and `render` read
+    /// the tracker. Nothing between the poll and them calls WebGL but the
+    /// fence query, so a loss they could see first is one that happens
+    /// while the frame draws, which a draw can meet anyway: its calls do
+    /// nothing, an error it returns is dropped (`render`), and the next
+    /// poll abandons every handle.
     pub(crate) fn poll_context(&mut self) -> anyhow::Result<ContextTransition> {
         let events = self.context_loss_listeners.take_events();
         let transition = self
@@ -237,7 +246,7 @@ impl BrowserGl {
     /// The runtime calls it each tick before the game's frame, so images
     /// placed in that frame may go on pages the GPU no longer reads.
     pub(crate) fn poll_gpu_completion(&mut self, renderer: &mut Renderer) {
-        if self.is_context_lost() {
+        if self.context_loss.is_lost() {
             return;
         }
         if let Some(finished_through) = self.fences.poll() {
@@ -272,6 +281,9 @@ impl BrowserGl {
         self.textures.take_earlier_error()
     }
 
+    /// Whether the context is lost, asking the context itself. The tick's
+    /// own steps after `poll_context` read `context_loss.is_lost()` instead:
+    /// the poll asked `isContextLost()` that tick (see `poll_context`).
     pub(crate) fn is_context_lost(&self) -> bool {
         self.context_loss.is_lost() || self.context.gl.is_context_lost()
     }
@@ -282,7 +294,7 @@ impl BrowserGl {
         physical_output_size: UVec2,
     ) -> anyhow::Result<RenderStats> {
         let repeat = engine_core::host::take_repeat_request(renderer);
-        if self.is_context_lost() {
+        if self.context_loss.is_lost() {
             return Ok(self.skip_unavailable_surface());
         }
         // The game may change its texture budget between frames.
