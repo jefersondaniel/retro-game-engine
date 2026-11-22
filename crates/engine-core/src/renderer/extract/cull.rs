@@ -165,6 +165,10 @@ pub(in crate::renderer) struct CullingSink<'a> {
     /// Primitives the current item emitted, and kept.
     emitted: u32,
     kept: u32,
+    /// Any primitive was dropped, of any item: even when each item keeps
+    /// some (a tiled sprite or a text partly in the area), what is kept
+    /// holds only while the view stays where it was.
+    dropped_a_primitive: bool,
 }
 
 impl<'a> CullingSink<'a> {
@@ -179,6 +183,7 @@ impl<'a> CullingSink<'a> {
             uses,
             emitted: 0,
             kept: 0,
+            dropped_a_primitive: false,
         }
     }
 
@@ -197,11 +202,17 @@ impl<'a> CullingSink<'a> {
         self.emitted > 0 && self.kept == 0
     }
 
+    /// Whether any primitive was dropped since the sink was made.
+    pub(in crate::renderer) fn dropped_a_primitive(&self) -> bool {
+        self.dropped_a_primitive
+    }
+
     fn keeps(&mut self, bounds: CullArea, state: RenderPrimitiveState) -> bool {
         self.emitted += 1;
         // With culling off everything is kept, even bounds at infinity.
         let kept = self.cull == Cull::Off || !bounds.misses(cull_area(self.cull, state));
         self.kept += kept as u32;
+        self.dropped_a_primitive |= !kept;
         kept
     }
 }
