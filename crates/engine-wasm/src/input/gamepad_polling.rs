@@ -10,6 +10,12 @@
 //! - at the frame after a `gamepadconnected` or `gamepaddisconnected`, for
 //!   any index: the poll then reads every slot, as the frame after the event
 //!   always did, so `GamepadLayouts` sees the same events at the same polls;
+//! - at the frame after the page may have come back (the focus and
+//!   visibility events `lifecycle::PageFocus` listens to): a browser may show
+//!   a pad to a page back from another tab or from the back-forward cache
+//!   without sending `gamepadconnected` again, and a first short press must
+//!   not wait for the next idle poll. Hidden pages get no animation frames,
+//!   so the poll comes once the page shows;
 //! - at least every `IDLE_POLL_INTERVAL`, for a browser that sends the
 //!   events late or not at all, or that shows a pad only once the page has
 //!   asked for pads.
@@ -31,8 +37,8 @@ const IDLE_POLL_INTERVAL: Duration = Duration::from_millis(500);
 /// browser's connection events.
 #[derive(Debug, Default)]
 pub(super) struct GamepadPolling {
-    /// A connection event came since the last poll.
-    connection_event: bool,
+    /// A connection event, or a page event, came since the last poll.
+    event_since_poll: bool,
     /// When the pads were last polled, on the page clock.
     last_poll: Option<Duration>,
 }
@@ -40,7 +46,13 @@ pub(super) struct GamepadPolling {
 impl GamepadPolling {
     /// Notes a `gamepadconnected` or `gamepaddisconnected`.
     pub(super) fn note_connection_event(&mut self) {
-        self.connection_event = true;
+        self.event_since_poll = true;
+    }
+
+    /// Notes that the page may have come back: shown, focused, or back from
+    /// the back-forward cache.
+    pub(super) fn note_page_event(&mut self) {
+        self.event_since_poll = true;
     }
 
     /// Whether to poll at `now`, given whether the host has a pad connected,
@@ -50,9 +62,9 @@ impl GamepadPolling {
             now.checked_sub(last)
                 .is_none_or(|idle| idle >= IDLE_POLL_INTERVAL)
         });
-        let due = pad_connected || self.connection_event || idle_for_long;
+        let due = pad_connected || self.event_since_poll || idle_for_long;
         if due {
-            self.connection_event = false;
+            self.event_since_poll = false;
             self.last_poll = Some(now);
         }
         due
@@ -101,6 +113,23 @@ mod tests {
         assert!(!polling.poll_due(at(48), false));
         // Several events between two frames are one poll.
         polling.note_connection_event();
+        polling.note_connection_event();
+        assert!(polling.poll_due(at(64), false));
+        assert!(!polling.poll_due(at(80), false));
+    }
+
+    #[test]
+    fn a_page_coming_back_polls_at_the_next_frame_only() {
+        let mut polling = GamepadPolling::default();
+        assert!(polling.poll_due(at(0), false));
+        assert!(!polling.poll_due(at(16), false));
+        // Back from another tab: a pad the browser shows without an event
+        // is found at once, not at the next idle poll.
+        polling.note_page_event();
+        assert!(polling.poll_due(at(32), false));
+        assert!(!polling.poll_due(at(48), false));
+        // A page event and a connection event before one frame are one poll.
+        polling.note_page_event();
         polling.note_connection_event();
         assert!(polling.poll_due(at(64), false));
         assert!(!polling.poll_due(at(80), false));

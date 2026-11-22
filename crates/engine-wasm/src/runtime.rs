@@ -261,6 +261,11 @@ impl<G: Game> WasmRuntime<G> {
         }
         self.apply_context_transition()?;
         let output_snapshot = self.prepare_output_for_frame();
+        if self.page_focus.event_pending() {
+            // Back from another tab or the back-forward cache, a pad may
+            // show without a connection event.
+            self.input_collector.note_page_event();
+        }
         self.input_collector
             .sample_into(&self.input_bindings, &mut self.input);
         self.input_resolver.resolve(&mut self.input);

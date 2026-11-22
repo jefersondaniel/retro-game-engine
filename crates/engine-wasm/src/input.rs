@@ -329,6 +329,12 @@ impl BrowserInput {
         self.state.borrow_mut().sample_into(bindings, out)
     }
 
+    /// The page may have come back (`lifecycle::PageFocus`): the next sample
+    /// polls the pads (`gamepad_polling.rs`).
+    pub(crate) fn note_page_event(&mut self) {
+        self.state.borrow_mut().gamepad_polling.note_page_event();
+    }
+
     pub(crate) fn set_viewport(&mut self, viewport: ViewportConfig) {
         self.state.borrow_mut().set_viewport(viewport);
     }

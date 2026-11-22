@@ -30,8 +30,11 @@ SDL's Emscripten backend samples them only to update a pad it opened after a
   The answer is always the browser's, never one inferred from the event.
 - **Pads** are polled every frame while one is connected (buttons and sticks
   send no events). While none is, at the first frame, at the frame after a
-  connection event, and at least every 500 ms, for browsers that send the
-  events late, never, or only once the page has asked for pads.
+  connection event, at the frame after one of the focus and visibility
+  events below (a page back from another tab or the back-forward cache may
+  be shown a pad with no new connection event), and at least every 500 ms,
+  for browsers that send the events late, never, or only once the page has
+  asked for pads.
 - **`ctx.focused`** is asked at the first frame, at the frame after a window
   `focus`, `blur`, `pagehide` or `pageshow` or a `visibilitychange`, and at
   least every 500 ms (a window `blur` also comes when focus moves into a frame
@@ -51,8 +54,8 @@ SDL's Emscripten backend samples them only to update a pad it opened after a
 ## Consequences
 
 - A pad whose browser sends no connection event appears within half a
-  second instead of at the next frame; with an event, at the next frame as
-  before. A change of focus that no event reports to the page shows within
+  second instead of at the next frame, or at the frame after the page comes
+  back to the front; with an event, at the next frame as before. A change of focus that no event reports to the page shows within
   half a second.
 - New per-frame queries need a reason in their code comment: the event that
   is missing, or why its answer must be fresh each frame.
