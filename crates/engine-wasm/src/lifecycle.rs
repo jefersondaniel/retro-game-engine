@@ -3,6 +3,7 @@
 //! The runtime stays browser-owned: RAF continues through normal browser policy,
 //! hidden tabs may be throttled by the browser, and this module only releases
 //! held inputs plus resets hidden-time `dt` before the next delivered frame.
+//! Whether the page is focused is kept in `page_focus.rs`.
 
 use std::cell::Cell;
 use std::rc::Rc;
@@ -14,6 +15,9 @@ use web_sys::{Document, Event, EventTarget, HtmlCanvasElement};
 
 use crate::diagnostics::Diagnostics;
 use crate::input::BrowserInputLifecycleHandle;
+
+mod page_focus;
+pub(crate) use page_focus::PageFocus;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum LifecycleEventKind {
