@@ -12,7 +12,10 @@
 //! batches' `LayerTransform` and `LayerColor`, which hosts send as uniforms.
 //!
 //! The CPU keeps no vertices: `BatchFrame::vertices` holds only what this frame
-//! sends. If the GPU loses geometry, `forget` extracts every run again.
+//! sends. If the GPU loses geometry, `forget` extracts every run again. A run
+//! is rebuilt in one pass: extraction hands each quad to a `BatchWriter`
+//! (`batch/writer.rs`), which writes its vertices straight into the frame's,
+//! where the host uploads them from, with no primitive in between.
 //!
 //! Batches never span runs, so each run keeps its own transform and color. Between
 //! frames, cached batches drop their CPU pixel snapshots
@@ -22,11 +25,11 @@
 
 use std::ops::Range;
 
-use engine_core::host::{RenderRun, RunExtraction, RunKey, RunStamp};
+use engine_core::host::{PrimitiveSink, RenderRun, RunExtraction, RunKey, RunStamp};
 use engine_core::planning_probe::{measure, ProbePart};
 use engine_core::{LayerColor, RenderPrimitive};
 
-use crate::batch::{BatchFrame, BatchPlanner, BatchScratch, GeometryUpload, PrimitiveStats};
+use crate::batch::{BatchFrame, BatchPlanner, BatchWriter, GeometryUpload, PrimitiveStats};
 use crate::buffer::GeometrySlot;
 use crate::residency::TextureResidency;
 use crate::state::LayerTransform;
@@ -34,10 +37,10 @@ use crate::Batch;
 
 /// What a host's frame extraction produced, for `LayerRunCache::build_frame`.
 pub trait RunSource {
-    /// Append run `index` of the frame's run list to `primitives` and return
-    /// the transform to apply to it on the GPU and how many items it culled.
-    fn extract_run(&mut self, index: usize, primitives: &mut Vec<RenderPrimitive>)
-        -> RunExtraction;
+    /// Hand run `index` of the frame's run list to `sink` in draw order and
+    /// return the transform to apply to it on the GPU and how many items it
+    /// culled.
+    fn extract_run(&mut self, index: usize, sink: &mut dyn PrimitiveSink) -> RunExtraction;
 
     /// Append this frame's upload-only prewarm primitives.
     fn extract_prewarm(&mut self, primitives: &mut Vec<RenderPrimitive>);
@@ -60,12 +63,8 @@ impl<'a> RendererRunSource<'a> {
 }
 
 impl RunSource for RendererRunSource<'_> {
-    fn extract_run(
-        &mut self,
-        index: usize,
-        primitives: &mut Vec<RenderPrimitive>,
-    ) -> RunExtraction {
-        engine_core::host::extract_run_into(self.renderer, index, self.context, primitives)
+    fn extract_run(&mut self, index: usize, sink: &mut dyn PrimitiveSink) -> RunExtraction {
+        engine_core::host::extract_run_into(self.renderer, index, self.context, sink)
     }
 
     fn extract_prewarm(&mut self, primitives: &mut Vec<RenderPrimitive>) {
@@ -144,9 +143,20 @@ pub struct LayerRunCache {
     /// `previous_runs` before this one are already placed or released.
     previous_cursor: usize,
     previous_batches: Vec<Batch>,
+    /// The prewarm primitives, which come as a list.
     primitives: Vec<RenderPrimitive>,
-    run_scratch: BatchScratch,
+    /// The indices and batches of the run being written, until it is placed;
+    /// its vertices go straight into `frame`.
+    run_indices: Vec<u16>,
+    run_batches: Vec<Batch>,
     stats: LayerRunStats,
+}
+
+/// A run just written by `write_run`: its vertices in the frame's, its
+/// indices and batches in `run_indices` and `run_batches`.
+struct WrittenRun {
+    vertices: Range<usize>,
+    primitives: PrimitiveStats,
 }
 
 impl LayerRunCache {
@@ -198,15 +208,11 @@ impl LayerRunCache {
                 self.set_uniforms(next, &runs[next]);
                 self.stats.reused += 1;
             } else {
-                self.primitives.clear();
-                let extraction = measure(ProbePart::Extraction, || {
-                    source.extract_run(next, &mut self.primitives)
-                });
-                measure(ProbePart::Batching, || {
-                    planner.build_frame_into(&self.primitives, &mut self.run_scratch)
+                let (extraction, written) = measure(ProbePart::Extraction, || {
+                    self.write_run(next, source, planner)
                 })?;
                 measure(ProbePart::Placement, || {
-                    self.replace_run(next, extraction, &runs[next])
+                    self.replace_run(next, extraction, written, &runs[next])
                 });
                 self.stats.rebuilt += 1;
             }
@@ -228,27 +234,28 @@ impl LayerRunCache {
             self.prewarm_vertex_floats = 0;
             self.prewarm_indices.clear();
         } else {
-            let scratch = planner.build_frame_into(&self.primitives, &mut self.run_scratch)?;
+            let written = measure(ProbePart::Batching, || self.write_prewarm(planner))?;
             let slots = &mut self.slots;
             let slot = *self.prewarm_slot.get_or_insert_with(|| slots.take());
             send_geometry(
                 &mut self.frame,
-                scratch,
+                &written,
+                &self.run_indices,
                 slot,
                 self.prewarm_vertex_floats,
                 &mut self.prewarm_indices,
             );
-            self.prewarm_vertex_floats = scratch.vertices.len();
+            self.prewarm_vertex_floats = written.vertices.len();
             append_batches(
                 &mut self.frame,
-                scratch,
+                &mut self.run_batches,
                 slot,
                 LayerTransform::IDENTITY,
                 LayerColor::identity(),
             );
         }
         self.primitives.clear();
-        self.run_scratch.clear();
+        self.run_indices.clear();
 
         let mut primitives = PrimitiveStats::default();
         let mut total_bytes = (self.prewarm_vertex_floats * std::mem::size_of::<f32>()
@@ -284,32 +291,93 @@ impl LayerRunCache {
         }
     }
 
-    /// Give cached run `index` the frame just planned in `run_scratch`. Its
-    /// batches can change in number, which moves later runs' batches in the
-    /// frame but not their geometry.
-    fn replace_run(&mut self, index: usize, extraction: RunExtraction, run: &RenderRun) {
-        let planned = self.run_scratch.frame();
+    /// Extract run `index` and batch it as it comes, its vertices written
+    /// straight into the frame's (`WrittenRun`).
+    fn write_run(
+        &mut self,
+        index: usize,
+        source: &mut impl RunSource,
+        planner: &BatchPlanner,
+    ) -> anyhow::Result<(RunExtraction, WrittenRun)> {
+        self.run_indices.clear();
+        self.run_batches.clear();
+        let start = self.frame.vertices.len();
+        let mut writer = BatchWriter::new(
+            &mut self.frame.vertices,
+            start,
+            &mut self.run_indices,
+            &mut self.run_batches,
+            0,
+            planner.capabilities(),
+        );
+        let extraction = source.extract_run(index, &mut writer);
+        let (primitives, _) = writer.finish()?;
+        let vertices = start..self.frame.vertices.len();
+        Ok((
+            extraction,
+            WrittenRun {
+                vertices,
+                primitives,
+            },
+        ))
+    }
+
+    /// Batch the prewarm primitives like a run of their own.
+    fn write_prewarm(&mut self, planner: &BatchPlanner) -> anyhow::Result<WrittenRun> {
+        self.run_indices.clear();
+        self.run_batches.clear();
+        let start = self.frame.vertices.len();
+        let mut writer = BatchWriter::new(
+            &mut self.frame.vertices,
+            start,
+            &mut self.run_indices,
+            &mut self.run_batches,
+            0,
+            planner.capabilities(),
+        );
+        for primitive in &self.primitives {
+            writer.append(primitive)?;
+        }
+        let (primitives, _) = writer.finish()?;
+        let vertices = start..self.frame.vertices.len();
+        Ok(WrittenRun {
+            vertices,
+            primitives,
+        })
+    }
+
+    /// Give cached run `index` the run just written. Its batches can change
+    /// in number, which moves later runs' batches in the frame but not their
+    /// geometry.
+    fn replace_run(
+        &mut self,
+        index: usize,
+        extraction: RunExtraction,
+        written: WrittenRun,
+        run: &RenderRun,
+    ) {
         let cached = &mut self.runs[index];
         send_geometry(
             &mut self.frame,
-            planned,
+            &written,
+            &self.run_indices,
             cached.slot,
             cached.vertex_floats,
             &mut cached.indices,
         );
-        cached.vertex_floats = planned.vertices.len();
+        cached.vertex_floats = written.vertices.len();
         cached.stamp = run.stamp;
-        cached.primitives = planned.stats().extracted_primitives;
+        cached.primitives = written.primitives;
         cached.culled_items = extraction.culled_items;
         let old = cached.batches.clone();
-        let (slot, count) = (cached.slot, planned.batches.len());
+        let (slot, count) = (cached.slot, self.run_batches.len());
         cached.batches = old.start..old.start + count;
         let transform = LayerTransform::from_transform(extraction.transform);
-        let placed = planned.batches.iter().map(|batch| Batch {
+        let placed = self.run_batches.drain(..).map(|batch| Batch {
             geometry: slot,
             transform,
             color: run.color,
-            ..batch.clone()
+            ..batch
         });
         drop(self.frame.batches.splice(old.clone(), placed));
         if count != old.len() {
@@ -391,27 +459,24 @@ impl LayerRunCache {
                     .extend_from_slice(&self.previous_batches[old]);
                 self.stats.reused += 1;
             } else {
-                self.primitives.clear();
-                let extraction = measure(ProbePart::Extraction, || {
-                    source.extract_run(index, &mut self.primitives)
-                });
-                let planned = measure(ProbePart::Batching, || {
-                    planner.build_frame_into(&self.primitives, &mut self.run_scratch)
+                let (extraction, written) = measure(ProbePart::Extraction, || {
+                    self.write_run(index, source, planner)
                 })?;
                 send_geometry(
                     &mut self.frame,
-                    planned,
+                    &written,
+                    &self.run_indices,
                     placed.slot,
                     placed.vertex_floats,
                     &mut placed.indices,
                 );
-                placed.vertex_floats = planned.vertices.len();
-                placed.primitives = planned.stats().extracted_primitives;
+                placed.vertex_floats = written.vertices.len();
+                placed.primitives = written.primitives;
                 placed.culled_items = extraction.culled_items;
                 placed.stamp = run.stamp;
                 append_batches(
                     &mut self.frame,
-                    planned,
+                    &mut self.run_batches,
                     placed.slot,
                     LayerTransform::from_transform(extraction.transform),
                     run.color,
@@ -480,7 +545,8 @@ impl LayerRunCache {
         self.prewarm_indices.clear();
         self.previous_batches.clear();
         self.primitives.clear();
-        self.run_scratch.clear();
+        self.run_indices.clear();
+        self.run_batches.clear();
     }
 
     pub fn stats(&self) -> LayerRunStats {
@@ -493,26 +559,26 @@ fn relative(range: &Range<usize>, start: usize) -> Range<usize> {
     range.start - start..range.end - start
 }
 
-/// Add `planned`'s geometry to the frame's uploads for `slot`, whose buffers
-/// hold `old_vertex_floats` vertex floats and `old_indices`. An empty run
-/// replaces a filled store too, so it does not keep the memory.
+/// Add a written run's geometry to the frame's uploads for `slot`, whose
+/// buffers hold `old_vertex_floats` vertex floats and `old_indices`. Its
+/// vertices are in the frame's already; its indices go there only if they
+/// changed. An empty run replaces a filled store too, so it does not keep
+/// the memory.
 fn send_geometry(
     frame: &mut BatchFrame,
-    planned: &BatchFrame,
+    written: &WrittenRun,
+    indices: &[u16],
     slot: GeometrySlot,
     old_vertex_floats: usize,
     old_indices: &mut Vec<u16>,
 ) {
-    let vertices = (old_vertex_floats != 0 || !planned.vertices.is_empty()).then(|| {
-        let start = frame.vertices.len();
-        frame.vertices.extend_from_slice(&planned.vertices);
-        start..frame.vertices.len()
-    });
-    let indices = (*old_indices != planned.indices).then(|| {
+    let vertices =
+        (old_vertex_floats != 0 || !written.vertices.is_empty()).then(|| written.vertices.clone());
+    let indices = (old_indices.as_slice() != indices).then(|| {
         old_indices.clear();
-        old_indices.extend_from_slice(&planned.indices);
+        old_indices.extend_from_slice(indices);
         let start = frame.indices.len();
-        frame.indices.extend_from_slice(&planned.indices);
+        frame.indices.extend_from_slice(indices);
         start..frame.indices.len()
     });
     frame.uploads.runs.push(GeometryUpload {
@@ -522,20 +588,20 @@ fn send_geometry(
     });
 }
 
-/// Append a run's freshly planned batches to the frame. Their positions already
-/// refer to the run's own buffers.
+/// Move a run's freshly written batches to the end of the frame's. Their
+/// positions already refer to the run's own buffers.
 fn append_batches(
     frame: &mut BatchFrame,
-    run: &BatchFrame,
+    batches: &mut Vec<Batch>,
     slot: GeometrySlot,
     transform: LayerTransform,
     color: LayerColor,
 ) {
-    frame.batches.extend(run.batches.iter().map(|batch| Batch {
+    frame.batches.extend(batches.drain(..).map(|batch| Batch {
         geometry: slot,
         transform,
         color,
-        ..batch.clone()
+        ..batch
     }));
 }
 

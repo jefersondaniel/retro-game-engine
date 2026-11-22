@@ -247,7 +247,6 @@ impl PlanningHost {
             )
             .expect("textures");
         let applied = textures.all_actions_applied();
-        drop(textures);
         self.residency
             .commit_applied_texture_actions(&self.texture_scratch, applied);
         self.residency.commit_planned_frame(&self.texture_scratch);
@@ -267,7 +266,11 @@ fn pixels(width: u32, height: u32, seed: u32) -> Vec<u8> {
     for y in 0..height {
         for x in 0..width {
             let value = (x * 31 + y * 17 + seed * 7) as u8;
-            let alpha = if (x + y + seed) % 3 == 0 { 0 } else { 255 };
+            let alpha = if (x + y + seed).is_multiple_of(3) {
+                0
+            } else {
+                255
+            };
             pixels.extend_from_slice(&[value, value ^ 0x55, seed as u8, alpha]);
         }
     }
@@ -674,10 +677,9 @@ fn text_scene(renderer: &mut Renderer) -> Update {
     let bitmap = renderer.create_bitmap_font(bitmap_font()).expect("font");
     let ttf = renderer
         .create_ttf_font(
-            TtfFontData::from_bytes(
-                include_bytes!("../../../../examples/assets/kenney-fonts/Fonts/Kenney Pixel.ttf")
-                    .to_vec(),
-            )
+            TtfFontData::from_bytes(include_bytes!(
+                "../../../../examples/assets/kenney-fonts/Fonts/Kenney Pixel.ttf"
+            ))
             .expect("ttf"),
         )
         .expect("font");

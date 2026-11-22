@@ -9,7 +9,8 @@
 //! through their own GL API; this module only writes CPU-side vertex and index
 //! data.
 
-use engine_core::{Color, ColorTransform, RenderMesh, RenderPrimitive, RenderQuad, RenderVertex};
+use engine_core::host::QuadDraw;
+use engine_core::{Color, ColorTransform, RenderMesh, RenderPrimitive, RenderVertex};
 
 use crate::layout::{VertexAttribute, VertexComponentType, VertexLayout, VertexSemantic};
 use crate::texture::TextureSize;
@@ -100,33 +101,10 @@ pub(crate) fn primitive_index_count(primitive: &RenderPrimitive) -> usize {
     }
 }
 
-pub(crate) fn append_primitive_geometry(
+pub(crate) fn push_quad(
     vertices: &mut Vec<f32>,
     indices: &mut Vec<u16>,
-    primitive: &RenderPrimitive,
-    texture_size: TextureSize,
-    palette: f32,
-    local_base_vertex: u16,
-) {
-    match primitive {
-        RenderPrimitive::Quad(quad) => push_quad(
-            vertices,
-            indices,
-            quad,
-            texture_size,
-            palette,
-            local_base_vertex,
-        ),
-        RenderPrimitive::Mesh(mesh) => {
-            push_mesh(vertices, indices, mesh, palette, local_base_vertex)
-        }
-    }
-}
-
-fn push_quad(
-    vertices: &mut Vec<f32>,
-    indices: &mut Vec<u16>,
-    quad: &RenderQuad,
+    quad: &QuadDraw<'_>,
     texture_size: TextureSize,
     palette: f32,
     base: u16,
@@ -180,7 +158,7 @@ fn push_quad(
     indices.extend_from_slice(&[base, base + 1, base + 2, base + 2, base + 1, base + 3]);
 }
 
-fn push_mesh(
+pub(crate) fn push_mesh(
     vertices: &mut Vec<f32>,
     indices: &mut Vec<u16>,
     mesh: &RenderMesh,

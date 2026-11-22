@@ -8,24 +8,22 @@
 use std::ops::Range;
 
 use engine_core::{
-    AlphaMode, LayerColor, MeshWrap, RenderPrimitive, RenderPrimitiveState, RenderQuad,
-    RenderTexture, TextureFilter, TextureWrap, UvRect,
+    LayerColor, MeshWrap, RenderPrimitive, RenderPrimitiveState, RenderQuad, TextureFilter, UvRect,
 };
 
 use crate::buffer::GeometrySlot;
-use crate::capabilities::{
-    GlCapabilities, GlLimits, GlPlanError, SubmissionPath, ValidatedCapabilities,
-};
+use crate::capabilities::{GlCapabilities, GlPlanError, SubmissionPath, ValidatedCapabilities};
 use crate::shader::ShaderVariant;
 use crate::state::LayerTransform;
-use crate::texture::{
-    batch_texture, batch_texture_key, palette_coordinate, texture_size, BatchTexture,
-    BatchTextureKey,
-};
+use crate::texture::{BatchTexture, BatchTextureKey};
 use crate::vertex::{
-    append_primitive_geometry, primitive_index_count, primitive_vertex_count, FLOATS_PER_VERTEX,
-    INDICES_PER_QUAD, VERTICES_PER_QUAD,
+    primitive_index_count, primitive_vertex_count, FLOATS_PER_VERTEX, INDICES_PER_QUAD,
+    VERTICES_PER_QUAD,
 };
+
+mod writer;
+
+pub(crate) use writer::BatchWriter;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BatchKey {
@@ -363,6 +361,10 @@ impl BatchPlanner {
         })
     }
 
+    pub(crate) fn capabilities(&self) -> ValidatedCapabilities {
+        self.capabilities
+    }
+
     /// Rebuild a borrowed batch frame into reusable scratch, every primitive
     /// a drawn one: a repeat of this frame draws none of them.
     ///
@@ -439,15 +441,34 @@ fn build_frame_into(
     frame.stats.extracted_primitives = primitive_stats(primitives());
     frame.stats.extracted_quads = frame.stats.extracted_primitives.quads;
 
+    let mut writer = BatchWriter::new(
+        &mut frame.vertices,
+        0,
+        &mut frame.indices,
+        &mut frame.batches,
+        0,
+        capabilities,
+    );
     for primitive in drawn {
-        append_primitive(frame, primitive, capabilities)?;
+        writer.append(primitive)?;
     }
+    let (_, drawn_max_bytes) = writer.finish()?;
     // Prewarm primitives never join a drawn batch, so a repeat can skip
     // every drawn one.
     frame.first_prewarm_batch = frame.batches.len();
+    let mut writer = BatchWriter::new(
+        &mut frame.vertices,
+        0,
+        &mut frame.indices,
+        &mut frame.batches,
+        frame.first_prewarm_batch,
+        capabilities,
+    );
     for primitive in prewarm {
-        append_primitive(frame, primitive, capabilities)?;
+        writer.append(primitive)?;
     }
+    let (_, prewarm_max_bytes) = writer.finish()?;
+    frame.stats.max_batch_geometry_bytes = drawn_max_bytes.max(prewarm_max_bytes);
 
     if !frame.vertices.is_empty() {
         let upload = GeometryUpload {
@@ -469,195 +490,6 @@ fn build_frame_into(
         frame.stats.buffer_uploads = 1;
     }
     Ok(())
-}
-
-fn append_primitive(
-    frame: &mut BatchFrame,
-    primitive: &RenderPrimitive,
-    capabilities: ValidatedCapabilities,
-) -> anyhow::Result<()> {
-    let render_texture = primitive_texture(primitive);
-    let mut key = BatchKey {
-        texture: batch_texture_key(render_texture),
-        filter: texture_filter(render_texture),
-        shader: primitive_shader(primitive),
-        wrap: primitive_wrap(primitive),
-        path: capabilities.path,
-        state: primitive_state(primitive),
-    };
-    key.shader.seams =
-        repeat_seams(&key, render_texture, primitive_repeat_rect(primitive)) != [0.0; 2];
-    let key_color_effects = key.shader.color_effects;
-    let needed_vertices = primitive_vertex_count(primitive);
-    let needed_indices = primitive_index_count(primitive);
-    validate_primitive_geometry(
-        primitive,
-        needed_vertices,
-        needed_indices,
-        capabilities.limits,
-    )?;
-    ensure_batch_for(
-        frame,
-        key,
-        render_texture,
-        primitive_repeat_rect(primitive),
-        needed_vertices,
-        needed_indices,
-        capabilities.limits,
-    )?;
-
-    let local_base_vertex = frame
-        .batches
-        .last()
-        .map(|batch| batch.vertex_count)
-        .unwrap_or_default();
-    validate_rebased_indices(primitive, local_base_vertex)?;
-    append_primitive_geometry(
-        &mut frame.vertices,
-        &mut frame.indices,
-        primitive,
-        texture_size(render_texture),
-        palette_coordinate(render_texture),
-        local_base_vertex as u16,
-    );
-    let batch = frame
-        .batches
-        .last_mut()
-        .expect("batch should exist after insertion");
-    // One color-effect primitive switches its whole batch to the effects
-    // program; identity transforms give the same result there.
-    batch.key.shader.color_effects |= key_color_effects;
-    batch.vertex_count += needed_vertices;
-    batch.index_count += needed_indices;
-    batch.quad_count += match primitive {
-        RenderPrimitive::Quad(_) => 1,
-        RenderPrimitive::Mesh(_) => 0,
-    };
-    let batch_bytes = geometry_bytes(batch.vertex_count, batch.index_count);
-    frame.stats.max_batch_geometry_bytes =
-        frame.stats.max_batch_geometry_bytes.max(batch_bytes as u32);
-    debug_assert_eq!(
-        batch.start_vertex + batch.vertex_count,
-        frame.vertices.len() / FLOATS_PER_VERTEX
-    );
-    debug_assert!(local_base_vertex <= u16::MAX as usize);
-    Ok(())
-}
-
-fn ensure_batch_for(
-    frame: &mut BatchFrame,
-    key: BatchKey,
-    render_texture: &RenderTexture,
-    repeat_rect: UvRect,
-    needed_vertices: usize,
-    needed_indices: usize,
-    limits: GlLimits,
-) -> anyhow::Result<()> {
-    if batch_fits(frame, &key, needed_vertices, needed_indices, limits) {
-        debug_assert_eq!(
-            frame.batches.last().map(|batch| batch.repeat_rect),
-            Some(repeat_rect),
-            "meshes repeating one texture repeat the same part of it"
-        );
-        return Ok(());
-    }
-    frame
-        .batches
-        .try_reserve(1)
-        .map_err(|_| GlPlanError::capacity("batches"))?;
-    let repeat_seams = repeat_seams(&key, render_texture, repeat_rect);
-    frame.batches.push(Batch {
-        geometry: GeometrySlot::default(),
-        key,
-        texture: batch_texture(render_texture),
-        start_vertex: frame.vertices.len() / FLOATS_PER_VERTEX,
-        vertex_count: 0,
-        start_index: frame.indices.len(),
-        index_count: 0,
-        quad_count: 0,
-        transform: LayerTransform::IDENTITY,
-        color: LayerColor::identity(),
-        repeat_rect,
-        repeat_seams,
-    });
-    Ok(())
-}
-
-fn validate_primitive_geometry(
-    primitive: &RenderPrimitive,
-    needed_vertices: usize,
-    needed_indices: usize,
-    limits: GlLimits,
-) -> Result<(), GlPlanError> {
-    if geometry_bytes(needed_vertices, needed_indices) > limits.max_geometry_bytes_per_batch {
-        return Err(GlPlanError::PrimitiveTooLarge(
-            "primitive exceeds per-batch geometry span cap",
-        ));
-    }
-    if needed_vertices > u16::MAX as usize + 1 {
-        return Err(GlPlanError::PrimitiveTooLarge(
-            "primitive has more than 65536 vertices",
-        ));
-    }
-    if primitive_max_index(primitive).is_some_and(|index| index >= needed_vertices) {
-        return Err(GlPlanError::PrimitiveTooLarge(
-            "primitive index is outside vertex range",
-        ));
-    }
-    Ok(())
-}
-
-fn validate_rebased_indices(
-    primitive: &RenderPrimitive,
-    local_base_vertex: usize,
-) -> Result<(), GlPlanError> {
-    let Some(max_index) = primitive_max_index(primitive) else {
-        return Ok(());
-    };
-    if local_base_vertex + max_index > u16::MAX as usize {
-        return Err(GlPlanError::PrimitiveTooLarge(
-            "rebased primitive index exceeds u16",
-        ));
-    }
-    Ok(())
-}
-
-fn primitive_max_index(primitive: &RenderPrimitive) -> Option<usize> {
-    match primitive {
-        RenderPrimitive::Quad(_) => Some(3),
-        RenderPrimitive::Mesh(mesh) => mesh
-            .indices()
-            .iter()
-            .copied()
-            .map(|index| index as usize)
-            .max(),
-    }
-}
-
-fn batch_fits(
-    frame: &BatchFrame,
-    key: &BatchKey,
-    needed_vertices: usize,
-    needed_indices: usize,
-    limits: GlLimits,
-) -> bool {
-    if frame.batches.len() <= frame.first_prewarm_batch {
-        // No batch yet past the drawn ones, when prewarm batches start.
-        return false;
-    }
-    let Some(batch) = frame.batches.last() else {
-        return false;
-    };
-    if !batch.key.accepts(key) || batch.quad_count >= limits.max_quads_per_batch {
-        return false;
-    }
-    if batch.vertex_count + needed_vertices > u16::MAX as usize + 1 {
-        return false;
-    }
-    geometry_bytes(
-        batch.vertex_count + needed_vertices,
-        batch.index_count + needed_indices,
-    ) <= limits.max_geometry_bytes_per_batch
 }
 
 fn capacity_hint<'a>(
@@ -686,83 +518,6 @@ fn primitive_stats<'a>(primitives: impl Iterator<Item = &'a RenderPrimitive>) ->
     }
     stats.total = stats.quads + stats.meshes;
     stats
-}
-
-fn primitive_texture(primitive: &RenderPrimitive) -> &RenderTexture {
-    match primitive {
-        RenderPrimitive::Quad(quad) => &quad.texture,
-        RenderPrimitive::Mesh(mesh) => &mesh.texture,
-    }
-}
-
-fn primitive_shader(primitive: &RenderPrimitive) -> ShaderVariant {
-    let texture = primitive_texture(primitive);
-    let palette = matches!(texture, RenderTexture::Indexed { .. });
-    let premultiplied = texture.alpha_mode() == AlphaMode::Premultiplied;
-    let variant = match primitive {
-        RenderPrimitive::Quad(quad) => {
-            ShaderVariant::new(false, !quad.color_transform.is_identity())
-        }
-        RenderPrimitive::Mesh(mesh) => {
-            ShaderVariant::new(mesh.wrap.repeats(), !mesh.color_transform.is_identity())
-        }
-    };
-    variant
-        .with_palette(palette)
-        .with_premultiplied(premultiplied)
-}
-
-fn primitive_repeat_rect(primitive: &RenderPrimitive) -> UvRect {
-    match primitive {
-        RenderPrimitive::Mesh(mesh) if mesh.wrap.repeats() => mesh.repeat_rect,
-        _ => UvRect::WHOLE,
-    }
-}
-
-/// Along each axis a linear repeat covers its whole texture, the texture's
-/// size in texels; 0 along the others. Hardware clamps there, so only the
-/// shader can blend the last texel with the first (`u_repeat_seams`).
-fn repeat_seams(key: &BatchKey, texture: &RenderTexture, rect: UvRect) -> [f32; 2] {
-    if !key.shader.repeat || key.filter != TextureFilter::Linear {
-        return [0.0; 2];
-    }
-    let size = texture_size(texture);
-    let seam = |wrap, extent: f32, texels: u32| match wrap {
-        TextureWrap::Repeat if extent >= 1.0 => texels as f32,
-        _ => 0.0,
-    };
-    [
-        seam(key.wrap.horizontal, rect.width, size.width_px()),
-        seam(key.wrap.vertical, rect.height, size.height_px()),
-    ]
-}
-
-fn primitive_wrap(primitive: &RenderPrimitive) -> MeshWrap {
-    match primitive {
-        RenderPrimitive::Mesh(mesh) => mesh.wrap,
-        RenderPrimitive::Quad(_) => MeshWrap::CLAMP_TO_EDGE,
-    }
-}
-
-fn primitive_state(primitive: &RenderPrimitive) -> RenderPrimitiveState {
-    match primitive {
-        RenderPrimitive::Quad(quad) => quad.state,
-        RenderPrimitive::Mesh(mesh) => mesh.state,
-    }
-}
-
-fn texture_filter(texture: &RenderTexture) -> TextureFilter {
-    match texture {
-        RenderTexture::Image { filter, .. }
-        | RenderTexture::GlyphAtlas { filter, .. }
-        | RenderTexture::BitmapFontPage { filter, .. } => *filter,
-        // Interpolated indices are meaningless.
-        RenderTexture::Indexed { .. } => TextureFilter::Nearest,
-    }
-}
-
-fn geometry_bytes(vertex_count: usize, index_count: usize) -> usize {
-    byte_len::<f32>(vertex_count * FLOATS_PER_VERTEX) + byte_len::<u16>(index_count)
 }
 
 fn byte_len<T>(elements: usize) -> usize {

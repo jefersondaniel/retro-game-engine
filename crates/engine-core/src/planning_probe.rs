@@ -11,13 +11,15 @@
 /// A part of rebuilding a layer run.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ProbePart {
-    /// `extract_run_into`: items to primitives, text layout included.
+    /// Extracting a run: its items to primitives, text layout included, or,
+    /// where a run is batched as it is extracted, to vertices.
     Extraction,
     /// Laying out and emitting a text item's glyphs, inside extraction.
     TextLayout,
     /// Deciding whether a layer bakes its transform, inside extraction.
     LayerScan,
-    /// Batching a run's primitives and writing their vertices.
+    /// Batching a list of primitives and writing their vertices, apart from
+    /// extraction.
     Batching,
     /// Placing a rebuilt run in the frame: its geometry and batches.
     Placement,
