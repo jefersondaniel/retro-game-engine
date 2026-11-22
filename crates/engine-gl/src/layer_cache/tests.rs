@@ -6,8 +6,9 @@ use std::collections::HashMap;
 use engine_core::host::{begin_render_frame, RenderRun, RendererOutputContext, RuntimeBuilder};
 use engine_core::{uvec2, vec2};
 use engine_core::{
-    Color, ImageData, ItemId, LayerColor, LayerConfig, LayerId, Renderer, RendererConfig,
-    SpriteInit, SpriteMutation, SpriteSource, Transform2D, ViewportConfig,
+    Color, ImageData, ItemId, LayerColor, LayerConfig, LayerId, MeshGeometry, MeshInit, MeshSource,
+    MeshVertex, Renderer, RendererConfig, SpriteInit, SpriteMutation, SpriteSource, Transform2D,
+    ViewportConfig,
 };
 
 use super::*;
@@ -966,4 +967,114 @@ fn a_rebuilt_run_holds_its_pixels_until_the_frame_is_released() {
     host.cache.commit_uploaded();
     host.cache.release_snapshots();
     assert!(!host.cache.frame.batches.iter().any(holds_pixels));
+}
+
+/// A batch byte limit a quad (284 bytes) fits under and a five-vertex mesh
+/// (358 bytes) does not.
+const BYTES_FOR_A_QUAD: usize = 300;
+
+impl Host {
+    /// A host whose batch limit a five-vertex mesh exceeds.
+    fn with_small_batches() -> Self {
+        let mut host = Host::new();
+        host.planner = BatchPlanner::new(GlCapabilities::webgl1(
+            GlLimits::baseline_2d().with_max_geometry_bytes_per_batch(BYTES_FOR_A_QUAD),
+        ))
+        .expect("planner");
+        host
+    }
+
+    /// A five-vertex mesh drawn over `layer`'s sprites.
+    fn add_too_large_mesh(&mut self, layer: LayerId) -> ItemId {
+        let image = self
+            .renderer
+            .create_image(ImageData::rgba8(2, 2, vec![255; 16]).expect("image"))
+            .expect("image");
+        let vertex = |x: f32, y: f32| MeshVertex::new(vec2(x, y), vec2(0.0, 0.0), Color::WHITE);
+        let geometry = MeshGeometry::indexed_triangles(
+            vec![
+                vertex(5.0, 0.0),
+                vertex(10.0, 4.0),
+                vertex(8.0, 10.0),
+                vertex(2.0, 10.0),
+                vertex(0.0, 4.0),
+            ],
+            vec![0, 1, 2, 0, 2, 3, 0, 3, 4],
+        )
+        .expect("geometry");
+        self.renderer
+            .create_mesh(MeshInit::new(layer, MeshSource::Image(image), geometry).z(10))
+            .expect("mesh")
+    }
+
+    /// Build a frame and stop there, as a host does when planning fails.
+    fn build_only(&mut self) -> anyhow::Result<()> {
+        let context = RendererOutputContext::from_projection_fit(
+            self.renderer
+                .viewport()
+                .fit_to_physical_output(uvec2(100, 100)),
+        );
+        begin_render_frame(&mut self.renderer, context, &mut self.runs);
+        self.cache
+            .build_frame(
+                &self.runs,
+                &mut RendererRunSource::new(&mut self.renderer, context),
+                &self.planner,
+                &self.residency,
+            )
+            .map(|_| ())
+    }
+
+    fn assert_frame_is_empty(&self) {
+        assert!(self.cache.frame.vertices().is_empty());
+        assert!(self.cache.frame.indices().is_empty());
+        assert!(self.cache.frame.batches().is_empty());
+    }
+}
+
+#[test]
+fn a_run_that_fails_after_a_quad_fails_the_frame_and_the_next_one_plans_whole() {
+    let mut host = Host::with_small_batches();
+    let (layer, _) = host.layer_with_sprites(0, 1);
+    host.layer_with_sprites(10, 1);
+    host.frame();
+
+    // The runs line up with the cached ones: the first is rebuilt in place.
+    let mesh = host.add_too_large_mesh(layer);
+    let error = host.build_only().expect_err("the mesh is over the limit");
+    assert!(
+        error.to_string().contains("per-batch geometry"),
+        "{error:#}"
+    );
+    host.assert_frame_is_empty();
+
+    host.renderer.destroy_item(mesh).expect("destroy");
+    let next = host.frame();
+    assert_eq!(next.stats.layers_rebuilt, 2);
+    host.assert_matches_a_fresh_build();
+    host.assert_slots_are_unique();
+}
+
+#[test]
+fn a_new_run_that_fails_after_a_quad_fails_the_frame_and_the_next_one_plans_whole() {
+    let mut host = Host::with_small_batches();
+    host.layer_with_sprites(0, 1);
+    host.layer_with_sprites(10, 1);
+    host.frame();
+
+    // A layer between the two: the runs are rearranged.
+    let (between, _) = host.layer_with_sprites(5, 1);
+    let mesh = host.add_too_large_mesh(between);
+    let error = host.build_only().expect_err("the mesh is over the limit");
+    assert!(
+        error.to_string().contains("per-batch geometry"),
+        "{error:#}"
+    );
+    host.assert_frame_is_empty();
+
+    host.renderer.destroy_item(mesh).expect("destroy");
+    let next = host.frame();
+    assert_eq!(next.stats.layers_rebuilt, 3);
+    host.assert_matches_a_fresh_build();
+    host.assert_slots_are_unique();
 }

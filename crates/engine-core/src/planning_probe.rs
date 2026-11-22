@@ -7,6 +7,11 @@
 //! and adds the time between to its part's total on this thread, which
 //! `take_totals` returns and resets. Only whole steps of a run are measured,
 //! never single items, so the clock's own cost stays small beside them.
+//!
+//! A browser (`wasm32-unknown-unknown`) has no clock `std` can read:
+//! `Instant::now` panics there. On that target the feature compiles nothing
+//! in, as if it were off, so no build can turn it on by accident; WASI
+//! (`wasm32-wasip1`, the benchmark under Node) has a clock and measures.
 
 /// A part of rebuilding a layer run.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -57,9 +62,15 @@ pub struct ProbeTotals {
 }
 
 /// Whether this build measures anything.
-pub const PROBES_COMPILED_IN: bool = cfg!(feature = "planning-probes");
+pub const PROBES_COMPILED_IN: bool = cfg!(all(
+    feature = "planning-probes",
+    not(all(target_arch = "wasm32", target_os = "unknown"))
+));
 
-#[cfg(feature = "planning-probes")]
+#[cfg(all(
+    feature = "planning-probes",
+    not(all(target_arch = "wasm32", target_os = "unknown"))
+))]
 thread_local! {
     static TOTALS: std::cell::Cell<ProbeTotals> = const {
         std::cell::Cell::new(ProbeTotals {
@@ -70,7 +81,10 @@ thread_local! {
 }
 
 /// Run `work`, adding its time to `part`'s total when probes are compiled in.
-#[cfg(feature = "planning-probes")]
+#[cfg(all(
+    feature = "planning-probes",
+    not(all(target_arch = "wasm32", target_os = "unknown"))
+))]
 pub fn measure<R>(part: ProbePart, work: impl FnOnce() -> R) -> R {
     let start = std::time::Instant::now();
     let result = work();
@@ -85,7 +99,10 @@ pub fn measure<R>(part: ProbePart, work: impl FnOnce() -> R) -> R {
 }
 
 /// Run `work`; probes are not compiled in.
-#[cfg(not(feature = "planning-probes"))]
+#[cfg(not(all(
+    feature = "planning-probes",
+    not(all(target_arch = "wasm32", target_os = "unknown"))
+)))]
 #[inline(always)]
 pub fn measure<R>(_part: ProbePart, work: impl FnOnce() -> R) -> R {
     work()
@@ -93,11 +110,17 @@ pub fn measure<R>(_part: ProbePart, work: impl FnOnce() -> R) -> R {
 
 /// This thread's totals since the last call, which start again from zero.
 pub fn take_totals() -> ProbeTotals {
-    #[cfg(feature = "planning-probes")]
+    #[cfg(all(
+        feature = "planning-probes",
+        not(all(target_arch = "wasm32", target_os = "unknown"))
+    ))]
     {
         TOTALS.with(|totals| totals.replace(ProbeTotals::default()))
     }
-    #[cfg(not(feature = "planning-probes"))]
+    #[cfg(not(all(
+        feature = "planning-probes",
+        not(all(target_arch = "wasm32", target_os = "unknown"))
+    )))]
     {
         ProbeTotals::default()
     }
