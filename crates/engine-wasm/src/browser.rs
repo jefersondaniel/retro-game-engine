@@ -14,11 +14,13 @@ mod gesture;
 mod listener;
 mod output;
 mod output_cap;
+mod page;
 mod television;
 mod wake_lock;
 pub(crate) use fullscreen::CanvasFullscreen;
 pub(crate) use gesture::{Activation, UserGestures, Waits, WeakUserGestures};
 pub(crate) use listener::EventListener;
+pub(crate) use page::{now_ms, with_navigator, with_window};
 pub(crate) use wake_lock::ScreenWakeLock;
 
 pub(crate) use output::{
@@ -28,9 +30,8 @@ pub(crate) use output::{
 pub(crate) use output_cap::{CanvasImageRendering, LogicalOutputCap};
 
 pub(crate) fn request_animation_frame(callback: &Closure<dyn FnMut(f64)>) -> anyhow::Result<i32> {
-    let window = web_sys::window().ok_or_else(|| anyhow::anyhow!("window is unavailable"))?;
-    window
-        .request_animation_frame(callback.as_ref().unchecked_ref())
+    with_window(|window| window.request_animation_frame(callback.as_ref().unchecked_ref()))
+        .ok_or_else(|| anyhow::anyhow!("window is unavailable"))?
         .map_err(|error| js_error("requestAnimationFrame failed", error))
 }
 
@@ -119,15 +120,6 @@ pub(crate) fn normalize_size(size: UVec2) -> UVec2 {
 
 pub(crate) fn js_error(context: &str, error: wasm_bindgen::JsValue) -> anyhow::Error {
     anyhow::anyhow!("{context}: {error:?}")
-}
-
-/// Monotonic milliseconds from `performance.now()`; `0.0` when unavailable.
-/// `std::time::Instant` panics on `wasm32-unknown-unknown`.
-pub(crate) fn now_ms() -> f64 {
-    web_sys::window()
-        .and_then(|window| window.performance())
-        .map(|performance| performance.now())
-        .unwrap_or(0.0)
 }
 
 /// Frame time for the game: page-clock time since `started_ms` (the same

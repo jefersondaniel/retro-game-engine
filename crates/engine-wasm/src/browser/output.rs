@@ -435,10 +435,12 @@ struct ClampResult {
     reason: Option<CanvasOutputClampReason>,
 }
 
+/// Read every frame, through the kept window: nothing tells a page every
+/// change of the ratio (a `resolution` media query fires for one value only,
+/// and a page may redefine the property itself), and the store follows it
+/// (ADR 0084).
 fn observed_browser_dpr() -> f64 {
-    web_sys::window()
-        .map(|window| normalize_dpr(window.device_pixel_ratio()))
-        .unwrap_or(1.0)
+    super::with_window(|window| normalize_dpr(window.device_pixel_ratio())).unwrap_or(1.0)
 }
 
 fn normalize_dpr(value: f64) -> f64 {

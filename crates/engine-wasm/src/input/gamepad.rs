@@ -302,12 +302,12 @@ pub(super) fn poll_gamepads_for_frame(
     rumble: &GamepadRumble,
     now: Duration,
 ) {
-    let Some(window) = web_sys::window() else {
+    let Some(polled) = crate::browser::with_navigator(|navigator| navigator.get_gamepads()) else {
         diagnostics.log_missing_get_gamepads();
         return;
     };
 
-    let gamepads = match window.navigator().get_gamepads() {
+    let gamepads = match polled {
         Ok(gamepads) => gamepads,
         Err(error) => {
             diagnostics.log_poll_error(&error);

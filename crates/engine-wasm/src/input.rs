@@ -85,10 +85,7 @@ fn page_time(milliseconds: f64) -> Duration {
 
 #[cfg(target_arch = "wasm32")]
 fn page_now() -> Duration {
-    web_sys::window()
-        .and_then(|window| window.performance())
-        .map(|performance| page_time(performance.now()))
-        .unwrap_or_default()
+    page_time(crate::browser::now_ms())
 }
 
 #[cfg(not(target_arch = "wasm32"))]
