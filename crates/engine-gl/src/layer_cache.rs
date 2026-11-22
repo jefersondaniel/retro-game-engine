@@ -563,6 +563,13 @@ impl LayerRunCache {
             self.released.push(slot);
             self.slots.free.push(slot);
         }
+        // A slot released in the unapplied frame and taken again by one of its
+        // runs came in twice, and failing frames one after another would keep
+        // adding it. Once each, the list holds at most every slot handed out.
+        // Sorting in place allocates nothing, and the order does not matter:
+        // the host applies every release before any replacement.
+        self.released.sort_unstable();
+        self.released.dedup();
         self.previous_runs.clear();
         self.previous_cursor = 0;
         self.frame.clear();

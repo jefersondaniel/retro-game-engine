@@ -198,13 +198,14 @@ impl Host {
                 BufferAction::Release { .. } => None,
             })
             .collect();
-        let released = actions
+        let released: Vec<_> = actions
             .iter()
             .filter_map(|action| match *action {
                 BufferAction::Release { slot } => Some(slot),
                 BufferAction::Replace { .. } => None,
             })
             .collect();
+        assert_each_slot_released_once(&released);
         apply_actions(&mut self.gpu, actions, batch_frame);
         // Every batch can be drawn from what the buffers now hold.
         resolve_draws(&self.gpu, batch_frame);
@@ -311,6 +312,19 @@ impl Host {
             .update_sprite(sprite, SpriteMutation::new().position(vec2(x, 9.0)))
             .expect("update");
     }
+}
+
+/// A slot released twice in one frame means the cache counted it twice: a
+/// failed frame handed it on both as a release and as a run's slot.
+fn assert_each_slot_released_once(released: &[GeometrySlot]) {
+    let mut sorted = released.to_vec();
+    sorted.sort();
+    sorted.dedup();
+    assert_eq!(
+        sorted.len(),
+        released.len(),
+        "slots released twice: {released:?}"
+    );
 }
 
 fn vertex_bytes(vertices: &[f32]) -> Vec<u8> {
@@ -1090,6 +1104,48 @@ fn a_frame_that_fails_after_a_forget_still_releases_what_was_forgotten() {
 
     host.renderer.destroy_item(mesh).expect("destroy");
     host.renderer.destroy_layer(layer).expect("destroy");
+    host.frame();
+    host.assert_matches_a_fresh_build();
+    host.assert_slots_are_unique();
+    host.assert_no_buffers_left_behind();
+}
+
+#[test]
+fn failing_frames_one_after_another_release_each_slot_once() {
+    let mut host = Host::with_small_batches();
+    let (layer, _) = host.layer_with_sprites(0, 1);
+    host.layer_with_sprites(10, 1);
+    host.frame();
+
+    host.cache.forget();
+    let mesh = host.add_too_large_mesh(layer);
+    for _ in 0..8 {
+        host.build_only().expect_err("the mesh is over the limit");
+        // Every slot it holds is one the allocator handed out.
+        assert!(host.cache.released.len() <= host.cache.slots.next as usize);
+    }
+
+    host.renderer.destroy_item(mesh).expect("destroy");
+    host.frame();
+    host.assert_matches_a_fresh_build();
+    host.assert_slots_are_unique();
+    host.assert_no_buffers_left_behind();
+}
+
+#[test]
+fn a_frame_never_applied_that_reused_a_released_slot_releases_it_once() {
+    let mut host = Host::new();
+    let (first, _) = host.layer_with_sprites(0, 1);
+    host.layer_with_sprites(10, 1);
+    host.frame();
+
+    // The first run goes and a new one after the last takes its slot, in a
+    // frame the host builds but never applies.
+    host.renderer.destroy_layer(first).expect("destroy");
+    host.layer_with_sprites(20, 1);
+    host.build_only().expect("frame");
+    host.cache.release_snapshots();
+
     host.frame();
     host.assert_matches_a_fresh_build();
     host.assert_slots_are_unique();
