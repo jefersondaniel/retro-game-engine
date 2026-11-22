@@ -522,6 +522,7 @@ Host seams are classified separately from game operations. Dependency types reta
 - [`engine::host::RendererOutputContext`](/advanced/host-integration/): hidden. Explicitly doc(hidden) framework transport, diagnostic or host/test implementation seam; not a game-author reference construct.
 - [`engine::host::RunExtraction`](/advanced/host-integration/): hidden. Explicit compiler doc(hidden) export.
 - [`engine::host::RunKey`](/advanced/host-integration/): hidden. Explicit compiler doc(hidden) export.
+- [`engine::host::RunList`](/advanced/host-integration/): hidden. Explicit compiler doc(hidden) export.
 - [`engine::host::RunStamp`](/advanced/host-integration/): hidden. Explicit compiler doc(hidden) export.
 - [`engine::host::RuntimeBuilder`](/advanced/host-integration/): host. Host RuntimeBuilder ownership and initialization seam; see /advanced/host-integration/.
 - [`engine::host::RuntimePart`](/advanced/host-integration/): host. Host RuntimeBuilder ownership and initialization seam; see /advanced/host-integration/.
