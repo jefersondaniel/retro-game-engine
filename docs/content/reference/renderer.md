@@ -913,7 +913,7 @@ What the palette pages of every palette variant take now (ADR 0070).
 They belong to the renderer, not to an atlas: every atlas's indexed
 images draw through them.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/palette_rows.rs#L436)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/palette_rows.rs#L451)
 
 <a id="api-engine-3a-3aRenderer-3a-3apalette-5fvariant"></a>
 
