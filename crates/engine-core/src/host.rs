@@ -292,6 +292,15 @@ pub fn record_gpu_completion(renderer: &mut Renderer, completion: GpuCompletion)
     renderer.record_gpu_completion(completion);
 }
 
+/// Placements into atlas, palette and glyph pages so far, a count that only
+/// grows. Each chose its page by which textures are busy, so a host that
+/// fences only some submissions fences the one after a frame whose count
+/// grew (ADR 0088).
+#[doc(hidden)]
+pub fn texture_page_placements(renderer: &Renderer) -> u64 {
+    renderer.texture_page_placements()
+}
+
 /// Whether the game asked this render to show the last frame again
 /// (`Renderer::repeat_frame`), clearing the request. Hosts honour it while
 /// their offscreen image holds the last frame, under either clear mode

@@ -55,6 +55,8 @@ pub(crate) struct TtfGlyphCache {
     dropped_pages: Vec<u64>,
     /// Glyphs written so far into a page the GPU was reading (ADR 0071).
     busy_page_writes: u64,
+    /// Glyphs placed on a page so far, busy or not (ADR 0088).
+    placements: u64,
 }
 
 impl fmt::Debug for TtfGlyphCache {
@@ -82,6 +84,7 @@ impl TtfGlyphCache {
             diagnostics: TtfGlyphCacheDiagnostics::default(),
             dropped_pages: Vec::new(),
             busy_page_writes: 0,
+            placements: 0,
         }
     }
 
@@ -183,6 +186,11 @@ impl TtfGlyphCache {
     /// Glyphs written so far into a page the GPU was reading.
     pub(crate) fn busy_page_writes(&self) -> u64 {
         self.busy_page_writes
+    }
+
+    /// Glyphs placed on a page so far, busy or not.
+    pub(crate) fn placements(&self) -> u64 {
+        self.placements
     }
 
     pub(crate) fn current_scale(&self) -> QuantizedOutputScale {
@@ -352,6 +360,7 @@ impl TtfGlyphCache {
         width: u32,
         height: u32,
     ) -> Option<(usize, SpriteRegionRect)> {
+        self.placements += 1;
         let mut selected = None;
         let mut busy = None;
         let mut busy_with_room = 0;

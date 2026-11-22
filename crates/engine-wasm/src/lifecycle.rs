@@ -3,6 +3,7 @@
 //! The runtime stays browser-owned: RAF continues through normal browser policy,
 //! hidden tabs may be throttled by the browser, and this module only releases
 //! held inputs plus resets hidden-time `dt` before the next delivered frame.
+//! Whether the page is focused is kept in `page_focus.rs`.
 
 use std::cell::Cell;
 use std::rc::Rc;
@@ -14,6 +15,9 @@ use web_sys::{Document, Event, EventTarget, HtmlCanvasElement};
 
 use crate::diagnostics::Diagnostics;
 use crate::input::BrowserInputLifecycleHandle;
+
+mod page_focus;
+pub(crate) use page_focus::PageFocus;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum LifecycleEventKind {
@@ -70,6 +74,9 @@ impl FrameClockResetHandle {
 pub(crate) struct FrameClock {
     last_timestamp_ms: Option<f64>,
     reset_next_dt: Rc<Cell<bool>>,
+    /// Whether the last `advance` was the first frame after the page was
+    /// hidden or left (and shown again, or back from the back-forward cache).
+    resumed: bool,
 }
 
 impl FrameClock {
@@ -77,6 +84,7 @@ impl FrameClock {
         Self {
             last_timestamp_ms: None,
             reset_next_dt: Rc::new(Cell::new(false)),
+            resumed: false,
         }
     }
 
@@ -86,8 +94,14 @@ impl FrameClock {
         }
     }
 
+    /// Whether this frame is the first since the page was hidden or left.
+    pub(crate) fn resumed(&self) -> bool {
+        self.resumed
+    }
+
     pub(crate) fn advance(&mut self, timestamp_ms: f64) -> Duration {
-        if self.reset_next_dt.replace(false) {
+        self.resumed = self.reset_next_dt.replace(false);
+        if self.resumed {
             self.last_timestamp_ms = Some(timestamp_ms);
             return Duration::ZERO;
         }
@@ -263,6 +277,19 @@ mod tests {
         reset.reset_next_dt();
         assert_eq!(clock.advance(10_000.0), Duration::ZERO);
         assert_eq!(clock.advance(10_016.0), Duration::from_millis(16));
+    }
+
+    #[test]
+    fn frame_clock_says_which_frame_is_the_first_after_a_hidden_page() {
+        let mut clock = FrameClock::new();
+        let reset = clock.reset_handle();
+        clock.advance(100.0);
+        assert!(!clock.resumed());
+        reset.reset_next_dt();
+        clock.advance(10_000.0);
+        assert!(clock.resumed());
+        clock.advance(10_016.0);
+        assert!(!clock.resumed());
     }
 
     #[test]

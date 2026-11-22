@@ -405,6 +405,52 @@ mod gamepad {
     }
 
     #[test]
+    fn pads_are_polled_every_frame_only_while_one_is_connected() {
+        let at = Duration::from_millis;
+        let config = fighter_config();
+        let mut state = BrowserInputState::new(&config);
+        assert!(state.gamepad_poll_due(at(0)), "the first frame polls");
+        state.sample_with_synthetic_gamepads(&[]);
+        assert!(!state.gamepad_poll_due(at(16)));
+
+        // A connection event, for a slot the host reads or not, polls the
+        // next frame, which finds the pad.
+        state.gamepad_connection_event(Some(0), true);
+        assert!(state.gamepad_poll_due(at(32)));
+        state.sample_with_synthetic_gamepads(&[Some(SyntheticGamepad::standard())]);
+        assert!(state.gamepad_poll_due(at(48)));
+        assert!(state.gamepad_poll_due(at(64)));
+
+        // A disconnection is seen by the poll the connected pad keeps
+        // making; then the polls stop.
+        state.gamepad_connection_event(Some(0), false);
+        assert!(state.gamepad_poll_due(at(80)));
+        state.sample_with_synthetic_gamepads(&[]);
+        assert!(!state.gamepad_poll_due(at(96)));
+
+        // An event without a pad still polls.
+        state.gamepad_connection_event(None, true);
+        assert!(state.gamepad_poll_due(at(112)));
+        // And with no event, the fallback poll comes half a second on.
+        assert!(!state.gamepad_poll_due(at(128)));
+        assert!(state.gamepad_poll_due(at(612)));
+    }
+
+    #[test]
+    fn a_connection_event_still_marks_the_slot_for_the_next_poll() {
+        let config = fighter_config();
+        let mut state = BrowserInputState::new(&config);
+        let pad = SyntheticGamepad::standard().with_id("pad one");
+        state.sample_with_synthetic_gamepads(&[Some(pad)]);
+        // Replugged between two polls: the slot's connection ends and a
+        // new one begins, as when the events went straight to the layouts.
+        state.gamepad_connection_event(Some(0), false);
+        state.gamepad_connection_event(Some(0), true);
+        state.sample_with_synthetic_gamepads(&[Some(pad)]);
+        assert_eq!(state.gamepad_diagnostics.reading_messages(), 2);
+    }
+
+    #[test]
     fn browser_standard_extra_buttons_and_right_stick_are_raw() {
         let config = fighter_config();
         let mut state = BrowserInputState::new(&config);
