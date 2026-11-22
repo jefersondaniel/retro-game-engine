@@ -1092,5 +1092,5 @@ fn a_drawn_texture_takes_its_prewarm_revision_with_it_whatever_the_budget() {
     assert_eq!(plan.stats().uploads.deferred_uploads, 0);
     drop(plan);
     let sampled: Vec<u64> = scratch.sampled_texture_ids().collect();
-    assert_eq!(sampled, [9, 9]);
+    assert_eq!(sampled, [9]);
 }

@@ -2,6 +2,10 @@
 //!
 //! `engine-gl` plans which slots to replace or release (ADR 0052); this module
 //! owns the WebGL buffer handles and applies those actions exactly as planned.
+//! Uploads are not followed by `getError`, which waits for the GPU process
+//! (`upload.rs`, ADR 0082): an action counts as applied once its calls are
+//! made, and only a host-side error (no buffer handle, a range outside the
+//! frame's data) stops the plan part way.
 //! Typed-array views are created only in the immediate upload blocks and are
 //! never stored or carried across errors, scratch clearing, or frame returns.
 
@@ -65,46 +69,47 @@ impl WebGlBuffers {
         vertices: &[f32],
         indices: &[u16],
     ) -> (AppliedBufferActionPrefix, anyhow::Result<()>) {
-        let (applied, result) = super::upload::apply_checked_actions(plan.actions(), |action| {
-            match *action {
-                BufferAction::Release { slot } => self.release(gl, slot),
-                BufferAction::Replace {
-                    slot,
-                    kind,
-                    offset,
-                    bytes,
-                } => {
-                    let buffers = self.slot_buffers(gl, slot)?;
-                    match kind {
-                        BufferKind::Vertex => {
-                            let from = offset.get() as usize / std::mem::size_of::<f32>();
-                            let to = from + bytes.get() as usize / std::mem::size_of::<f32>();
-                            let data = vertices.get(from..to).ok_or_else(|| {
-                                anyhow::anyhow!("vertex upload range exceeds the frame's data")
-                            })?;
-                            gl.bind_buffer(target(kind), Some(&buffers.vertex));
-                            // SAFETY: nothing allocates while the view exists.
-                            let view = unsafe { Float32Array::view(data) };
-                            gl.buffer_data_with_array_buffer_view(target(kind), &view, USAGE);
+        let (applied, result) =
+            super::upload::apply_actions_until_error(plan.actions(), |action| {
+                match *action {
+                    BufferAction::Release { slot } => self.release(gl, slot),
+                    BufferAction::Replace {
+                        slot,
+                        kind,
+                        offset,
+                        bytes,
+                    } => {
+                        let buffers = self.slot_buffers(gl, slot)?;
+                        match kind {
+                            BufferKind::Vertex => {
+                                let from = offset.get() as usize / std::mem::size_of::<f32>();
+                                let to = from + bytes.get() as usize / std::mem::size_of::<f32>();
+                                let data = vertices.get(from..to).ok_or_else(|| {
+                                    anyhow::anyhow!("vertex upload range exceeds the frame's data")
+                                })?;
+                                gl.bind_buffer(target(kind), Some(&buffers.vertex));
+                                // SAFETY: nothing allocates while the view exists.
+                                let view = unsafe { Float32Array::view(data) };
+                                gl.buffer_data_with_array_buffer_view(target(kind), &view, USAGE);
+                            }
+                            BufferKind::Index => {
+                                let from = offset.get() as usize / std::mem::size_of::<u16>();
+                                let to = from + bytes.get() as usize / std::mem::size_of::<u16>();
+                                let data = indices.get(from..to).ok_or_else(|| {
+                                    anyhow::anyhow!("index upload range exceeds the frame's data")
+                                })?;
+                                gl.bind_buffer(target(kind), Some(&buffers.index));
+                                // SAFETY: nothing allocates while the view exists.
+                                let view = unsafe { Uint16Array::view(data) };
+                                gl.buffer_data_with_array_buffer_view(target(kind), &view, USAGE);
+                            }
                         }
-                        BufferKind::Index => {
-                            let from = offset.get() as usize / std::mem::size_of::<u16>();
-                            let to = from + bytes.get() as usize / std::mem::size_of::<u16>();
-                            let data = indices.get(from..to).ok_or_else(|| {
-                                anyhow::anyhow!("index upload range exceeds the frame's data")
-                            })?;
-                            gl.bind_buffer(target(kind), Some(&buffers.index));
-                            // SAFETY: nothing allocates while the view exists.
-                            let view = unsafe { Uint16Array::view(data) };
-                            gl.buffer_data_with_array_buffer_view(target(kind), &view, USAGE);
-                        }
+                        self.diagnostics.buffer_data_calls += 1;
+                        self.diagnostics.buffer_data_bytes += bytes.get();
                     }
-                    self.diagnostics.buffer_data_calls += 1;
-                    self.diagnostics.buffer_data_bytes += bytes.get();
                 }
-            }
-            super::upload::check_error(gl.get_error(), "buffer upload")
-        });
+                Ok(())
+            });
         (plan.applied_prefix(applied), result)
     }
 
