@@ -1,7 +1,11 @@
 //! Shared OpenGL/GLES shader programs (one per `ShaderVariant`) and the
 //! vertex layout binding they share.
 //!
-//! Every variant is compiled at startup so a draw never compiles. Attribute
+//! Every general variant is compiled at startup, so a draw never waits for
+//! one. An untinted variant (ADR 0086) compiles when a batch first asks for
+//! it, so startup compiles no more programs than before they existed; if the
+//! driver refuses one, its general twin draws instead, with the same pixels.
+//! Attribute
 //! locations are bound to the contract order before linking, so the vertex
 //! pointers set once per vertex base serve every program. Uniform values are
 //! program state: each program remembers what it was last given and receives
@@ -17,7 +21,9 @@ use engine_gl::{
 use glow::HasContext;
 
 pub(super) struct ShaderPrograms {
-    programs: Vec<VariantProgram>,
+    /// One slot per variant, by `ShaderVariant::index`.
+    programs: Vec<ProgramSlot>,
+    dialect: ShaderDialect,
     current: Option<ShaderVariant>,
     resolution: UVec2,
     source_scale: SourceScale,
@@ -28,13 +34,24 @@ pub(super) struct ShaderPrograms {
     frame_attribute_applications: u32,
 }
 
+/// A variant's program, if it has one yet.
+enum ProgramSlot {
+    Compiled(VariantProgram),
+    /// An untinted variant no batch has drawn with yet.
+    NotCompiled,
+    /// An untinted variant the driver failed to compile or link; its general
+    /// twin draws instead.
+    Refused,
+}
+
 struct VariantProgram {
     program: glow::NativeProgram,
     resolution: glow::NativeUniformLocation,
-    source_scale: glow::NativeUniformLocation,
     layer_x: glow::NativeUniformLocation,
     layer_y: glow::NativeUniformLocation,
-    layer_multiply: glow::NativeUniformLocation,
+    /// Every program but the untinted ones declares these.
+    source_scale: Option<glow::NativeUniformLocation>,
+    layer_multiply: Option<glow::NativeUniformLocation>,
     /// Only color effects programs declare these.
     layer_add: Option<glow::NativeUniformLocation>,
     layer_fx: Option<glow::NativeUniformLocation>,
@@ -54,6 +71,7 @@ impl ShaderPrograms {
     pub(super) fn new(gl: &glow::Context, dialect: ShaderDialect) -> anyhow::Result<Self> {
         let mut programs = Self {
             programs: Vec::with_capacity(ShaderVariant::COUNT),
+            dialect,
             current: None,
             resolution: UVec2::ONE,
             source_scale: SourceScale::ONE,
@@ -64,8 +82,12 @@ impl ShaderPrograms {
             frame_attribute_applications: 0,
         };
         for variant in ShaderVariant::ALL {
+            if !variant.compiles_at_startup() {
+                programs.programs.push(ProgramSlot::NotCompiled);
+                continue;
+            }
             match VariantProgram::new(gl, dialect, variant) {
-                Ok(program) => programs.programs.push(program),
+                Ok(program) => programs.programs.push(ProgramSlot::Compiled(program)),
                 Err(error) => {
                     programs.delete_with_current_context(gl);
                     return Err(error);
@@ -92,10 +114,11 @@ impl ShaderPrograms {
     }
 
     pub(super) fn use_variant(&mut self, gl: &glow::Context, variant: ShaderVariant) -> bool {
+        let variant = self.compiled(gl, variant);
         if self.current == Some(variant) {
             return false;
         }
-        let program = &mut self.programs[variant.index()];
+        let program = compiled_program(&mut self.programs, variant);
         unsafe {
             gl.use_program(Some(program.program));
             if program.applied_resolution != Some(self.resolution) {
@@ -115,11 +138,38 @@ impl ShaderPrograms {
         true
     }
 
+    /// `variant`, compiled now if it is an untinted one drawn for the first
+    /// time, or its general twin if the driver refused it.
+    fn compiled(&mut self, gl: &glow::Context, variant: ShaderVariant) -> ShaderVariant {
+        let slot = &mut self.programs[variant.index()];
+        match slot {
+            ProgramSlot::Compiled(_) => variant,
+            ProgramSlot::Refused => variant.with_untinted(false),
+            ProgramSlot::NotCompiled => match VariantProgram::new(gl, self.dialect, variant) {
+                Ok(program) => {
+                    *slot = ProgramSlot::Compiled(program);
+                    // Compiling made the new program current.
+                    self.current = None;
+                    variant
+                }
+                Err(error) => {
+                    engine_core::log::warn!(
+                        "the untinted program {variant:?} failed; its general twin draws instead: {error:#}"
+                    );
+                    *slot = ProgramSlot::Refused;
+                    self.current = None;
+                    drain_errors(gl);
+                    variant.with_untinted(false)
+                }
+            },
+        }
+    }
+
     /// Returns whether the current program's uniform changed.
     pub(super) fn set_repeat(&mut self, gl: &glow::Context, repeat: RepeatUniforms) -> bool {
         self.repeat = repeat;
         match self.current {
-            Some(variant) => self.programs[variant.index()].apply_repeat(gl, repeat),
+            Some(variant) => compiled_program(&mut self.programs, variant).apply_repeat(gl, repeat),
             None => false,
         }
     }
@@ -132,7 +182,9 @@ impl ShaderPrograms {
     ) -> bool {
         self.layer_transform = transform;
         match self.current {
-            Some(variant) => self.programs[variant.index()].apply_layer_transform(gl, transform),
+            Some(variant) => {
+                compiled_program(&mut self.programs, variant).apply_layer_transform(gl, transform)
+            }
             None => false,
         }
     }
@@ -141,7 +193,9 @@ impl ShaderPrograms {
     pub(super) fn set_layer_color(&mut self, gl: &glow::Context, color: LayerColor) -> bool {
         self.layer_color = color;
         match self.current {
-            Some(variant) => self.programs[variant.index()].apply_layer_color(gl, color),
+            Some(variant) => {
+                compiled_program(&mut self.programs, variant).apply_layer_color(gl, color)
+            }
             None => false,
         }
     }
@@ -150,7 +204,9 @@ impl ShaderPrograms {
     pub(super) fn set_source_scale(&mut self, gl: &glow::Context, scale: SourceScale) -> bool {
         self.source_scale = scale;
         match self.current {
-            Some(variant) => self.programs[variant.index()].apply_source_scale(gl, scale),
+            Some(variant) => {
+                compiled_program(&mut self.programs, variant).apply_source_scale(gl, scale)
+            }
             None => false,
         }
     }
@@ -209,8 +265,10 @@ impl ShaderPrograms {
     }
 
     pub(super) fn delete_with_current_context(&mut self, gl: &glow::Context) {
-        for program in self.programs.drain(..) {
-            unsafe { gl.delete_program(program.program) };
+        for slot in self.programs.drain(..) {
+            if let ProgramSlot::Compiled(program) = slot {
+                unsafe { gl.delete_program(program.program) };
+            }
         }
         self.current = None;
         self.last_vertex_base = None;
@@ -223,6 +281,31 @@ impl ShaderPrograms {
 
     pub(super) fn attribute_applications(&self) -> u32 {
         self.frame_attribute_applications
+    }
+}
+
+/// How many queued GL errors a refusal reads off at most: a lost context
+/// reports one on every call, and must not keep the loop going.
+const MOST_ERRORS_DRAINED: usize = 16;
+
+/// Read off the GL errors a refused program left (out of memory, a driver
+/// quirk): the next upload checks `get_error` for its own, and would fail the
+/// frame on an error the fallback already dealt with.
+fn drain_errors(gl: &glow::Context) {
+    for _ in 0..MOST_ERRORS_DRAINED {
+        if unsafe { gl.get_error() } == glow::NO_ERROR {
+            break;
+        }
+    }
+}
+
+/// The program of `variant`, which `ShaderPrograms::compiled` returned.
+fn compiled_program(programs: &mut [ProgramSlot], variant: ShaderVariant) -> &mut VariantProgram {
+    match &mut programs[variant.index()] {
+        ProgramSlot::Compiled(program) => program,
+        ProgramSlot::NotCompiled | ProgramSlot::Refused => {
+            unreachable!("{variant:?} has no program")
+        }
     }
 }
 
@@ -275,12 +358,20 @@ impl VariantProgram {
             } else {
                 None
             };
+            let (source_scale, layer_multiply) = if variant.untinted {
+                (None, None)
+            } else {
+                (
+                    Some(uniform_location(gl, program, "u_source_scale")?),
+                    Some(uniform_location(gl, program, "u_layer_multiply")?),
+                )
+            };
             Ok((
                 uniform_location(gl, program, "u_resolution")?,
-                uniform_location(gl, program, "u_source_scale")?,
+                source_scale,
                 uniform_location(gl, program, "u_layer_x")?,
                 uniform_location(gl, program, "u_layer_y")?,
-                uniform_location(gl, program, "u_layer_multiply")?,
+                layer_multiply,
                 layer_add,
                 layer_fx,
                 repeat_rect,
@@ -340,19 +431,23 @@ impl VariantProgram {
     }
 
     fn apply_layer_color(&mut self, gl: &glow::Context, color: LayerColor) -> bool {
-        if self.applied_layer_color == Some(color) {
+        // An untinted program has no layer color: it draws only under the
+        // identity.
+        if self.layer_multiply.is_none() || self.applied_layer_color == Some(color) {
             return false;
         }
         let multiply = color.multiply_color();
         let add = color.add_color();
         unsafe {
-            gl.uniform_4_f32(
-                Some(&self.layer_multiply),
-                multiply.r,
-                multiply.g,
-                multiply.b,
-                multiply.a,
-            );
+            if let Some(location) = &self.layer_multiply {
+                gl.uniform_4_f32(
+                    Some(location),
+                    multiply.r,
+                    multiply.g,
+                    multiply.b,
+                    multiply.a,
+                );
+            }
             if let Some(location) = &self.layer_add {
                 gl.uniform_3_f32(Some(location), add.r, add.g, add.b);
             }
@@ -385,10 +480,13 @@ impl VariantProgram {
     }
 
     fn apply_source_scale(&mut self, gl: &glow::Context, scale: SourceScale) -> bool {
+        let Some(location) = &self.source_scale else {
+            return false;
+        };
         if self.applied_source_scale == Some(scale) {
             return false;
         }
-        unsafe { gl.uniform_2_f32(Some(&self.source_scale), scale.rgb, scale.alpha) };
+        unsafe { gl.uniform_2_f32(Some(location), scale.rgb, scale.alpha) };
         self.applied_source_scale = Some(scale);
         true
     }
@@ -468,3 +566,6 @@ fn uniform_location(
             .ok_or_else(|| anyhow::anyhow!("shader uniform {name} was not found"))
     }
 }
+
+#[cfg(test)]
+mod tests;

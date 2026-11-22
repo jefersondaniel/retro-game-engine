@@ -352,6 +352,145 @@ fn transparent_texels_leave_the_destination_unchanged_in_every_blend_mode() {
     }
 }
 
+fn program_commands(plan: &SubmissionPlan<'_>) -> Vec<ShaderVariant> {
+    plan.state_commands()
+        .iter()
+        .filter_map(|command| match command {
+            StateCommand::Program(variant) => Some(*variant),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn untinted_batches_take_the_untinted_program_only_with_a_source_scale_of_one() {
+    let untinted = ShaderVariant::default().with_untinted(true);
+    let cases = [
+        (BlendMode::None, untinted),
+        (BlendMode::Alpha, untinted),
+        (BlendMode::Add, untinted),
+        (BlendMode::Subtract, untinted),
+        (BlendMode::Multiply, untinted),
+        // All of the source over none of the destination: a scale of one.
+        (
+            BlendMode::alpha_src_dst(1.0, 0.0).expect("weights"),
+            untinted,
+        ),
+        (BlendMode::alpha_src_dst_u8(255, 0), untinted),
+        (
+            BlendMode::alpha_src_dst_u8(255, 128),
+            ShaderVariant::default(),
+        ),
+        (
+            BlendMode::alpha_src_dst_u8(128, 0),
+            ShaderVariant::default(),
+        ),
+        (
+            BlendMode::alpha_src_dst_u8(128, 128),
+            ShaderVariant::default(),
+        ),
+        (
+            BlendMode::alpha_src_dst_u8(0, 255),
+            ShaderVariant::default(),
+        ),
+        (
+            BlendMode::alpha_src_dst(1.0, 1.0 / 256.0).expect("weights"),
+            ShaderVariant::default(),
+        ),
+    ];
+    for (blend, expected) in cases {
+        let state = RenderPrimitiveState {
+            blend,
+            ..RenderPrimitiveState::default()
+        };
+        let frame = frame_for(vec![
+            quad(1, 0.0, state, TextureWrap::ClampToEdge),
+            quad(1, 2.0, state, TextureWrap::ClampToEdge),
+        ]);
+        assert!(frame.batches()[0].key.shader.untinted, "{blend:?}");
+        let mut scratch = SubmissionScratch::default();
+        let plan = plan(target(), &frame, &mut scratch);
+        assert_eq!(program_commands(&plan), [expected], "{blend:?}");
+        assert_eq!(plan.draw_commands().len(), 1, "{blend:?}");
+    }
+}
+
+#[test]
+fn a_layer_color_other_than_the_identity_takes_a_batch_off_the_untinted_program() {
+    let mut frame = frame_for(vec![quad(
+        1,
+        0.0,
+        RenderPrimitiveState::default(),
+        TextureWrap::ClampToEdge,
+    )]);
+    let untinted = ShaderVariant::default().with_untinted(true);
+    let cases = [
+        (engine_core::LayerColor::identity(), untinted),
+        (engine_core::LayerColor::opacity(1.0), untinted),
+        (
+            engine_core::LayerColor::opacity(0.5),
+            ShaderVariant::default(),
+        ),
+        (
+            engine_core::LayerColor::tint(Color::rgba(1.0, 1.0, 0.99, 1.0)),
+            ShaderVariant::default(),
+        ),
+        (
+            engine_core::LayerColor::identity().add(Color::rgb(0.1, 0.0, 0.0)),
+            ShaderVariant::new(false, true),
+        ),
+        (
+            engine_core::LayerColor::identity().desaturate(0.5),
+            ShaderVariant::new(false, true),
+        ),
+        (
+            engine_core::LayerColor::identity().with_invert(),
+            ShaderVariant::new(false, true),
+        ),
+    ];
+    for (color, expected) in cases {
+        frame.batches[0].color = color;
+        let mut scratch = SubmissionScratch::default();
+        let plan = plan(target(), &frame, &mut scratch);
+        assert_eq!(program_commands(&plan), [expected], "{color:?}");
+    }
+}
+
+#[test]
+fn untinted_and_tinted_batches_in_turn_switch_programs_between_draws() {
+    let tinted = |id, x| RenderQuad {
+        color_mod: Color::rgba(1.0, 0.5, 0.5, 1.0),
+        ..quad(
+            id,
+            x,
+            RenderPrimitiveState::default(),
+            TextureWrap::ClampToEdge,
+        )
+    };
+    let white = |id, x| {
+        quad(
+            id,
+            x,
+            RenderPrimitiveState::default(),
+            TextureWrap::ClampToEdge,
+        )
+    };
+    let frame = frame_for(vec![
+        white(1, 0.0),
+        tinted(2, 2.0),
+        white(3, 4.0),
+        white(3, 6.0),
+    ]);
+    let mut scratch = SubmissionScratch::default();
+    let plan = plan(target(), &frame, &mut scratch);
+    let untinted = ShaderVariant::default().with_untinted(true);
+    assert_eq!(plan.draw_commands().len(), 3);
+    assert_eq!(
+        program_commands(&plan),
+        [untinted, ShaderVariant::default(), untinted]
+    );
+}
+
 #[test]
 fn repeat_selects_its_program_and_state_transitions_are_minimized() {
     let frame = frame_for_primitives(vec![
@@ -379,7 +518,10 @@ fn repeat_selects_its_program_and_state_transitions_are_minimized() {
         })
         .collect::<Vec<_>>();
 
-    assert_eq!(program_commands, vec![ShaderVariant::new(true, false)]);
+    assert_eq!(
+        program_commands,
+        vec![ShaderVariant::new(true, false).with_untinted(true)]
+    );
     assert_eq!(
         plan.draw_commands().len(),
         1,
@@ -439,10 +581,10 @@ fn repeat_programs_get_the_part_of_their_texture_a_repeat_covers_and_its_axes() 
     assert_eq!(
         commands,
         [
-            StateCommand::Program(ShaderVariant::new(true, false)),
+            StateCommand::Program(ShaderVariant::new(true, false).with_untinted(true)),
             repeat(bordered, across),
-            StateCommand::Program(ShaderVariant::new(false, false)),
-            StateCommand::Program(ShaderVariant::new(true, false)),
+            StateCommand::Program(ShaderVariant::new(false, false).with_untinted(true)),
+            StateCommand::Program(ShaderVariant::new(true, false).with_untinted(true)),
             repeat(UvRect::WHOLE, MeshWrap::REPEAT),
             repeat(UvRect::WHOLE, across),
         ]

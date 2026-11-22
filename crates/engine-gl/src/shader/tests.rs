@@ -6,6 +6,64 @@ const DIALECTS: [ShaderDialect; 3] = [
     ShaderDialect::Glsl150Core,
 ];
 
+/// The lines of `source` a GLSL compiler compiles: `#ifdef`, `#ifndef`,
+/// `#else` and `#endif` resolved against the source's own `#define`s, so a
+/// test can say what a program holds rather than what its text mentions.
+/// Macros the compiler defines itself (`GL_FRAGMENT_PRECISION_HIGH`) count as
+/// undefined.
+fn compiled_lines(source: &str) -> String {
+    let mut defined = Vec::new();
+    // Whether each open conditional's current branch is compiled.
+    let mut branches: Vec<bool> = Vec::new();
+    let mut compiled = String::new();
+    for line in source.lines() {
+        let trimmed = line.trim();
+        let enclosing = branches.iter().all(|&active| active);
+        let mut words = trimmed.split_whitespace();
+        match words.next() {
+            Some("#ifdef") => branches.push(defined.contains(&words.next().unwrap())),
+            Some("#ifndef") => branches.push(!defined.contains(&words.next().unwrap())),
+            Some("#else") => {
+                let branch = branches.last_mut().expect("#else inside a conditional");
+                *branch = !*branch;
+            }
+            Some("#endif") => {
+                branches.pop().expect("#endif closes a conditional");
+            }
+            Some("#if" | "#elif") => panic!("unexpected conditional: {line}"),
+            Some("#define") if enclosing => {
+                defined.push(words.next().unwrap());
+                compiled.push_str(line);
+                compiled.push('\n');
+            }
+            _ if enclosing => {
+                compiled.push_str(line);
+                compiled.push('\n');
+            }
+            _ => {}
+        }
+    }
+    assert!(branches.is_empty(), "unclosed conditional");
+    compiled
+}
+
+fn without_comments(lines: Vec<&str>) -> Vec<&str> {
+    lines
+        .into_iter()
+        .filter(|line| !line.trim_start().starts_with("//"))
+        .collect()
+}
+
+/// The compiled lines of `main` from its start up to, not including, the
+/// first line for which `ends` holds.
+fn main_until(compiled: &str, ends: impl Fn(&str) -> bool) -> Vec<&str> {
+    compiled
+        .lines()
+        .skip_while(|line| !line.starts_with("void main()"))
+        .take_while(|line| !ends(line))
+        .collect()
+}
+
 #[test]
 fn shader_contract_names_match_baseline_layout() {
     let layout_names = crate::STANDARD_VERTEX_LAYOUT
@@ -42,7 +100,11 @@ fn the_layer_color_is_applied_in_the_vertex_shader() {
     for dialect in DIALECTS {
         for variant in ShaderVariant::ALL {
             let source = shader_source(dialect, variant);
-            assert!(source.vertex.contains("a_color * u_layer_multiply"));
+            assert_eq!(
+                compiled_lines(&source.vertex).contains("a_color * u_layer_multiply"),
+                !variant.untinted,
+                "{variant:?}"
+            );
             assert!(!source.fragment.contains("u_layer_"), "{variant:?}");
             // Plain programs must not declare a uniform they have no use for:
             // hosts ask for its location only where it can exist.
@@ -72,7 +134,10 @@ fn every_source_declares_every_contract_name() {
             }
             assert!(source.vertex.contains("u_resolution"));
             assert!(source.fragment.contains("u_texture"));
-            assert!(source.fragment.contains("u_source_scale"));
+            assert_eq!(
+                compiled_lines(&source.fragment).contains("u_source_scale"),
+                !variant.untinted
+            );
             assert_eq!(source.fragment.contains("#define PALETTE"), variant.palette);
         }
     }
@@ -158,11 +223,11 @@ fn premultiplied_variants_read_texels_without_multiplying_them_again() {
         }
     }
     // Every straight, non-palette program has a premultiplied twin, seam
-    // ones included. What they draw is checked on a GPU: the host
-    // conformance fixture compares premultiplied images with straight ones
-    // under tints and layer colors whose alpha is below, at and above 1,
-    // with and without color effects (`scripts/tests/libretro_frontend.py`).
-    assert_eq!(premultiplied, DIALECTS.len() * 6);
+    // and untinted ones included. What they draw is checked on a GPU: the
+    // host conformance fixture compares premultiplied images with straight
+    // ones under tints and layer colors whose alpha is below, at and above
+    // 1, with and without color effects (`scripts/tests/libretro_frontend.py`).
+    assert_eq!(premultiplied, DIALECTS.len() * 9);
 }
 
 #[test]
@@ -191,7 +256,92 @@ fn only_seam_variants_hold_the_seam_code() {
         .filter(|variant| variant.seams)
         .count();
     assert_eq!(
-        seams, 4,
-        "straight and premultiplied, with and without effects"
+        seams, 6,
+        "straight and premultiplied, with and without effects, and untinted"
     );
+}
+
+#[test]
+fn every_general_program_without_effects_has_an_untinted_twin() {
+    let (general, untinted): (Vec<_>, Vec<_>) = ShaderVariant::ALL
+        .into_iter()
+        .partition(|variant| !variant.untinted);
+    assert_eq!(general.len(), ShaderVariant::GENERAL_COUNT);
+    assert!(ShaderVariant::ALL[..ShaderVariant::GENERAL_COUNT]
+        .iter()
+        .all(|variant| variant.compiles_at_startup()));
+    assert!(ShaderVariant::ALL[ShaderVariant::GENERAL_COUNT..]
+        .iter()
+        .all(|variant| !variant.compiles_at_startup()));
+    for variant in &untinted {
+        assert!(!variant.color_effects, "{variant:?}");
+        assert!(
+            general.contains(&variant.with_untinted(false)),
+            "{variant:?}"
+        );
+    }
+    let without_effects = general
+        .iter()
+        .filter(|variant| !variant.color_effects)
+        .count();
+    assert_eq!(untinted.len(), without_effects);
+}
+
+#[test]
+fn untinted_programs_skip_the_tint_math_and_have_no_color_varying() {
+    for dialect in DIALECTS {
+        for variant in ShaderVariant::ALL.into_iter().filter(|v| v.untinted) {
+            let source = shader_source(dialect, variant);
+            let vertex = compiled_lines(&source.vertex);
+            let fragment = compiled_lines(&source.fragment);
+            for name in ["v_color", "u_source_scale"] {
+                assert!(!fragment.contains(name), "{dialect:?} {variant:?} {name}");
+            }
+            for name in ["v_color", "u_layer_multiply"] {
+                assert!(!vertex.contains(name), "{dialect:?} {variant:?} {name}");
+            }
+            // The vertex layout stays: the attribute is declared, unused.
+            assert!(vertex.contains("ATTRIBUTE vec4 a_color;"));
+            let output = if variant.premultiplied {
+                "FRAG_COLOR = vec4(clamp(sampled.rgb, 0.0, sampled.a), sampled.a);"
+            } else {
+                "FRAG_COLOR = vec4(sampled.rgb * sampled.a, sampled.a);"
+            };
+            assert!(fragment.contains(output), "{dialect:?} {variant:?}");
+            assert_eq!(fragment.matches("FRAG_COLOR =").count(), 1);
+        }
+    }
+}
+
+#[test]
+fn untinted_programs_read_the_texture_as_their_general_twins_do() {
+    for dialect in DIALECTS {
+        for variant in ShaderVariant::ALL.into_iter().filter(|v| v.untinted) {
+            let untinted = compiled_lines(&shader_source(dialect, variant).fragment);
+            let general =
+                compiled_lines(&shader_source(dialect, variant.with_untinted(false)).fragment);
+            // Everything up to the tint: the coordinate, every sample, and
+            // the palette lookup.
+            let reads = main_until(&untinted, |line| line.contains("FRAG_COLOR ="));
+            let general_reads = main_until(&general, |line| line.contains("v_color"));
+            assert_eq!(
+                without_comments(reads),
+                without_comments(general_reads),
+                "{dialect:?} {variant:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn general_programs_keep_the_tint_math() {
+    for dialect in DIALECTS {
+        for variant in ShaderVariant::ALL.into_iter().filter(|v| !v.untinted) {
+            let source = shader_source(dialect, variant);
+            let fragment = compiled_lines(&source.fragment);
+            assert!(fragment.contains("u_source_scale"), "{variant:?}");
+            assert!(fragment.contains("v_color"), "{variant:?}");
+            assert!(compiled_lines(&source.vertex).contains("v_color = a_color * u_layer_multiply"));
+        }
+    }
 }

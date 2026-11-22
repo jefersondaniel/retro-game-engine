@@ -73,7 +73,7 @@ that hold the full history.
 | [0029](0029-releases-and-docs-deploys.md) | Releases with release-please, and docs deployed per release | Accepted |
 | [0030](0030-gpu-palettes-atlases-and-large-images.md) | Indexed images draw with a GPU palette lookup, from atlases or tiles | Superseded by 0042 (who sets the resident budget only) and 0043 (image placement) |
 | [0031](0031-android-api-22-and-opensl-es.md) | Android apps run from API 22, with OpenSL ES audio | Superseded by 0038 (dependency set only) |
-| [0032](0032-premultiplied-blending-and-color-transforms.md) | Premultiplied blending and palette-style color transforms | Accepted |
+| [0032](0032-premultiplied-blending-and-color-transforms.md) | Premultiplied blending and palette-style color transforms | Accepted; amended by 0086 (untinted shader programs) |
 | [0033](0033-texture-prewarm.md) | Texture prewarm requests within the upload budget | Accepted |
 | [0034](0034-loop-regions-in-frames-on-every-sound.md) | Direct-call audio: loop regions in frames, group volume, and unlock queueing | Accepted |
 | [0035](0035-audio-formats-streaming-and-pcm-streams.md) | Audio formats, resident budget, streaming, and game-fed PCM streams | Accepted |
@@ -127,4 +127,5 @@ that hold the full history.
 | [0083](0083-games-reserve-their-webassembly-memory-at-startup.md) | A game can reserve its WebAssembly memory at startup | Accepted |
 | [0084](0084-the-web-host-lets-the-compositor-scale-a-logical-frame.md) | The web host lets the compositor scale a frame made at the logical size | Accepted |
 | [0085](0085-the-web-host-asks-the-browser-each-frame-only-what-no-event-says.md) | The web host asks the browser each frame only what no event says | Accepted |
+| [0086](0086-untinted-shader-programs.md) | Batches with no tint draw with untinted shader programs | Accepted |
 | [0088](0088-the-web-host-fences-only-submissions-a-placement-may-need.md) | The web host fences only the submissions a placement may need | Accepted |

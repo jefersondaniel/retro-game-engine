@@ -399,6 +399,10 @@ fn moving_a_layer_only_changes_its_batches_transform() {
     );
 }
 
+/// What white sprites with no color transform draw with while their layer's
+/// color leaves them unchanged.
+const UNTINTED: ShaderVariant = ShaderVariant::new(false, false).with_untinted(true);
+
 #[test]
 fn recoloring_a_layer_only_changes_its_batches_color() {
     let mut host = Host::new();
@@ -409,6 +413,7 @@ fn recoloring_a_layer_only_changes_its_batches_color() {
         first.colors,
         [LayerColor::identity(), LayerColor::identity()]
     );
+    assert_eq!(first.program_commands, [UNTINTED]);
 
     let dark = LayerColor::fade_to(Color::BLACK, 0.5);
     host.renderer.set_layer_color(world, dark).expect("color");
@@ -420,9 +425,46 @@ fn recoloring_a_layer_only_changes_its_batches_color() {
     assert_eq!(faded.color_commands, [LayerColor::identity(), dark]);
     assert_eq!(
         faded.program_commands,
-        [ShaderVariant::default()],
-        "a multiply needs no per-pixel math"
+        [UNTINTED, ShaderVariant::default()],
+        "a multiply takes the faded layer's batches off the untinted program, \
+         and needs no color effects"
     );
+
+    // Back to the identity, from the kept batches.
+    host.renderer
+        .set_layer_color(world, LayerColor::identity())
+        .expect("color");
+    let restored = host.frame();
+    assert_eq!(restored.stats.layers_rebuilt, 0);
+    assert!(restored.replaced.is_empty());
+    assert_eq!(restored.program_commands, [UNTINTED]);
+}
+
+#[test]
+fn every_frame_of_a_fade_draws_tinted_and_its_end_untinted_again() {
+    let mut host = Host::new();
+    let (world, _) = host.layer_with_sprites(0, 3);
+    host.frame();
+    for step in 1..=4 {
+        let alpha = 1.0 - step as f32 / 4.0;
+        host.renderer
+            .set_layer_color(world, LayerColor::opacity(alpha))
+            .expect("color");
+        let frame = host.frame();
+        assert_eq!(frame.stats.layers_rebuilt, 0, "step {step}");
+        assert_eq!(
+            frame.program_commands,
+            [ShaderVariant::default()],
+            "step {step}"
+        );
+    }
+    // Faded back in: an opacity of exactly one is the identity.
+    host.renderer
+        .set_layer_color(world, LayerColor::opacity(1.0))
+        .expect("color");
+    let faded_in = host.frame();
+    assert_eq!(faded_in.stats.layers_rebuilt, 0);
+    assert_eq!(faded_in.program_commands, [UNTINTED]);
 }
 
 #[test]
@@ -440,7 +482,7 @@ fn a_layer_color_that_adds_draws_with_the_effects_program() {
     assert!(faded.replaced.is_empty());
     assert_eq!(
         faded.program_commands,
-        [ShaderVariant::default(), ShaderVariant::new(false, true)]
+        [UNTINTED, ShaderVariant::new(false, true)]
     );
 
     // And back, from the cached batches.
@@ -448,7 +490,7 @@ fn a_layer_color_that_adds_draws_with_the_effects_program() {
         .set_layer_color(world, LayerColor::identity())
         .expect("color");
     let restored = host.frame();
-    assert_eq!(restored.program_commands, [ShaderVariant::default()]);
+    assert_eq!(restored.program_commands, [UNTINTED]);
 }
 
 #[test]
@@ -883,6 +925,27 @@ fn prewarm_geometry_takes_a_slot_only_while_requested() {
     assert_eq!(done.released, [slot]);
     assert!(done.replaced.is_empty());
     assert_eq!(done.stats.batches, 1);
+}
+
+#[test]
+fn prewarm_batches_keep_the_general_program() {
+    let mut host = Host::new();
+    host.layer_with_sprites(0, 1);
+    let image = host
+        .renderer
+        .create_image(ImageData::rgba8(2, 2, vec![255; 16]).expect("image"))
+        .expect("image");
+    host.frame();
+
+    // White, flat and untransformed like the sprite, but it draws nothing,
+    // so it costs no untinted compile and no switch of its own.
+    host.renderer.prewarm(&SpriteSource::Image(image));
+    let warming = host.frame();
+    assert_eq!(warming.stats.batches, 2);
+    assert_eq!(
+        warming.program_commands,
+        [UNTINTED, ShaderVariant::default()]
+    );
 }
 
 /// Whether a batch still holds its texture's CPU pixels.
