@@ -39,7 +39,7 @@ exclude = [
 [workspace.package]
 edition = "2021"
 license = "MIT OR Apache-2.0"
-version = "0.4.0"
+version = "0.5.0"
 
 [workspace.dependencies]
 ab_glyph_rasterizer = { version = "0.1.10", default-features = false, features = ["std"] }
