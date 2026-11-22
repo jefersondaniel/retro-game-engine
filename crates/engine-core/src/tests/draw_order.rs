@@ -9,7 +9,7 @@ use std::collections::HashMap;
 
 use super::bitmap_font_rendering::tiny_bitmap_font;
 use super::*;
-use crate::host::{begin_render_frame, RenderRun, RendererOutputContext};
+use crate::host::{RenderRun, RendererOutputContext};
 use crate::renderer::{RunKey, RunStamp};
 
 fn context(renderer: &Renderer) -> RendererOutputContext {
@@ -21,10 +21,8 @@ fn context(renderer: &Renderer) -> RendererOutputContext {
 }
 
 fn stamps(renderer: &mut Renderer) -> Vec<RenderRun> {
-    let mut runs = Vec::new();
     let context = context(renderer);
-    begin_render_frame(renderer, context, &mut runs);
-    runs
+    begin_frame_runs(renderer, context)
 }
 
 /// The items in draw order, across runs.

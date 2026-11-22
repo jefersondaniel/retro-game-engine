@@ -40,6 +40,24 @@ struct TestGame {
     frames: u64,
 }
 
+thread_local! {
+    static RUN_LIST: RefCell<host::RunList> = RefCell::new(host::RunList::new());
+}
+
+/// Start a frame and list its runs as hosts do, into one run list kept from
+/// frame to frame: it is updated in place whenever this renderer filled it
+/// last, which `Renderer::list_runs` checks against a whole fill in tests.
+pub(crate) fn begin_frame_runs(
+    renderer: &mut Renderer,
+    context: host::RendererOutputContext,
+) -> Vec<host::RenderRun> {
+    RUN_LIST.with(|list| {
+        let mut list = list.borrow_mut();
+        host::begin_render_frame(renderer, context, &mut list);
+        list.runs().to_vec()
+    })
+}
+
 pub(crate) fn kenney_ttf() -> TtfFontData {
     TtfFontData::from_bytes(include_bytes!(
         "../../../examples/assets/kenney-fonts/Fonts/Kenney Pixel.ttf"

@@ -377,7 +377,7 @@ impl Renderer {
                 kind,
                 slot,
             });
-            state.changes.content_changed();
+            state.changes.content_changed(&mut self.runs.changed_layers);
         }
         self.draw_order.mark_dirty();
     }
@@ -395,7 +395,7 @@ impl Renderer {
     fn item_left_its_place(&mut self, layer: LayerId) {
         if let Some(state) = self.layers.get_mut(&layer) {
             state.order.mark_stale();
-            state.changes.content_changed();
+            state.changes.content_changed(&mut self.runs.changed_layers);
         }
         self.draw_order.mark_dirty();
     }

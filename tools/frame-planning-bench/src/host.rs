@@ -15,7 +15,7 @@
 use std::time::Instant;
 
 use anyhow::{Context, Result};
-use engine_core::host::{self, RenderRun, RendererOutputContext};
+use engine_core::host::{self, RendererOutputContext, RunList};
 use engine_core::planning_probe::{self, ProbeTotals};
 use engine_core::{GpuCompletion, GpuSubmission, RenderStats, Renderer, UVec2};
 use engine_gl::{
@@ -127,7 +127,7 @@ const GPU_CONTEXT: u64 = 1;
 pub struct PlanningHost {
     physical_output_size: UVec2,
     batch_planner: BatchPlanner,
-    runs: Vec<RenderRun>,
+    runs: RunList,
     layer_cache: LayerRunCache,
     submission_planner: SubmissionPlanner,
     submission_scratch: SubmissionScratch,
@@ -147,7 +147,7 @@ impl PlanningHost {
         Ok(Self {
             physical_output_size,
             batch_planner: BatchPlanner::new(GlCapabilities::webgl1(GlLimits::baseline_2d()))?,
-            runs: Vec::new(),
+            runs: RunList::new(),
             layer_cache: LayerRunCache::new(),
             submission_planner: SubmissionPlanner::new(),
             submission_scratch: SubmissionScratch::new(),
@@ -266,7 +266,7 @@ impl PlanningHost {
         clock.lap(Stage::Commit, sample);
 
         Ok(FrameShape {
-            runs: self.runs.len(),
+            runs: self.runs.runs().len(),
             batches: batch_stats.batches,
             draw_commands: submission_stats.draw_commands,
             state_commands: submission_stats.state_commands,

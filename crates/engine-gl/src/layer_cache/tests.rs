@@ -3,7 +3,7 @@
 
 use std::collections::HashMap;
 
-use engine_core::host::{begin_render_frame, RenderRun, RendererOutputContext, RuntimeBuilder};
+use engine_core::host::{begin_render_frame, RendererOutputContext, RunList, RuntimeBuilder};
 use engine_core::{uvec2, vec2};
 use engine_core::{
     Color, ImageData, ItemId, LayerColor, LayerConfig, LayerId, MeshGeometry, MeshInit, MeshSource,
@@ -23,7 +23,7 @@ struct Host {
     renderer: Renderer,
     planner: BatchPlanner,
     cache: LayerRunCache,
-    runs: Vec<RenderRun>,
+    runs: RunList,
     residency: TextureResidency,
     texture_scratch: TextureResidencyScratch,
     submission_scratch: SubmissionScratch,
@@ -119,7 +119,7 @@ impl Host {
             planner: BatchPlanner::new(GlCapabilities::webgl1(GlLimits::baseline_2d()))
                 .expect("planner"),
             cache: LayerRunCache::new(),
-            runs: Vec::new(),
+            runs: RunList::new(),
             residency: TextureResidency::new(),
             texture_scratch: TextureResidencyScratch::new(),
             submission_scratch: SubmissionScratch::new(),

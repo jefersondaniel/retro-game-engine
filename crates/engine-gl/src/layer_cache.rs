@@ -25,7 +25,7 @@
 
 use std::ops::Range;
 
-use engine_core::host::{PrimitiveSink, RenderRun, RunExtraction, RunKey, RunStamp};
+use engine_core::host::{PrimitiveSink, RenderRun, RunExtraction, RunKey, RunList, RunStamp};
 use engine_core::planning_probe::{measure, ProbePart};
 use engine_core::{LayerColor, RenderPrimitive};
 
@@ -172,12 +172,12 @@ impl LayerRunCache {
     /// change. The returned frame stays valid until the next call.
     pub fn build_frame(
         &mut self,
-        runs: &[RenderRun],
+        runs: &RunList,
         source: &mut impl RunSource,
         planner: &BatchPlanner,
         residency: &TextureResidency,
     ) -> anyhow::Result<&BatchFrame> {
-        if let Err(error) = self.build_frame_inner(runs, source, planner, residency) {
+        if let Err(error) = self.build_frame_inner(runs.runs(), source, planner, residency) {
             self.forget();
             return Err(error);
         }

@@ -167,12 +167,12 @@ fn edits_that_change_nothing_keep_the_layer_cached_and_stale_items_fail() -> Res
     let mut renderer = test_renderer(RendererConfig::default())?;
     let mesh = mesh_on_white_image(&mut renderer)?;
     let context = output_context(&renderer);
-    let mut runs = Vec::new();
+    let mut runs = crate::host::RunList::new();
     crate::host::begin_render_frame(&mut renderer, context, &mut runs);
-    let before = runs[0].stamp;
+    let before = runs.runs()[0].stamp;
     renderer.update_mesh_vertices(mesh, |_| {})?;
     crate::host::begin_render_frame(&mut renderer, context, &mut runs);
-    assert_eq!(runs[0].stamp, before);
+    assert_eq!(runs.runs()[0].stamp, before);
 
     renderer.destroy_item(mesh)?;
     let mut called = false;

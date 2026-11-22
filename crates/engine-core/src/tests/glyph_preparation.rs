@@ -6,7 +6,7 @@
 //! nothing else changes.
 
 use super::*;
-use crate::host::{begin_render_frame, extract_run_into, RendererOutputContext};
+use crate::host::{extract_run_into, RendererOutputContext};
 
 fn context(renderer: &Renderer) -> RendererOutputContext {
     RendererOutputContext::from_projection_fit(
@@ -19,8 +19,7 @@ fn context(renderer: &Renderer) -> RendererOutputContext {
 /// One host frame: begin, then extract every run. Returns how many primitives.
 fn frame(renderer: &mut Renderer) -> usize {
     let context = context(renderer);
-    let mut runs = Vec::new();
-    begin_render_frame(renderer, context, &mut runs);
+    let runs = begin_frame_runs(renderer, context);
     let mut primitives = Vec::new();
     for index in 0..runs.len() {
         extract_run_into(renderer, index, context, &mut primitives);
@@ -154,8 +153,7 @@ fn a_new_output_scale_prepares_every_layer_again() -> Result<()> {
     let larger = RendererOutputContext::from_projection_fit(
         renderer.viewport().fit_to_physical_output(size * 3),
     );
-    let mut runs = Vec::new();
-    begin_render_frame(&mut renderer, larger, &mut runs);
+    begin_frame_runs(&mut renderer, larger);
     assert!(renderer.prepared_glyphs_for_tests(layer));
     Ok(())
 }

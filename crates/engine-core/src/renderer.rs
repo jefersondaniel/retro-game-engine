@@ -17,6 +17,7 @@ use mesh::Mesh;
 mod atlas;
 mod atlas_admission;
 pub(crate) mod atlas_pages;
+mod changed_layers;
 mod color;
 mod draw_order;
 mod draw_state;
@@ -34,6 +35,7 @@ mod palette_text;
 mod pending_work;
 mod primitives;
 mod resources;
+mod run_list;
 mod source_uses;
 mod sprite;
 mod sprite_sheet;
@@ -65,6 +67,7 @@ pub use primitives::{
     PrimitiveSink, QuadDraw, RenderMesh, RenderPrimitive, RenderQuad, RenderSprite, RenderTexture,
     RenderVertex, TextureFilter, UvRect, PALETTE_PAGE_SIZE,
 };
+pub use run_list::RunList;
 use sprite::Sprite;
 pub use sprite::{SpriteInit, SpriteMutation, SpriteSource};
 pub use sprite_sheet::{SpriteRegion, SpriteRegionRect, SpriteSheet};
@@ -440,7 +443,7 @@ impl Renderer {
                 color: LayerColor::identity(),
                 clip: None,
                 visible: true,
-                changes: layer_runs::LayerChanges::default(),
+                changes: layer_runs::LayerChanges::new(id),
                 order: draw_order::LayerOrder::default(),
             },
         );
@@ -456,7 +459,9 @@ impl Renderer {
         })?;
         if layer_state.transform != transform {
             layer_state.transform = transform;
-            layer_state.changes.transform_moved();
+            layer_state
+                .changes
+                .transform_moved(&mut self.runs.changed_layers);
         }
         Ok(())
     }
@@ -471,7 +476,12 @@ impl Renderer {
             kind: HandleKind::Layer,
             id: layer.raw(),
         })?;
-        layer_state.color = color;
+        if layer_state.color != color {
+            layer_state.color = color;
+            layer_state
+                .changes
+                .color_changed(&mut self.runs.changed_layers);
+        }
         Ok(())
     }
 
@@ -483,7 +493,9 @@ impl Renderer {
         })?;
         if layer_state.clip != Some(clip) {
             layer_state.clip = Some(clip);
-            layer_state.changes.content_changed();
+            layer_state
+                .changes
+                .content_changed(&mut self.runs.changed_layers);
         }
         Ok(())
     }
@@ -498,7 +510,9 @@ impl Renderer {
         })?;
         if layer_state.visible != visible {
             layer_state.visible = visible;
-            layer_state.changes.content_changed();
+            layer_state
+                .changes
+                .content_changed(&mut self.runs.changed_layers);
         }
         Ok(())
     }
@@ -511,7 +525,9 @@ impl Renderer {
         })?;
         if layer_state.clip.is_some() {
             layer_state.clip = None;
-            layer_state.changes.content_changed();
+            layer_state
+                .changes
+                .content_changed(&mut self.runs.changed_layers);
         }
         Ok(())
     }
