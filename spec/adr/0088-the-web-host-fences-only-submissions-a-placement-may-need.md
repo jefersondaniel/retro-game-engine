@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-11-22
+- Amends: [0071](0071-no-writes-into-textures-the-gpu-may-be-reading.md) (on the web, a fence no longer follows every submission)
 
 ## Context
 

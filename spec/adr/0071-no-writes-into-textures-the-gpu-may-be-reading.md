@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-11-11
+- Amended by: [0088](0088-the-web-host-fences-only-submissions-a-placement-may-need.md) (the web host fences only the submissions after which texels were placed, a context's first, and one in sixteen otherwise)
 
 ## Context
 
