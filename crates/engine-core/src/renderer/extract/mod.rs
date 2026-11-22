@@ -8,9 +8,11 @@
 mod cull;
 mod prewarm;
 mod primitives;
+mod source_textures;
 mod state;
 
-pub(super) use cull::{layer_cull_area, layer_view, Cull, CullArea};
+pub(super) use cull::{layer_cull_area, layer_view, Cull, CullArea, CullingSink};
+pub(super) use source_textures::SourceTextures;
 
 pub(super) use prewarm::{
     append_prewarm_primitives, mesh_prewarm, prewarm_key, upload_key, MeshPrewarm,

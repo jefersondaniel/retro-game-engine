@@ -45,18 +45,21 @@
 //! `RunKey`, and an empty host cache just extracts every run again.
 
 use std::collections::HashSet;
+use std::hash::BuildHasherDefault;
 
+use crate::planning_probe::{measure, ProbePart};
 use crate::text::TextSnap;
 use crate::Transform2D;
 
 use super::extract::{
     append_prewarm_primitives, extract_item, extraction_transform, layer_cull_area, layer_view,
-    prepare_text_for_rendering, Cull, CullArea, LayerSpace,
+    prepare_text_for_rendering, Cull, CullArea, CullingSink, LayerSpace, SourceTextures,
 };
+use super::item_store::IdHasher;
 use super::output_scale::QuantizedOutputScale;
 use super::{
-    ItemClip, LayerClip, LayerColor, LayerId, OrderedItemKind, RenderPrimitive, RenderTexture,
-    Renderer, RendererOutputContext,
+    ItemClip, LayerClip, LayerColor, LayerId, OrderedItemKind, PrimitiveSink, RenderPrimitive,
+    RenderTexture, Renderer, RendererOutputContext,
 };
 
 /// Identifies a run across frames: its layer, and which of the layer's runs
@@ -131,7 +134,7 @@ pub(super) struct LayerChanges {
     /// it.
     cull_area: Option<CullArea>,
     /// What the last extraction's primitives refer to.
-    uses: HashSet<Dependency>,
+    uses: UseRecorder,
     /// What this layer's text glyphs were last completely prepared for. While
     /// it matches, preparing them again would find them all in the cache.
     glyphs_prepared: Option<GlyphStamp>,
@@ -254,7 +257,7 @@ impl Renderer {
     /// rebuild the layers whose last extraction used it.
     pub(super) fn dependency_changed(&mut self, dependency: Dependency) {
         for layer in self.layers.values_mut() {
-            if layer.changes.uses.contains(&dependency) {
+            if layer.changes.uses.uses.contains(&dependency) {
                 layer.changes.content_changed();
             }
         }
@@ -344,7 +347,7 @@ impl Renderer {
         &mut self,
         index: usize,
         output_context: RendererOutputContext,
-        primitives: &mut Vec<RenderPrimitive>,
+        sink: &mut dyn PrimitiveSink,
     ) -> RunExtraction {
         let nothing = RunExtraction {
             transform: Transform2D::identity(),
@@ -357,7 +360,7 @@ impl Renderer {
         else {
             return nothing;
         };
-        let baked = self.layer_needs_baking(span.layer);
+        let baked = measure(ProbePart::LayerScan, || self.layer_needs_baking(span.layer));
         let viewport = self.viewport.size;
         let (space, cull) = if baked {
             (LayerSpace::Baked, Cull::screen(viewport))
@@ -374,21 +377,28 @@ impl Renderer {
             }
         }
         let mut culled_items = 0;
-        let items = self
-            .layers
-            .get_mut(&span.layer)
-            .map_or_else(Vec::new, |layer| layer.order.take_items());
-        let first_primitive = primitives.len();
+        let (items, mut uses) =
+            self.layers
+                .get_mut(&span.layer)
+                .map_or_else(Default::default, |layer| {
+                    (
+                        layer.order.take_items(),
+                        std::mem::take(&mut layer.changes.uses),
+                    )
+                });
+        uses.begin_run();
         if let Some(transform) = extraction_transform(self, span.layer, space) {
+            let mut sink = CullingSink::new(sink, cull, Some(&mut uses));
+            let mut textures = SourceTextures::default();
             for ordered in &items[span.start..span.end] {
                 if extract_item(
                     self,
                     span.layer,
                     ordered,
                     transform,
-                    cull,
                     output_context,
-                    primitives,
+                    &mut textures,
+                    &mut sink,
                 ) {
                     culled_items += 1;
                 }
@@ -396,7 +406,7 @@ impl Renderer {
         }
         if let Some(layer) = self.layers.get_mut(&span.layer) {
             layer.order.return_items(items);
-            record_uses(&mut layer.changes.uses, &primitives[first_primitive..]);
+            layer.changes.uses = uses;
         }
         let incomplete = self.pending.waiting_on_loads
             || self.ttf_glyph_cache.incomplete_items() != glyph_gaps_before;
@@ -461,15 +471,31 @@ impl Renderer {
     }
 }
 
-/// Note the textures and palette rows `primitives` draw from. Neighbors
-/// usually share a texture, so repeats are skipped before hashing.
-fn record_uses(uses: &mut HashSet<Dependency>, primitives: &[RenderPrimitive]) {
-    let mut last = None;
-    for primitive in primitives {
-        let texture = match primitive {
-            RenderPrimitive::Quad(quad) => &quad.texture,
-            RenderPrimitive::Mesh(mesh) => &mesh.texture,
-        };
+/// Notes the textures and palette rows a run's kept primitives draw from,
+/// into the layer's `uses`. Neighbors usually share a texture, so repeats
+/// are skipped before hashing.
+#[derive(Debug, Clone, Default)]
+pub(super) struct UseRecorder {
+    /// Keyed by ids the engine makes, so with the cheap hash of
+    /// `item_store::IdHasher`: this is written for each texture a rebuilt
+    /// run changes to.
+    uses: HashSet<Dependency, BuildHasherDefault<IdHasher>>,
+    last: Option<(u64, Option<Dependency>)>,
+}
+
+impl UseRecorder {
+    pub(super) fn clear(&mut self) {
+        self.uses.clear();
+        self.last = None;
+    }
+
+    /// Start noting another run's primitives, which may start with the
+    /// texture the last run ended with.
+    fn begin_run(&mut self) {
+        self.last = None;
+    }
+
+    pub(super) fn record(&mut self, texture: &RenderTexture) {
         let (texture, row) = match texture {
             RenderTexture::Image { snapshot, .. } => (snapshot.id, None),
             RenderTexture::Indexed {
@@ -486,15 +512,15 @@ fn record_uses(uses: &mut HashSet<Dependency>, primitives: &[RenderPrimitive]) {
             ),
             RenderTexture::GlyphAtlas { page, .. } => (page.id, None),
             // Bitmap font pages never change.
-            RenderTexture::BitmapFontPage { .. } => continue,
+            RenderTexture::BitmapFontPage { .. } => return,
         };
-        if last == Some((texture, row)) {
-            continue;
+        if self.last == Some((texture, row)) {
+            return;
         }
-        last = Some((texture, row));
-        uses.insert(Dependency::Texture(texture));
+        self.last = Some((texture, row));
+        self.uses.insert(Dependency::Texture(texture));
         if let Some(row) = row {
-            uses.insert(row);
+            self.uses.insert(row);
         }
     }
 }

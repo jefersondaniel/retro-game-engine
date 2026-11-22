@@ -16,6 +16,7 @@ use std::time::Instant;
 
 use anyhow::{Context, Result};
 use engine_core::host::{self, RenderRun, RendererOutputContext};
+use engine_core::planning_probe::{self, ProbeTotals};
 use engine_core::{GpuCompletion, GpuSubmission, RenderStats, Renderer, UVec2};
 use engine_gl::{
     BatchPlanner, DrawableFrameIndex, FramebufferIntent, GlCapabilities, GlClearColor,
@@ -69,6 +70,8 @@ impl Stage {
 pub struct StageSample {
     pub nanoseconds: [u64; STAGES.len()],
     pub allocations: [u64; STAGES.len()],
+    /// The parts of `runs`, with the `probes` feature.
+    pub run_parts: ProbeTotals,
 }
 
 /// What a frame drew and did, to put the scene's shape on record.
@@ -188,6 +191,7 @@ impl PlanningHost {
         )?;
         let batch_stats = batch_frame.stats();
         clock.lap(Stage::Runs, sample);
+        sample.run_parts = planning_probe::take_totals();
 
         let submission_plan = self.submission_planner.plan_frame_into(
             frame_target,

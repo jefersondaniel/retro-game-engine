@@ -5,6 +5,9 @@
 //! public API can remain easy to find without growing one monolithic file.
 
 pub mod host;
+/// Time spent rebuilding layer runs, for measuring tools. Not an API.
+#[doc(hidden)]
+pub mod planning_probe;
 
 mod assets;
 mod audio;

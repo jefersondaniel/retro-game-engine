@@ -436,9 +436,17 @@ pub struct BitmapFontData {
     space_advance_px: f32,
     pages: Vec<BitmapFontPageData>,
     pages_by_id: HashMap<BitmapFontPageId, usize>,
+    /// Glyphs of ASCII characters by code, which text mostly is: looked up
+    /// for every letter drawn or measured, and hashing a character costs
+    /// far more than indexing on 32-bit ARM.
+    ascii_glyphs: Vec<Option<BitmapGlyph>>,
+    /// Every other glyph.
     glyphs: HashMap<char, BitmapGlyph>,
     revision: u64,
 }
+
+/// Characters below this are ASCII.
+const ASCII_CHARACTERS: usize = 128;
 
 impl BitmapFontData {
     pub fn builder(metrics: BitmapFontMetrics) -> BitmapFontDataBuilder {
@@ -469,7 +477,10 @@ impl BitmapFontData {
     }
 
     pub(crate) fn glyph(&self, ch: char) -> Option<&BitmapGlyph> {
-        self.glyphs.get(&ch)
+        match self.ascii_glyphs.get(ch as usize) {
+            Some(glyph) => glyph.as_ref(),
+            None => self.glyphs.get(&ch),
+        }
     }
 
     pub(crate) fn page(&self, id: BitmapFontPageId) -> Option<&BitmapFontPageData> {
@@ -584,12 +595,21 @@ impl BitmapFontDataBuilder {
                 }
             }
         }
+        let mut ascii_glyphs = vec![None; ASCII_CHARACTERS];
+        glyphs.retain(|&ch, glyph| match ascii_glyphs.get_mut(ch as usize) {
+            Some(slot) => {
+                *slot = Some(glyph.clone());
+                false
+            }
+            None => true,
+        });
         Ok(BitmapFontData {
             metrics: self.metrics,
             default_advance_px,
             space_advance_px,
             pages: self.pages,
             pages_by_id,
+            ascii_glyphs,
             glyphs,
             revision: 1,
         })

@@ -1,7 +1,7 @@
 //! Culling: dropping primitives that cannot show on screen (ADR 0046).
 //!
-//! Extraction emits an item's primitives, then `retain_visible` drops those
-//! whose bounds miss the area that can show. Testing what was emitted keeps
+//! Extraction emits an item's primitives through `CullingSink`, which drops
+//! those whose bounds miss the area that can show. Testing what was emitted keeps
 //! the bounds exact for every kind, with no estimate of text ink or mesh
 //! extents to get wrong: a sprite's four corners, each tile of a tiled
 //! sprite, each glyph of a text, and a mesh's vertex bounds under its
@@ -28,8 +28,10 @@ use glam::{vec2, Vec2};
 
 use crate::Transform2D;
 
+use super::super::layer_runs::UseRecorder;
 use super::super::{
-    Layer, OrderedItemKind, RenderClipRect, RenderPrimitive, RenderPrimitiveState, Renderer,
+    Layer, OrderedItemKind, PrimitiveSink, QuadDraw, RenderClipRect, RenderPrimitive,
+    RenderPrimitiveState, Renderer,
 };
 use super::state;
 
@@ -141,42 +143,92 @@ pub(in crate::renderer) fn layer_cull_area(view: CullArea) -> CullArea {
     }
 }
 
-/// Drop the primitives from `start` on that cannot show; returns whether
-/// any were emitted and none were kept (the item was culled).
-pub(in crate::renderer) fn retain_visible(
-    primitives: &mut Vec<RenderPrimitive>,
-    start: usize,
+/// What an item's primitives pass through on their way out of extraction:
+/// those `cull` says cannot show are dropped, what the kept ones draw from
+/// is noted for the layer (`layer_runs::record_use`), and both are counted,
+/// so extraction can tell whether the item was culled. Each primitive is
+/// tested on its own, so what is kept stays in its order.
+pub(in crate::renderer) struct CullingSink<'a> {
+    inner: &'a mut dyn PrimitiveSink,
     cull: Cull,
-) -> bool {
-    if start == primitives.len() || cull == Cull::Off {
-        return false;
-    }
-    let mut kept = start;
-    for index in start..primitives.len() {
-        if !primitive_misses(&primitives[index], cull) {
-            // Most primitives stay where they are, and a swap copies one three
-            // times even when it swaps it with itself.
-            if kept != index {
-                primitives.swap(kept, index);
-            }
-            kept += 1;
-        }
-    }
-    primitives.truncate(kept);
-    kept == start
+    uses: Option<&'a mut UseRecorder>,
+    /// Primitives the current item emitted, and kept.
+    emitted: u32,
+    kept: u32,
 }
 
-fn primitive_misses(primitive: &RenderPrimitive, cull: Cull) -> bool {
-    let (bounds, state) = match primitive {
-        RenderPrimitive::Quad(quad) => (CullArea::of_points(quad.positions), quad.state),
-        RenderPrimitive::Mesh(mesh) => {
-            let (min, max) = mesh.geometry.bounds();
-            let local = CullArea { min, max };
-            let corners = local.corners().map(|p| mesh.transform.transform_point(p));
-            (CullArea::of_points(corners), mesh.state)
+impl<'a> CullingSink<'a> {
+    pub(in crate::renderer) fn new(
+        inner: &'a mut dyn PrimitiveSink,
+        cull: Cull,
+        uses: Option<&'a mut UseRecorder>,
+    ) -> Self {
+        Self {
+            inner,
+            cull,
+            uses,
+            emitted: 0,
+            kept: 0,
         }
-    };
-    bounds.misses(cull_area(cull, state))
+    }
+
+    pub(in crate::renderer) fn begin_item(&mut self) {
+        self.emitted = 0;
+        self.kept = 0;
+    }
+
+    /// Whether the current item emitted anything.
+    pub(in crate::renderer) fn item_emitted(&self) -> bool {
+        self.emitted > 0
+    }
+
+    /// Whether the current item emitted primitives and none were kept.
+    pub(in crate::renderer) fn item_culled(&self) -> bool {
+        self.emitted > 0 && self.kept == 0
+    }
+
+    fn keeps(&mut self, bounds: CullArea, state: RenderPrimitiveState) -> bool {
+        self.emitted += 1;
+        // With culling off everything is kept, even bounds at infinity.
+        let kept = self.cull == Cull::Off || !bounds.misses(cull_area(self.cull, state));
+        self.kept += kept as u32;
+        kept
+    }
+}
+
+impl PrimitiveSink for CullingSink<'_> {
+    fn quad(&mut self, quad: &QuadDraw<'_>) {
+        if !self.keeps(CullArea::of_points(quad.positions), quad.state) {
+            return;
+        }
+        if let Some(uses) = self.uses.as_deref_mut() {
+            uses.record(quad.texture);
+        }
+        self.inner.quad(quad);
+    }
+
+    fn primitive(&mut self, primitive: RenderPrimitive) {
+        let (bounds, state, texture) = match &primitive {
+            RenderPrimitive::Quad(quad) => (
+                CullArea::of_points(quad.positions),
+                quad.state,
+                &quad.texture,
+            ),
+            RenderPrimitive::Mesh(mesh) => {
+                let (min, max) = mesh.geometry.bounds();
+                let local = CullArea { min, max };
+                let corners = local.corners().map(|p| mesh.transform.transform_point(p));
+                (CullArea::of_points(corners), mesh.state, &mesh.texture)
+            }
+        };
+        if !self.keeps(bounds, state) {
+            return;
+        }
+        if let Some(uses) = self.uses.as_deref_mut() {
+            uses.record(texture);
+        }
+        self.inner.primitive(primitive);
+    }
 }
 
 fn cull_area(cull: Cull, state: RenderPrimitiveState) -> CullArea {

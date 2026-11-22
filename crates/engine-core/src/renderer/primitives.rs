@@ -156,6 +156,71 @@ pub enum RenderPrimitive {
     Mesh(RenderMesh),
 }
 
+/// A quad as extraction hands it on: what a `RenderQuad` holds, with its
+/// texture borrowed. Extraction keeps the texture of a run's last source,
+/// so sprites drawing from one atlas page, image or font page share it
+/// rather than each cloning its pixel and change handles.
+#[derive(Debug, Clone, Copy)]
+pub struct QuadDraw<'a> {
+    pub item: ItemId,
+    pub texture: &'a RenderTexture,
+    pub source_rect: SpriteRegionRect,
+    pub positions: [Vec2; 4],
+    pub color_mod: Color,
+    pub color_transform: ColorTransform,
+    pub state: RenderPrimitiveState,
+}
+
+impl QuadDraw<'_> {
+    /// The same quad, owning a clone of its texture.
+    pub fn to_render_quad(&self) -> RenderQuad {
+        RenderQuad {
+            item: self.item,
+            texture: self.texture.clone(),
+            source_rect: self.source_rect,
+            positions: self.positions,
+            color_mod: self.color_mod,
+            color_transform: self.color_transform,
+            state: self.state,
+        }
+    }
+}
+
+impl<'a> From<&'a RenderQuad> for QuadDraw<'a> {
+    fn from(quad: &'a RenderQuad) -> Self {
+        Self {
+            item: quad.item,
+            texture: &quad.texture,
+            source_rect: quad.source_rect,
+            positions: quad.positions,
+            color_mod: quad.color_mod,
+            color_transform: quad.color_transform,
+            state: quad.state,
+        }
+    }
+}
+
+/// Where extraction puts what it draws, in draw order: a list of
+/// primitives, or a host's batcher writing vertices as they come
+/// (`engine_gl::LayerRunCache`), which needs no primitive in between.
+pub trait PrimitiveSink {
+    fn quad(&mut self, quad: &QuadDraw<'_>);
+
+    /// Anything other than a quad with a borrowed texture: a mesh, or a
+    /// quad that owns its texture already.
+    fn primitive(&mut self, primitive: RenderPrimitive);
+}
+
+impl PrimitiveSink for Vec<RenderPrimitive> {
+    fn quad(&mut self, quad: &QuadDraw<'_>) {
+        self.push(RenderPrimitive::Quad(quad.to_render_quad()));
+    }
+
+    fn primitive(&mut self, primitive: RenderPrimitive) {
+        self.push(primitive);
+    }
+}
+
 #[derive(Debug, Clone)]
 pub enum RenderTexture {
     Image {

@@ -517,6 +517,8 @@ Host seams are classified separately from game operations. Dependency types reta
 - [`engine::host::MAX_FRAME_DT`](/advanced/host-integration/): host. Host frame-timing policy: every host caps ctx.dt at this value. Games read the rule on FrameContext and FrameTime.
 - [`engine::host::Payload`](/advanced/host-integration/): hidden. Explicit compiler doc(hidden) export.
 - [`engine::host::PayloadKind`](/advanced/host-integration/): hidden. Explicit compiler doc(hidden) export.
+- [`engine::host::PrimitiveSink`](/advanced/host-integration/): hidden. Explicit compiler doc(hidden) export.
+- [`engine::host::QuadDraw`](/advanced/host-integration/): hidden. Explicit compiler doc(hidden) export.
 - [`engine::host::RenderPrimitiveScratch`](/advanced/host-integration/): hidden. Explicitly doc(hidden) framework transport, diagnostic or host/test implementation seam; not a game-author reference construct.
 - [`engine::host::RenderRun`](/advanced/host-integration/): hidden. Explicit compiler doc(hidden) export.
 - [`engine::host::RendererOutputContext`](/advanced/host-integration/): hidden. Explicitly doc(hidden) framework transport, diagnostic or host/test implementation seam; not a game-author reference construct.
@@ -578,6 +580,13 @@ Host seams are classified separately from game operations. Dependency types reta
 - [`engine::host::texture_page_placements`](/advanced/host-integration/): hidden. Explicit compiler doc(hidden) export.
 - [`engine::host::thread_workers`](/advanced/host-integration/): hidden. Explicit compiler doc(hidden) export.
 - [`engine::log`](https://docs.rs/log/0.4/log/): dependency. Dependency-owned logging facade; the engine only installs a per-host sink, described on the HostEffect page.
+- [`engine::planning_probe`](/advanced/host-integration/): hidden. Explicit compiler doc(hidden) export.
+- [`engine::planning_probe::PROBES_COMPILED_IN`](/advanced/host-integration/): hidden. Explicit compiler doc(hidden) export.
+- [`engine::planning_probe::PROBE_PARTS`](/advanced/host-integration/): hidden. Explicit compiler doc(hidden) export.
+- [`engine::planning_probe::ProbePart`](/advanced/host-integration/): hidden. Explicit compiler doc(hidden) export.
+- [`engine::planning_probe::ProbeTotals`](/advanced/host-integration/): hidden. Explicit compiler doc(hidden) export.
+- [`engine::planning_probe::measure`](/advanced/host-integration/): hidden. Explicit compiler doc(hidden) export.
+- [`engine::planning_probe::take_totals`](/advanced/host-integration/): hidden. Explicit compiler doc(hidden) export.
 - [`engine::project_logical_clip_to_physical_scissor`](/advanced/host-integration/): host. Host rendering extraction/presentation data; game callbacks use retained Renderer operations.
 - [`engine::project_presentation_pointer`](/advanced/host-integration/): host. Host rendering extraction/presentation data; game callbacks use retained Renderer operations.
 - [`engine::uvec2`](https://docs.rs/glam/0.30.10/glam/fn.uvec2.html): dependency. Dependency-owned math API; engine coordinate conventions are taught with Transform2D and ViewportConfig.

@@ -61,9 +61,9 @@ pub use output_scale::RendererOutputContext;
 pub use palette_rows::PaletteMemory;
 pub(crate) use palette_text::PaletteTextSource;
 pub use primitives::{
-    BitmapFontPageTexture, GlyphAtlasTexture, IndexTextureSnapshot, PalettePageTexture, RenderMesh,
-    RenderPrimitive, RenderQuad, RenderSprite, RenderTexture, RenderVertex, TextureFilter, UvRect,
-    PALETTE_PAGE_SIZE,
+    BitmapFontPageTexture, GlyphAtlasTexture, IndexTextureSnapshot, PalettePageTexture,
+    PrimitiveSink, QuadDraw, RenderMesh, RenderPrimitive, RenderQuad, RenderSprite, RenderTexture,
+    RenderVertex, TextureFilter, UvRect, PALETTE_PAGE_SIZE,
 };
 use sprite::Sprite;
 pub use sprite::{SpriteInit, SpriteMutation, SpriteSource};

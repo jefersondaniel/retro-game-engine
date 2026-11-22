@@ -4,6 +4,11 @@ edition.workspace = true
 license.workspace = true
 version.workspace = true
 
+[features]
+# Times the parts of rebuilding a layer run, for measuring tools
+# (`engine_core::planning_probe`). Off in every host build.
+planning-probes = ["engine-core/planning-probes"]
+
 [dependencies]
 anyhow.workspace = true
 engine-core.workspace = true

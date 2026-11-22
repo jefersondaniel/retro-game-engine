@@ -14,11 +14,11 @@ use std::sync::Arc;
 use engine_core::{
     vec2, AlphaMode, BitmapFontPageTexture, BlendMode, Color, ColorTransform, ImageSnapshot,
     ItemId, MeshGeometry, MeshVertex, RenderClipRect, RenderMesh, RenderPrimitiveState,
-    RenderTexture, SpriteRegionRect,
+    RenderTexture, SpriteRegionRect, TextureWrap,
 };
 
 use crate::{
-    allocation_counter::count_allocations, DEFAULT_MAX_QUADS_PER_BATCH, INDICES_PER_QUAD,
+    allocation_counter::count_allocations, GlLimits, DEFAULT_MAX_QUADS_PER_BATCH, INDICES_PER_QUAD,
     STANDARD_VERTEX_LAYOUT, VERTICES_PER_QUAD,
 };
 

@@ -4,6 +4,7 @@
 use std::time::Instant;
 
 use engine_core::host::{RenderRun, RunStamp};
+use engine_core::planning_probe::{ProbePart, PROBES_COMPILED_IN};
 use engine_core::RenderPrimitive;
 use engine_gl::{
     Batch, BatchKey, BatchTexture, DrawCommand, DrawableBatch, ResidentTextureKey, StateCommand,
@@ -11,7 +12,7 @@ use engine_gl::{
     RESIDENT_TEXTURE_BYTES, TEXTURE_FRAME_USE_BYTES,
 };
 
-use crate::host::{FrameShape, StageSample, STAGES};
+use crate::host::{FrameShape, Stage, StageSample, STAGES};
 use crate::scenes::LayerCount;
 
 /// A scene's measured frames.
@@ -169,6 +170,43 @@ pub fn print_scene(run: &SceneRun) {
         Summary::of(run.update_nanoseconds.clone()),
         run.update_allocations,
         frames,
+    );
+    if PROBES_COMPILED_IN {
+        print_run_parts(run, frames);
+    }
+}
+
+/// The parts of the `runs` stage, from the engine's probes. Text layout and
+/// the layer scan are part of extraction; `rest` is what no probe covers:
+/// the reuse checks, prewarm and the frame's stats.
+fn print_run_parts(run: &SceneRun, frames: f64) {
+    let part = |sample: &StageSample, part: ProbePart| sample.run_parts.nanoseconds[part as usize];
+    println!("  runs, in parts (probes compiled in):");
+    for probe in ProbePart::ALL {
+        let times = run.samples.iter().map(|sample| part(sample, probe));
+        let calls: u64 = run
+            .samples
+            .iter()
+            .map(|sample| sample.run_parts.calls[probe as usize] as u64)
+            .sum();
+        print_part(probe.name(), Summary::of(times.collect()), calls, frames);
+    }
+    let rest = run.samples.iter().map(|sample| {
+        let measured = part(sample, ProbePart::Extraction)
+            + part(sample, ProbePart::Batching)
+            + part(sample, ProbePart::Placement);
+        sample.nanoseconds[Stage::Runs as usize].saturating_sub(measured)
+    });
+    print_part("rest", Summary::of(rest.collect()), 0, frames);
+}
+
+fn print_part(name: &str, summary: Summary, calls: u64, frames: f64) {
+    println!(
+        "    {name:<12}{:>10.0}{:>11}{:>11.2}{:>14.2}",
+        summary.mean,
+        summary.median,
+        summary.total as f64 / 1e6,
+        calls as f64 / frames,
     );
 }
 

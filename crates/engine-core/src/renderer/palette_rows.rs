@@ -139,6 +139,14 @@ impl PaletteRows {
     }
 
     /// The page texture a draw with `row` samples.
+    /// The id and revision `page_texture` would give, without cloning its
+    /// pixels.
+    pub(crate) fn page_identity(&self, row: PaletteRow) -> Option<(u64, u64)> {
+        self.pages
+            .get(row.page as usize)
+            .map(|page| (page.texture_id, page.revision))
+    }
+
     pub(crate) fn page_texture(&self, row: PaletteRow) -> Option<PalettePageTexture> {
         self.pages
             .get(row.page as usize)
