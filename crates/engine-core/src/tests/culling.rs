@@ -6,8 +6,8 @@
 
 use super::*;
 use crate::host::{
-    begin_render_frame, extract_render_primitives_into, extract_run_into, RenderPrimitiveScratch,
-    RenderRun, RendererOutputContext,
+    extract_render_primitives_into, extract_run_into, RenderPrimitiveScratch, RenderRun,
+    RendererOutputContext,
 };
 
 /// The default viewport is 640 x 480.
@@ -33,8 +33,7 @@ fn baked(renderer: &mut Renderer) -> (Vec<ItemId>, u32) {
 /// drawn items and culled count.
 fn runs(renderer: &mut Renderer) -> (Vec<RenderRun>, Vec<(Vec<ItemId>, u32)>) {
     let context = context(renderer);
-    let mut runs = Vec::new();
-    begin_render_frame(renderer, context, &mut runs);
+    let runs = begin_frame_runs(renderer, context);
     let extracted = (0..runs.len())
         .map(|index| {
             let mut primitives = Vec::new();
@@ -48,9 +47,7 @@ fn runs(renderer: &mut Renderer) -> (Vec<RenderRun>, Vec<(Vec<ItemId>, u32)>) {
 
 fn stamps(renderer: &mut Renderer) -> Vec<RenderRun> {
     let context = context(renderer);
-    let mut runs = Vec::new();
-    begin_render_frame(renderer, context, &mut runs);
-    runs
+    begin_frame_runs(renderer, context)
 }
 
 fn item_of(primitive: &RenderPrimitive) -> ItemId {

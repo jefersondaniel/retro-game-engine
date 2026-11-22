@@ -31,6 +31,7 @@ use crate::resources::FontState;
 use crate::text::{prepare_text_glyphs, render_text_primitives, TextRenderContext};
 use crate::{Image, ImageData, ImageSnapshot, IndexTextureSnapshot, TextureFilter, Transform2D};
 
+use super::super::layer_runs::GlyphCacheKey;
 use super::super::mesh::{mesh_transform, Mesh, MeshSource, MeshWrap};
 use super::super::sprite::{sprite_quad_positions, SpriteSource};
 use super::super::tiles::{intersect, split_quad, Tile, TileBorder, TileSource};
@@ -358,15 +359,27 @@ pub(in crate::renderer) fn prepare_text_for_rendering(
             .min(renderer.backend_caps.max_texture_size.y),
     );
     renderer.ttf_glyph_cache.mark_busy_pages(&renderer.gpu_uses);
+    let mut preparing = std::mem::take(&mut renderer.runs.glyphs_preparing);
+    for id in preparing.drain(..) {
+        if let Some(layer) = renderer.layers.get_mut(&id) {
+            layer.changes.stop_preparing_glyphs();
+        }
+    }
+    renderer.runs.glyphs_preparing = preparing;
     if renderer.texts.is_empty() {
+        // No layer has letters to prepare; a text created later marks its
+        // layer again.
+        take_glyph_marks(renderer, None);
         renderer.ttf_glyph_cache.finish_frame();
         return;
     }
     let owner = renderer.owner.clone();
     let spans = std::mem::take(&mut renderer.draw_order.spans);
     let cache_key = renderer.glyph_cache_key(scale);
+    let visits = glyph_preparation_runs(renderer, cache_key, spans.len());
     // In draw order, so glyphs are placed the same way from run to run.
-    for span in &spans {
+    for &index in &visits {
+        let span = &spans[index as usize];
         let Some(layer) = renderer.layers.get_mut(&span.layer) else {
             continue;
         };
@@ -375,6 +388,9 @@ pub(in crate::renderer) fn prepare_text_for_rendering(
             layer
                 .changes
                 .begin_glyph_preparation(layer.visible, cache_key);
+            if layer.changes.preparing_glyphs() {
+                renderer.runs.glyphs_preparing.push(span.layer);
+            }
         }
         if !layer.changes.preparing_glyphs() {
             continue;
@@ -404,12 +420,54 @@ pub(in crate::renderer) fn prepare_text_for_rendering(
         complete &= !renderer.ttf_glyph_cache.budget_exhausted();
         if !complete {
             if let Some(layer) = renderer.layers.get_mut(&span.layer) {
-                layer.changes.glyphs_incomplete();
+                layer
+                    .changes
+                    .glyphs_incomplete(&mut renderer.runs.changed_layers);
             }
         }
     }
+    renderer.runs.glyph_runs = visits;
     renderer.draw_order.spans = spans;
     renderer.ttf_glyph_cache.finish_frame();
+}
+
+/// The runs whose glyphs may need preparing, ascending: every run when the
+/// glyph cache key changed, else the runs of the layers marked for glyphs
+/// (`changed_layers.rs`), as nothing any other layer's glyph stamp is made
+/// from moved. Unmarks those layers; any that stays incomplete is marked
+/// again, for the next frame.
+fn glyph_preparation_runs(
+    renderer: &mut Renderer,
+    cache_key: GlyphCacheKey,
+    run_count: usize,
+) -> Vec<u32> {
+    let mut visits = std::mem::take(&mut renderer.runs.glyph_runs);
+    visits.clear();
+    let every = renderer.runs.glyphs_checked_with != Some(cache_key);
+    renderer.runs.glyphs_checked_with = Some(cache_key);
+    if every {
+        visits.extend(0..run_count as u32);
+        take_glyph_marks(renderer, None);
+    } else {
+        take_glyph_marks(renderer, Some(&mut visits));
+    }
+    visits.sort_unstable();
+    visits
+}
+
+/// Empty the list of layers marked for glyph preparation, unmarking them,
+/// and add their runs to `visits` when given.
+fn take_glyph_marks(renderer: &mut Renderer, mut visits: Option<&mut Vec<u32>>) {
+    let marked = renderer.runs.changed_layers.take_glyphs();
+    for id in &marked {
+        if let Some(layer) = renderer.layers.get_mut(id) {
+            layer.changes.marks_mut().glyphs_checked();
+            if let Some(visits) = visits.as_deref_mut() {
+                visits.extend_from_slice(layer.order.run_indices());
+            }
+        }
+    }
+    renderer.runs.changed_layers.return_glyphs(marked);
 }
 
 /// Hand on a sprite's quad, or one quad per tile its source rectangle

@@ -6,7 +6,7 @@
 //! transform is applied.
 
 use super::*;
-use crate::host::{begin_render_frame, extract_run_into, RenderRun, RendererOutputContext};
+use crate::host::{extract_run_into, RenderRun, RendererOutputContext};
 
 fn context(renderer: &Renderer) -> RendererOutputContext {
     RendererOutputContext::from_projection_fit(
@@ -19,9 +19,7 @@ fn context(renderer: &Renderer) -> RendererOutputContext {
 /// Start a frame and extract every run, as a host with an empty cache does.
 fn frame(renderer: &mut Renderer) -> (Vec<RenderRun>, Vec<Vec<RenderPrimitive>>) {
     let context = context(renderer);
-    let mut runs = Vec::new();
-    begin_render_frame(renderer, context, &mut runs);
-    let mut runs = runs;
+    let mut runs = begin_frame_runs(renderer, context);
     let mut extracted = Vec::new();
     for index in 0..runs.len() {
         let mut primitives = Vec::new();
@@ -33,10 +31,8 @@ fn frame(renderer: &mut Renderer) -> (Vec<RenderRun>, Vec<Vec<RenderPrimitive>>)
 }
 
 fn stamps(renderer: &mut Renderer) -> Vec<RenderRun> {
-    let mut runs = Vec::new();
     let context = context(renderer);
-    begin_render_frame(renderer, context, &mut runs);
-    runs
+    begin_frame_runs(renderer, context)
 }
 
 fn white(renderer: &mut Renderer) -> Result<Image> {

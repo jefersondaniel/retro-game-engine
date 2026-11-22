@@ -6,7 +6,7 @@
 //! nothing else changes.
 
 use super::*;
-use crate::host::{begin_render_frame, extract_run_into, RendererOutputContext};
+use crate::host::{extract_run_into, RendererOutputContext};
 
 fn context(renderer: &Renderer) -> RendererOutputContext {
     RendererOutputContext::from_projection_fit(
@@ -19,8 +19,7 @@ fn context(renderer: &Renderer) -> RendererOutputContext {
 /// One host frame: begin, then extract every run. Returns how many primitives.
 fn frame(renderer: &mut Renderer) -> usize {
     let context = context(renderer);
-    let mut runs = Vec::new();
-    begin_render_frame(renderer, context, &mut runs);
+    let runs = begin_frame_runs(renderer, context);
     let mut primitives = Vec::new();
     for index in 0..runs.len() {
         extract_run_into(renderer, index, context, &mut primitives);
@@ -154,8 +153,55 @@ fn a_new_output_scale_prepares_every_layer_again() -> Result<()> {
     let larger = RendererOutputContext::from_projection_fit(
         renderer.viewport().fit_to_physical_output(size * 3),
     );
-    let mut runs = Vec::new();
-    begin_render_frame(&mut renderer, larger, &mut runs);
+    begin_frame_runs(&mut renderer, larger);
     assert!(renderer.prepared_glyphs_for_tests(layer));
+    Ok(())
+}
+
+/// With no text, nothing takes the layers marked for glyph preparation off
+/// their list unless the frame does it anyway; and layers destroyed while
+/// no frame is planned, as when the surface is unavailable, must not stay
+/// on the lists.
+#[test]
+fn layers_made_and_destroyed_without_text_leave_no_marks_behind() -> Result<()> {
+    const CYCLES: usize = 2000;
+    const LIVE_LAYERS: usize = 3;
+    let mut renderer = test_renderer(RendererConfig::default())?;
+    let white = renderer.create_image(ImageData::rgba8(1, 1, vec![255; 4])?)?;
+    let live: Vec<LayerId> = (0..LIVE_LAYERS)
+        .map(|_| renderer.create_layer(LayerConfig::default()))
+        .collect::<Result<_>>()?;
+    for cycle in 0..CYCLES {
+        let layer = renderer.create_layer(LayerConfig::default())?;
+        let sprite = renderer.create_sprite(SpriteSource::Image(white), SpriteInit::new(layer))?;
+        renderer.update_sprite(sprite, SpriteMutation::new().position(vec2(1.0, 2.0)))?;
+        renderer.set_layer_visible(live[cycle % LIVE_LAYERS], cycle % 2 == 0)?;
+        if cycle % 3 != 0 {
+            // No frame is planned.
+            renderer.destroy_layer(layer)?;
+        } else {
+            frame(&mut renderer);
+            assert_eq!(
+                renderer.changed_layers_for_tests(),
+                [0, 0],
+                "cycle {cycle}: a frame looks at every marked layer"
+            );
+            renderer.update_sprite(sprite, SpriteMutation::new().visible(false))?;
+            renderer.destroy_layer(layer)?;
+        }
+        let [runs, glyphs] = renderer.changed_layers_for_tests();
+        assert!(
+            runs <= LIVE_LAYERS && glyphs <= LIVE_LAYERS,
+            "cycle {cycle}: {runs} runs, {glyphs} glyphs marked"
+        );
+    }
+
+    // A text made now prepares and draws on this very frame.
+    let font = renderer.create_ttf_font(super::kenney_ttf())?;
+    renderer.create_text(TextInit::new(font, live[0]).text("Score").font_size_px(16))?;
+    renderer.set_layer_visible(live[0], true)?;
+    let drawn = frame(&mut renderer);
+    assert!(renderer.prepared_glyphs_for_tests(live[0]));
+    assert!(drawn > 1);
     Ok(())
 }

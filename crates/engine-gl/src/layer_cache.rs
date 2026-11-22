@@ -22,10 +22,20 @@
 //! (`release_snapshots`): holding them would make atlas and palette pages
 //! copy themselves when written. A cached run is reused only while its
 //! textures are resident, so nothing has to upload from a dropped snapshot.
+//!
+//! A steady frame costs what changed in it, not what the scene holds (ADR
+//! 0087). When the host's `RunList` is the one the cache built from last
+//! frame, updated in place, it names the runs that may have changed; every
+//! other run has the same key, stamp, transform and color, so its batches
+//! are already right and the cache does not look at it. Nor does it check
+//! such a run's textures again while `TextureResidency::epoch` stays where
+//! it was when they were last found resident: only the runs written last
+//! frame, whose textures were uploaded since, are checked. Any other list,
+//! or a list of another length, compares every run as before.
 
 use std::ops::Range;
 
-use engine_core::host::{PrimitiveSink, RenderRun, RunExtraction, RunKey, RunStamp};
+use engine_core::host::{PrimitiveSink, RenderRun, RunExtraction, RunKey, RunList, RunStamp};
 use engine_core::planning_probe::{measure, ProbePart};
 use engine_core::{LayerColor, RenderPrimitive};
 
@@ -93,6 +103,49 @@ struct CachedRun {
     holds_snapshots: bool,
 }
 
+impl CachedRun {
+    /// Bytes of geometry the run keeps on the GPU.
+    fn geometry_bytes(&self) -> u64 {
+        (self.vertex_floats * std::mem::size_of::<f32>()
+            + std::mem::size_of_val(self.indices.as_slice())) as u64
+    }
+}
+
+/// What the frame's stats sum over every cached run, kept up to date as runs
+/// are written, so a frame that writes few runs does not walk them all.
+#[derive(Debug, Clone, Copy, Default)]
+struct RunTotals {
+    primitives: PrimitiveStats,
+    culled_items: u32,
+    geometry_bytes: u64,
+}
+
+impl RunTotals {
+    fn of(runs: &[CachedRun]) -> Self {
+        let mut totals = Self::default();
+        for run in runs {
+            totals.add(run);
+        }
+        totals
+    }
+
+    fn add(&mut self, run: &CachedRun) {
+        self.primitives.quads += run.primitives.quads;
+        self.primitives.meshes += run.primitives.meshes;
+        self.primitives.total += run.primitives.total;
+        self.culled_items += run.culled_items;
+        self.geometry_bytes += run.geometry_bytes();
+    }
+
+    fn remove(&mut self, run: &CachedRun) {
+        self.primitives.quads -= run.primitives.quads;
+        self.primitives.meshes -= run.primitives.meshes;
+        self.primitives.total -= run.primitives.total;
+        self.culled_items -= run.culled_items;
+        self.geometry_bytes -= run.geometry_bytes();
+    }
+}
+
 /// Bytes of a cached run, which `build_frame` walks every frame, for
 /// measuring tools (`tools/frame-planning-bench`). Not an API.
 #[doc(hidden)]
@@ -154,6 +207,25 @@ pub struct LayerRunCache {
     run_indices: Vec<u16>,
     run_batches: Vec<Batch>,
     stats: LayerRunStats,
+    totals: RunTotals,
+    /// The `RunList` fill `runs` were built from, once a frame built whole.
+    built_from: Option<u64>,
+    /// The residency epoch at which every run not in `written` was last
+    /// found with its textures resident (`reusable`).
+    checked_epoch: Option<u64>,
+    /// The runs written this frame, ascending: their batches hold pixel
+    /// snapshots until `release_snapshots`, and next frame they are checked
+    /// against residency, which their uploads changed.
+    written: Vec<u32>,
+    /// `written` has runs whose snapshots `release_snapshots` has not
+    /// dropped yet.
+    snapshots_held: bool,
+    /// Reused: last frame's `written`, then the runs a frame looks at.
+    unchecked: Vec<u32>,
+    visits: Vec<u32>,
+    /// How many runs the last frame looked at.
+    #[cfg(test)]
+    visited: usize,
 }
 
 /// A run just written by `write_run`: its vertices in the frame's, its
@@ -172,7 +244,7 @@ impl LayerRunCache {
     /// change. The returned frame stays valid until the next call.
     pub fn build_frame(
         &mut self,
-        runs: &[RenderRun],
+        runs: &RunList,
         source: &mut impl RunSource,
         planner: &BatchPlanner,
         residency: &TextureResidency,
@@ -186,7 +258,7 @@ impl LayerRunCache {
 
     fn build_frame_inner(
         &mut self,
-        runs: &[RenderRun],
+        list: &RunList,
         source: &mut impl RunSource,
         planner: &BatchPlanner,
         residency: &TextureResidency,
@@ -194,6 +266,10 @@ impl LayerRunCache {
         if self.awaiting_upload {
             // The host stopped between building the frame and applying it.
             self.forget();
+        }
+        if self.snapshots_held {
+            // The host did not release last frame's snapshots.
+            self.drop_written_snapshots();
         }
         self.awaiting_upload = true;
         self.stats = LayerRunStats::default();
@@ -203,28 +279,25 @@ impl LayerRunCache {
         self.frame.uploads.releases.clear();
         self.frame.uploads.releases.append(&mut self.released);
         self.frame.batches.truncate(self.prewarm_start);
+        std::mem::swap(&mut self.unchecked, &mut self.written);
+        self.written.clear();
 
-        // While the list of runs lines up with the cached one, a run either
-        // stays as it is or takes new geometry in its own slot.
-        let mut next = 0;
-        while next < runs.len() && next < self.runs.len() && self.runs[next].key == runs[next].key {
-            if self.reusable(&self.runs[next], &runs[next], residency) {
-                self.set_uniforms(next, &runs[next]);
-                self.stats.reused += 1;
-            } else {
-                let (extraction, written) = measure(ProbePart::Extraction, || {
-                    self.write_run(next, source, planner)
-                })?;
-                measure(ProbePart::Placement, || {
-                    self.replace_run(next, extraction, written, &runs[next])
-                });
-                self.stats.rebuilt += 1;
+        let runs = list.runs();
+        let epoch = residency.epoch();
+        let changed = self
+            .built_from
+            .take()
+            .and_then(|serial| list.changed_since(serial))
+            .filter(|_| self.runs.len() == runs.len());
+        match changed {
+            Some(changed) => {
+                self.update_changed_runs(runs, changed, epoch, source, planner, residency)?
             }
-            next += 1;
+            None => self.update_every_run(runs, source, planner, residency)?,
         }
-        if next < runs.len() || next < self.runs.len() {
-            self.rearrange_runs(runs, next, source, planner, residency)?;
-        }
+        self.built_from = Some(list.serial());
+        self.checked_epoch = Some(epoch);
+        self.snapshots_held = !self.written.is_empty();
 
         self.prewarm_start = self.frame.batches.len();
         self.frame.first_prewarm_batch = self.prewarm_start;
@@ -261,19 +334,116 @@ impl LayerRunCache {
         self.primitives.clear();
         self.run_indices.clear();
 
-        let mut primitives = PrimitiveStats::default();
-        let mut total_bytes = (self.prewarm_vertex_floats * std::mem::size_of::<f32>()
+        let prewarm_bytes = (self.prewarm_vertex_floats * std::mem::size_of::<f32>()
             + std::mem::size_of_val(self.prewarm_indices.as_slice()))
             as u64;
-        for run in &self.runs {
-            primitives.quads += run.primitives.quads;
-            primitives.meshes += run.primitives.meshes;
-            primitives.total += run.primitives.total;
-            self.stats.culled_items += run.culled_items;
-            total_bytes += (run.vertex_floats * std::mem::size_of::<f32>()
-                + std::mem::size_of_val(run.indices.as_slice())) as u64;
+        self.stats.culled_items = self.totals.culled_items;
+        self.frame.finish(
+            self.totals.primitives,
+            self.totals.geometry_bytes + prewarm_bytes,
+            self.stats,
+        );
+        Ok(())
+    }
+
+    /// Compare every run with the cache's, as a list the cache did not
+    /// build from last frame needs.
+    fn update_every_run(
+        &mut self,
+        runs: &[RenderRun],
+        source: &mut impl RunSource,
+        planner: &BatchPlanner,
+        residency: &TextureResidency,
+    ) -> anyhow::Result<()> {
+        #[cfg(test)]
+        {
+            self.visited = runs.len();
         }
-        self.frame.finish(primitives, total_bytes, self.stats);
+        // While the list of runs lines up with the cached one, a run either
+        // stays as it is or takes new geometry in its own slot.
+        let mut next = 0;
+        while next < runs.len() && next < self.runs.len() && self.runs[next].key == runs[next].key {
+            if self.reusable(&self.runs[next], &runs[next], residency) {
+                self.set_uniforms(next, &runs[next]);
+                self.stats.reused += 1;
+            } else {
+                self.rebuild_run(next, &runs[next], source, planner)?;
+            }
+            next += 1;
+        }
+        if next < runs.len() || next < self.runs.len() {
+            self.rearrange_runs(runs, next, source, planner, residency)?;
+        }
+        self.totals = RunTotals::of(&self.runs);
+        Ok(())
+    }
+
+    /// The list is the one the cache built from last frame, updated in
+    /// place: only the runs it names as `changed` can differ. Those, and
+    /// the runs whose textures need checking again, are looked at, in
+    /// order, as `update_every_run` would; every other run is kept as it is.
+    fn update_changed_runs(
+        &mut self,
+        runs: &[RenderRun],
+        changed: &[u32],
+        epoch: u64,
+        source: &mut impl RunSource,
+        planner: &BatchPlanner,
+        residency: &TextureResidency,
+    ) -> anyhow::Result<()> {
+        // Runs written last frame were not checked against residency since
+        // their textures uploaded; after any other residency change, no run
+        // is known to be resident.
+        let mut visits = std::mem::take(&mut self.visits);
+        visits.clear();
+        if self.checked_epoch == Some(epoch) {
+            visits.extend_from_slice(changed);
+            visits.extend_from_slice(&self.unchecked);
+            visits.sort_unstable();
+            visits.dedup();
+        } else {
+            visits.extend(0..runs.len() as u32);
+        }
+        #[cfg(test)]
+        {
+            self.visited = visits.len();
+        }
+        let mut result = Ok(());
+        for &index in &visits {
+            let index = index as usize;
+            let run = &runs[index];
+            if self.reusable(&self.runs[index], run, residency) {
+                // A run the list did not name has the transform and color
+                // its batches already hold.
+                if changed.binary_search(&(index as u32)).is_ok() {
+                    self.set_uniforms(index, run);
+                }
+            } else if let Err(error) = self.rebuild_run(index, run, source, planner) {
+                result = Err(error);
+                break;
+            }
+        }
+        self.visits = visits;
+        result?;
+        self.stats.reused = runs.len() as u32 - self.stats.rebuilt;
+        Ok(())
+    }
+
+    /// Extract and batch run `index` again, in place.
+    fn rebuild_run(
+        &mut self,
+        index: usize,
+        run: &RenderRun,
+        source: &mut impl RunSource,
+        planner: &BatchPlanner,
+    ) -> anyhow::Result<()> {
+        let (extraction, written) = measure(ProbePart::Extraction, || {
+            self.write_run(index, source, planner)
+        })?;
+        measure(ProbePart::Placement, || {
+            self.replace_run(index, extraction, written, run)
+        });
+        self.stats.rebuilt += 1;
         Ok(())
     }
 
@@ -362,6 +532,7 @@ impl LayerRunCache {
         run: &RenderRun,
     ) {
         let cached = &mut self.runs[index];
+        self.totals.remove(cached);
         send_geometry(
             &mut self.frame,
             &written,
@@ -375,6 +546,8 @@ impl LayerRunCache {
         cached.primitives = written.primitives;
         cached.culled_items = extraction.culled_items;
         cached.holds_snapshots = true;
+        self.totals.add(cached);
+        self.written.push(index as u32);
         let old = cached.batches.clone();
         let (slot, count) = (cached.slot, self.run_batches.len());
         cached.batches = old.start..old.start + count;
@@ -394,128 +567,6 @@ impl LayerRunCache {
         }
     }
 
-    /// The list of runs changed from run `first` on: runs were added, removed
-    /// or reordered. Lay out the rest of the frame's batches again. A run found
-    /// further along the old list keeps its slot, so only what changed is sent.
-    fn rearrange_runs(
-        &mut self,
-        runs: &[RenderRun],
-        first: usize,
-        source: &mut impl RunSource,
-        planner: &BatchPlanner,
-        residency: &TextureResidency,
-    ) -> anyhow::Result<()> {
-        let batch_start = self
-            .runs
-            .get(first)
-            .map_or(self.frame.batches.len(), |run| run.batches.start);
-        self.previous_runs.clear();
-        self.previous_runs.extend(self.runs.drain(first..));
-        self.previous_batches.clear();
-        self.previous_batches
-            .extend(self.frame.batches.drain(batch_start..));
-
-        self.previous_cursor = 0;
-        for (index, run) in runs.iter().enumerate().skip(first) {
-            let cursor = self.previous_cursor;
-            let found = self.previous_runs[cursor..]
-                .iter()
-                .position(|cached| cached.key == run.key)
-                .map(|offset| cursor + offset);
-            if let Some(found) = found {
-                // Old runs passed over cannot be found again.
-                for skipped in &self.previous_runs[cursor..found] {
-                    self.frame.uploads.releases.push(skipped.slot);
-                    self.slots.free.push(skipped.slot);
-                }
-                self.previous_cursor = found + 1;
-            }
-            let reusable = found.is_some_and(|found| {
-                let cached = &self.previous_runs[found];
-                cached.stamp == run.stamp
-                    && self.previous_batches[relative(&cached.batches, batch_start)]
-                        .iter()
-                        .all(|batch| residency.holds_current(&batch.texture))
-            });
-            let batches_before = self.frame.batches.len();
-            let mut placed = match found {
-                Some(found) => {
-                    let cached = &mut self.previous_runs[found];
-                    let indices = std::mem::take(&mut cached.indices);
-                    CachedRun {
-                        indices,
-                        ..cached.clone()
-                    }
-                }
-                None => CachedRun {
-                    key: run.key,
-                    stamp: run.stamp,
-                    slot: self.slots.take(),
-                    vertex_floats: 0,
-                    indices: Vec::new(),
-                    batches: 0..0,
-                    primitives: PrimitiveStats::default(),
-                    culled_items: 0,
-                    holds_snapshots: false,
-                },
-            };
-            if reusable {
-                let old = relative(&placed.batches, batch_start);
-                self.frame
-                    .batches
-                    .extend_from_slice(&self.previous_batches[old]);
-                self.stats.reused += 1;
-            } else {
-                let written = measure(ProbePart::Extraction, || {
-                    self.write_run(index, source, planner)
-                });
-                let (extraction, written) = match written {
-                    Ok(written) => written,
-                    Err(error) => {
-                        // Placed with the runs, its slot is given back with
-                        // theirs when the failed frame is forgotten.
-                        self.runs.push(placed);
-                        return Err(error);
-                    }
-                };
-                send_geometry(
-                    &mut self.frame,
-                    &written,
-                    &self.run_indices,
-                    placed.slot,
-                    placed.vertex_floats,
-                    &mut placed.indices,
-                );
-                placed.vertex_floats = written.vertices.len();
-                placed.primitives = written.primitives;
-                placed.culled_items = extraction.culled_items;
-                placed.holds_snapshots = true;
-                placed.stamp = run.stamp;
-                append_batches(
-                    &mut self.frame,
-                    &mut self.run_batches,
-                    placed.slot,
-                    LayerTransform::from_transform(extraction.transform),
-                    run.color,
-                );
-                self.stats.rebuilt += 1;
-            }
-            placed.batches = batches_before..self.frame.batches.len();
-            self.runs.push(placed);
-            if reusable {
-                self.set_uniforms(self.runs.len() - 1, run);
-            }
-        }
-        for gone in &self.previous_runs[self.previous_cursor..] {
-            self.frame.uploads.releases.push(gone.slot);
-            self.slots.free.push(gone.slot);
-        }
-        self.previous_runs.clear();
-        self.previous_cursor = 0;
-        self.previous_batches.clear();
-        Ok(())
-    }
-
     /// The GPU buffers now hold the frame's geometry: every buffer action of
     /// the frame was applied. A frame that never gets here is built again from
     /// nothing, so a host need not handle its failures.
@@ -530,15 +581,21 @@ impl LayerRunCache {
     /// Call after the frame's texture uploads were applied.
     pub fn release_snapshots(&mut self) {
         self.frame.batches.truncate(self.prewarm_start);
-        for run in &mut self.runs {
+        self.drop_written_snapshots();
+        self.frame.vertices.clear();
+        self.frame.indices.clear();
+    }
+
+    fn drop_written_snapshots(&mut self) {
+        for &index in &self.written {
+            let run = &mut self.runs[index as usize];
             if std::mem::take(&mut run.holds_snapshots) {
                 for batch in &mut self.frame.batches[run.batches.clone()] {
                     batch.texture.drop_pixels();
                 }
             }
         }
-        self.frame.vertices.clear();
-        self.frame.indices.clear();
+        self.snapshots_held = false;
     }
 
     /// Forget everything, after a context loss or a reset: the next frame
@@ -574,6 +631,12 @@ impl LayerRunCache {
         self.previous_runs.clear();
         self.previous_cursor = 0;
         self.frame.clear();
+        self.totals = RunTotals::default();
+        self.built_from = None;
+        self.checked_epoch = None;
+        self.written.clear();
+        self.snapshots_held = false;
+        self.unchecked.clear();
         self.prewarm_start = 0;
         self.prewarm_vertex_floats = 0;
         self.prewarm_indices.clear();
@@ -639,6 +702,10 @@ fn append_batches(
     }));
 }
 
+mod rearrange;
+
+#[cfg(test)]
+mod kept_list_tests;
 #[cfg(test)]
 mod pinned_output_tests;
 #[cfg(test)]

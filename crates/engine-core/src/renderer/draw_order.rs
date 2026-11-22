@@ -74,6 +74,9 @@ pub(super) struct LayerOrder {
     /// Where each of the layer's runs ends in `items`. A run starts where the
     /// one before it ended, so this describes all of them.
     run_ends: Vec<u32>,
+    /// Where each of the layer's runs is in the frame's runs
+    /// (`DrawOrder::spans`, and the run list made from it).
+    run_indices: Vec<u32>,
 }
 
 impl LayerOrder {
@@ -90,6 +93,11 @@ impl LayerOrder {
     /// The layer's settled items in draw order.
     pub(super) fn items(&self) -> &[OrderedItem] {
         &self.items
+    }
+
+    /// Where the layer's runs are in the frame's runs, by ordinal.
+    pub(super) fn run_indices(&self) -> &[u32] {
+        &self.run_indices
     }
 
     /// Lend out the settled items, so extraction can read them while it changes
@@ -166,12 +174,15 @@ impl LayerOrder {
 }
 
 impl Layer {
-    /// Note that run `ordinal` of this layer ends at `end`. Moving a boundary
-    /// changes which items the layer's runs hold, so they are extracted again;
-    /// a layer's runs share their stamp, so all of them are.
-    fn record_run_end(&mut self, ordinal: u32, end: usize) {
+    /// Note that run `ordinal` of this layer ends at `end` and is run `index`
+    /// of the frame. Moving a boundary changes which items the layer's runs
+    /// hold, so they are extracted again; a layer's runs share their stamp,
+    /// so all of them are.
+    fn record_run_end(&mut self, ordinal: u32, end: usize, index: usize) {
         let end = end as u32;
         let ordinal = ordinal as usize;
+        self.order.run_indices.truncate(ordinal);
+        self.order.run_indices.push(index as u32);
         if self.order.run_ends.get(ordinal) != Some(&end) {
             self.order.run_ends.truncate(ordinal);
             self.order.run_ends.push(end);
@@ -184,6 +195,7 @@ impl Layer {
     /// so the list got shorter, which already changed the layer's contents.
     fn finish_runs(&mut self, count: u32) {
         self.order.run_ends.truncate(count as usize);
+        self.order.run_indices.truncate(count as usize);
     }
 }
 
@@ -208,11 +220,18 @@ pub(super) struct DrawOrder {
     heads: Vec<MergeHead>,
     /// An item or layer was created, destroyed, or changed its `z`.
     dirty: bool,
+    /// Moves on every rebuild of `spans`, so the run list knows to list
+    /// every run again (`run_list.rs`).
+    generation: u64,
 }
 
 impl DrawOrder {
     pub(super) fn mark_dirty(&mut self) {
         self.dirty = true;
+    }
+
+    pub(super) fn generation(&self) -> u64 {
+        self.generation
     }
 
     pub(super) fn layer_created(&mut self, priority: i32, layer: LayerId) {
@@ -240,6 +259,7 @@ impl Renderer {
             return;
         }
         self.draw_order.dirty = false;
+        self.draw_order.generation += 1;
         let Self {
             draw_order,
             layers,
@@ -324,13 +344,13 @@ fn merge_group(
             + next_key.map_or(rest.len(), |next| {
                 rest.partition_point(|item| item.key() < next)
             });
+        layer.record_run_end(head.ordinal, end, spans.len());
         spans.push(RunSpan {
             layer: head.layer,
             ordinal: head.ordinal,
             start: head.cursor,
             end,
         });
-        layer.record_run_end(head.ordinal, end);
         head.ordinal += 1;
         head.cursor = end;
         match layer.order.items.get(end) {

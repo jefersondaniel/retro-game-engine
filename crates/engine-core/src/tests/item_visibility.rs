@@ -5,7 +5,7 @@
 //! hosts extract it again; resending the current visibility changes nothing.
 
 use super::*;
-use crate::host::{begin_render_frame, RenderRun, RendererOutputContext};
+use crate::host::{RenderRun, RendererOutputContext};
 
 fn white(renderer: &mut Renderer) -> Result<Image> {
     renderer.create_image(ImageData::rgba8(2, 2, vec![255; 16])?)
@@ -28,9 +28,7 @@ fn stamps(renderer: &mut Renderer) -> Vec<RenderRun> {
             .viewport()
             .fit_to_physical_output(renderer.viewport().size),
     );
-    let mut runs = Vec::new();
-    begin_render_frame(renderer, context, &mut runs);
-    runs
+    begin_frame_runs(renderer, context)
 }
 
 #[test]

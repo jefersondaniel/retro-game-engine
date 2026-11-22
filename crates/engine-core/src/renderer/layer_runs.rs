@@ -43,13 +43,23 @@
 //! one. This module keeps no
 //! geometry and no texture snapshots: hosts own what they cache, keyed by
 //! `RunKey`, and an empty host cache just extracts every run again.
+//!
+//! Every change above marks its layer (`changed_layers.rs`), so a frame
+//! visits only the layers that changed: the run list rewrites their runs
+//! alone (`run_list.rs`), and only their culling areas are checked against
+//! where they moved (ADR 0087).
 
 use std::collections::HashSet;
 use std::hash::BuildHasherDefault;
 
+use glam::UVec2;
+
 use crate::planning_probe::{measure, ProbePart};
 use crate::text::TextSnap;
 use crate::Transform2D;
+
+use super::changed_layers::{ChangeMarks, ChangedLayers};
+use super::run_list::{ListedFrom, RunList};
 
 use super::extract::{
     append_prewarm_primitives, extract_item, extraction_transform, layer_cull_area, layer_view,
@@ -71,6 +81,12 @@ pub struct RunKey {
     ordinal: u32,
 }
 
+impl RunKey {
+    pub(super) fn new(layer: LayerId, ordinal: u32) -> Self {
+        Self { layer, ordinal }
+    }
+}
+
 /// Changes whenever a run's extracted primitives would change.
 #[doc(hidden)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -81,6 +97,24 @@ pub struct RunStamp {
     resources: u64,
     output: u64,
     volatile: u64,
+}
+
+impl RunStamp {
+    /// The stamp of a run of the layer with `changes`, this frame.
+    pub(super) fn new(state: &RunState, changes: &LayerChanges) -> Self {
+        Self {
+            content: changes.content_revision,
+            transform: if changes.baked {
+                changes.transform_revision
+            } else {
+                0
+            },
+            order: changes.order_revision,
+            resources: state.resource_epoch,
+            output: state.output_epoch,
+            volatile: if changes.volatile { state.frame } else { 0 },
+        }
+    }
 }
 
 /// What extracting a run produced besides its primitives.
@@ -119,8 +153,12 @@ pub(super) enum Dependency {
 }
 
 /// Per-layer revisions and what the last extraction found.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub(super) struct LayerChanges {
+    /// The layer these are the changes of, to mark it changed.
+    layer: LayerId,
+    /// Which of `ChangedLayers`' lists it is in.
+    marks: ChangeMarks,
     content_revision: u64,
     transform_revision: u64,
     /// Moves when the layer's run boundaries do (`draw_order.rs`).
@@ -197,13 +235,49 @@ pub(super) struct GlyphCacheKey {
 }
 
 impl LayerChanges {
-    /// Which items the layer's runs hold changed, though not the items.
+    pub(super) fn new(layer: LayerId) -> Self {
+        Self {
+            layer,
+            marks: ChangeMarks::default(),
+            content_revision: 0,
+            transform_revision: 0,
+            order_revision: 0,
+            baked: false,
+            volatile: false,
+            cull_area: None,
+            uses: UseRecorder::default(),
+            found_for: None,
+            glyphs_prepared: None,
+            preparing_glyphs: false,
+        }
+    }
+
+    pub(super) fn marks(&self) -> ChangeMarks {
+        self.marks
+    }
+
+    pub(super) fn marks_mut(&mut self) -> &mut ChangeMarks {
+        &mut self.marks
+    }
+
+    pub(super) fn baked(&self) -> bool {
+        self.baked
+    }
+
+    pub(super) fn volatile(&self) -> bool {
+        self.volatile
+    }
+
+    /// Which items the layer's runs hold changed, though not the items. Only
+    /// a draw order rebuild moves this, and it lists every run again.
     pub(super) fn runs_moved(&mut self) {
         self.order_revision += 1;
     }
 
     /// Decide whether this frame prepares this layer's glyphs. A hidden layer
-    /// needs none, and showing it marks it changed.
+    /// needs none, and showing it marks it changed. Only a layer marked for
+    /// glyphs, or every layer when `cache` changed, needs asking: for any
+    /// other, nothing its stamp is made from moved.
     pub(super) fn begin_glyph_preparation(&mut self, visible: bool, cache: GlyphCacheKey) {
         let stamp = GlyphStamp {
             content: self.content_revision,
@@ -225,16 +299,34 @@ impl LayerChanges {
     }
 
     /// Some text could not be prepared yet, so try again next frame.
-    pub(super) fn glyphs_incomplete(&mut self) {
+    pub(super) fn glyphs_incomplete(&mut self, changed: &mut ChangedLayers) {
         self.glyphs_prepared = None;
+        changed.mark_glyphs(self.layer, &mut self.marks);
     }
 
-    pub(super) fn content_changed(&mut self) {
+    /// No longer preparing glyphs this frame.
+    pub(super) fn stop_preparing_glyphs(&mut self) {
+        self.preparing_glyphs = false;
+    }
+
+    pub(super) fn content_changed(&mut self, changed: &mut ChangedLayers) {
         self.content_revision += 1;
+        changed.mark_all(self.layer, &mut self.marks);
     }
 
-    pub(super) fn transform_moved(&mut self) {
+    /// The layer moved: its runs carry the transform, and its glyph stamp
+    /// moves only where it bakes the transform.
+    pub(super) fn transform_moved(&mut self, changed: &mut ChangedLayers) {
         self.transform_revision += 1;
+        changed.mark_runs(self.layer, &mut self.marks);
+        if self.baked {
+            changed.mark_glyphs(self.layer, &mut self.marks);
+        }
+    }
+
+    /// The layer color changed: runs carry it, glyphs do not depend on it.
+    pub(super) fn color_changed(&mut self, changed: &mut ChangedLayers) {
+        changed.mark_runs(self.layer, &mut self.marks);
     }
 }
 
@@ -249,12 +341,26 @@ pub(super) struct RunSpan {
 
 #[derive(Debug, Default)]
 pub(super) struct RunState {
-    resource_epoch: u64,
+    pub(super) resource_epoch: u64,
     output: Option<RendererOutputContext>,
-    output_epoch: u64,
+    pub(super) output_epoch: u64,
     frame: u64,
     /// Reused for glyph pages the glyph cache dropped.
     dropped_glyph_pages: Vec<u64>,
+    /// The layers that changed since each pass last looked.
+    pub(super) changed_layers: ChangedLayers,
+    /// What the last run list was filled from (`run_list.rs`).
+    pub(super) listed_from: Option<ListedFrom>,
+    /// The viewport culling areas were last checked against; another one
+    /// checks every layer's.
+    cull_viewport: Option<UVec2>,
+    /// The glyph cache key glyph preparation last ran with; another one
+    /// checks every layer's glyph stamp.
+    pub(super) glyphs_checked_with: Option<GlyphCacheKey>,
+    /// Layers preparing glyphs this frame, to stop at the next.
+    pub(super) glyphs_preparing: Vec<LayerId>,
+    /// Reused for the runs glyph preparation visits.
+    pub(super) glyph_runs: Vec<u32>,
 }
 
 #[cfg(test)]
@@ -262,6 +368,12 @@ impl Renderer {
     /// Whether the last frame prepared `layer`'s glyphs.
     pub(crate) fn prepared_glyphs_for_tests(&self, layer: LayerId) -> bool {
         self.layers[&layer].changes.preparing_glyphs
+    }
+
+    /// How many layers wait to be looked at by the run list, then by glyph
+    /// preparation.
+    pub(crate) fn changed_layers_for_tests(&self) -> [usize; 2] {
+        self.runs.changed_layers.lengths()
     }
 }
 
@@ -277,7 +389,7 @@ impl Renderer {
     /// An item on `layer` was created, removed, or changed.
     pub(super) fn mark_layer_changed(&mut self, layer: LayerId) {
         if let Some(state) = self.layers.get_mut(&layer) {
-            state.changes.content_changed();
+            state.changes.content_changed(&mut self.runs.changed_layers);
         }
     }
 
@@ -292,7 +404,7 @@ impl Renderer {
     pub(super) fn dependency_changed(&mut self, dependency: Dependency) {
         for layer in self.layers.values_mut() {
             if layer.changes.uses.uses.contains(&dependency) {
-                layer.changes.content_changed();
+                layer.changes.content_changed(&mut self.runs.changed_layers);
             }
         }
     }
@@ -309,13 +421,12 @@ impl Renderer {
     }
 
     /// Start a frame: rebuild the draw order if needed, prepare text glyphs,
-    /// and list this frame's runs in `runs`.
+    /// and list this frame's runs in `runs` (`run_list.rs`).
     pub(crate) fn begin_render_frame(
         &mut self,
         output_context: RendererOutputContext,
-        runs: &mut Vec<RenderRun>,
+        runs: &mut RunList,
     ) {
-        runs.clear();
         self.pending.begin_extraction();
         self.rebuild_draw_order_if_dirty();
         if self.runs.output != Some(output_context) {
@@ -324,53 +435,38 @@ impl Renderer {
         }
         prepare_text_for_rendering(self, output_context);
         self.apply_dropped_glyph_pages();
-        self.refresh_moved_cull_areas();
         self.runs.frame += 1;
-        let state = &self.runs;
-        runs.extend(self.draw_order.spans.iter().filter_map(|span| {
-            let layer = self.layers.get(&span.layer)?;
-            let changes = &layer.changes;
-            Some(RenderRun {
-                key: RunKey {
-                    layer: span.layer,
-                    ordinal: span.ordinal,
-                },
-                stamp: RunStamp {
-                    content: changes.content_revision,
-                    transform: if changes.baked {
-                        changes.transform_revision
-                    } else {
-                        0
-                    },
-                    order: changes.order_revision,
-                    resources: state.resource_epoch,
-                    output: state.output_epoch,
-                    volatile: if changes.volatile { state.frame } else { 0 },
-                },
-                transform: if changes.baked {
-                    Transform2D::identity()
-                } else {
-                    layer.transform
-                },
-                color: layer.color,
-            })
-        }));
+        self.list_runs(runs);
     }
 
     /// Layers extracted in layer space that culled items and whose view
     /// has since left the area they culled against are extracted again.
-    fn refresh_moved_cull_areas(&mut self) {
+    /// A view moves only with its layer's transform, which marks the layer,
+    /// or with the viewport, so while the viewport stays only marked layers
+    /// need looking at: here if `marked` is set, else by the caller as it
+    /// lists them (`run_list.rs`).
+    pub(super) fn refresh_moved_cull_areas(&mut self, marked: bool) {
         let viewport = self.viewport.size;
-        for layer in self.layers.values_mut() {
-            let changes = &mut layer.changes;
-            let Some(area) = changes.cull_area else {
-                continue;
-            };
-            let covered =
-                layer_view(viewport, layer.transform).is_some_and(|view| area.contains(view));
-            if changes.baked || !covered {
-                changes.cull_area = None;
-                changes.content_changed();
+        let Self {
+            layers,
+            runs: state,
+            ..
+        } = self;
+        if state.cull_viewport != Some(viewport) {
+            state.cull_viewport = Some(viewport);
+            for layer in layers.values_mut() {
+                refresh_cull_area(layer, viewport, &mut state.changed_layers);
+            }
+            return;
+        }
+        if !marked {
+            return;
+        }
+        // Marking again adds nothing to the list walked here.
+        for index in 0..state.changed_layers.runs().len() {
+            let id = state.changed_layers.runs()[index];
+            if let Some(layer) = layers.get_mut(&id) {
+                refresh_cull_area(layer, viewport, &mut state.changed_layers);
             }
         }
     }
@@ -451,23 +547,31 @@ impl Renderer {
             || self.ttf_glyph_cache.incomplete_items() != glyph_gaps_before;
         self.pending.waiting_on_loads |= waiting_before;
         if let Some(layer) = self.layers.get_mut(&span.layer) {
+            let changes = &mut layer.changes;
+            let listed = (changes.baked, changes.volatile);
             // An incomplete layer's stamp moves every frame, so its runs are
             // extracted together; the first one resets what they report.
             if span.ordinal == 0 {
-                layer.changes.volatile = false;
+                changes.volatile = false;
             }
-            layer.changes.baked = baked;
-            layer.changes.volatile |= incomplete;
+            changes.baked = baked;
+            changes.volatile |= incomplete;
             // An item partly kept counts as no culled item, but its dropped
             // tiles or glyphs need the layer extracted again when it moves
             // towards them, as much as a culled item does.
             if let (Cull::Layer(area), true) = (cull, culled_items > 0 || dropped_a_primitive) {
-                let changes = &mut layer.changes;
                 changes.cull_area = Some(
                     changes
                         .cull_area
                         .map_or(area, |found| found.intersection(area)),
                 );
+            }
+            // Its runs list differently next frame, and baking moves its
+            // glyph stamp.
+            if (changes.baked, changes.volatile) != listed {
+                self.runs
+                    .changed_layers
+                    .mark_all(span.layer, &mut changes.marks);
             }
         }
         RunExtraction {
@@ -514,6 +618,24 @@ impl Renderer {
                         })
                     }
                 })
+    }
+}
+
+/// Check `layer`'s culling area against its view in `viewport`, and mark it
+/// changed if the view has left it.
+pub(super) fn refresh_cull_area(
+    layer: &mut super::Layer,
+    viewport: UVec2,
+    changed: &mut ChangedLayers,
+) {
+    let changes = &mut layer.changes;
+    let Some(area) = changes.cull_area else {
+        return;
+    };
+    let covered = layer_view(viewport, layer.transform).is_some_and(|view| area.contains(view));
+    if changes.baked || !covered {
+        changes.cull_area = None;
+        changes.content_changed(changed);
     }
 }
 

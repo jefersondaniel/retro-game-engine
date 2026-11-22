@@ -521,7 +521,7 @@ struct TextureFrameUse {
     priority: UploadPriority,
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct TextureResidency {
     residents: ResidentTable,
     /// The slot of each use of the last steady frame committed, which the
@@ -536,11 +536,41 @@ pub struct TextureResidency {
     /// with it.
     #[cfg(test)]
     always_plan_in_full: bool,
+    /// See `epoch`.
+    epoch: u64,
+}
+
+impl Default for TextureResidency {
+    fn default() -> Self {
+        Self {
+            residents: ResidentTable::default(),
+            use_slot_hints: Vec::new(),
+            reset_rebuild_pending: false,
+            last_committed_frame: None,
+            released: Vec::new(),
+            #[cfg(test)]
+            always_plan_in_full: false,
+            // Its own from the start: a residency that only ever adds
+            // residents keeps it, and must not share it with another.
+            epoch: next_residency_epoch(),
+        }
+    }
 }
 
 impl TextureResidency {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Moves whenever residents may have changed in a way that turns a
+    /// `holds_current` answer from yes to no: a frame's texture actions
+    /// removed or replaced a resident (`commit_action`), or a context was
+    /// lost. While it stays, a batch that held current still does, so
+    /// `LayerRunCache` checks a kept run once per change, not once per
+    /// frame. Epochs are unique in the process, from a residency's creation
+    /// on: no two residencies, nor two states of one, share an epoch.
+    pub fn epoch(&self) -> u64 {
+        self.epoch
     }
 
     pub fn resident_count(&self) -> usize {
@@ -760,6 +790,7 @@ impl TextureResidency {
     }
 
     pub fn forget_all_after_context_loss(&mut self, scratch: &mut TextureResidencyScratch) {
+        self.epoch = next_residency_epoch();
         self.residents.clear();
         self.use_slot_hints.clear();
         self.released.clear();
@@ -795,8 +826,12 @@ impl TextureResidency {
         applied_actions: AppliedTextureActionPrefix,
     ) {
         let count = applied_actions.get().min(scratch.actions.len());
+        let mut stale = false;
         for action in &scratch.actions[..count] {
-            self.commit_action(action, scratch.pending_frame);
+            stale |= self.commit_action(action, scratch.pending_frame);
+        }
+        if stale {
+            self.epoch = next_residency_epoch();
         }
         let residents = &self.residents;
         self.released.retain(|key| residents.contains(*key));
@@ -835,7 +870,14 @@ impl TextureResidency {
         scratch.clear();
     }
 
-    fn commit_action(&mut self, action: &TextureAction, frame: Option<DrawableFrameIndex>) {
+    /// Apply `action` to the residents, and say whether a batch that
+    /// `holds_current` found resident before may not be now: a resident
+    /// went, or came back at another size or at a revision that does not
+    /// cover the one it had. A new resident, a newer revision of the same
+    /// size and a sampler change only ever make more batches current, so
+    /// `epoch` stays for them; a frame that samples one texture two ways
+    /// sets its sampler every frame.
+    fn commit_action(&mut self, action: &TextureAction, frame: Option<DrawableFrameIndex>) -> bool {
         match action {
             TextureAction::CreateAndUpload {
                 key,
@@ -850,6 +892,9 @@ impl TextureResidency {
                 ..
             } => {
                 let last_used = frame.unwrap_or(DrawableFrameIndex::new(0));
+                let stale = self.residents.get(*key).is_some_and(|previous| {
+                    previous.size != upload.size() || !upload.revision().covers(previous.revision)
+                });
                 self.residents.insert(
                     *key,
                     ResidentTexture {
@@ -863,30 +908,48 @@ impl TextureResidency {
                         last_used,
                     },
                 );
+                stale
             }
             TextureAction::UploadRegions { key, upload, .. } => {
+                let stale = self
+                    .residents
+                    .get(*key)
+                    .is_some_and(|resident| !upload.revision().covers(resident.revision));
                 self.residents.update(*key, |resident| {
                     resident.revision = upload.revision();
                     if let Some(frame) = frame {
                         resident.last_used = frame;
                     }
                 });
+                stale
             }
             TextureAction::SetSampler { key, sampler, .. } => {
                 self.residents.update(*key, |resident| {
                     resident.sampler = Some(*sampler);
                 });
+                false
             }
             TextureAction::DeleteResident { key } | TextureAction::ForgetResident { key } => {
+                let present = self.residents.contains(*key);
                 self.residents.remove(*key);
+                present
             }
             TextureAction::ForgetAllResidents => {
+                let stale = !self.residents.is_empty();
                 self.residents.clear();
                 self.released.clear();
                 self.reset_rebuild_pending = true;
+                stale
             }
         }
     }
+}
+
+/// A new `TextureResidency::epoch`, unique in the process, so that no two
+/// residencies, nor two states of one, share an epoch.
+fn next_residency_epoch() -> u64 {
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+    NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
 }
 
 #[derive(Debug)]

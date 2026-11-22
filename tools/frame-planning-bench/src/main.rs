@@ -60,6 +60,9 @@ fn main() -> Result<()> {
         SceneKind::Busy,
         SceneKind::BusySteady,
         SceneKind::Churn,
+        SceneKind::ManyLayers,
+        SceneKind::ManyLayersX4,
+        SceneKind::ManyLayersMixedFilters,
     ] {
         let run = run_scene(kind, frames)?;
         print_scene(&run);
@@ -110,7 +113,11 @@ fn run_scene(kind: SceneKind, frames: usize) -> Result<SceneRun> {
             totals.runs_rebuilt += shape.runs_rebuilt;
             totals.planned_texture_uploads += shape.planned_texture_uploads;
             totals.texture_actions += shape.texture_actions;
+            totals.runs += shape.runs;
+            totals.quads_written += shape.quads_written;
             totals.draw_commands += shape.draw_commands;
+            totals.texture_uses += shape.texture_uses;
+            totals.resident_textures += shape.resident_textures;
             totals.program_switches += shape.program_switches;
             totals.general_program_switches += shape.general_program_switches;
             totals.untinted_draws += shape.untinted_draws;

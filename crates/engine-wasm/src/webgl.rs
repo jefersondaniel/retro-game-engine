@@ -11,7 +11,7 @@
 //! recreated here and textures re-upload through the shared residency plan.
 
 use engine_core::{
-    host::{begin_render_frame, RenderRun, RendererOutputContext},
+    host::{begin_render_frame, RendererOutputContext, RunList},
     ClearMode, FrameImage, ProjectionFit, RenderPrimitiveStats, RenderStats, Renderer,
     RendererBackendCaps, UVec2,
 };
@@ -73,7 +73,7 @@ pub(crate) struct BrowserGl {
     batch_planner: engine_gl::BatchPlanner,
     /// This frame's layer runs, and the batches kept from earlier frames
     /// (ADR 0044).
-    runs: Vec<RenderRun>,
+    runs: RunList,
     layer_cache: LayerRunCache,
     submission_planner: SubmissionPlanner,
     submission_scratch: SubmissionScratch,
@@ -162,7 +162,7 @@ impl BrowserGl {
             textures: WebGlTextures::default(),
 
             batch_planner,
-            runs: Vec::new(),
+            runs: RunList::new(),
             layer_cache: LayerRunCache::new(),
             submission_planner: SubmissionPlanner::new(),
             submission_scratch: SubmissionScratch::new(),

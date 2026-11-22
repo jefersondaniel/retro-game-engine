@@ -9,7 +9,7 @@
 #![cfg(not(target_arch = "wasm32"))]
 
 use engine_core::{
-    host::{begin_render_frame, RenderRun, RendererOutputContext},
+    host::{begin_render_frame, RendererOutputContext, RunList},
     ClearMode, ProjectionFit, RenderResolution, RenderStats, Renderer, RendererBackendCaps, UVec2,
 };
 use engine_gl::{
@@ -73,7 +73,7 @@ pub struct GlowRenderer {
     batch_planner: engine_gl::BatchPlanner,
     /// This frame's layer runs, and the batches kept from earlier frames
     /// (ADR 0044).
-    runs: Vec<RenderRun>,
+    runs: RunList,
     layer_cache: LayerRunCache,
     submission_planner: SubmissionPlanner,
     submission_scratch: SubmissionScratch,
@@ -159,7 +159,7 @@ impl GlowRenderer {
             state: GlState::default(),
             textures: GlTextures::new(driver.is_core_profile()),
             batch_planner,
-            runs: Vec::new(),
+            runs: RunList::new(),
             layer_cache: LayerRunCache::new(),
             submission_planner: SubmissionPlanner::new(),
             submission_scratch: SubmissionScratch::new(),

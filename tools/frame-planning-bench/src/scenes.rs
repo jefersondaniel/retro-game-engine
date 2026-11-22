@@ -16,9 +16,15 @@
 //!   each animated sprite's new frame uploads and its last one is evicted,
 //!   and a sprite takes a new image every few frames while the old one is
 //!   unloaded.
+//! - `many-layers`: 80 layers of which most draw nothing, and three are
+//!   rebuilt every frame (`many_layers.rs`); `many-layers-x4` has four times
+//!   the layers that draw nothing, and `many-layers-mixed-filters` samples
+//!   one atlas page two ways.
 //!
 //! `Scene::update` is the game's part of a frame. It allocates nothing,
 //! except where the churn scene makes a new image.
+
+mod many_layers;
 
 use anyhow::Result;
 use engine_core::host::RuntimeBuilder;
@@ -40,6 +46,9 @@ pub enum SceneKind {
     Busy,
     BusySteady,
     Churn,
+    ManyLayers,
+    ManyLayersX4,
+    ManyLayersMixedFilters,
 }
 
 impl SceneKind {
@@ -49,15 +58,22 @@ impl SceneKind {
             SceneKind::Busy => "busy",
             SceneKind::BusySteady => "busy-steady",
             SceneKind::Churn => "churn",
+            SceneKind::ManyLayers => "many-layers",
+            SceneKind::ManyLayersX4 => "many-layers-x4",
+            SceneKind::ManyLayersMixedFilters => "many-layers-mixed-filters",
         }
     }
 }
 
-/// How many layers a scene made, and how many of them are hidden.
+/// How many layers a scene made, and how many of them are hidden, hold no
+/// items, or draw nothing though visible: their items are hidden or
+/// off-screen.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct LayerCount {
     pub total: usize,
     pub hidden: usize,
+    pub without_items: usize,
+    pub drawing_nothing: usize,
 }
 
 pub struct Scene {
@@ -71,6 +87,7 @@ pub struct Scene {
     timer: Option<ItemId>,
     /// The churn scene's sprite whose image is replaced, and that image.
     swapped: Option<SwappedSprite>,
+    many_layers: Option<many_layers::ManyLayers>,
 }
 
 /// A sprite that shows a new image every `SWAP_PERIOD_FRAMES`, the old one
@@ -101,11 +118,30 @@ impl Scene {
             bars: Vec::new(),
             timer: None,
             swapped: None,
+            many_layers: None,
         };
         match kind {
             SceneKind::Static => scene.build_static()?,
             SceneKind::Busy | SceneKind::BusySteady => scene.build_busy()?,
             SceneKind::Churn => scene.build_churn()?,
+            SceneKind::ManyLayers | SceneKind::ManyLayersX4 | SceneKind::ManyLayersMixedFilters => {
+                let idle_scale = if kind == SceneKind::ManyLayersX4 {
+                    4
+                } else {
+                    1
+                };
+                let atlas_filters = if kind == SceneKind::ManyLayersMixedFilters {
+                    many_layers::AtlasFilters::Mixed
+                } else {
+                    many_layers::AtlasFilters::Nearest
+                };
+                scene.many_layers = Some(many_layers::ManyLayers::build(
+                    &mut scene.renderer,
+                    &mut scene.layers,
+                    idle_scale,
+                    atlas_filters,
+                )?);
+            }
         }
         Ok(scene)
     }
@@ -117,6 +153,9 @@ impl Scene {
     pub fn update(&mut self, frame: u64, settled: bool) -> Result<()> {
         if self.kind == SceneKind::Static {
             return Ok(());
+        }
+        if let Some(scene) = &mut self.many_layers {
+            return scene.update(&mut self.renderer, frame, &mut self.layers);
         }
         for (index, &layer) in self.backgrounds.iter().enumerate() {
             self.renderer

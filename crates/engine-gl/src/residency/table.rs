@@ -62,6 +62,10 @@ impl ResidentTable {
         self.slot_of.len()
     }
 
+    pub(super) fn is_empty(&self) -> bool {
+        self.slot_of.is_empty()
+    }
+
     /// The bytes of every resident, as counted against the resident budget.
     pub(super) fn bytes(&self) -> u64 {
         self.bytes

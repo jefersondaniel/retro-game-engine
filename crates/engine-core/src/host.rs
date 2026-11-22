@@ -18,7 +18,8 @@ pub use crate::loading::{
 };
 #[doc(hidden)]
 pub use crate::renderer::{
-    PrimitiveSink, QuadDraw, RenderRun, RendererOutputContext, RunExtraction, RunKey, RunStamp,
+    PrimitiveSink, QuadDraw, RenderRun, RendererOutputContext, RunExtraction, RunKey, RunList,
+    RunStamp,
 };
 #[doc(hidden)]
 pub use crate::storage::StorageDriver;
@@ -314,11 +315,15 @@ pub fn take_repeat_request(renderer: &mut Renderer) -> bool {
 /// if needed, prepare text glyphs, and list the frame's runs in draw order.
 /// Hosts compare each run's key and stamp with what they cached, call
 /// `extract_run_into` for runs that changed, then `extract_prewarm_into`.
+///
+/// Keep one `RunList` from frame to frame: a list this renderer filled last
+/// is rewritten only where layers changed, and says which runs those are
+/// (`RunList::changed_since`, ADR 0087), so a host can skip the others.
 #[doc(hidden)]
 pub fn begin_render_frame(
     renderer: &mut Renderer,
     context: RendererOutputContext,
-    runs: &mut Vec<RenderRun>,
+    runs: &mut RunList,
 ) {
     renderer.begin_render_frame(context, runs);
 }

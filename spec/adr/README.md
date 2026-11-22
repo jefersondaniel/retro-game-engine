@@ -128,4 +128,5 @@ that hold the full history.
 | [0084](0084-the-web-host-lets-the-compositor-scale-a-logical-frame.md) | The web host lets the compositor scale a frame made at the logical size | Accepted |
 | [0085](0085-the-web-host-asks-the-browser-each-frame-only-what-no-event-says.md) | The web host asks the browser each frame only what no event says | Accepted |
 | [0086](0086-untinted-shader-programs.md) | Batches with no tint draw with untinted shader programs | Accepted |
+| [0087](0087-a-frame-visits-the-layers-that-changed.md) | A frame visits the layers that changed, not every layer | Accepted |
 | [0088](0088-the-web-host-fences-only-submissions-a-placement-may-need.md) | The web host fences only the submissions a placement may need | Accepted |

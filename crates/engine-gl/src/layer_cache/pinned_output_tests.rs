@@ -29,7 +29,7 @@
 //! larger angles may differ in its last bit, which would make the hashes
 //! depend on where the test runs. Everything else is plain IEEE arithmetic.
 
-use engine_core::host::{begin_render_frame, RenderRun, RendererOutputContext, RuntimeBuilder};
+use engine_core::host::{begin_render_frame, RendererOutputContext, RunList, RuntimeBuilder};
 use engine_core::{
     uvec2, vec2, Atlas, AtlasConfig, BitmapFontColorMode, BitmapFontData, BitmapFontMetrics,
     BitmapFontPageData, BitmapFontPageId, BitmapGlyph, BitmapGlyphRect, BlendMode, ClipRect, Color,
@@ -226,7 +226,7 @@ struct PlanningHost {
     renderer: Renderer,
     planner: BatchPlanner,
     cache: LayerRunCache,
-    runs: Vec<RenderRun>,
+    runs: RunList,
     residency: TextureResidency,
     texture_scratch: TextureResidencyScratch,
     submission_scratch: SubmissionScratch,
@@ -268,7 +268,7 @@ impl PlanningHost {
             renderer,
             planner: BatchPlanner::new(GlCapabilities::webgl1(setup.limits)).expect("planner"),
             cache: LayerRunCache::new(),
-            runs: Vec::new(),
+            runs: RunList::new(),
             residency: TextureResidency::new(),
             texture_scratch: TextureResidencyScratch::new(),
             submission_scratch: SubmissionScratch::new(),

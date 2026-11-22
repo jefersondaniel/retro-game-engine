@@ -5,9 +5,7 @@
 //! stamps moved: a moved stamp means hosts extract that layer again.
 
 use super::*;
-use crate::host::{
-    begin_render_frame, extract_run_into, RenderRun, RendererOutputContext, RunStamp,
-};
+use crate::host::{extract_run_into, RendererOutputContext, RunStamp};
 
 fn context(renderer: &Renderer) -> RendererOutputContext {
     RendererOutputContext::from_projection_fit(
@@ -21,8 +19,7 @@ fn context(renderer: &Renderer) -> RendererOutputContext {
 /// and return the stamps.
 fn extract_all(renderer: &mut Renderer) -> Vec<RunStamp> {
     let context = context(renderer);
-    let mut runs: Vec<RenderRun> = Vec::new();
-    begin_render_frame(renderer, context, &mut runs);
+    let runs = begin_frame_runs(renderer, context);
     for index in 0..runs.len() {
         extract_run_into(renderer, index, context, &mut Vec::new());
     }
@@ -31,8 +28,7 @@ fn extract_all(renderer: &mut Renderer) -> Vec<RunStamp> {
 
 fn stamps(renderer: &mut Renderer) -> Vec<RunStamp> {
     let context = context(renderer);
-    let mut runs = Vec::new();
-    begin_render_frame(renderer, context, &mut runs);
+    let runs = begin_frame_runs(renderer, context);
     runs.iter().map(|run| run.stamp).collect()
 }
 

@@ -112,10 +112,12 @@ pub fn print_scene(run: &SceneRun) {
     let frames = run.samples.len().max(1) as f64;
     println!();
     println!(
-        "{}: {} layers ({} hidden), {} runs, {} batches, {} draws, {} state commands, {} quads, {} resident textures",
+        "{}: {} layers ({} hidden, {} without items, {} drawing nothing), {} runs, {} batches, {} draws, {} state commands, {} quads, {} resident textures",
         run.name,
         run.layers.total,
         run.layers.hidden,
+        run.layers.without_items,
+        run.layers.drawing_nothing,
         shape.runs,
         shape.batches,
         shape.draw_commands,
@@ -123,12 +125,19 @@ pub fn print_scene(run: &SceneRun) {
         shape.quads,
         shape.resident_textures,
     );
+    let mean = |total: f64| total / frames;
+    let totals = &run.totals;
     println!(
-        "  per frame: {:.2} runs rebuilt, {:.2} reused, {:.2} texture uploads, {:.2} texture actions",
-        run.totals.runs_rebuilt as f64 / frames,
-        run.totals.runs_reused as f64 / frames,
-        run.totals.planned_texture_uploads as f64 / frames,
-        run.totals.texture_actions as f64 / frames,
+        "  per frame: {:.2} runs, {:.2} rebuilt, {:.2} reused, {:.2} quads written, {:.2} draws, {:.2} texture uses / {:.2} resident, {:.2} texture uploads, {:.2} texture actions",
+        mean(totals.runs as f64),
+        mean(totals.runs_rebuilt as f64),
+        mean(totals.runs_reused as f64),
+        mean(totals.quads_written as f64),
+        mean(totals.draw_commands as f64),
+        mean(totals.texture_uses as f64),
+        mean(totals.resident_textures as f64),
+        mean(totals.planned_texture_uploads as f64),
+        mean(totals.texture_actions as f64),
     );
     println!(
         "  per frame: {:.2} draws, {:.2} of them untinted, {:.2} program switches ({:.2} without untinted programs)",

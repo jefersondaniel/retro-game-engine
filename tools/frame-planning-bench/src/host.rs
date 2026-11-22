@@ -15,14 +15,14 @@
 use std::time::Instant;
 
 use anyhow::{Context, Result};
-use engine_core::host::{self, RenderRun, RendererOutputContext};
+use engine_core::host::{self, RendererOutputContext, RunList};
 use engine_core::planning_probe::{self, ProbeTotals};
 use engine_core::{GpuCompletion, GpuSubmission, RenderStats, Renderer, UVec2};
 use engine_gl::{
     Batch, BatchPlanner, DrawCommand, DrawableFrameIndex, FramebufferIntent, GlCapabilities,
     GlClearColor, GlFrameTarget, GlLimits, GlLogicalResolution, LayerRunCache, RendererRunSource,
     ScissorOrigin, ShaderVariant, SubmissionPlanner, SubmissionScratch, TextureResidency,
-    TextureResidencyPolicy, TextureResidencyScratch,
+    TextureResidencyPolicy, TextureResidencyScratch, FLOATS_PER_VERTEX,
 };
 
 use crate::allocations::allocations_so_far;
@@ -94,6 +94,10 @@ pub struct FrameShape {
     pub general_program_switches: u32,
     /// Draws with an untinted program.
     pub untinted_draws: u32,
+    /// Quads whose vertices were written this frame: those of rebuilt runs.
+    pub quads_written: u32,
+    /// Textures the frame's draws sample.
+    pub texture_uses: usize,
 }
 
 /// Reads the clock and the allocation count at each stage boundary.
@@ -126,6 +130,9 @@ impl StageClock {
     }
 }
 
+/// Bytes of a quad's vertices: four of them.
+const QUAD_BYTES: u32 = (4 * FLOATS_PER_VERTEX * std::mem::size_of::<f32>()) as u32;
+
 /// The context number hosts report submissions for; any constant does here,
 /// as there is one context and it is never lost.
 const GPU_CONTEXT: u64 = 1;
@@ -133,7 +140,7 @@ const GPU_CONTEXT: u64 = 1;
 pub struct PlanningHost {
     physical_output_size: UVec2,
     batch_planner: BatchPlanner,
-    runs: Vec<RenderRun>,
+    runs: RunList,
     layer_cache: LayerRunCache,
     submission_planner: SubmissionPlanner,
     submission_scratch: SubmissionScratch,
@@ -153,7 +160,7 @@ impl PlanningHost {
         Ok(Self {
             physical_output_size,
             batch_planner: BatchPlanner::new(GlCapabilities::webgl1(GlLimits::baseline_2d()))?,
-            runs: Vec::new(),
+            runs: RunList::new(),
             layer_cache: LayerRunCache::new(),
             submission_planner: SubmissionPlanner::new(),
             submission_scratch: SubmissionScratch::new(),
@@ -236,6 +243,7 @@ impl PlanningHost {
         self.layer_cache.commit_uploaded();
         self.sampled_textures
             .extend(self.texture_scratch.sampled_texture_ids());
+        let texture_uses = self.sampled_textures.len();
         self.texture_residency
             .commit_applied_texture_actions(&self.texture_scratch, applied_texture_actions);
         self.texture_residency
@@ -273,7 +281,7 @@ impl PlanningHost {
         clock.lap(Stage::Commit, sample);
 
         Ok(FrameShape {
-            runs: self.runs.len(),
+            runs: self.runs.runs().len(),
             batches: batch_stats.batches,
             draw_commands: submission_stats.draw_commands,
             state_commands: submission_stats.state_commands,
@@ -286,6 +294,8 @@ impl PlanningHost {
             program_switches: programs.switches,
             general_program_switches: programs.general_switches,
             untinted_draws: programs.untinted_draws,
+            quads_written: batch_stats.uploaded_vertex_bytes / QUAD_BYTES,
+            texture_uses,
         })
     }
 }
