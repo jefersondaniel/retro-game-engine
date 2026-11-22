@@ -1,0 +1,80 @@
+# frame-planning-bench
+
+Time of each stage of the CPU planning every GL host runs per frame, between
+the game's `Renderer` and the GL calls. It needs no GPU or window, so it runs
+from `adb shell` on any Android device, on a desktop, and under Node, and it
+is meant for measuring changes to that planning on a slow core.
+
+`src/host.rs` runs what `engine-wasm`'s `BrowserGl::render` and
+`engine-glow`'s `render` run for a cleared frame, in their order, and stops
+only where they call GL: it applies no buffer or texture action and submits
+nothing, then commits the frame as if every action had applied, and takes the
+GPU's fence as passed at once. It plans with the WebGL1/GLES2 baseline the web
+host uses. Not covered: the offscreen image (logical render resolutions,
+`ClearMode::Never`), repeated frames, and everything on the GPU side (uploads,
+the hosts' command walk, presenting).
+
+## Running
+
+From the repository root:
+
+```sh
+M=tools/frame-planning-bench/Cargo.toml
+export CARGO_TARGET_DIR=$PWD/target
+
+# Android
+scripts/android/cargo.sh build --release --target armv7-linux-androideabi --manifest-path $M
+adb push target/armv7-linux-androideabi/release/frame-planning-bench /data/local/tmp/
+adb shell /data/local/tmp/frame-planning-bench
+
+# Desktop
+cargo run --release --manifest-path $M
+
+# Wasm, under the V8 that Chrome uses (needs `rustup target add wasm32-wasip1`)
+cargo build --release --target wasm32-wasip1 --manifest-path $M
+node --no-warnings tools/frame-planning-bench/run-wasi.mjs \
+    target/wasm32-wasip1/release/frame-planning-bench.wasm
+```
+
+An argument sets the frames measured per scene (3,000 by default). Keep a
+device cold and idle. To compare two versions of the engine, build the same
+benchmark against each.
+
+The lock file starts from the workspace's, so the tool builds with the
+dependency versions the engine is tested with.
+
+## Scenes
+
+Built from the game-facing API only, with images made in code
+(`src/scenes.rs`):
+
+| Scene | What it is |
+|---|---|
+| `static` | Ten layers of one sprite each; nothing changes, like a menu |
+| `busy` | Shaped like a 2D fight scene: seven backgrounds of one large sprite that scroll every frame, three hidden layers, five palette-variant sprites that animate through 35 indexed images with two shared palettes, two foreground sprites, and a HUD of 109 atlas sprites and 40 glyphs from three bitmap font pages, in several `AlphaSrcDst` weights and four clips, where a timer and two bars change every frame |
+| `busy-steady` | The same scene, warmed up the same way, then only the backgrounds scroll: the fixed per-frame cost without rebuilds |
+
+Each scene prints its shape from its last frame (runs, batches, draws,
+quads, resident textures), then how many runs were rebuilt or reused per
+frame.
+
+## Reading it
+
+Times are nanoseconds per frame, over the measured frames, after 300 frames
+of warm-up per scene and half a second of busy frames before the first.
+
+| Stage | What it times |
+|---|---|
+| `begin` | Texture budget, frame target, freed textures, `begin_render_frame` (draw order, text preparation, the run list) |
+| `runs` | `LayerRunCache::build_frame`: reuse checks, then extraction and batching of the runs that changed |
+| `submission` | `SubmissionPlanner::plan_frame_into` |
+| `residency` | `TextureResidency::plan_submission_drawable_batches_into` |
+| `commit` | Committing geometry and texture actions, reporting the submission and its fence, clearing frame scratch |
+| `planning` | The sum of the stages above, per frame |
+| `game update` | The scene's own changes before the frame; not planning |
+
+`allocs/frame` counts heap allocations and reallocations per frame. Every
+stage's time includes one reading of the clock, whose cost the `clock` line
+gives. The struct sizes are of the hot structs planning walks, without what
+they point to; the private ones come from `#[doc(hidden)]` constants in
+`engine-gl`.

@@ -89,6 +89,11 @@ struct CachedRun {
     culled_items: u32,
 }
 
+/// Bytes of a cached run, which `build_frame` walks every frame, for
+/// measuring tools (`tools/frame-planning-bench`). Not an API.
+#[doc(hidden)]
+pub const CACHED_RUN_BYTES: usize = std::mem::size_of::<CachedRun>();
+
 /// Hands out slots, reusing those of runs that are gone.
 #[derive(Debug, Default)]
 struct SlotAllocator {
