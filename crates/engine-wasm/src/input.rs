@@ -14,9 +14,9 @@ use std::time::Duration;
 use crate::browser::EventListener;
 use engine_core::host::input::HostInput;
 use engine_core::{
-    project_presentation_pointer, ButtonState, InputBindings, KeyboardKey, PointerInputSnapshot,
-    PointerProjectionInput, PresentationRect, Rumble, SampledInputs, ValidatedInputConfig, Vec2,
-    ViewportConfig,
+    project_presentation_pointer, ButtonState, ControllerSlot, InputBindings, KeyboardKey,
+    PointerInputSnapshot, PointerProjectionInput, PresentationRect, Rumble, SampledInputs,
+    ValidatedInputConfig, Vec2, ViewportConfig, MAX_CONTROLLERS,
 };
 use wasm_bindgen::JsCast;
 use web_sys::{
@@ -33,6 +33,7 @@ mod browser_system;
 mod gamepad;
 #[cfg_attr(not(any(test, target_arch = "wasm32")), allow(dead_code))]
 mod gamepad_ids;
+mod gamepad_polling;
 #[cfg_attr(not(any(test, target_arch = "wasm32")), allow(dead_code))]
 mod generic_gamepad;
 #[cfg_attr(not(any(test, target_arch = "wasm32")), allow(dead_code))]
@@ -47,6 +48,7 @@ use browser_system::BrowserSystem;
 use gamepad::{poll_gamepads_for_frame, BrowserGamepadDiagnostics, GamepadLayouts};
 #[cfg(test)]
 use gamepad::{poll_synthetic_gamepads_for_frame, SyntheticGamepad};
+use gamepad_polling::GamepadPolling;
 use keyboard::{keeps_key_from_browser, keyboard_key_from_code};
 use rumble::GamepadRumble;
 
@@ -291,16 +293,13 @@ impl BrowserInput {
                     let audio_unlock = audio_unlock.clone();
                     move |event| {
                         audio_unlock.resume();
-                        // The slot's pad may have been replaced between polls.
-                        if let Some(gamepad) = event.unchecked_into::<GamepadEvent>().gamepad() {
-                            let index = gamepad.index() as usize;
-                            let layouts = &mut state.borrow_mut().gamepad_layouts;
-                            if event_name == GAMEPAD_DISCONNECTED {
-                                layouts.pad_disconnected(index);
-                            } else {
-                                layouts.pad_connected(index);
-                            }
-                        }
+                        let index = event
+                            .unchecked_into::<GamepadEvent>()
+                            .gamepad()
+                            .map(|gamepad| gamepad.index() as usize);
+                        state
+                            .borrow_mut()
+                            .gamepad_connection_event(index, event_name == GAMEPAD_CONNECTED);
                     }
                 })?);
             }
@@ -364,6 +363,8 @@ struct BrowserInputState {
     gamepad_diagnostics: BrowserGamepadDiagnostics,
     /// How each slot reads its pad.
     gamepad_layouts: GamepadLayouts,
+    /// Whether this frame asks the browser for its pads.
+    gamepad_polling: GamepadPolling,
     rumble: GamepadRumble,
     active_pointer_id: Option<i32>,
     pointer_down: bool,
@@ -390,6 +391,7 @@ impl BrowserInputState {
             host: HostInput::new(input_config),
             gamepad_diagnostics: BrowserGamepadDiagnostics::default(),
             gamepad_layouts: GamepadLayouts::new(BrowserSystem::of_this_browser()),
+            gamepad_polling: GamepadPolling::default(),
             rumble: GamepadRumble::new(),
             active_pointer_id: None,
             pointer_down: false,
@@ -419,14 +421,37 @@ impl BrowserInputState {
 
     fn sample_into(&mut self, bindings: &InputBindings, out: &mut SampledInputs) {
         let now = page_now();
-        poll_gamepads_for_frame(
-            &mut self.host,
-            &mut self.gamepad_diagnostics,
-            &mut self.gamepad_layouts,
-            &self.rumble,
-            now,
-        );
+        if self.gamepad_poll_due(now) {
+            poll_gamepads_for_frame(
+                &mut self.host,
+                &mut self.gamepad_diagnostics,
+                &mut self.gamepad_layouts,
+                &self.rumble,
+                now,
+            );
+        }
         self.finish_sample(now, bindings, out);
+    }
+
+    /// Whether this frame polls the pads (`gamepad_polling.rs`).
+    fn gamepad_poll_due(&mut self, now: Duration) -> bool {
+        let pad_connected = (0..MAX_CONTROLLERS).any(|index| {
+            self.host
+                .is_controller_connected(ControllerSlot::from_index(index))
+        });
+        self.gamepad_polling.poll_due(now, pad_connected)
+    }
+
+    /// Notes a `gamepadconnected` (`connected`) or `gamepaddisconnected` for
+    /// the pad at `Gamepad.index` `index`: the slot's pad may have been
+    /// replaced between polls, and the next frame polls.
+    fn gamepad_connection_event(&mut self, index: Option<usize>, connected: bool) {
+        match (index, connected) {
+            (Some(index), true) => self.gamepad_layouts.pad_connected(index),
+            (Some(index), false) => self.gamepad_layouts.pad_disconnected(index),
+            (None, _) => {}
+        }
+        self.gamepad_polling.note_connection_event();
     }
 
     #[cfg(test)]

@@ -3100,8 +3100,9 @@ Per host:
   extended gamepad profile, each in the first free slot, found within a
   quarter second (ADR 0065).
 - **Browser:** DOM `KeyboardEvent.code` with `timeStamp`; gamepads polled
-  once per frame, slot N = `getGamepads()[N]`, stamped with
-  `Gamepad.timestamp`. `mapping == "standard"` pads use the W3C layout, as
+  once per frame while one is connected, and otherwise at the frame after a
+  `gamepadconnected` or `gamepaddisconnected` and twice a second (ADR 0085),
+  slot N = `getGamepads()[N]`, stamped with `Gamepad.timestamp`. `mapping == "standard"` pads use the W3C layout, as
   do the pads Android browsers hand over without the word, in that layout's
   arrays (ADR 0079); other pads use their SDL layout when the tables know
   them (ADR 0078), else a generic one (DirectInput button order, left stick,
