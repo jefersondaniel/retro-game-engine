@@ -158,6 +158,7 @@ impl ShaderPrograms {
                     );
                     *slot = ProgramSlot::Refused;
                     self.current = None;
+                    drain_errors(gl);
                     variant.with_untinted(false)
                 }
             },
@@ -280,6 +281,21 @@ impl ShaderPrograms {
 
     pub(super) fn attribute_applications(&self) -> u32 {
         self.frame_attribute_applications
+    }
+}
+
+/// How many queued GL errors a refusal reads off at most: a lost context
+/// reports one on every call, and must not keep the loop going.
+const MOST_ERRORS_DRAINED: usize = 16;
+
+/// Read off the GL errors a refused program left (out of memory, a driver
+/// quirk): the next upload checks `get_error` for its own, and would fail the
+/// frame on an error the fallback already dealt with.
+fn drain_errors(gl: &glow::Context) {
+    for _ in 0..MOST_ERRORS_DRAINED {
+        if unsafe { gl.get_error() } == glow::NO_ERROR {
+            break;
+        }
     }
 }
 

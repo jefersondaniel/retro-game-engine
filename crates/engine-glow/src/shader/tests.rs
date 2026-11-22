@@ -1,6 +1,7 @@
 //! Which programs compile when: the general ones at startup, an untinted one
 //! when first drawn, and its general twin when the driver refuses it. The
-//! driver is a table of stubs that count programs and can refuse links.
+//! driver is a table of stubs that count programs, can refuse links, and can
+//! queue GL errors with a refusal.
 
 use std::cell::Cell;
 use std::ffi::c_void;
@@ -11,6 +12,12 @@ thread_local! {
     static PROGRAMS_CREATED: Cell<u32> = const { Cell::new(0) };
     static CURRENT_PROGRAM: Cell<u32> = const { Cell::new(0) };
     static REFUSE_LINKS: Cell<bool> = const { Cell::new(false) };
+    /// Errors a refused link queues, and whether the error queue never
+    /// empties, as on a lost context.
+    static ERRORS_PER_REFUSAL: Cell<u32> = const { Cell::new(0) };
+    static ERRORS_FOREVER: Cell<bool> = const { Cell::new(false) };
+    static QUEUED_ERRORS: Cell<u32> = const { Cell::new(0) };
+    static ERROR_READS: Cell<u32> = const { Cell::new(0) };
 }
 
 unsafe extern "system" fn get_string(_: u32) -> *const u8 {
@@ -39,11 +46,29 @@ unsafe extern "system" fn shader_status(_: u32, _: u32, status: *mut i32) {
 }
 unsafe extern "system" fn program_status(_: u32, parameter: u32, status: *mut i32) {
     let value = match parameter {
-        glow::LINK_STATUS => i32::from(!REFUSE_LINKS.with(Cell::get)),
+        glow::LINK_STATUS if REFUSE_LINKS.with(Cell::get) => {
+            QUEUED_ERRORS
+                .with(|queued| queued.set(queued.get() + ERRORS_PER_REFUSAL.with(Cell::get)));
+            0
+        }
+        glow::LINK_STATUS => 1,
         // No log.
         _ => 0,
     };
     unsafe { *status = value };
+}
+unsafe extern "system" fn get_error() -> u32 {
+    ERROR_READS.with(|reads| reads.set(reads.get() + 1));
+    if ERRORS_FOREVER.with(Cell::get) {
+        return glow::CONTEXT_LOST;
+    }
+    QUEUED_ERRORS.with(|queued| match queued.get() {
+        0 => glow::NO_ERROR,
+        count => {
+            queued.set(count - 1);
+            glow::OUT_OF_MEMORY
+        }
+    })
 }
 unsafe extern "system" fn bind_location(_: u32, _: u32, _: *const i8) {}
 unsafe extern "system" fn uniform_location(_: u32, _: *const i8) -> i32 {
@@ -54,7 +79,16 @@ unsafe extern "system" fn uniform_2f(_: i32, _: f32, _: f32) {}
 unsafe extern "system" fn uniform_3f(_: i32, _: f32, _: f32, _: f32) {}
 unsafe extern "system" fn uniform_4f(_: i32, _: f32, _: f32, _: f32, _: f32) {}
 
+/// A fresh stub driver. The counters are reset here, so tests don't depend
+/// on running on threads of their own.
 fn stub_gl() -> glow::Context {
+    PROGRAMS_CREATED.with(|count| count.set(0));
+    CURRENT_PROGRAM.with(|current| current.set(0));
+    REFUSE_LINKS.with(|refuse| refuse.set(false));
+    ERRORS_PER_REFUSAL.with(|errors| errors.set(0));
+    ERRORS_FOREVER.with(|forever| forever.set(false));
+    QUEUED_ERRORS.with(|queued| queued.set(0));
+    ERROR_READS.with(|reads| reads.set(0));
     unsafe {
         glow::Context::from_loader_function(|name| match name {
             "glGetString" => get_string as *const c_void,
@@ -75,6 +109,7 @@ fn stub_gl() -> glow::Context {
             "glUniform2f" => uniform_2f as *const c_void,
             "glUniform3f" => uniform_3f as *const c_void,
             "glUniform4f" => uniform_4f as *const c_void,
+            "glGetError" => get_error as *const c_void,
             _ => std::ptr::null(),
         })
     }
@@ -132,4 +167,27 @@ fn an_untinted_program_the_driver_refuses_draws_as_its_general_twin() {
     assert_eq!(current_program(), general_program);
     assert_eq!(programs_created(), attempts);
     REFUSE_LINKS.with(|refuse| refuse.set(false));
+}
+
+#[test]
+fn errors_a_refusal_leaves_do_not_fail_the_next_upload() {
+    let gl = stub_gl();
+    let mut programs = ShaderPrograms::new(&gl, ShaderDialect::GlslEs100).expect("programs");
+    REFUSE_LINKS.with(|refuse| refuse.set(true));
+    ERRORS_PER_REFUSAL.with(|errors| errors.set(2));
+    programs.use_variant(&gl, ShaderVariant::default().with_untinted(true));
+    // What a texture upload checks right after its own calls.
+    let upload = crate::upload::check_error(unsafe { gl.get_error() }, "texture upload");
+    assert!(upload.is_ok(), "{upload:?}");
+}
+
+#[test]
+fn a_refusal_on_a_lost_context_reads_a_bounded_number_of_errors() {
+    let gl = stub_gl();
+    let mut programs = ShaderPrograms::new(&gl, ShaderDialect::GlslEs100).expect("programs");
+    REFUSE_LINKS.with(|refuse| refuse.set(true));
+    ERRORS_FOREVER.with(|forever| forever.set(true));
+    programs.use_variant(&gl, ShaderVariant::default().with_untinted(true));
+    let reads = ERROR_READS.with(Cell::get) as usize;
+    assert!((1..=MOST_ERRORS_DRAINED).contains(&reads), "{reads} reads");
 }
