@@ -474,11 +474,23 @@ pub struct TextureResidency {
     /// Residents whose source the game freed (`queue_released_textures`);
     /// the next planned frames delete them until a delete is applied.
     released: Vec<ResidentTextureKey>,
+    /// See `epoch`.
+    epoch: u64,
 }
 
 impl TextureResidency {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Moves whenever residents may have changed in a way `holds_current`
+    /// would answer differently for: a frame's texture actions applied, or
+    /// a context lost. While it stays, a batch that held current still
+    /// does, so `LayerRunCache` checks a kept run once per change, not once
+    /// per frame. Epochs are unique in the process; 0 is an empty residency
+    /// that has never changed.
+    pub fn epoch(&self) -> u64 {
+        self.epoch
     }
 
     pub fn resident_count(&self) -> usize {
@@ -659,6 +671,7 @@ impl TextureResidency {
     }
 
     pub fn forget_all_after_context_loss(&mut self, scratch: &mut TextureResidencyScratch) {
+        self.epoch = next_residency_epoch();
         self.residents.clear();
         self.released.clear();
         self.reset_rebuild_pending = true;
@@ -695,6 +708,9 @@ impl TextureResidency {
         let count = applied_actions.get().min(scratch.actions.len());
         for action in &scratch.actions[..count] {
             self.commit_action(action, scratch.pending_frame);
+        }
+        if count > 0 {
+            self.epoch = next_residency_epoch();
         }
         let residents = &self.residents;
         self.released.retain(|key| residents.contains_key(key));
@@ -775,6 +791,13 @@ impl TextureResidency {
             }
         }
     }
+}
+
+/// A new `TextureResidency::epoch`, unique in the process, so that no two
+/// residencies, nor two states of one, share an epoch.
+fn next_residency_epoch() -> u64 {
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+    NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
 }
 
 #[derive(Debug)]
