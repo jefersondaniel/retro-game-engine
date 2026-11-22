@@ -869,3 +869,59 @@ fn prewarm_geometry_takes_a_slot_only_while_requested() {
     assert!(done.replaced.is_empty());
     assert_eq!(done.stats.batches, 1);
 }
+
+/// Whether a batch still holds its texture's CPU pixels.
+fn holds_pixels(batch: &Batch) -> bool {
+    match &batch.texture {
+        crate::BatchTexture::Image(snapshot) => !snapshot.pixels.is_empty(),
+        crate::BatchTexture::Indexed { indices, palette } => {
+            !indices.indices.is_empty() || !palette.pixels.is_empty()
+        }
+        crate::BatchTexture::GlyphAtlas(page) => !page.pixels.is_empty(),
+        crate::BatchTexture::BitmapFontPage(page) => !page.pixels.is_empty(),
+    }
+}
+
+#[test]
+fn kept_batches_hold_no_pixels_after_their_frame_whether_rebuilt_or_reused() {
+    let mut host = Host::new();
+    let (_, moving) = host.layer_with_sprites(0, 2);
+    host.layer_with_sprites(10, 1);
+    let first = host.frame();
+    assert_eq!(first.stats.layers_rebuilt, 2);
+    assert!(!host.cache.frame.batches.iter().any(holds_pixels));
+
+    host.move_sprite(moving[0], 30.0);
+    let next = host.frame();
+    assert_eq!(
+        (next.stats.layers_rebuilt, next.stats.layers_reused),
+        (1, 1)
+    );
+    assert!(!host.cache.frame.batches.iter().any(holds_pixels));
+}
+
+#[test]
+fn a_rebuilt_run_holds_its_pixels_until_the_frame_is_released() {
+    let mut host = Host::new();
+    host.layer_with_sprites(0, 1);
+    let context = RendererOutputContext::from_projection_fit(
+        host.renderer
+            .viewport()
+            .fit_to_physical_output(uvec2(100, 100)),
+    );
+    begin_render_frame(&mut host.renderer, context, &mut host.runs);
+    let frame = host
+        .cache
+        .build_frame(
+            &host.runs,
+            &mut RendererRunSource::new(&mut host.renderer, context),
+            &host.planner,
+            &host.residency,
+        )
+        .expect("frame");
+    // Uploads read the pixels from the batches.
+    assert!(frame.batches().iter().all(holds_pixels));
+    host.cache.commit_uploaded();
+    host.cache.release_snapshots();
+    assert!(!host.cache.frame.batches.iter().any(holds_pixels));
+}

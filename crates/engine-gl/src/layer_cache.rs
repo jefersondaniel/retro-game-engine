@@ -87,6 +87,10 @@ struct CachedRun {
     batches: Range<usize>,
     primitives: PrimitiveStats,
     culled_items: u32,
+    /// Its batches were written this frame and still hold their texture's
+    /// CPU pixel snapshots, which `release_snapshots` drops; kept batches
+    /// dropped theirs in the frame that wrote them.
+    holds_snapshots: bool,
 }
 
 /// Bytes of a cached run, which `build_frame` walks every frame, for
@@ -369,6 +373,7 @@ impl LayerRunCache {
         cached.stamp = run.stamp;
         cached.primitives = written.primitives;
         cached.culled_items = extraction.culled_items;
+        cached.holds_snapshots = true;
         let old = cached.batches.clone();
         let (slot, count) = (cached.slot, self.run_batches.len());
         cached.batches = old.start..old.start + count;
@@ -450,6 +455,7 @@ impl LayerRunCache {
                     batches: 0..0,
                     primitives: PrimitiveStats::default(),
                     culled_items: 0,
+                    holds_snapshots: false,
                 },
             };
             if reusable {
@@ -473,6 +479,7 @@ impl LayerRunCache {
                 placed.vertex_floats = written.vertices.len();
                 placed.primitives = written.primitives;
                 placed.culled_items = extraction.culled_items;
+                placed.holds_snapshots = true;
                 placed.stamp = run.stamp;
                 append_batches(
                     &mut self.frame,
@@ -507,12 +514,18 @@ impl LayerRunCache {
     }
 
     /// Drop what only this frame needed, whether or not it was uploaded: the
-    /// CPU pixel snapshots cached batches hold, the prewarm batches and the
-    /// geometry to send. Call after the frame's texture uploads were applied.
+    /// CPU pixel snapshots of the batches written this frame, the prewarm
+    /// batches and the geometry to send. Kept batches dropped their
+    /// snapshots in the frame that wrote them, so they are not walked again.
+    /// Call after the frame's texture uploads were applied.
     pub fn release_snapshots(&mut self) {
         self.frame.batches.truncate(self.prewarm_start);
-        for batch in &mut self.frame.batches {
-            batch.texture.drop_pixels();
+        for run in &mut self.runs {
+            if std::mem::take(&mut run.holds_snapshots) {
+                for batch in &mut self.frame.batches[run.batches.clone()] {
+                    batch.texture.drop_pixels();
+                }
+            }
         }
         self.frame.vertices.clear();
         self.frame.indices.clear();
