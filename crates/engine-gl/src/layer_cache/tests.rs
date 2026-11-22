@@ -64,10 +64,10 @@ pub(super) fn apply_actions(gpu: &mut GpuBuffers, actions: &[BufferAction], fram
 /// What a draw of each of the frame's batches reads from the buffers.
 #[derive(Debug, PartialEq)]
 pub(super) struct ResolvedDraw {
-    vertices: Vec<u8>,
-    indices: Vec<u8>,
-    transform: LayerTransform,
-    color: LayerColor,
+    pub(super) vertices: Vec<u8>,
+    pub(super) indices: Vec<u8>,
+    pub(super) transform: LayerTransform,
+    pub(super) color: LayerColor,
 }
 
 pub(super) fn resolve_draws(gpu: &GpuBuffers, frame: &BatchFrame) -> Vec<ResolvedDraw> {

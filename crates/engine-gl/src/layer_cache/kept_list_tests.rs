@@ -11,15 +11,18 @@
 //!
 //! Frame by frame, kept and listed must plan the same thing: the same runs
 //! reused and rebuilt, the same batches, buffer actions and statistics. And
-//! what kept draws, read back from the buffers its actions fill, must be what
-//! fresh draws. Scenes keep every item well inside the view, so that culling,
-//! which a kept run does against the view it was extracted for, drops nothing
-//! in either.
+//! what kept shows, read back from the buffers its actions fill, must be
+//! what fresh shows, with the same textures resident after the frame. Only
+//! what can show is compared there: a kept run culled against the view it
+//! was extracted for, and one that culled nothing is kept wherever its
+//! layer goes (ADR 0046), so kept may draw quads off the view that fresh
+//! culls. Scenes keep items either well inside the view or far beyond any
+//! view a layer can have (`scene::FAR`), and layers move between the two.
 
 use std::collections::HashMap;
 
 use engine_core::host::{begin_render_frame, RendererOutputContext, RunList};
-use engine_core::uvec2;
+use engine_core::{uvec2, vec2, UVec2, Vec2};
 
 mod scene;
 
@@ -54,6 +57,77 @@ struct Planned {
     replaced: Vec<(GeometrySlot, BufferKind, u64)>,
     released: Vec<GeometrySlot>,
     draws: Vec<ResolvedDraw>,
+    shown: Vec<ShownQuad>,
+}
+
+/// A quad a frame draws where it can show, in draw order.
+#[derive(Debug, PartialEq)]
+struct ShownQuad {
+    /// What its batch draws it with (`Planned::batches`).
+    batch: String,
+    vertices: Vec<u8>,
+    /// Its indices, from its first vertex.
+    indices: Vec<u16>,
+    /// Its batch's textures were resident after the frame, or the frame
+    /// did not upload any: a kept run whose texture went and that nobody
+    /// looked at again would draw nothing there.
+    resident: bool,
+}
+
+/// The quads of `draws` that meet a view of `view` logical units.
+fn shown_quads(
+    batches: &[String],
+    draws: &[ResolvedDraw],
+    resident: &[bool],
+    view: UVec2,
+) -> Vec<ShownQuad> {
+    const FLOAT: usize = std::mem::size_of::<f32>();
+    const INDEX: usize = std::mem::size_of::<u16>();
+    let quad_bytes = crate::VERTICES_PER_QUAD * crate::FLOATS_PER_VERTEX * FLOAT;
+    let mut shown = Vec::new();
+    for ((batch, draw), &resident) in batches.iter().zip(draws).zip(resident) {
+        let indices: Vec<u16> = draw
+            .indices
+            .chunks_exact(INDEX)
+            .map(|bytes| u16::from_ne_bytes([bytes[0], bytes[1]]))
+            .collect();
+        let first_vertex = indices.iter().copied().min().unwrap_or(0);
+        for (quad, (vertices, quad_indices)) in draw
+            .vertices
+            .chunks_exact(quad_bytes)
+            .zip(indices.chunks_exact(crate::INDICES_PER_QUAD))
+            .enumerate()
+        {
+            let float = |vertex: usize, component: usize| {
+                let start = (vertex * crate::FLOATS_PER_VERTEX + component) * FLOAT;
+                f32::from_ne_bytes(vertices[start..start + FLOAT].try_into().expect("float"))
+            };
+            let transform = draw.transform;
+            let corners = (0..crate::VERTICES_PER_QUAD).map(|vertex| {
+                let (x, y) = (float(vertex, 0), float(vertex, 1));
+                vec2(
+                    transform.x[0] * x + transform.x[1] * y + transform.x[2],
+                    transform.y[0] * x + transform.y[1] * y + transform.y[2],
+                )
+            });
+            let (min, max) = corners.fold(
+                (Vec2::splat(f32::INFINITY), Vec2::splat(f32::NEG_INFINITY)),
+                |(min, max), corner| (min.min(corner), max.max(corner)),
+            );
+            let view = view.as_vec2();
+            if max.x <= 0.0 || max.y <= 0.0 || min.x >= view.x || min.y >= view.y {
+                continue;
+            }
+            let start = first_vertex + (quad * crate::VERTICES_PER_QUAD) as u16;
+            shown.push(ShownQuad {
+                batch: batch.clone(),
+                vertices: vertices.to_vec(),
+                indices: quad_indices.iter().map(|index| index - start).collect(),
+                resident,
+            });
+        }
+    }
+    shown
 }
 
 struct Host {
@@ -69,6 +143,7 @@ struct Host {
     frame: u64,
     textures: HashMap<u64, usize>,
     policy: TextureResidencyPolicy,
+    released_textures: Vec<u64>,
 }
 
 impl Host {
@@ -87,6 +162,7 @@ impl Host {
             frame: 0,
             textures: HashMap::new(),
             policy,
+            released_textures: Vec::new(),
         }
     }
 
@@ -105,7 +181,21 @@ impl Host {
         if end == FrameEnd::Repeated {
             self.world.renderer.repeat_frame();
         }
-        engine_core::host::take_repeat_request(&mut self.world.renderer);
+        // As hosts do: taken first, whether the frame is planned or not.
+        let repeat = engine_core::host::take_repeat_request(&mut self.world.renderer);
+        if end == FrameEnd::Skipped {
+            SubmissionPlanner::new().skip_surface_unavailable(&mut self.submission_scratch);
+            self.residency
+                .skip_surface_unavailable(&mut self.texture_scratch);
+            return None;
+        }
+        engine_core::host::take_released_textures(
+            &mut self.world.renderer,
+            &mut self.released_textures,
+        );
+        self.residency
+            .queue_released_textures(&self.released_textures);
+        self.released_textures.clear();
         if self.planning != Planning::Kept {
             self.runs = RunList::new();
         }
@@ -167,14 +257,21 @@ impl Host {
                 batch.geometry, batch.start_vertex, batch.start_index,
             ));
         }
-        let submission = SubmissionPlanner::new()
-            .plan_frame_into(
+        let submission = if repeat {
+            SubmissionPlanner::new().plan_repeat_frame_into(
+                drawable_target(VIEW, VIEW),
+                frame,
+                &mut self.submission_scratch,
+            )
+        } else {
+            SubmissionPlanner::new().plan_frame_into(
                 drawable_target(VIEW, VIEW),
                 Some(GlClearColor::rgba(0.0, 0.0, 0.0, 1.0)),
                 frame,
                 &mut self.submission_scratch,
             )
-            .expect("submission");
+        }
+        .expect("submission");
         let actions = submission.buffer_upload_plan().actions();
         let replaced = actions
             .iter()
@@ -202,6 +299,7 @@ impl Host {
                 replaced,
                 released,
                 draws: Vec::new(),
+                shown: Vec::new(),
             });
         }
         apply_actions(&mut self.gpu, actions, frame);
@@ -226,6 +324,20 @@ impl Host {
         self.residency.commit_planned_frame(&self.texture_scratch);
         self.residency
             .discard_unapplied_texture_actions(&mut self.texture_scratch);
+        // A repeated frame draws none of them, and a frame whose textures
+        // were not applied uploads nothing.
+        let uploaded = !repeat && end != FrameEnd::TexturesNotApplied;
+        let resident: Vec<bool> = frame
+            .batches()
+            .iter()
+            .map(|batch| !uploaded || self.residency.holds_current(&batch.texture))
+            .collect();
+        let shown = shown_quads(
+            &batches,
+            &draws,
+            &resident,
+            self.world.renderer.viewport().size,
+        );
         self.texture_scratch.clear();
         self.submission_scratch.clear();
         self.cache.commit_uploaded();
@@ -237,6 +349,7 @@ impl Host {
             replaced,
             released,
             draws,
+            shown,
         })
     }
 }
@@ -300,8 +413,7 @@ fn compare_hosts_with(
         let context = || format!("frame {frame}, {end:?}, after {changes:?}");
         assert_eq!(planned_kept, planned_listed, "{}", context());
         if let (Some(kept), Some(fresh)) = (planned_kept, planned_fresh) {
-            assert_eq!(kept.batches, fresh.batches, "{}", context());
-            assert_eq!(kept.draws, fresh.draws, "{}", context());
+            assert_eq!(kept.shown, fresh.shown, "{}", context());
         }
     }
 }
@@ -423,6 +535,46 @@ fn a_layer_emptied_and_filled_again_draws_on_that_frame() {
                 _ => Vec::new(),
             };
             (changes, FrameEnd::Whole)
+        },
+        12,
+    );
+}
+
+/// A layer that changes to a texture never drawn before, on a frame the
+/// game repeats: the frame builds the layer's run but draws none of it, so
+/// the texture does not upload, and the run's pixel snapshots are dropped
+/// all the same. The next frame that draws must look at the run again.
+#[test]
+fn a_layer_changed_to_a_new_texture_on_repeated_frames_draws_it_on_the_next() {
+    compare_hosts(
+        |frame, _| {
+            let sprite = |layer, source| Change::CreateSprite {
+                layer,
+                source,
+                z: 0,
+                x: 40.0,
+                y: 50.0,
+            };
+            let new_image = |seed, item, index| {
+                vec![
+                    Change::NewImage { seed },
+                    Change::SetSource {
+                        item,
+                        source: Source::Image(index),
+                    },
+                ]
+            };
+            match frame {
+                0 => (
+                    vec![sprite(1, Source::Image(0)), sprite(5, Source::Image(1))],
+                    FrameEnd::Whole,
+                ),
+                // Once repeated, then twice in a row.
+                4 => (new_image(500, 0, IMAGES), FrameEnd::Repeated),
+                8 => (new_image(501, 1, IMAGES + 1), FrameEnd::Repeated),
+                9 => (Vec::new(), FrameEnd::Repeated),
+                _ => (Vec::new(), FrameEnd::Whole),
+            }
         },
         12,
     );
