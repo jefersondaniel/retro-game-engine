@@ -434,6 +434,14 @@ struct ResidentTexture {
     last_used: DrawableFrameIndex,
 }
 
+/// Bytes of a resident entry's value and of a frame use, which planning
+/// walks every frame, for measuring tools (`tools/frame-planning-bench`).
+/// Not an API: they follow the private structs.
+#[doc(hidden)]
+pub const RESIDENT_TEXTURE_BYTES: usize = std::mem::size_of::<ResidentTexture>();
+#[doc(hidden)]
+pub const TEXTURE_FRAME_USE_BYTES: usize = std::mem::size_of::<TextureFrameUse>();
+
 /// A resident not drawn this frame: when it was last drawn, its bytes, key.
 type EvictionCandidate = (DrawableFrameIndex, u64, ResidentTextureKey);
 

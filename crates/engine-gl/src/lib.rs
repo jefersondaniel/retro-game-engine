@@ -91,6 +91,12 @@ pub use vertex::{
     INDICES_PER_QUAD, STANDARD_VERTEX_LAYOUT, VERTICES_PER_QUAD,
 };
 
+// Sizes of private structs the per-frame planning walks, for measuring tools.
+#[doc(hidden)]
+pub use layer_cache::CACHED_RUN_BYTES;
+#[doc(hidden)]
+pub use residency::{RESIDENT_TEXTURE_BYTES, TEXTURE_FRAME_USE_BYTES};
+
 #[doc(hidden)]
 pub type GlPath = SubmissionPath;
 
