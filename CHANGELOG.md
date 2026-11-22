@@ -1,5 +1,83 @@
 # Changelog
 
+## [0.5.0](https://github.com/jefersondaniel/retro-game-engine/compare/v0.4.0...v0.5.0) (2026-11-22)
+
+
+### ⚠ BREAKING CHANGES
+
+* **gl:** the engine-gl planning functions take the prewarm split, and RenderStats gains texture_bytes_over_upload_budget.
+* **storage, input:** flush() returns a StorageFlush; a match arm that used it as () must make it a statement.
+* **text:** `TextOptions` gains a public `palette_lookup_offset` field. Code building it with a struct literal adds `palette_lookup_offset: Vec2::ZERO`, or starts from `TextOptions::default()`.
+* **renderer:** `ImageData::Rgba8` gains `alpha` and `filter` fields, and `RenderTexture::Image` and `RenderTexture::BitmapFontPage` gain `alpha`. Code building them with struct literals adds the fields (`AlphaMode::Straight` and `TextureFilter::Nearest` keep the old behaviour) or uses the constructors.
+* **renderer:** ViewportConfig::offscreen_fit takes the clear mode as its second argument; pass renderer.clear_mode() (or ClearMode::Always for the old result). SubmissionPlanner::plan_frame_into takes Option<GlClearColor>; wrap the clear color in Some, or pass None to draw over the target.
+* **renderer:** the fields of BlendMode::AlphaSrcDst are BlendWeight, not u8. Build the mode through alpha_src_dst or alpha_src_dst_u8, or read a weight with BlendWeight::get.
+* **renderer:** `MeshVertex` has a new public field, so struct literals no longer compile. Build vertices with `MeshVertex::new(position, uv, color)`, and `.w(w)` for a perspective weight.
+* **text:** BitmapFontColorMode has a new PaletteLookup variant, and TextInit a new public `palette` field: exhaustive matches on the mode and TextInit struct literals need updating. A palette-lookup page's rgba_pixels() is empty; read indices() instead.
+* **input:** FrameContext has a new `rumble: &mut Rumble` field. A custom host that builds a FrameContext passes one (Rumble::default()) and, after each frame, drains it with engine::host::rumble::take_requests.
+
+### Features
+
+* a game can be fullscreen on televisions, chosen apart from touchscreens ([#86](https://github.com/jefersondaniel/retro-game-engine/issues/86)) ([4adef2f](https://github.com/jefersondaniel/retro-game-engine/commit/4adef2fc7a952f499b31a7450af16394b79b8ec0))
+* **assets:** app:// serves files shipped beside the program ([#77](https://github.com/jefersondaniel/retro-game-engine/issues/77)) ([d795cee](https://github.com/jefersondaniel/retro-game-engine/commit/d795ceec9a31a7e5203aa3ea7f9993bd842eeed0))
+* **assets:** load optionally for searches, and say what chose the content root ([#64](https://github.com/jefersondaniel/retro-game-engine/issues/64)) ([1787ca7](https://github.com/jefersondaniel/retro-game-engine/commit/1787ca708e9c6e7f790916c82b66e00309f28fa4))
+* **audio:** mix at the device's rate when it can't play the requested one ([#70](https://github.com/jefersondaniel/retro-game-engine/issues/70)) ([9f49bfa](https://github.com/jefersondaniel/retro-game-engine/commit/9f49bfa332c6f2142124bfd0454df965a7eca46e))
+* **gl:** what a frame draws always uploads; the budget paces prewarm ([#72](https://github.com/jefersondaniel/retro-game-engine/issues/72)) ([856a341](https://github.com/jefersondaniel/retro-game-engine/commit/856a34198d7c4c7271eab8b3030e26dd4dcbd754))
+* **host:** record frame stages when compiled in, and keep the present quad ([#69](https://github.com/jefersondaniel/retro-game-engine/issues/69)) ([7a4d52f](https://github.com/jefersondaniel/retro-game-engine/commit/7a4d52fc89bd7008039e3f92cb7c41f123b789bc))
+* **input:** give each Android controller its own slot, with sticks and hot-plug ([3a96022](https://github.com/jefersondaniel/retro-game-engine/commit/3a96022718f32655153943453c5c9f1a7a04037e))
+* **input:** rumble controllers through ctx.rumble ([5033e15](https://github.com/jefersondaniel/retro-game-engine/commit/5033e15665008b6e9b1ce7f41ab721c9c782e43e))
+* **native:** ship desktop controller mapping tables from SDL and SDL_GameControllerDB ([#81](https://github.com/jefersondaniel/retro-game-engine/issues/81)) ([49be177](https://github.com/jefersondaniel/retro-game-engine/commit/49be1773c6aecdf8d8ff0f6502fc88ce9341e00f))
+* **renderer:** add images to an atlas within a byte limit, and tell each page apart ([#73](https://github.com/jefersondaniel/retro-game-engine/issues/73)) ([b8f04c2](https://github.com/jefersondaniel/retro-game-engine/commit/b8f04c232eacc4b27665650ce18df47028a4238a))
+* **renderer:** exact blend weights ([#62](https://github.com/jefersondaniel/retro-game-engine/issues/62)) ([def4458](https://github.com/jefersondaniel/retro-game-engine/commit/def4458676fc3c686adc81044465c24394886665))
+* **renderer:** let a layer color grey and invert ([dd8464c](https://github.com/jefersondaniel/retro-game-engine/commit/dd8464c3487afce39451bf8d0a5063cd030556c4))
+* **renderer:** let a mesh vertex carry a homogeneous weight for perspective ([#61](https://github.com/jefersondaniel/retro-game-engine/issues/61)) ([6851138](https://github.com/jefersondaniel/retro-game-engine/commit/68511384ef05a2b96d8a084490961ad3f2768e76))
+* **renderer:** let frames draw over the one before with ClearMode::Never ([#63](https://github.com/jefersondaniel/retro-game-engine/issues/63)) ([dd6b121](https://github.com/jefersondaniel/retro-game-engine/commit/dd6b1212892d9349d0709b8ac862cb3698c7abd9))
+* **renderer:** premultiplied-alpha textures, and images that choose their filter ([#65](https://github.com/jefersondaniel/retro-game-engine/issues/65)) ([0a9c032](https://github.com/jefersondaniel/retro-game-engine/commit/0a9c03258b87cdd8ddc6e84868a283ddc3ff9e7c))
+* **renderer:** reuse freed atlas space, count atlas memory, free only what nothing draws ([#71](https://github.com/jefersondaniel/retro-game-engine/issues/71)) ([0e76183](https://github.com/jefersondaniel/retro-game-engine/commit/0e7618345c9f1da5de2a3e084badd17c4c6d92c5))
+* **renderer:** set a text item's text in place ([#59](https://github.com/jefersondaniel/retro-game-engine/issues/59)) ([3a60e2e](https://github.com/jefersondaniel/retro-game-engine/commit/3a60e2e3dda6d73647ea298dbc1c1b72c7f0f5ef))
+* **storage, input:** each flush reports its own outcome; iOS controllers and non-standard web pads ([#68](https://github.com/jefersondaniel/retro-game-engine/issues/68)) ([832bac9](https://github.com/jefersondaniel/retro-game-engine/commit/832bac9234cfd6eefd6bc4a6d96d72b3dfeb97ec))
+* **text:** bitmap fonts may mix palette-lookup and RGBA pages, drawn in letter order ([#66](https://github.com/jefersondaniel/retro-game-engine/issues/66)) ([77a2f12](https://github.com/jefersondaniel/retro-game-engine/commit/77a2f12107afa4a980945c7419cd20755de59f9c))
+* **text:** palette text, hard-edged TrueType fonts and font metrics ([#57](https://github.com/jefersondaniel/retro-game-engine/issues/57)) ([f424018](https://github.com/jefersondaniel/retro-game-engine/commit/f4240181a1f0d2353df490d001dfe46cbdedcfe8))
+* **text:** tell whether a TrueType font draws a character ([#78](https://github.com/jefersondaniel/retro-game-engine/issues/78)) ([a1de0b9](https://github.com/jefersondaniel/retro-game-engine/commit/a1de0b9e0603961c62c45b4f3513cc0e77894114))
+* **text:** TrueType fonts draw missing characters from fallback faces ([#76](https://github.com/jefersondaniel/retro-game-engine/issues/76)) ([8ebfbf0](https://github.com/jefersondaniel/retro-game-engine/commit/8ebfbf00c352e257a42d93971069a9f5b17735d7))
+* **wasm:** slow browsers keep real-time speed: one GL error check, a lean canvas, a memory reserve ([#87](https://github.com/jefersondaniel/retro-game-engine/issues/87)) ([41756a2](https://github.com/jefersondaniel/retro-game-engine/commit/41756a22d872a5cb5b954a8e3835c9cf9c5c2ca1))
+* **workers:** a game can ask whether its workers run in the background ([#80](https://github.com/jefersondaniel/retro-game-engine/issues/80)) ([3648905](https://github.com/jefersondaniel/retro-game-engine/commit/364890508613f58ed5f15b38bf2f9ba9a768df62))
+
+
+### Bug Fixes
+
+* **audio:** pick the best device sample format, not the first listed ([#58](https://github.com/jefersondaniel/retro-game-engine/issues/58)) ([bf32cc3](https://github.com/jefersondaniel/retro-game-engine/commit/bf32cc386c1d6313e5c0387618f0d89335ff3c21))
+* **core:** a run extracted alone keeps what its layer's other runs found ([#96](https://github.com/jefersondaniel/retro-game-engine/issues/96)) ([85fb707](https://github.com/jefersondaniel/retro-game-engine/commit/85fb7075e8c091022e6a1f4d8725081b0b4e7460))
+* **core:** an item partly culled records its layer's cull area ([#98](https://github.com/jefersondaniel/retro-game-engine/issues/98)) ([08b50e5](https://github.com/jefersondaniel/retro-game-engine/commit/08b50e501d0cc844d8ebe1fb98dbb1fbb1cf2c67))
+* **gl:** a frame that fails mid-build gives back its geometry slot and its pending releases ([#93](https://github.com/jefersondaniel/retro-game-engine/issues/93)) ([e680b95](https://github.com/jefersondaniel/retro-game-engine/commit/e680b95dfabf222944a0265be77f51684ad9f062))
+* **host:** keep the screen on from Android without a deadlock ([06cdf0b](https://github.com/jefersondaniel/retro-game-engine/commit/06cdf0b4493fe828b5a5d0c57e9fb26fc0e52574))
+* **input:** clear the exception of each failed rumble lookup on Android ([d4dd058](https://github.com/jefersondaniel/retro-game-engine/commit/d4dd058aaebb06e95be9848850c304e1337746c8))
+* **input:** place Android pads' right stick and faces like SDL, then correct at run time ([ed8e9c4](https://github.com/jefersondaniel/retro-game-engine/commit/ed8e9c4f41df355842a26d64e2320e21840d052a))
+* **input:** read trigger buttons and C/Z that a desktop pad's mapping leaves out ([f6a71f3](https://github.com/jefersondaniel/retro-game-engine/commit/f6a71f318b0de2c6fdacb6093fcb474cf5305819))
+* **input:** the web host reads a pad the browser doesn't map with the layout SDL knows for it ([#82](https://github.com/jefersondaniel/retro-game-engine/issues/82)) ([86a5455](https://github.com/jefersondaniel/retro-game-engine/commit/86a5455e97fd68ee9e5c6e025d5ca5bd921ec819))
+* **input:** the web host reads an Android pad the browser gives no mapping in the standard order ([#83](https://github.com/jefersondaniel/retro-game-engine/issues/83)) ([b37d861](https://github.com/jefersondaniel/retro-game-engine/commit/b37d8612826907e512bd0a5653f3d299d5506a92))
+* **render:** repeat a frame under either clear mode ([#79](https://github.com/jefersondaniel/retro-game-engine/issues/79)) ([16d3f64](https://github.com/jefersondaniel/retro-game-engine/commit/16d3f64623f72bda5ef36806ccfd0b1fca08e97e))
+* **web:** a tap starts the sound, and a game can be fullscreen on touchscreens ([#84](https://github.com/jefersondaniel/retro-game-engine/issues/84)) ([2b69270](https://github.com/jefersondaniel/retro-game-engine/commit/2b692704f9492594b2155a5a8a0cc8bad37336d1))
+
+
+### Performance
+
+* **gl:** plan steady frames' textures from a dense resident table, without hashing ([#91](https://github.com/jefersondaniel/retro-game-engine/issues/91)) ([d1b576a](https://github.com/jefersondaniel/retro-game-engine/commit/d1b576a334ba375847309c69ebf5f48bf80bc6b8))
+* **gl:** rebuild a layer run in one pass, from extraction to the frame's vertices ([#92](https://github.com/jefersondaniel/retro-game-engine/issues/92)) ([5f74bbb](https://github.com/jefersondaniel/retro-game-engine/commit/5f74bbbafa0f608615fa6f26f892552c9ee2b05d))
+* **renderer:** layers that are hidden, empty or unchanged cost nothing per frame ([#95](https://github.com/jefersondaniel/retro-game-engine/issues/95)) ([7d3aab4](https://github.com/jefersondaniel/retro-game-engine/commit/7d3aab4507767235a872d2512bcd5d57ef44f6b1))
+* **renderer:** make palette variants without hashing or copying the palette ([45f3f01](https://github.com/jefersondaniel/retro-game-engine/commit/45f3f016d8652d54e102edac61bbd3212ea90407))
+* **renderer:** never write into textures the GPU may still be reading ([#74](https://github.com/jefersondaniel/retro-game-engine/issues/74)) ([00bf3c5](https://github.com/jefersondaniel/retro-game-engine/commit/00bf3c59a260faccab56ddd328c5301932860dc9))
+* **renderer:** untinted shader programs for batches with no tint ([f521869](https://github.com/jefersondaniel/retro-game-engine/commit/f521869d709e7cacd408ab2fc805329e5959203d))
+* **text:** read TrueType outlines when a glyph is drawn ([#75](https://github.com/jefersondaniel/retro-game-engine/issues/75)) ([d2cb48a](https://github.com/jefersondaniel/retro-game-engine/commit/d2cb48a701b7f418f6c0777e147f44d683db3f11))
+* **wasm:** a frame made at the logical size goes straight onto a canvas of that size ([#88](https://github.com/jefersondaniel/retro-game-engine/issues/88)) ([27fd685](https://github.com/jefersondaniel/retro-game-engine/commit/27fd685cb1e8afb8909ade728ccf5ba9921260ca))
+* **wasm:** ask the browser each frame only what no event says ([#89](https://github.com/jefersondaniel/retro-game-engine/issues/89)) ([c58d474](https://github.com/jefersondaniel/retro-game-engine/commit/c58d474f09d40e4c2c627a131e8fb13590360cdd))
+* **wasm:** fence only the submissions a placement may need ([#97](https://github.com/jefersondaniel/retro-game-engine/issues/97)) ([777781b](https://github.com/jefersondaniel/retro-game-engine/commit/777781bd2a44a1343692b63afb869342fb2eced0))
+
+
+### Documentation
+
+* **adr:** mark ADRs 0056 to 0063 accepted, as merging accepts an ADR ([#67](https://github.com/jefersondaniel/retro-game-engine/issues/67)) ([c844da7](https://github.com/jefersondaniel/retro-game-engine/commit/c844da7dbb773ff99a65e4cb4720c682efeb7918))
+* **spec:** describe desktop pad buttons the mapping leaves out ([4069cb3](https://github.com/jefersondaniel/retro-game-engine/commit/4069cb33e35817900033bd069eeebcd70d71f944))
+
 ## [0.4.0](https://github.com/jefersondaniel/retro-game-engine/compare/v0.3.0...v0.4.0) (2026-11-04)
 
 

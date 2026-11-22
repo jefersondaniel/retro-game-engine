@@ -122,7 +122,7 @@ checksum = "f2032f911046de80f0a198e0901378627c33f59ea0ac00e363d481118bd70a53"
 
 [[package]]
 name = "background-worker"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "engine",
@@ -143,7 +143,7 @@ checksum = "c4512299f36f043ab09a583e57bceb5a5aab7a73db1805848e8fef3c9e8c78b3"
 
 [[package]]
 name = "bitmap-font-mugen"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "engine",
@@ -157,7 +157,7 @@ checksum = "614aa3f2bac03707e62a84d18a48dd3d9ea6171313fd5e6a53b5054d8ae74601"
 
 [[package]]
 name = "blend-clip"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "engine",
@@ -183,7 +183,7 @@ dependencies = [
 
 [[package]]
 name = "bouncing-sprite"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "engine",
@@ -294,7 +294,7 @@ dependencies = [
 
 [[package]]
 name = "clear-color"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "engine",
@@ -435,7 +435,7 @@ checksum = "f27ae1dd37df86211c42e150270f82743308803d90a6f6e6651cd730d5e1732f"
 
 [[package]]
 name = "custom-loader-sprite-sheet"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "engine",
@@ -475,7 +475,7 @@ dependencies = [
 
 [[package]]
 name = "docs-generator"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -507,7 +507,7 @@ checksum = "edd0f118536f44f5ccd48bcb8b111bdc3de888b58c74639dfb034a357d0f206d"
 
 [[package]]
 name = "engine"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "engine-core",
@@ -518,7 +518,7 @@ dependencies = [
 
 [[package]]
 name = "engine-audio"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "engine-core",
@@ -529,7 +529,7 @@ dependencies = [
 
 [[package]]
 name = "engine-core"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "ab_glyph_rasterizer",
  "anyhow",
@@ -548,7 +548,7 @@ dependencies = [
 
 [[package]]
 name = "engine-gl"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "engine-core",
@@ -557,7 +557,7 @@ dependencies = [
 
 [[package]]
 name = "engine-glow"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "engine-core",
@@ -568,7 +568,7 @@ dependencies = [
 
 [[package]]
 name = "engine-libretro"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "engine-audio",
@@ -581,7 +581,7 @@ dependencies = [
 
 [[package]]
 name = "engine-native"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "clear-color",
@@ -608,7 +608,7 @@ dependencies = [
 
 [[package]]
 name = "engine-wasm"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "engine-core",
@@ -932,7 +932,7 @@ checksum = "fc0fef456e4baa96da950455cd02c081ca953b141298e41db3fc7e36b1da849c"
 
 [[package]]
 name = "host-conformance"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "engine",
@@ -1089,7 +1089,7 @@ checksum = "bbd2bcb4c963f2ddae06a2efc7e9f3591312473c50c6685e1f298068316e66fe"
 
 [[package]]
 name = "learning-paths-snippet"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "engine",
@@ -1174,7 +1174,7 @@ checksum = "0ceec5bc11778974d1bcb055b18002eba7f4b3518b6a0081b3af5f21666da9ad"
 
 [[package]]
 name = "logical-viewport"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "engine",
@@ -1203,7 +1203,7 @@ dependencies = [
 
 [[package]]
 name = "mesh-basics"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "engine",
@@ -1211,7 +1211,7 @@ dependencies = [
 
 [[package]]
 name = "minimal-game-snippet"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "engine",
@@ -1676,7 +1676,7 @@ dependencies = [
 
 [[package]]
 name = "palette-sprite"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "engine",
@@ -1684,7 +1684,7 @@ dependencies = [
 
 [[package]]
 name = "pcm-stream"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "engine",
@@ -1736,7 +1736,7 @@ checksum = "b4596b6d070b27117e987119b4dac604f3c58cfb0b191112e24771b2faeac1a6"
 
 [[package]]
 name = "platform-scene"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "engine",
@@ -1899,7 +1899,7 @@ dependencies = [
 
 [[package]]
 name = "reference-audio-input-snippet"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "engine",
@@ -1907,7 +1907,7 @@ dependencies = [
 
 [[package]]
 name = "reference-core-snippet"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "engine",
@@ -2144,7 +2144,7 @@ dependencies = [
 
 [[package]]
 name = "sprite-animation"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "engine",
@@ -2219,7 +2219,7 @@ dependencies = [
 
 [[package]]
 name = "text-hud"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "engine",
