@@ -55,7 +55,12 @@ fn main() -> Result<()> {
     print_clock_cost();
     print_struct_sizes();
     warm_up_processor()?;
-    for kind in [SceneKind::Static, SceneKind::Busy, SceneKind::BusySteady] {
+    for kind in [
+        SceneKind::Static,
+        SceneKind::Busy,
+        SceneKind::BusySteady,
+        SceneKind::Churn,
+    ] {
         let run = run_scene(kind, frames)?;
         print_scene(&run);
     }

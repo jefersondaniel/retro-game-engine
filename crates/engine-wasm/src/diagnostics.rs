@@ -67,6 +67,13 @@ impl Diagnostics {
         );
     }
 
+    pub(crate) fn canvas_image_rendering_failed(&self, error: &anyhow::Error) {
+        self.error(
+            DiagnosticKey::Canvas,
+            format!("failed to set the canvas's image-rendering: {error:#}"),
+        );
+    }
+
     pub(crate) fn output_clamp_transition(&self, message: impl std::fmt::Display) {
         self.warn(DiagnosticKey::OutputClamp, message.to_string());
     }
@@ -84,6 +91,40 @@ impl Diagnostics {
             DiagnosticKey::GraphicsContext,
             "WebGL context lost; drawing is paused until the browser restores it.",
         );
+    }
+
+    /// A texture upload's check found an error an earlier, unchecked WebGL
+    /// call had left: a buffer or region upload, a draw (ADR 0082).
+    pub(crate) fn webgl_error_left_by_earlier_call(&self, error: impl std::fmt::Display) {
+        self.error(
+            DiagnosticKey::GraphicsError,
+            format!("a WebGL call failed with GL error {error}; uploads are not checked one by one, so the picture may miss what it drew"),
+        );
+    }
+
+    pub(crate) fn heap_reserved(&self, reserve: crate::heap::HeapReserve) {
+        const MEBIBYTE: f64 = 1024.0 * 1024.0;
+        match reserve {
+            crate::heap::HeapReserve::NotNeeded => {}
+            crate::heap::HeapReserve::Grown {
+                from_bytes,
+                to_bytes,
+            } => self.info(
+                DiagnosticKey::Memory,
+                format!(
+                    "WebAssembly memory reserved at startup: {:.1} MiB to {:.1} MiB",
+                    from_bytes as f64 / MEBIBYTE,
+                    to_bytes as f64 / MEBIBYTE
+                ),
+            ),
+            crate::heap::HeapReserve::Refused { missing_bytes } => self.warn(
+                DiagnosticKey::Memory,
+                format!(
+                    "the browser refused to reserve {:.1} MiB of WebAssembly memory at startup; it grows as the game loads instead",
+                    missing_bytes as f64 / MEBIBYTE
+                ),
+            ),
+        }
     }
 
     pub(crate) fn webgl_context_restored(&self) {
@@ -248,7 +289,9 @@ enum DiagnosticKey {
     Canvas,
     OutputClamp,
     GraphicsContext,
+    GraphicsError,
     Lifecycle,
+    Memory,
     AudioSuppress,
     AudioUnlock,
     AudioPlayback,

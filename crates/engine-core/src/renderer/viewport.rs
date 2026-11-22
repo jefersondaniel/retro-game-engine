@@ -54,17 +54,21 @@ pub enum ClearMode {
     /// frames, so the frame is drawn into an offscreen image the host keeps,
     /// then copied to the output. The first `Never` frame draws over the
     /// frame before it when that frame was drawn into the image too: always
-    /// under `RenderResolution::Logical` and `LogicalCapped` on native and
-    /// web hosts, and otherwise (`Output`, and libretro) while the game asks
-    /// for `FrameImage::Kept`. Else the image starts from the clear color.
-    /// The clear color still fills the bars around the image.
+    /// under `RenderResolution::Logical` and `LogicalCapped` on native hosts,
+    /// and everywhere while the game asks for `FrameImage::Kept`. The web
+    /// host draws a cleared frame at those resolutions straight onto the
+    /// canvas when the image would only be copied 1:1 (ADR 0084), and
+    /// libretro and `Output` keep no image for cleared frames. Else the image
+    /// starts from the clear color. The clear color still fills the bars
+    /// around the image.
     Never,
 }
 
 /// Whether frames that are cleared are drawn into the offscreen image the
-/// host keeps (ADR 0060). It matters only where the render resolution has no
-/// image of its own (`Output`, and libretro): there, the frames before the
-/// first `ClearMode::Never` frame are kept only under `Kept`.
+/// host keeps (ADR 0060). It matters where cleared frames don't go through
+/// an image: `Output`, libretro, and the web host at the logical resolutions
+/// when the image would only be copied 1:1 (ADR 0084). There, the frames
+/// before the first `ClearMode::Never` frame are kept only under `Kept`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum FrameImage {
     /// Cleared frames go straight to the output where the render resolution
@@ -79,7 +83,9 @@ pub enum FrameImage {
 }
 
 /// How hosts scale the offscreen image onto the output, for the render
-/// resolutions that have one.
+/// resolutions that have one. The web host passes it to the browser as the
+/// canvas's `image-rendering` while it lets the compositor do that scaling
+/// (ADR 0084).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum PresentFilter {
     /// Hard pixels. A fractional scale gives uneven pixel sizes.

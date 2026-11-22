@@ -69,6 +69,7 @@ Available in the checked configurations: libretro, native, wasm.
 | [engine::GameConfig::field::storage_id](#api-engine-3a-3aGameConfig-3a-3afield-3a-3astorage-5fid) | <code>storage_id: engine::StorageId</code> | Identity for saved data; unset disables `ctx.storage` writes. It also names the game's `user://` directory under libretro. |
 | [engine::GameConfig::field::texture_budget](#api-engine-3a-3aGameConfig-3a-3afield-3a-3atexture-5fbudget) | <code>texture_budget: engine::TextureBudget</code> | How much texture data hosts upload per frame and keep on the GPU; `Renderer::set_texture_budget` changes it later. |
 | [engine::GameConfig::field::title](#api-engine-3a-3aGameConfig-3a-3afield-3a-3atitle) | <code>title: &amp;'static str</code> | Initial host window/title intent; defaults to retro-game-engine. Its static lifetime permits startup configuration without a runtime allocation. |
+| [engine::GameConfig::field::web_heap](#api-engine-3a-3aGameConfig-3a-3afield-3a-3aweb-5fheap) | <code>web_heap: engine::WebHeap</code> | How much WebAssembly memory the web host reserves at startup, so the game's loading doesn't grow it in many small steps; other hosts ignore it. |
 
 <a id="api-engine-3a-3aGameConfig-3a-3afield-3a-3aasset-5fpath-5fcase"></a>
 
@@ -208,6 +209,20 @@ Initial host window/title intent; defaults to retro-game-engine. Its static life
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L53)
 
+<a id="api-engine-3a-3aGameConfig-3a-3afield-3a-3aweb-5fheap"></a>
+
+#### `engine::GameConfig::field::web_heap`
+
+```rust
+web_heap: engine::WebHeap
+```
+
+How much WebAssembly memory the web host reserves at startup, so the
+game's loading doesn't grow it in many small steps; other hosts
+ignore it.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L79)
+
 ### Engine trait implementations
 
 | Member | Signature | Description |
@@ -232,7 +247,7 @@ Uses the default title, 640×480 logical size, Letterbox projection and default 
 
 [Trait documentation: `core::default::Default`](https://doc.rust-lang.org/stable/core/default/trait.Default.html)
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L79)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L83)
 
 ### Trait implementation inventory
 
@@ -577,6 +592,248 @@ impl core::panic::RefUnwindSafe for engine::FullscreenPolicy
 
 ```rust
 impl core::panic::UnwindSafe for engine::FullscreenPolicy
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.Into.html)
+
+```rust
+impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.TryFrom.html)
+
+```rust
+impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.TryInto.html)
+
+```rust
+impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/alloc/borrow/trait.ToOwned.html)
+
+```rust
+impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/any/trait.Any.html)
+
+```rust
+impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/borrow/trait.Borrow.html)
+
+```rust
+impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/borrow/trait.BorrowMut.html)
+
+```rust
+impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.From.html)
+
+```rust
+impl<T> core::convert::From<T> for T
+```
+
+</details>
+
+
+
+`web_heap` takes a `WebHeap`: how much WebAssembly memory the game expects to
+need in a browser. `WebHeap::GROWS_AS_NEEDED`, the default, lets the memory
+grow as the game allocates. `WebHeap::reserve_mebibytes(n)` has the web host
+grow it to `n` MiB once at startup, so loading doesn't grow it in many small
+steps, each of which copies the whole memory on 32-bit devices. Untouched
+reserved memory costs address space, not RAM. Other hosts ignore it.
+
+<a id="api-engine-3a-3aWebHeap"></a>
+
+## API: `engine::WebHeap`
+
+```rust
+struct WebHeap
+```
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/web_heap.rs#L20)
+
+Available in the checked configurations: libretro, native, wasm.
+
+How much WebAssembly memory the web host reserves when the game starts.
+
+The default grows the memory as the game allocates. A game that knows how
+much it needs asks for it with [`WebHeap::reserve_mebibytes`]: the host
+grows the memory to that size before anything else runs, and the
+allocator hands out that space before it grows the memory again. Memory
+the game never touches costs address space, not RAM.
+
+### Members
+
+| Member | Signature | Description |
+| --- | --- | --- |
+| [engine::WebHeap::GROWS_AS_NEEDED](#api-engine-3a-3aWebHeap-3a-3aGROWS-5fAS-5fNEEDED) | <code>const GROWS_AS_NEEDED: Self</code> | Grow the memory only as the game allocates. |
+| [engine::WebHeap::reserve_mebibytes](#api-engine-3a-3aWebHeap-3a-3areserve-5fmebibytes) | <code>const fn reserve_mebibytes(mebibytes: u32) -&gt; Self</code> | Grow the memory to `mebibytes` MiB at startup. Values under what the program already holds at startup reserve nothing more. |
+| [engine::WebHeap::reserved_bytes](#api-engine-3a-3aWebHeap-3a-3areserved-5fbytes) | <code>const fn reserved_bytes(self) -&gt; u64</code> | The size the memory is grown to at startup, in bytes; zero when it grows as needed. |
+
+<a id="api-engine-3a-3aWebHeap-3a-3aGROWS-5fAS-5fNEEDED"></a>
+
+#### `engine::WebHeap::GROWS_AS_NEEDED`
+
+```rust
+const GROWS_AS_NEEDED: Self
+```
+
+Implementation bounds:
+
+```rust
+impl engine::WebHeap
+```
+
+Grow the memory only as the game allocates.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/web_heap.rs#L29)
+
+<a id="api-engine-3a-3aWebHeap-3a-3areserve-5fmebibytes"></a>
+
+#### `engine::WebHeap::reserve_mebibytes`
+
+```rust
+const fn reserve_mebibytes(mebibytes: u32) -> Self
+```
+
+Implementation bounds:
+
+```rust
+impl engine::WebHeap
+```
+
+Grow the memory to `mebibytes` MiB at startup. Values under what the
+program already holds at startup reserve nothing more.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/web_heap.rs#L33)
+
+<a id="api-engine-3a-3aWebHeap-3a-3areserved-5fbytes"></a>
+
+#### `engine::WebHeap::reserved_bytes`
+
+```rust
+const fn reserved_bytes(self) -> u64
+```
+
+Implementation bounds:
+
+```rust
+impl engine::WebHeap
+```
+
+The size the memory is grown to at startup, in bytes; zero when it
+grows as needed.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/web_heap.rs#L41)
+
+### Engine trait implementations
+
+| Member | Signature | Description |
+| --- | --- | --- |
+| [engine::WebHeap::impl::core::default::Default::default](#api-engine-3a-3aWebHeap-3a-3aimpl-3a-3acore-3a-3adefault-3a-3aDefault-3a-3adefault) | <code>fn default() -&gt; Self</code> | Implementation of [core::default::Default](https://doc.rust-lang.org/stable/core/default/trait.Default.html). |
+
+<a id="api-engine-3a-3aWebHeap-3a-3aimpl-3a-3acore-3a-3adefault-3a-3aDefault-3a-3adefault"></a>
+
+#### `engine::WebHeap::impl::core::default::Default::default`
+
+```rust
+fn default() -> Self
+```
+
+Implementation bounds:
+
+```rust
+impl core::default::Default for engine::WebHeap
+```
+
+
+
+[Trait documentation: `core::default::Default`](https://doc.rust-lang.org/stable/core/default/trait.Default.html)
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/web_heap.rs#L47)
+
+### Trait implementation inventory
+
+<details>
+<summary>Standard, derived and blanket trait implementations</summary>
+
+Concrete trait arguments are preserved below. Standard and blanket trait semantics are documented in the [Rust standard library](https://doc.rust-lang.org/std/).
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/clone/trait.Clone.html)
+
+```rust
+impl core::clone::Clone for engine::WebHeap
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/cmp/trait.Eq.html)
+
+```rust
+impl core::cmp::Eq for engine::WebHeap
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/cmp/trait.PartialEq.html)
+
+```rust
+impl core::cmp::PartialEq for engine::WebHeap
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/default/trait.Default.html)
+
+```rust
+impl core::default::Default for engine::WebHeap
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/fmt/trait.Debug.html)
+
+```rust
+impl core::fmt::Debug for engine::WebHeap
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/marker/trait.Copy.html)
+
+```rust
+impl core::marker::Copy for engine::WebHeap
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/marker/trait.Send.html)
+
+```rust
+impl core::marker::Send for engine::WebHeap
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/marker/trait.Sync.html)
+
+```rust
+impl core::marker::Sync for engine::WebHeap
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/marker/trait.Unpin.html)
+
+```rust
+impl core::marker::Unpin for engine::WebHeap
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/panic/trait.RefUnwindSafe.html)
+
+```rust
+impl core::panic::RefUnwindSafe for engine::WebHeap
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/panic/trait.UnwindSafe.html)
+
+```rust
+impl core::panic::UnwindSafe for engine::WebHeap
 ```
 
 [Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.Into.html)
