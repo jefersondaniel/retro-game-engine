@@ -461,10 +461,20 @@ impl TextItem {
         let cache_hit = cache.as_ref().is_some_and(|cache| cache.key == key);
         if !cache_hit {
             self.warn_missing_glyphs(payload);
-            *cache = Some(TextLayoutCache {
-                key,
-                lines: layout_text(payload, &self.text, self.font_size, self.options),
+            // A text that changes every frame, such as a timer, reuses its
+            // lines rather than allocating them again.
+            let cache = cache.get_or_insert_with(|| TextLayoutCache {
+                key: key.clone(),
+                lines: Vec::new(),
             });
+            cache.key = key;
+            layout_text_into(
+                payload,
+                &self.text,
+                self.font_size,
+                self.options,
+                &mut cache.lines,
+            );
         }
         let lines = &cache
             .as_ref()
@@ -576,31 +586,51 @@ pub(crate) struct GlyphLine {
     pub(crate) width: f32,
 }
 
-pub(crate) fn layout_text(
+/// Lay out `text` into `lines`, reusing the lines and strings it holds.
+pub(crate) fn layout_text_into(
     payload: &FontPayload,
     text: &str,
     font_size: u32,
     options: TextOptions,
-) -> Vec<GlyphLine> {
+    lines: &mut Vec<GlyphLine>,
+) {
     let max_width = options.max_width.filter(|width| *width > 0.0);
-    let mut lines = Vec::new();
+    let mut written = LineWriter { lines, used: 0 };
     for paragraph in text.split('\n') {
         if let Some(max_width) = max_width {
-            wrap_paragraph(payload, paragraph, font_size, max_width, &mut lines);
+            wrap_paragraph(payload, paragraph, font_size, max_width, &mut written);
         } else {
-            lines.push(GlyphLine {
-                text: paragraph.to_string(),
-                width: measure_line(payload, paragraph, font_size),
-            });
+            written.push(paragraph, measure_line(payload, paragraph, font_size));
         }
     }
-    if lines.is_empty() {
-        lines.push(GlyphLine {
-            text: String::new(),
-            width: 0.0,
-        });
+    if written.used == 0 {
+        written.push("", 0.0);
     }
-    lines
+    let used = written.used;
+    lines.truncate(used);
+}
+
+/// Writes laid-out lines over the ones a list already holds.
+struct LineWriter<'a> {
+    lines: &'a mut Vec<GlyphLine>,
+    used: usize,
+}
+
+impl LineWriter<'_> {
+    fn push(&mut self, text: &str, width: f32) {
+        match self.lines.get_mut(self.used) {
+            Some(line) => {
+                line.text.clear();
+                line.text.push_str(text);
+                line.width = width;
+            }
+            None => self.lines.push(GlyphLine {
+                text: text.to_string(),
+                width,
+            }),
+        }
+        self.used += 1;
+    }
 }
 
 fn wrap_paragraph(
@@ -608,7 +638,7 @@ fn wrap_paragraph(
     paragraph: &str,
     font_size: u32,
     max_width: f32,
-    lines: &mut Vec<GlyphLine>,
+    lines: &mut LineWriter<'_>,
 ) {
     let mut current = String::new();
     for word in paragraph.split_whitespace() {
@@ -620,20 +650,14 @@ fn wrap_paragraph(
         let candidate_width = measure_line(payload, &candidate, font_size);
         if !current.is_empty() && candidate_width > max_width {
             let width = measure_line(payload, &current, font_size);
-            lines.push(GlyphLine {
-                text: current,
-                width,
-            });
+            lines.push(&current, width);
             current = word.to_string();
         } else {
             current = candidate;
         }
     }
     let width = measure_line(payload, &current, font_size);
-    lines.push(GlyphLine {
-        text: current,
-        width,
-    });
+    lines.push(&current, width);
 }
 
 pub(crate) fn measure_line(payload: &FontPayload, text: &str, font_size: u32) -> f32 {

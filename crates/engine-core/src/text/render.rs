@@ -144,9 +144,17 @@ pub(crate) fn render_text_primitives(
                         if ch == ' ' {
                             pen_x += font_data.space_advance_px() * scale;
                         } else if let Some(glyph) = font_data.glyph(ch) {
-                            if let Some(page) = font_data.page(glyph.page_id()) {
-                                let page_id = page.id().raw();
-                                if !matches!(&last_page, Some((id, _)) if *id == page_id) {
+                            let page_id = glyph.page_id().raw();
+                            // Letters on the last letter's page need not find it.
+                            let on_last_page =
+                                matches!(&last_page, Some((id, _)) if *id == page_id);
+                            let page = if on_last_page {
+                                None
+                            } else {
+                                font_data.page(glyph.page_id())
+                            };
+                            if on_last_page || page.is_some() {
+                                if let Some(page) = page {
                                     let texture = if page.palette_lookup().is_some() {
                                         // Drawn through the text's palette, or the page's own.
                                         palette
