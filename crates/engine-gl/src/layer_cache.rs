@@ -223,6 +223,9 @@ pub struct LayerRunCache {
     /// Reused: last frame's `written`, then the runs a frame looks at.
     unchecked: Vec<u32>,
     visits: Vec<u32>,
+    /// How many runs the last frame looked at.
+    #[cfg(test)]
+    visited: usize,
 }
 
 /// A run just written by `write_run`: its vertices in the frame's, its
@@ -352,6 +355,10 @@ impl LayerRunCache {
         planner: &BatchPlanner,
         residency: &TextureResidency,
     ) -> anyhow::Result<()> {
+        #[cfg(test)]
+        {
+            self.visited = runs.len();
+        }
         // While the list of runs lines up with the cached one, a run either
         // stays as it is or takes new geometry in its own slot.
         let mut next = 0;
@@ -396,6 +403,10 @@ impl LayerRunCache {
             visits.dedup();
         } else {
             visits.extend(0..runs.len() as u32);
+        }
+        #[cfg(test)]
+        {
+            self.visited = visits.len();
         }
         let mut result = Ok(());
         for &index in &visits {

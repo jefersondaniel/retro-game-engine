@@ -144,6 +144,8 @@ struct Host {
     textures: HashMap<u64, usize>,
     policy: TextureResidencyPolicy,
     released_textures: Vec<u64>,
+    /// Sampler changes the last planned frame applied.
+    sampler_updates: u32,
 }
 
 impl Host {
@@ -163,6 +165,7 @@ impl Host {
             textures: HashMap::new(),
             policy,
             released_textures: Vec::new(),
+            sampler_updates: 0,
         }
     }
 
@@ -314,7 +317,9 @@ impl Host {
                 &mut self.texture_scratch,
             )
             .expect("textures");
+        self.sampler_updates = textures.stats().sampler_updates;
         let applied = if end == FrameEnd::TexturesNotApplied {
+            self.sampler_updates = 0;
             textures.applied_prefix(0)
         } else {
             textures.all_actions_applied()
@@ -578,4 +583,49 @@ fn a_layer_changed_to_a_new_texture_on_repeated_frames_draws_it_on_the_next() {
         },
         12,
     );
+}
+
+/// One atlas page drawn with two filters sets its sampler every frame.
+/// That changes no resident, so a frame where one layer moves still looks
+/// at that layer's run alone.
+#[test]
+fn a_texture_sampled_two_ways_leaves_unchanged_runs_unvisited() {
+    let mut host = Host::new(Planning::Kept, TextureResidencyPolicy::default());
+    for layer in 0..LAYERS {
+        host.world.change(Change::CreateSprite {
+            layer,
+            source: Source::Image(layer),
+            z: 0,
+            x: 30.0,
+            y: 30.0,
+        });
+    }
+    for (layer, image) in [(0, 0), (1, 1)] {
+        host.world.change(Change::CreateSprite {
+            layer,
+            source: Source::Atlas(image),
+            z: 1,
+            x: 50.0,
+            y: 40.0,
+        });
+    }
+    // The first frame uploads, the second looks at what it wrote.
+    host.plan(FrameEnd::Whole);
+    host.plan(FrameEnd::Whole);
+    let runs = host.runs.runs().len();
+    assert!(runs >= LAYERS, "{runs} runs");
+    // Alone at its priority, so it has one run.
+    let moving = LAYERS - 1;
+    for step in 0..8 {
+        host.world.change(Change::MoveLayer {
+            layer: moving,
+            x: (step + 1) as f32,
+            y: 0.0,
+            scale: 1.0,
+            far: false,
+        });
+        host.plan(FrameEnd::Whole);
+        assert!(host.sampler_updates > 0, "step {step}");
+        assert_eq!(host.cache.visited, 1, "step {step}, of {runs} runs");
+    }
 }

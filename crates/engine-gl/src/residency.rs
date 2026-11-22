@@ -483,12 +483,13 @@ impl TextureResidency {
         Self::default()
     }
 
-    /// Moves whenever residents may have changed in a way `holds_current`
-    /// would answer differently for: a frame's texture actions applied, or
-    /// a context lost. While it stays, a batch that held current still
-    /// does, so `LayerRunCache` checks a kept run once per change, not once
-    /// per frame. Epochs are unique in the process; 0 is an empty residency
-    /// that has never changed.
+    /// Moves whenever residents may have changed in a way that turns a
+    /// `holds_current` answer from yes to no: a frame's texture actions
+    /// removed or replaced a resident (`commit_action`), or a context was
+    /// lost. While it stays, a batch that held current still does, so
+    /// `LayerRunCache` checks a kept run once per change, not once per
+    /// frame. Epochs are unique in the process; 0 is a residency that has
+    /// lost nothing yet.
     pub fn epoch(&self) -> u64 {
         self.epoch
     }
@@ -706,10 +707,11 @@ impl TextureResidency {
         applied_actions: AppliedTextureActionPrefix,
     ) {
         let count = applied_actions.get().min(scratch.actions.len());
+        let mut stale = false;
         for action in &scratch.actions[..count] {
-            self.commit_action(action, scratch.pending_frame);
+            stale |= self.commit_action(action, scratch.pending_frame);
         }
-        if count > 0 {
+        if stale {
             self.epoch = next_residency_epoch();
         }
         let residents = &self.residents;
@@ -739,7 +741,14 @@ impl TextureResidency {
         scratch.clear();
     }
 
-    fn commit_action(&mut self, action: &TextureAction, frame: Option<DrawableFrameIndex>) {
+    /// Apply `action` to the residents, and say whether a batch that
+    /// `holds_current` found resident before may not be now: a resident
+    /// went, or came back at another size or at a revision that does not
+    /// cover the one it had. A new resident, a newer revision of the same
+    /// size and a sampler change only ever make more batches current, so
+    /// `epoch` stays for them; a frame that samples one texture two ways
+    /// sets its sampler every frame.
+    fn commit_action(&mut self, action: &TextureAction, frame: Option<DrawableFrameIndex>) -> bool {
         match action {
             TextureAction::CreateAndUpload {
                 key,
@@ -754,7 +763,7 @@ impl TextureResidency {
                 ..
             } => {
                 let last_used = frame.unwrap_or(DrawableFrameIndex::new(0));
-                self.residents.insert(
+                let previous = self.residents.insert(
                     *key,
                     ResidentTexture {
                         revision: upload.revision(),
@@ -767,27 +776,36 @@ impl TextureResidency {
                         last_used,
                     },
                 );
+                previous.is_some_and(|previous| {
+                    previous.size != upload.size() || !upload.revision().covers(previous.revision)
+                })
             }
             TextureAction::UploadRegions { key, upload, .. } => {
-                if let Some(resident) = self.residents.get_mut(key) {
-                    resident.revision = upload.revision();
-                    if let Some(frame) = frame {
-                        resident.last_used = frame;
-                    }
+                let Some(resident) = self.residents.get_mut(key) else {
+                    return false;
+                };
+                let stale = !upload.revision().covers(resident.revision);
+                resident.revision = upload.revision();
+                if let Some(frame) = frame {
+                    resident.last_used = frame;
                 }
+                stale
             }
             TextureAction::SetSampler { key, sampler, .. } => {
                 if let Some(resident) = self.residents.get_mut(key) {
                     resident.sampler = Some(*sampler);
                 }
+                false
             }
             TextureAction::DeleteResident { key } | TextureAction::ForgetResident { key } => {
-                self.residents.remove(key);
+                self.residents.remove(key).is_some()
             }
             TextureAction::ForgetAllResidents => {
+                let stale = !self.residents.is_empty();
                 self.residents.clear();
                 self.released.clear();
                 self.reset_rebuild_pending = true;
+                stale
             }
         }
     }
