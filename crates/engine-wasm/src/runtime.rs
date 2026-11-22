@@ -31,8 +31,9 @@ use wasm_bindgen::prelude::Closure;
 use crate::audio::WebAudioBackend;
 use crate::browser::{
     canvas, install_canvas_output_listeners, normalize_size, request_animation_frame,
-    set_document_title, CanvasFullscreen, CanvasOutputClampReason, CanvasOutputClampTransition,
-    CanvasOutputListeners, CanvasOutputSnapshot, CanvasOutputState, ScreenWakeLock, UserGestures,
+    set_canvas_image_rendering, set_document_title, CanvasFullscreen, CanvasImageRendering,
+    CanvasOutputClampReason, CanvasOutputClampTransition, CanvasOutputListeners,
+    CanvasOutputSnapshot, CanvasOutputState, LogicalOutputCap, ScreenWakeLock, UserGestures,
 };
 use crate::diagnostics::Diagnostics;
 use crate::input::BrowserInput;
@@ -160,6 +161,7 @@ pub(crate) fn run<G: Game>() -> anyhow::Result<()> {
         _output_listeners: output_listeners,
         _lifecycle_listeners: lifecycle_listeners,
         presentation_size: size,
+        canvas_image_rendering: CanvasImageRendering::PageDefault,
         frame: 0,
         frame_clock,
         asset_path_case: config.asset_path_case,
@@ -221,6 +223,9 @@ struct WasmRuntime<G: Game> {
     _output_listeners: CanvasOutputListeners,
     _lifecycle_listeners: LifecycleListeners,
     presentation_size: UVec2,
+    /// The canvas's `image-rendering` as last set (`PageDefault` at first:
+    /// the engine has set nothing).
+    canvas_image_rendering: CanvasImageRendering,
     frame: u64,
     frame_clock: FrameClock,
     asset_path_case: engine_core::AssetPathCase,
@@ -238,6 +243,11 @@ impl<G: Game> WasmRuntime<G> {
 
         self.diagnostics.begin_frame();
         let dt = self.frame_clock.advance(timestamp_ms);
+        if self.frame_clock.resumed() {
+            // A browser may drop a hidden page's canvas without losing the
+            // context; the next frame is drawn even if it is a repeat.
+            self.gl.forget_canvas_frame();
+        }
         self.host_effects.clear();
         if !self.start_game_when_storage_loaded()? {
             return Ok(());
@@ -290,6 +300,7 @@ impl<G: Game> WasmRuntime<G> {
         self.input_collector.apply_rumble(&mut self.rumble);
         self.storage_driver.pump(&mut self.storage, dt);
         self.input_collector.set_viewport(self.renderer.viewport());
+        let output_snapshot = self.follow_renderer_output_after_game_frame(output_snapshot);
 
         let rendered = self
             .gl
@@ -431,6 +442,7 @@ impl<G: Game> WasmRuntime<G> {
     }
 
     fn prepare_output_for_frame(&mut self) -> CanvasOutputSnapshot {
+        self.follow_renderer_output();
         let update = self
             .output_state
             .borrow_mut()
@@ -438,8 +450,55 @@ impl<G: Game> WasmRuntime<G> {
         if let Some(transition) = update.clamp_transition {
             self.log_output_clamp_transition(transition);
         }
+        // The browser may make the canvas's layer again at a new size or
+        // ratio although the store kept its size (ADR 0084).
+        if update.presentation_size_changed || update.dpr_changed {
+            self.gl.forget_canvas_frame();
+        }
         self.input_collector.set_output_snapshot(update.snapshot);
         update.snapshot
+    }
+
+    /// After `Game::frame`, which may have changed the render resolution,
+    /// the viewport or the present filter: a store capped for the old ones is
+    /// resized before this frame is rendered, and pointer mapping gets the new
+    /// one with the new viewport. Two comparisons when nothing changed.
+    fn follow_renderer_output_after_game_frame(
+        &mut self,
+        snapshot: CanvasOutputSnapshot,
+    ) -> CanvasOutputSnapshot {
+        self.follow_renderer_output();
+        let resized = self
+            .output_state
+            .borrow_mut()
+            .apply_changed_backing_store(&self.canvas);
+        match resized {
+            Some(snapshot) => {
+                self.input_collector.set_output_snapshot(snapshot);
+                snapshot
+            }
+            None => snapshot,
+        }
+    }
+
+    /// Cap the store and set `image-rendering` for the renderer's render
+    /// resolution, viewport and present filter.
+    fn follow_renderer_output(&mut self) {
+        // A frame made at the logical size needs no larger store: the
+        // compositor scales it onto the page (`output_cap.rs`, ADR 0084).
+        let cap = LogicalOutputCap::for_frame(
+            self.renderer.render_resolution(),
+            self.renderer.viewport(),
+        );
+        self.output_state.borrow_mut().set_logical_cap(cap);
+        let rendering = CanvasImageRendering::for_frame(cap, self.renderer.present_filter());
+        if rendering != self.canvas_image_rendering {
+            match set_canvas_image_rendering(&self.canvas, rendering) {
+                Ok(()) => self.canvas_image_rendering = rendering,
+                Err(error) => self.diagnostics.canvas_image_rendering_failed(&error),
+            }
+            self.gl.forget_canvas_frame();
+        }
     }
 
     fn log_output_clamp_transition(&self, transition: CanvasOutputClampTransition) {

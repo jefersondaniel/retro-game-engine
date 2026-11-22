@@ -78,7 +78,11 @@ fn config() -> GameConfig {
 
 `GameConfig::present_filter` chooses how the image is scaled onto the screen:
 `PresentFilter::Nearest` (the default) keeps hard pixels, and `PresentFilter::Linear`
-gives even, soft ones at a fractional scale.
+gives even, soft ones at a fractional scale. In a browser, with `Letterbox` or
+`Stretch`, the canvas is kept at about the logical size and the browser does
+that last scaling, nearest (`image-rendering: pixelated`) or smooth as the
+filter says, which costs a weak GPU far less than filling a canvas the size
+of the screen. `IntegerScale` keeps the engine's own scaling.
 
 It can also be a display option. `ctx.renderer.render_resolution()` reads the
 current value, and `ctx.renderer.set_render_resolution(..)` switches from the
@@ -95,8 +99,10 @@ frame draws over the one before. `ClearMode::Always` goes back to clearing.
 A screen keeps nothing between frames on any host, so `Never` frames are drawn
 into the render resolution's offscreen image, which the engine keeps.
 `Logical` and `LogicalCapped` have that image anyway, so stopping clearing
-costs no extra pass, and the first `Never` frame draws over the frame before
-it. With `Output`, and under libretro, cleared frames go straight to the
+costs no extra pass, and on native hosts the first `Never` frame draws over
+the frame before it. In a browser, a cleared frame that the image would only
+copy 1:1 goes straight to the canvas instead. With `Output`, and under
+libretro, cleared frames go straight to the
 screen: the first `Never` frame starts from the clear color, and every `Never`
 frame pays one copy to the screen. To keep the frames before it there too,
 call `ctx.renderer.set_frame_image(FrameImage::Kept)` before they are drawn;
@@ -112,8 +118,10 @@ before is shown again, not drawn over again. Uploads still go on during it.
 A game also calls it on a frame it isn't ready to show, such as a new screen
 whose text waits for a font still downloading: whatever changed, the frame
 before stays on screen, under either clear mode. That needs an image holding
-the frame before: `Logical` and `LogicalCapped` have one on native and web
-hosts; on `Output` and libretro, set `FrameImage::Kept`.
+the frame before: `Logical` and `LogicalCapped` have one on native hosts, and
+in a browser the canvas itself keeps showing the frame before while it keeps
+its size and the page isn't hidden; on `Output` and libretro, set
+`FrameImage::Kept`.
 
 `ctx.renderer.set_present_color(..)` changes the whole picture as it is
 shown, a screen-wide fade or flash on top of what the layers drew. It changes

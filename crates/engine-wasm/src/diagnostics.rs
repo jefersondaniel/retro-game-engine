@@ -67,6 +67,13 @@ impl Diagnostics {
         );
     }
 
+    pub(crate) fn canvas_image_rendering_failed(&self, error: &anyhow::Error) {
+        self.error(
+            DiagnosticKey::Canvas,
+            format!("failed to set the canvas's image-rendering: {error:#}"),
+        );
+    }
+
     pub(crate) fn output_clamp_transition(&self, message: impl std::fmt::Display) {
         self.warn(DiagnosticKey::OutputClamp, message.to_string());
     }
