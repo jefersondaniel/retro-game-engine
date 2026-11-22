@@ -91,7 +91,7 @@ impl GamepadRumble {
             return;
         }
         let Some(gamepads) =
-            web_sys::window().and_then(|window| window.navigator().get_gamepads().ok())
+            crate::browser::with_navigator(|navigator| navigator.get_gamepads().ok()).flatten()
         else {
             requests.for_each(drop);
             return;

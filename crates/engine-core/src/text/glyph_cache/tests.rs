@@ -330,3 +330,13 @@ fn glyphs_go_on_a_new_page_rather_than_a_busy_one_within_a_bound() {
     assert_eq!(page, first);
     assert_eq!(cache.busy_page_writes(), 1);
 }
+
+#[test]
+fn every_glyph_placed_counts_as_a_placement() {
+    let mut cache = TtfGlyphCache::new();
+    let scale = QuantizedOutputScale::ONE;
+    assert_eq!(cache.placements(), 0);
+    cache.reserve_glyph_rect(scale, 10, 10).unwrap();
+    cache.reserve_glyph_rect(scale, 10, 10).unwrap();
+    assert_eq!(cache.placements(), 2);
+}

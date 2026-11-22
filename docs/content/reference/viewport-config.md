@@ -36,7 +36,7 @@ pub fn resize_logical(ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
 struct ViewportConfig
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L160)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L166)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -67,7 +67,7 @@ Host-owned fit policy for presenting the logical scene.
 
 Policy fitting this logical rectangle into the host's physical output; the policy does not itself change the logical size.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L164)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L170)
 
 <a id="api-engine-3a-3aViewportConfig-3a-3afield-3a-3asize"></a>
 
@@ -81,7 +81,7 @@ Logical game-space size in pixels/units.
 
 Logical coordinate width and height. Both must be nonzero and within the active renderer limit before a runtime change can apply.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L162)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L168)
 
 <a id="api-engine-3a-3aViewportConfig-3a-3ainteger-5fscale"></a>
 
@@ -99,7 +99,7 @@ impl engine::ViewportConfig
 
 Prefers the largest fitting whole-number scale; when output is smaller than the logical size it uses the documented fractional fallback.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L184)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L190)
 
 <a id="api-engine-3a-3aViewportConfig-3a-3aletterbox"></a>
 
@@ -117,7 +117,7 @@ impl engine::ViewportConfig
 
 Constructs aspect-preserving fitting with bars where output and logical aspect ratios differ. Pointer mapping rejects locations outside the content area.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L177)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L183)
 
 <a id="api-engine-3a-3aViewportConfig-3a-3aoffscreen-5ffit"></a>
 
@@ -141,7 +141,7 @@ belong to the output. `Output` has an image only under
 frames aren't cleared: the size the frame covers on the output, copied
 1:1.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L239)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L245)
 
 <a id="api-engine-3a-3aViewportConfig-3a-3astretch"></a>
 
@@ -159,7 +159,7 @@ impl engine::ViewportConfig
 
 Constructs independent horizontal/vertical fitting that fills the output. Shapes may appear stretched when aspect ratios differ.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L191)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L197)
 
 <a id="api-engine-3a-3aViewportConfig-3a-3awith-5fprojection"></a>
 
@@ -177,7 +177,7 @@ impl engine::ViewportConfig
 
 Changes fitting policy while preserving logical size. Input mapping uses the applied viewport in later host samples.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L203)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L209)
 
 <a id="api-engine-3a-3aViewportConfig-3a-3awith-5fsize"></a>
 
@@ -195,7 +195,7 @@ impl engine::ViewportConfig
 
 Changes the requested logical dimensions while preserving projection. Applying it through Renderer validates nonzero size and active limits.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L198)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L204)
 
 ### Engine trait implementations
 
@@ -221,7 +221,7 @@ Uses a 640×480 logical viewport with Letterbox fitting. Renderer application st
 
 [Trait documentation: `core::default::Default`](https://doc.rust-lang.org/stable/core/default/trait.Default.html)
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L168)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L174)
 
 ### Trait implementation inventory
 

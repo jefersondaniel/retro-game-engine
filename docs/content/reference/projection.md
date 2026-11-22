@@ -230,6 +230,11 @@ logical pixel gets the same number of screen pixels.
 what the output shows, so a screen smaller than the logical size sets its size.
 `PresentFilter` (`GameConfig::present_filter`,
 `Renderer::set_present_filter`) chooses nearest or linear scaling of the image.
+In a browser, under `Letterbox` and `Stretch`, the canvas's backing store is
+kept at about the logical size and the browser scales it onto the page, with
+the canvas's `image-rendering` set from the filter (`pixelated` or `auto`);
+a cleared frame that the image would only copy 1:1 is drawn straight onto the
+canvas.
 
 <!-- BEGIN COMPILED: reference-render-resolution -->
 
@@ -452,12 +457,14 @@ impl<T> core::convert::From<T> for T
 enum PresentFilter
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L84)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L90)
 
 Available in the checked configurations: libretro, native, wasm.
 
 How hosts scale the offscreen image onto the output, for the render
-resolutions that have one.
+resolutions that have one. The web host passes it to the browser as the
+canvas's `image-rendering` while it lets the compositor do that scaling
+(ADR 0084).
 
 ### Members
 
@@ -476,7 +483,7 @@ Linear
 
 Even, soft pixels: each output pixel blends the nearest four.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L89)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L95)
 
 <a id="api-engine-3a-3aPresentFilter-3a-3aNearest"></a>
 
@@ -488,7 +495,7 @@ Nearest
 
 Hard pixels. A fractional scale gives uneven pixel sizes.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L87)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L93)
 
 ### Trait implementation inventory
 
@@ -627,16 +634,20 @@ impl<T> core::convert::From<T> for T
 `ClearMode::Never` (`Renderer::set_clear_mode`) draws each frame over the one
 before, for trails or pictures painted over several frames. Screens keep
 nothing between frames, so those frames go into the offscreen image, which
-the engine keeps. `Logical` and `LogicalCapped` have it anyway; `Output` and
-libretro use one while clearing stops, starting from the clear color, and
-copy it to the screen each frame. `FrameImage::Kept`
+the engine keeps. `Logical` and `LogicalCapped` have it anyway, except that
+in a browser a cleared frame the image would only copy 1:1 goes straight to
+the canvas; `Output` and libretro use one while clearing stops, starting from
+the clear color, and copy it to the screen each frame. `FrameImage::Kept`
 (`Renderer::set_frame_image`) puts cleared frames in it too, so the first
 `Never` frame draws over the frame before on every host.
 `Renderer::repeat_frame` shows the last frame again instead of drawing it,
 under either clear mode: for frames in which a game changed nothing, and for
 frames it isn't ready to show yet. Only an image that holds the last frame
 can show it again, so on `Output` and libretro a cleared frame is drawn as
-usual unless `FrameImage::Kept` is set.
+usual unless `FrameImage::Kept` is set. In a browser, a frame that went
+straight to the canvas is shown again by the canvas itself, while the canvas
+keeps its size and the page wasn't hidden; a present color or `Never` asked
+on such a repeated frame shows once the repeats end.
 
 <a id="api-engine-3a-3aClearMode"></a>
 
@@ -659,7 +670,7 @@ over several frames, stops clearing; everything else keeps the default.
 | Member | Signature | Description |
 | --- | --- | --- |
 | [engine::ClearMode::Always](#api-engine-3a-3aClearMode-3a-3aAlways) | <code>Always</code> | Every frame starts from the clear color. |
-| [engine::ClearMode::Never](#api-engine-3a-3aClearMode-3a-3aNever) | <code>Never</code> | Every frame starts from the pixels of the frame before, and draws over them. Hosts promise nothing about what a screen keeps between frames, so the frame is drawn into an offscreen image the host keeps, then copied to the output. The first `Never` frame draws over the frame before it when that frame was drawn into the image too: always under `RenderResolution::Logical` and `LogicalCapped` on native and web hosts, and otherwise (`Output`, and libretro) while the game asks for `FrameImage::Kept`. Else the image starts from the clear color. The clear color still fills the bars around the image. |
+| [engine::ClearMode::Never](#api-engine-3a-3aClearMode-3a-3aNever) | <code>Never</code> | Every frame starts from the pixels of the frame before, and draws over them. Hosts promise nothing about what a screen keeps between frames, so the frame is drawn into an offscreen image the host keeps, then copied to the output. The first `Never` frame draws over the frame before it when that frame was drawn into the image too: always under `RenderResolution::Logical` and `LogicalCapped` on native hosts, and everywhere while the game asks for `FrameImage::Kept`. The web host draws a cleared frame at those resolutions straight onto the canvas when the image would only be copied 1:1 (ADR 0084), and libretro and `Output` keep no image for cleared frames. Else the image starts from the clear color. The clear color still fills the bars around the image. |
 
 <a id="api-engine-3a-3aClearMode-3a-3aAlways"></a>
 
@@ -686,12 +697,15 @@ over them. Hosts promise nothing about what a screen keeps between
 frames, so the frame is drawn into an offscreen image the host keeps,
 then copied to the output. The first `Never` frame draws over the
 frame before it when that frame was drawn into the image too: always
-under `RenderResolution::Logical` and `LogicalCapped` on native and
-web hosts, and otherwise (`Output`, and libretro) while the game asks
-for `FrameImage::Kept`. Else the image starts from the clear color.
-The clear color still fills the bars around the image.
+under `RenderResolution::Logical` and `LogicalCapped` on native hosts,
+and everywhere while the game asks for `FrameImage::Kept`. The web
+host draws a cleared frame at those resolutions straight onto the
+canvas when the image would only be copied 1:1 (ADR 0084), and
+libretro and `Output` keep no image for cleared frames. Else the image
+starts from the clear color. The clear color still fills the bars
+around the image.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L61)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L64)
 
 ### Trait implementation inventory
 
@@ -832,14 +846,15 @@ impl<T> core::convert::From<T> for T
 enum FrameImage
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L69)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L73)
 
 Available in the checked configurations: libretro, native, wasm.
 
 Whether frames that are cleared are drawn into the offscreen image the
-host keeps (ADR 0060). It matters only where the render resolution has no
-image of its own (`Output`, and libretro): there, the frames before the
-first `ClearMode::Never` frame are kept only under `Kept`.
+host keeps (ADR 0060). It matters where cleared frames don't go through
+an image: `Output`, libretro, and the web host at the logical resolutions
+when the image would only be copied 1:1 (ADR 0084). There, the frames
+before the first `ClearMode::Never` frame are kept only under `Kept`.
 
 ### Members
 
@@ -861,7 +876,7 @@ to stop clearing keeps the frames before it on every host. Where the
 render resolution has no image, this costs the image and one copy to
 the output each frame.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L78)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L82)
 
 <a id="api-engine-3a-3aFrameImage-3a-3aWhenNeeded"></a>
 
@@ -874,7 +889,7 @@ WhenNeeded
 Cleared frames go straight to the output where the render resolution
 allows; only `ClearMode::Never` frames are drawn into the image.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L73)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L77)
 
 ### Trait implementation inventory
 
@@ -1027,7 +1042,7 @@ output again, and the image stays allocated.
 struct PresentColor
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L106)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L112)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -1072,7 +1087,7 @@ impl engine::PresentColor
 
 Adds `color`'s channels after the multiply, its alpha unused.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L129)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L135)
 
 <a id="api-engine-3a-3aPresentColor-3a-3aadd-5fcolor"></a>
 
@@ -1090,7 +1105,7 @@ impl engine::PresentColor
 
 The color added after the multiply.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L140)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L146)
 
 <a id="api-engine-3a-3aPresentColor-3a-3aidentity"></a>
 
@@ -1108,7 +1123,7 @@ impl engine::PresentColor
 
 Shows the picture as it was drawn. The default.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L113)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L119)
 
 <a id="api-engine-3a-3aPresentColor-3a-3ais-5fidentity"></a>
 
@@ -1126,7 +1141,7 @@ impl engine::PresentColor
 
 Whether this changes nothing.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L145)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L151)
 
 <a id="api-engine-3a-3aPresentColor-3a-3amultiply-5fcolor"></a>
 
@@ -1144,7 +1159,7 @@ impl engine::PresentColor
 
 The color every shown channel is multiplied by.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L135)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L141)
 
 <a id="api-engine-3a-3aPresentColor-3a-3atint"></a>
 
@@ -1162,7 +1177,7 @@ impl engine::PresentColor
 
 Multiplies every shown channel by `color`'s, its alpha unused.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L121)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L127)
 
 ### Engine trait implementations
 
@@ -1188,7 +1203,7 @@ impl core::default::Default for engine::PresentColor
 
 [Trait documentation: `core::default::Default`](https://doc.rust-lang.org/stable/core/default/trait.Default.html)
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L153)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L159)
 
 ### Trait implementation inventory
 
