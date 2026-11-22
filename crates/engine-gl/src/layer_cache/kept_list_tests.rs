@@ -12,7 +12,9 @@
 //! Frame by frame, kept and listed must plan the same thing: the same runs
 //! reused and rebuilt, the same batches, buffer actions and statistics. And
 //! what kept shows, read back from the buffers its actions fill, must be
-//! what fresh shows, with the same textures resident after the frame. Only
+//! what fresh shows, and every texture upload a host applies must carry its
+//! texture's pixels: a kept run whose texture left the GPU and that nobody
+//! extracted again has dropped them, and would upload nothing. Only
 //! what can show is compared there: a kept run culled against the view it
 //! was extracted for, and one that culled nothing is kept wherever its
 //! layer goes (ADR 0046), so kept may draw quads off the view that fresh
@@ -28,7 +30,9 @@ mod scene;
 
 use scene::*;
 
-use super::tests::{apply_actions, resolve_draws, GpuBuffers, ResolvedDraw};
+use super::tests::{
+    apply_actions, assert_uploads_carry_their_pixels, resolve_draws, GpuBuffers, ResolvedDraw,
+};
 use super::*;
 use crate::test_support::drawable_target;
 use crate::{
@@ -68,24 +72,15 @@ struct ShownQuad {
     vertices: Vec<u8>,
     /// Its indices, from its first vertex.
     indices: Vec<u16>,
-    /// Its batch's textures were resident after the frame, or the frame
-    /// did not upload any: a kept run whose texture went and that nobody
-    /// looked at again would draw nothing there.
-    resident: bool,
 }
 
 /// The quads of `draws` that meet a view of `view` logical units.
-fn shown_quads(
-    batches: &[String],
-    draws: &[ResolvedDraw],
-    resident: &[bool],
-    view: UVec2,
-) -> Vec<ShownQuad> {
+fn shown_quads(batches: &[String], draws: &[ResolvedDraw], view: UVec2) -> Vec<ShownQuad> {
     const FLOAT: usize = std::mem::size_of::<f32>();
     const INDEX: usize = std::mem::size_of::<u16>();
     let quad_bytes = crate::VERTICES_PER_QUAD * crate::FLOATS_PER_VERTEX * FLOAT;
     let mut shown = Vec::new();
-    for ((batch, draw), &resident) in batches.iter().zip(draws).zip(resident) {
+    for (batch, draw) in batches.iter().zip(draws) {
         let indices: Vec<u16> = draw
             .indices
             .chunks_exact(INDEX)
@@ -123,7 +118,6 @@ fn shown_quads(
                 batch: batch.clone(),
                 vertices: vertices.to_vec(),
                 indices: quad_indices.iter().map(|index| index - start).collect(),
-                resident,
             });
         }
     }
@@ -322,6 +316,10 @@ impl Host {
             self.sampler_updates = 0;
             textures.applied_prefix(0)
         } else {
+            // A resident check after the frame could not tell: the plan
+            // uploads every texture a drawn batch samples, from whatever
+            // pixels the batch holds.
+            assert_uploads_carry_their_pixels(textures.actions());
             textures.all_actions_applied()
         };
         self.residency
@@ -329,20 +327,7 @@ impl Host {
         self.residency.commit_planned_frame(&self.texture_scratch);
         self.residency
             .discard_unapplied_texture_actions(&mut self.texture_scratch);
-        // A repeated frame draws none of them, and a frame whose textures
-        // were not applied uploads nothing.
-        let uploaded = !repeat && end != FrameEnd::TexturesNotApplied;
-        let resident: Vec<bool> = frame
-            .batches()
-            .iter()
-            .map(|batch| !uploaded || self.residency.holds_current(&batch.texture))
-            .collect();
-        let shown = shown_quads(
-            &batches,
-            &draws,
-            &resident,
-            self.world.renderer.viewport().size,
-        );
+        let shown = shown_quads(&batches, &draws, self.world.renderer.viewport().size);
         self.texture_scratch.clear();
         self.submission_scratch.clear();
         self.cache.commit_uploaded();

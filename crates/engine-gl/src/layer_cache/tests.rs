@@ -16,7 +16,7 @@ use crate::test_support::drawable_target;
 use crate::{
     BufferAction, BufferKind, DrawableFrameIndex, GeometrySlot, GlCapabilities, GlClearColor,
     GlLimits, ShaderVariant, StateCommand, SubmissionCommand, SubmissionPlanner, SubmissionScratch,
-    TextureResidencyPolicy, TextureResidencyScratch,
+    TextureAction, TextureResidencyPolicy, TextureResidencyScratch,
 };
 
 struct Host {
@@ -31,6 +31,27 @@ struct Host {
     /// What the GPU buffers hold: the planned actions applied literally, so
     /// every frame of every test checks that they leave the right geometry.
     gpu: GpuBuffers,
+}
+
+/// Every upload applied sends as many bytes as its texture holds. A kept
+/// batch whose texture left the GPU and whose run was not extracted again
+/// has dropped its pixels, and would upload none.
+pub(super) fn assert_uploads_carry_their_pixels(actions: &[TextureAction]) {
+    for action in actions {
+        let upload = match action {
+            TextureAction::CreateAndUpload { upload, .. }
+            | TextureAction::UploadExisting { upload, .. }
+            | TextureAction::UploadRegions { upload, .. } => upload,
+            _ => continue,
+        };
+        assert_eq!(
+            upload.pixels().len() as u64,
+            upload.bytes(),
+            "upload of {:?} at {:?}",
+            upload.identity(),
+            upload.revision()
+        );
+    }
 }
 
 /// The buffers of each slot, as a host would hold them.
@@ -245,6 +266,7 @@ impl Host {
                 &mut self.texture_scratch,
             )
             .expect("textures");
+        assert_uploads_carry_their_pixels(textures.actions());
         let applied = textures.all_actions_applied();
         drop(textures);
         self.residency
