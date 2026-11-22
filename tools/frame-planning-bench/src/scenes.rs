@@ -13,7 +13,8 @@
 //!   rebuild.
 //! - `many-layers`: 80 layers of which most draw nothing, and three are
 //!   rebuilt every frame (`many_layers.rs`); `many-layers-x4` has four times
-//!   the layers that draw nothing.
+//!   the layers that draw nothing, and `many-layers-mixed-filters` samples
+//!   one atlas page two ways.
 //!
 //! `Scene::update` is the game's part of a frame. It allocates nothing.
 
@@ -40,6 +41,7 @@ pub enum SceneKind {
     BusySteady,
     ManyLayers,
     ManyLayersX4,
+    ManyLayersMixedFilters,
 }
 
 impl SceneKind {
@@ -50,6 +52,7 @@ impl SceneKind {
             SceneKind::BusySteady => "busy-steady",
             SceneKind::ManyLayers => "many-layers",
             SceneKind::ManyLayersX4 => "many-layers-x4",
+            SceneKind::ManyLayersMixedFilters => "many-layers-mixed-filters",
         }
     }
 }
@@ -102,16 +105,22 @@ impl Scene {
         match kind {
             SceneKind::Static => scene.build_static()?,
             SceneKind::Busy | SceneKind::BusySteady => scene.build_busy()?,
-            SceneKind::ManyLayers | SceneKind::ManyLayersX4 => {
+            SceneKind::ManyLayers | SceneKind::ManyLayersX4 | SceneKind::ManyLayersMixedFilters => {
                 let idle_scale = if kind == SceneKind::ManyLayersX4 {
                     4
                 } else {
                     1
                 };
+                let atlas_filters = if kind == SceneKind::ManyLayersMixedFilters {
+                    many_layers::AtlasFilters::Mixed
+                } else {
+                    many_layers::AtlasFilters::Nearest
+                };
                 scene.many_layers = Some(many_layers::ManyLayers::build(
                     &mut scene.renderer,
                     &mut scene.layers,
                     idle_scale,
+                    atlas_filters,
                 )?);
             }
         }

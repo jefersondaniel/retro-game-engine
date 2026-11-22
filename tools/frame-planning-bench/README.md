@@ -55,6 +55,7 @@ Built from the game-facing API only, with images made in code
 | `busy-steady` | The same scene, warmed up the same way, then only the backgrounds scroll: the fixed per-frame cost without rebuilds |
 | `many-layers` | Shaped like a game with many layers between its busy moments: 80 layers, of which 40 are hidden, 12 hold only hidden items, 3 hold no items and 10 hold only sprites far off-screen; 12 draw and never change, five of them scrolling and two fading every frame; 3 are rebuilt every frame with 35 quads between them. About 80 textures are resident, drawn once while every layer showed at the start |
 | `many-layers-x4` | The same with four times the layers that draw nothing (275 layers): what a frame costs per layer that draws nothing |
+| `many-layers-mixed-filters` | `many-layers` with every other atlas image sampled linearly: one atlas page drawn with two filters, which sets its sampler every frame |
 
 Each scene prints its shape from its last frame (runs, batches, draws,
 quads, resident textures), then per frame on average: runs, runs rebuilt and

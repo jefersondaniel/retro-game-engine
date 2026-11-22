@@ -20,6 +20,9 @@
 //! `many-layers-x4` has four times the layers that draw nothing, 260 of
 //! them, of which the same five move, and the same 15 that draw: what its
 //! frames cost beyond `many-layers`' is what layers that draw nothing cost.
+//! `many-layers-mixed-filters` samples every other atlas image linearly, so
+//! that one atlas page is drawn with two filters and sets its sampler every
+//! frame, as a game mixing smoothed and pixel sprites in an atlas does.
 //!
 //! For its first frames every layer shows and the off-screen sprites are in
 //! view, so that their textures are drawn once and stay resident, as they
@@ -30,8 +33,8 @@ use anyhow::Result;
 use engine_core::{
     uvec2, vec2, Atlas, BitmapFontData, BitmapFontMetrics, BitmapFontPageData, BitmapFontPageId,
     BitmapGlyph, BitmapGlyphRect, Image, ItemId, LayerColor, LayerConfig, LayerId, MaskPolicy,
-    PaletteVariant, Renderer, SpriteInit, SpriteMutation, SpriteSource, TextInit, Transform2D,
-    Vec2,
+    PaletteVariant, Renderer, SpriteInit, SpriteMutation, SpriteSource, TextInit, TextureFilter,
+    Transform2D, Vec2,
 };
 
 use super::{indexed_image, palette, rgba_image, LayerCount, LOGICAL_WIDTH};
@@ -66,6 +69,14 @@ const GLYPH_SIDE: u32 = 8;
 /// Frames every layer shows for at the start, inside the warm-up.
 pub const SHOW_ALL_FRAMES: u64 = 20;
 
+/// How the atlas layer's images are sampled.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AtlasFilters {
+    Nearest,
+    /// Every other image linearly: one page sampled two ways.
+    Mixed,
+}
+
 pub struct ManyLayers {
     hidden: Vec<LayerId>,
     off_screen: Vec<LayerId>,
@@ -84,6 +95,7 @@ impl ManyLayers {
         renderer: &mut Renderer,
         layers: &mut LayerCount,
         idle_scale: usize,
+        atlas_filters: AtlasFilters,
     ) -> Result<Self> {
         let mut priority = 0;
         let palettes = [palette(0)?, palette(1)?];
@@ -180,7 +192,7 @@ impl ManyLayers {
         // The three layers rebuilt every frame, on top.
         let atlas_layer = new_layer(renderer, &mut priority, layers)?;
         let atlas = renderer.create_atlas()?;
-        let atlas_images = atlas_images(renderer, atlas)?;
+        let atlas_images = atlas_images(renderer, atlas, atlas_filters)?;
         let mut atlas_sprites = Vec::new();
         for index in 0..ATLAS_SPRITES {
             atlas_sprites.push(
@@ -322,9 +334,20 @@ fn wave(frame: u64) -> f32 {
     1.0 - (2.0 * phase - 1.0).abs()
 }
 
-fn atlas_images(renderer: &mut Renderer, atlas: Atlas) -> Result<Vec<Image>> {
+fn atlas_images(
+    renderer: &mut Renderer,
+    atlas: Atlas,
+    filters: AtlasFilters,
+) -> Result<Vec<Image>> {
     (0..ATLAS_IMAGES as u32)
-        .map(|index| renderer.create_image_in(atlas, rgba_image(16, 16, 1300 + index)?))
+        .map(|index| {
+            let filter = match filters {
+                AtlasFilters::Mixed if index % 2 == 1 => TextureFilter::Linear,
+                _ => TextureFilter::Nearest,
+            };
+            let image = rgba_image(16, 16, 1300 + index)?.with_filter(filter);
+            renderer.create_image_in(atlas, image)
+        })
         .collect()
 }
 

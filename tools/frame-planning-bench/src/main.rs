@@ -61,6 +61,7 @@ fn main() -> Result<()> {
         SceneKind::BusySteady,
         SceneKind::ManyLayers,
         SceneKind::ManyLayersX4,
+        SceneKind::ManyLayersMixedFilters,
     ] {
         let run = run_scene(kind, frames)?;
         print_scene(&run);
