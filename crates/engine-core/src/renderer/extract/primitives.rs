@@ -35,11 +35,12 @@ use super::super::mesh::{mesh_transform, Mesh, MeshSource, MeshWrap};
 use super::super::sprite::{sprite_quad_positions, SpriteSource};
 use super::super::tiles::{intersect, split_quad, Tile, TileBorder, TileSource};
 use super::super::{
-    ItemId, LayerColor, LayerId, OrderedItem, OrderedItemKind, RenderMesh, RenderPrimitive,
-    RenderQuad, RenderSprite, RenderTexture, Renderer, RendererOutputContext, SpriteRegionRect,
-    UvRect,
+    ItemId, LayerColor, LayerId, OrderedItem, OrderedItemKind, PrimitiveSink, QuadDraw, RenderMesh,
+    RenderPrimitive, RenderQuad, RenderSprite, RenderTexture, Renderer, RendererOutputContext,
+    SpriteRegionRect, UvRect,
 };
-use super::cull::{self, Cull};
+use super::cull::{self, Cull, CullingSink};
+use super::source_textures::SourceTextures;
 use super::state;
 
 pub(in crate::renderer) fn render_sprites(renderer: &Renderer) -> Vec<RenderSprite> {
@@ -135,15 +136,17 @@ pub(in crate::renderer) fn render_primitives_into_for_context(
         let items = layer.order.take_items();
         let start = primitives.len();
         if let Some(transform) = extraction_transform(renderer, span.layer, space) {
+            let mut sink = CullingSink::new(primitives, cull, None);
+            let mut textures = SourceTextures::default();
             for ordered in &items[span.start..span.end] {
                 if extract_item(
                     renderer,
                     span.layer,
                     ordered,
                     transform,
-                    cull,
                     output_context,
-                    primitives,
+                    &mut textures,
+                    &mut sink,
                 ) {
                     culled += 1;
                 }
@@ -204,39 +207,40 @@ pub(in crate::renderer) fn extraction_transform(
         })
 }
 
-/// Append one ordered item's primitives, dropping those `cull` says cannot
-/// show (`cull.rs`); returns whether the item was culled. Clips and snapped
-/// text always use the layer's real transform; callers pass the identity from
-/// `LayerSpace::Local` only for runs without them
+/// Hand one ordered item's primitives to `sink`, which drops those that
+/// cannot show (`cull.rs`); returns whether the item was culled. Clips and
+/// snapped text always use the layer's real transform; callers pass the
+/// identity from `LayerSpace::Local` only for runs without them
 /// (`layer_runs::layer_needs_baking`).
 pub(in crate::renderer) fn extract_item(
     renderer: &mut Renderer,
     layer: LayerId,
     ordered: &OrderedItem,
     layer_transform: Transform2D,
-    cull: Cull,
     output_context: RendererOutputContext,
-    primitives: &mut Vec<RenderPrimitive>,
+    textures: &mut SourceTextures,
+    sink: &mut CullingSink<'_>,
 ) -> bool {
     if !item_visible(renderer, ordered) {
         return false;
     }
-    let start = primitives.len();
+    sink.begin_item();
     emit_item(
         renderer,
         ordered,
         layer_transform,
         output_context,
-        primitives,
+        textures,
+        sink,
     );
-    if primitives.len() == start {
+    if !sink.item_emitted() {
         // Nothing to draw: waiting for a file, or clipped off the screen.
         return renderer
             .layers
             .get(&layer)
             .is_some_and(|layer| cull::clipped_away(renderer, ordered.kind, layer));
     }
-    cull::retain_visible(primitives, start, cull)
+    sink.item_culled()
 }
 
 fn emit_item(
@@ -244,19 +248,25 @@ fn emit_item(
     ordered: &OrderedItem,
     layer_transform: Transform2D,
     output_context: RendererOutputContext,
-    primitives: &mut Vec<RenderPrimitive>,
+    textures: &mut SourceTextures,
+    sink: &mut CullingSink<'_>,
 ) {
     match ordered.kind {
-        OrderedItemKind::Sprite(item) => {
-            extract_sprite_quads(renderer, item, ordered.slot, layer_transform, primitives)
-        }
+        OrderedItemKind::Sprite(item) => extract_sprite_quads(
+            renderer,
+            item,
+            ordered.slot,
+            layer_transform,
+            textures,
+            sink,
+        ),
         OrderedItemKind::Text(item) => {
-            extract_text(renderer, item, layer_transform, output_context, primitives)
+            extract_text(renderer, item, layer_transform, output_context, sink)
         }
         OrderedItemKind::Mesh(item) => {
             prepare_standalone_mesh_source(renderer, item);
             if let Some(mesh) = extract_mesh(renderer, item, layer_transform) {
-                primitives.push(RenderPrimitive::Mesh(mesh));
+                sink.primitive(RenderPrimitive::Mesh(mesh));
             } else if let Some(size) = oversized_mesh_source(renderer, item) {
                 warn_oversized_mesh(renderer, item, size);
             } else if renderer
@@ -284,7 +294,7 @@ fn extract_text(
     item: ItemId,
     transform: Transform2D,
     output_context: RendererOutputContext,
-    primitives: &mut Vec<RenderPrimitive>,
+    sink: &mut dyn PrimitiveSink,
 ) {
     let Some(state) = renderer.texts.get(&item).and_then(|text| {
         let layer = renderer.layers.get(&text.layer)?;
@@ -329,7 +339,7 @@ fn extract_text(
             bitmap_font_id: stores.bitmap_font_texture_id(font),
         };
         measure(ProbePart::TextLayout, || {
-            render_text_primitives(text, payload, ttf_glyph_cache, primitives, context, palette)
+            render_text_primitives(text, payload, ttf_glyph_cache, sink, context, palette)
         });
     });
 }
@@ -402,16 +412,18 @@ pub(in crate::renderer) fn prepare_text_for_rendering(
     renderer.ttf_glyph_cache.finish_frame();
 }
 
-/// Push a sprite's quad, or one quad per tile its source rectangle covers
-/// when the source is larger than the maximum texture size (`tiles.rs`).
+/// Hand on a sprite's quad, or one quad per tile its source rectangle
+/// covers when the source is larger than the maximum texture size
+/// (`tiles.rs`). The quad borrows its texture from `textures`.
 fn extract_sprite_quads(
     renderer: &mut Renderer,
     item: ItemId,
     slot: u32,
     layer_transform: Transform2D,
-    primitives: &mut Vec<RenderPrimitive>,
+    textures: &mut SourceTextures,
+    sink: &mut dyn PrimitiveSink,
 ) {
-    let Some(quad) = extract_sprite_quad(renderer, item, slot, layer_transform) else {
+    let Some((quad, tiled)) = sprite_quad(renderer, item, slot, layer_transform, textures) else {
         if renderer
             .sprites
             .at(slot, item)
@@ -421,10 +433,8 @@ fn extract_sprite_quads(
         }
         return;
     };
-    let Some(source) = tile_source(&quad.texture)
-        .filter(|source| renderer.tiles.needs_tiles(source.width, source.height))
-    else {
-        primitives.push(RenderPrimitive::Quad(quad));
+    let Some(source) = tile_source(quad.texture).filter(|_| tiled) else {
+        sink.quad(&quad);
         return;
     };
     // A source that cannot be tiled (out of memory or texture ids) draws
@@ -436,9 +446,9 @@ fn extract_sprite_quads(
         let Some(part) = intersect(quad.source_rect, tile.rect) else {
             continue;
         };
-        primitives.push(RenderPrimitive::Quad(RenderQuad {
+        sink.primitive(RenderPrimitive::Quad(RenderQuad {
             item,
-            texture: tile_texture(&quad.texture, tile),
+            texture: tile_texture(quad.texture, tile),
             source_rect: tile.texture_rect(part),
             positions: split_quad(quad.positions, quad.source_rect, part),
             color_mod: quad.color_mod,
@@ -446,6 +456,30 @@ fn extract_sprite_quads(
             state: quad.state,
         }));
     }
+}
+
+/// A sprite's whole quad, and whether its texture needs tiles.
+fn sprite_quad<'a>(
+    renderer: &Renderer,
+    item: ItemId,
+    slot: u32,
+    layer_transform: Transform2D,
+    textures: &'a mut SourceTextures,
+) -> Option<(QuadDraw<'a>, bool)> {
+    let sprite = renderer.sprites.at(slot, item)?;
+    let layer = renderer.layers.get(&sprite.layer)?;
+    let lent = textures.sprite_texture(renderer, &sprite.source)?;
+    let state = state::sprite_state(renderer, sprite, layer)?;
+    let quad = QuadDraw {
+        item,
+        texture: lent.texture,
+        source_rect: lent.source_rect,
+        positions: sprite_quad_positions(sprite, lent.source_rect, layer_transform),
+        color_mod: sprite.color_mod,
+        color_transform: sprite.color_transform,
+        state,
+    };
+    Some((quad, lent.tiled))
 }
 
 /// The texels a quad samples, as a tiling source; text pages never need tiles.
@@ -512,27 +546,6 @@ pub(super) fn tile_texture(texture: &RenderTexture, tile: &Tile) -> RenderTextur
         },
         other => other.clone(),
     }
-}
-
-fn extract_sprite_quad(
-    renderer: &Renderer,
-    item: ItemId,
-    slot: u32,
-    layer_transform: Transform2D,
-) -> Option<RenderQuad> {
-    let sprite = renderer.sprites.at(slot, item)?;
-    let layer = renderer.layers.get(&sprite.layer)?;
-    let (texture, source_rect) = render_source_texture(renderer, &sprite.source)?;
-    let state = state::sprite_state(renderer, sprite, layer)?;
-    Some(RenderQuad {
-        item,
-        texture,
-        source_rect,
-        positions: sprite_quad_positions(sprite, source_rect, layer_transform),
-        color_mod: sprite.color_mod,
-        color_transform: sprite.color_transform,
-        state,
-    })
 }
 
 /// What decides whether a mesh samples its source's texture or a copy of

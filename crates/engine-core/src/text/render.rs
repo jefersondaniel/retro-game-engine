@@ -1,15 +1,15 @@
 //! Text render-quad extraction.
 //!
 //! This module converts retained `TextItem` state into backend-neutral
-//! `RenderQuad`s. TTF rasterization, scale residency, and atlas page budgeting
+//! quads, handed to a `PrimitiveSink` in the text's order. TTF rasterization, scale residency, and atlas page budgeting
 //! live in `text::glyph_cache`; extraction here only looks up prepared glyphs
 //! and emits vertex data in retained draw order.
 
 use glam::{vec2, Vec2};
 
 use crate::renderer::{
-    BitmapFontPageTexture, ItemId, PaletteTextSource, RenderPrimitive, RenderPrimitiveState,
-    RenderQuad, RenderTexture, RendererOutputContext, SpriteRegionRect,
+    BitmapFontPageTexture, ItemId, PaletteTextSource, PrimitiveSink, QuadDraw,
+    RenderPrimitiveState, RenderTexture, RendererOutputContext, SpriteRegionRect,
 };
 use crate::text::{line_metrics, LineMetrics, TextAlign, TextItem, TextSnap, TtfGlyphCache};
 use crate::{BitmapGlyphRect, FontPayload, Transform2D};
@@ -27,7 +27,7 @@ pub(crate) fn render_text_primitives(
     text: &TextItem,
     payload: &FontPayload,
     glyph_cache: &mut TtfGlyphCache,
-    primitives: &mut Vec<RenderPrimitive>,
+    sink: &mut dyn PrimitiveSink,
     context: TextRenderContext,
     palette: Option<PaletteTextSource<'_>>,
 ) {
@@ -54,10 +54,13 @@ pub(crate) fn render_text_primitives(
             * text.local_transform()
     };
     // The texture of the page the last letter came from: letters of one
-    // text are nearly always on one page. A font with pages of both kinds
-    // switches between them letter by letter, so its letters keep the
-    // text's order, and where they overlap the later one is on top.
+    // text are nearly always on one page, so they borrow it rather than each
+    // cloning it. A font with pages of both kinds switches between them
+    // letter by letter, so its letters keep the text's order, and where they
+    // overlap the later one is on top. TrueType pages don't change while
+    // text is drawn: glyphs were prepared before.
     let mut last_page: Option<(u32, RenderTexture)> = None;
+    let mut last_ttf_page: Option<(usize, RenderTexture)> = None;
 
     text.with_layout_lines(payload, |lines| {
         let ttf_scale = match payload {
@@ -95,8 +98,19 @@ pub(crate) fn render_text_primitives(
                             return;
                         };
                         if let Some(rect) = glyph.rect {
-                            let Some(page) = glyph_cache.page_texture(scale, glyph.page_index)
-                            else {
+                            if !matches!(&last_ttf_page, Some((index, _)) if *index == glyph.page_index)
+                            {
+                                let Some(page) = glyph_cache.page_texture(scale, glyph.page_index)
+                                else {
+                                    return;
+                                };
+                                let texture = RenderTexture::GlyphAtlas {
+                                    page,
+                                    filter: text.options.filter,
+                                };
+                                last_ttf_page = Some((glyph.page_index, texture));
+                            }
+                            let Some((_, texture)) = &last_ttf_page else {
                                 return;
                             };
                             let position = vec2(
@@ -109,18 +123,15 @@ pub(crate) fn render_text_primitives(
                                 quad_positions(position, size, transform),
                                 output_context,
                             );
-                            primitives.push(RenderPrimitive::Quad(RenderQuad {
+                            sink.quad(&QuadDraw {
                                 item,
-                                texture: RenderTexture::GlyphAtlas {
-                                    page,
-                                    filter: text.options.filter,
-                                },
+                                texture,
                                 source_rect: rect,
                                 positions,
                                 color_mod: text.color,
                                 color_transform: text.color_transform,
                                 state,
-                            }));
+                            });
                         }
                         pen_x += glyph.advance_width;
                     }
@@ -135,30 +146,35 @@ pub(crate) fn render_text_primitives(
                         } else if let Some(glyph) = font_data.glyph(ch) {
                             if let Some(page) = font_data.page(glyph.page_id()) {
                                 let page_id = page.id().raw();
-                                let texture = match &last_page {
-                                    Some((id, texture)) if *id == page_id => Some(texture.clone()),
-                                    // Drawn through the text's palette, or the page's own.
-                                    _ if page.palette_lookup().is_some() => palette
-                                        .as_ref()
-                                        .and_then(|palette| palette.texture(page_id)),
-                                    // Drawn from its own pixels, in a font of either kind.
-                                    _ => Some(RenderTexture::BitmapFontPage {
-                                        page: BitmapFontPageTexture {
-                                            font_id,
-                                            page_id,
-                                            revision: page.revision(),
-                                            width: page.dimensions().x,
-                                            height: page.dimensions().y,
-                                            pixels: page.pixels_arc(),
-                                        },
-                                        filter: text.options.filter,
-                                        alpha: page.alpha_mode(),
-                                    }),
-                                };
-                                let Some(texture) = texture else {
+                                if !matches!(&last_page, Some((id, _)) if *id == page_id) {
+                                    let texture = if page.palette_lookup().is_some() {
+                                        // Drawn through the text's palette, or the page's own.
+                                        palette
+                                            .as_ref()
+                                            .and_then(|palette| palette.texture(page_id))
+                                    } else {
+                                        // Drawn from its own pixels, in a font of either kind.
+                                        Some(RenderTexture::BitmapFontPage {
+                                            page: BitmapFontPageTexture {
+                                                font_id,
+                                                page_id,
+                                                revision: page.revision(),
+                                                width: page.dimensions().x,
+                                                height: page.dimensions().y,
+                                                pixels: page.pixels_arc(),
+                                            },
+                                            filter: text.options.filter,
+                                            alpha: page.alpha_mode(),
+                                        })
+                                    };
+                                    let Some(texture) = texture else {
+                                        return;
+                                    };
+                                    last_page = Some((page_id, texture));
+                                }
+                                let Some((_, texture)) = &last_page else {
                                     return;
                                 };
-                                last_page = Some((page_id, texture.clone()));
                                 let rect = glyph.rect();
                                 let position = vec2(
                                     pen_x + glyph.offset().x * scale,
@@ -177,7 +193,7 @@ pub(crate) fn render_text_primitives(
                                     quad_positions(position, size, glyph_transform),
                                     output_context,
                                 );
-                                primitives.push(RenderPrimitive::Quad(RenderQuad {
+                                sink.quad(&QuadDraw {
                                     item,
                                     texture,
                                     source_rect: bitmap_rect_to_atlas(rect),
@@ -185,7 +201,7 @@ pub(crate) fn render_text_primitives(
                                     color_mod: text.color,
                                     color_transform: text.color_transform,
                                     state,
-                                }));
+                                });
                             }
                             pen_x += glyph.advance() * scale;
                         } else {

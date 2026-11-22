@@ -17,7 +17,9 @@ pub use crate::loading::{
     ServedSources, APP_SOURCE, USER_SOURCE,
 };
 #[doc(hidden)]
-pub use crate::renderer::{RenderRun, RendererOutputContext, RunExtraction, RunKey, RunStamp};
+pub use crate::renderer::{
+    PrimitiveSink, QuadDraw, RenderRun, RendererOutputContext, RunExtraction, RunKey, RunStamp,
+};
 #[doc(hidden)]
 pub use crate::storage::StorageDriver;
 #[cfg(not(target_arch = "wasm32"))]
@@ -312,17 +314,18 @@ pub fn begin_render_frame(
     renderer.begin_render_frame(context, runs);
 }
 
-/// Append run `index` of the last `begin_render_frame` list to `primitives`
-/// (which this does not clear), culled (ADR 0046), and return the transform
-/// hosts apply to its positions on the GPU and how many items it culled.
+/// Hand run `index` of the last `begin_render_frame` list to `sink` in draw
+/// order, culled (ADR 0046), and return the transform hosts apply to its
+/// positions on the GPU and how many items it culled. A
+/// `Vec<RenderPrimitive>` sink is appended to, not cleared.
 #[doc(hidden)]
 pub fn extract_run_into(
     renderer: &mut Renderer,
     index: usize,
     context: RendererOutputContext,
-    primitives: &mut Vec<RenderPrimitive>,
+    sink: &mut dyn PrimitiveSink,
 ) -> RunExtraction {
-    renderer.extract_run_into(index, context, primitives)
+    renderer.extract_run_into(index, context, sink)
 }
 
 /// Append this frame's prewarm requests as upload-only primitives

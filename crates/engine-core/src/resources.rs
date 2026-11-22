@@ -157,6 +157,35 @@ impl ResourceStores {
         }
     }
 
+    /// What `image_texture` would give, without cloning pixels: the id and
+    /// revision of the texture, the image's rectangle in it, and how the
+    /// image is sampled.
+    pub(crate) fn image_texture_identity(
+        &self,
+        image: Image,
+    ) -> Option<(u64, u64, SpriteRegionRect, ImageSampling)> {
+        let Some(ImageState::Ready(payload)) = self.image(image) else {
+            return None;
+        };
+        match &payload.storage {
+            ImageStorage::Own(_) => Some((
+                payload.texture_id,
+                0,
+                SpriteRegionRect {
+                    x: 0,
+                    y: 0,
+                    width: payload.width,
+                    height: payload.height,
+                },
+                payload.sampling,
+            )),
+            ImageStorage::Packed { atlas, slot } => {
+                let (id, revision) = self.atlas(*atlas)?.color.page_identity(slot.page)?;
+                Some((id, revision, slot.rect, payload.sampling))
+            }
+        }
+    }
+
     /// A ready image's pixels; an image packed in an atlas is copied out of
     /// its page.
     pub(crate) fn image_data(&self, image: Image) -> Option<ImageData> {
@@ -503,6 +532,32 @@ impl ResourceStores {
                     },
                     slot.rect,
                 ))
+            }
+        }
+    }
+
+    /// What `indexed_texture` would give, without cloning indices: the id
+    /// and revision of the texture, and the image's rectangle in it.
+    pub(crate) fn indexed_texture_identity(
+        &self,
+        image: IndexedImage,
+    ) -> Option<(u64, u64, SpriteRegionRect)> {
+        let state = self.indexed_image(image)?;
+        match &state.storage {
+            IndexStorage::Own(_) => Some((
+                state.texture_id,
+                0,
+                SpriteRegionRect {
+                    x: 0,
+                    y: 0,
+                    width: state.width,
+                    height: state.height,
+                },
+            )),
+            IndexStorage::Packed(slot) => {
+                let atlas = state.atlas?;
+                let (id, revision) = self.atlas(atlas)?.index.page_identity(slot.page)?;
+                Some((id, revision, slot.rect))
             }
         }
     }

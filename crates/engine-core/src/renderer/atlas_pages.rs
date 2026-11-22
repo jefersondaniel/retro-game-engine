@@ -283,6 +283,13 @@ impl AtlasPages {
         Some(texture_id)
     }
 
+    /// The id and revision `page_texture` would give, without cloning its
+    /// pixels.
+    pub(crate) fn page_identity(&self, page: u32) -> Option<(u64, u64)> {
+        let page = self.pages.get(page as usize)?.as_ref()?;
+        Some((page.texture_id, page.revision))
+    }
+
     pub(crate) fn page_texture(&self, page: u32) -> Option<PageTexture> {
         let page = self.pages.get(page as usize)?.as_ref()?;
         Some(PageTexture {

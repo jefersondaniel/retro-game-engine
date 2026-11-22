@@ -77,7 +77,7 @@ Built with `--features probes`, each scene also splits `runs` into the
 parts of rebuilding a run, timed inside the engine
 (`engine_core::planning_probe`): `extraction` of the run's items into
 primitives, of which `text layout` and the `layer scan` (whether the layer
-bakes its transform, and what its primitives draw from) are parts;
+bakes its transform) are parts;
 `batching` and writing the vertices; and `placement` of the rebuilt run in
 the frame's geometry and batches. `rest` is what no probe covers: the reuse
 checks of the runs kept, prewarm and the frame's stats. The last column of

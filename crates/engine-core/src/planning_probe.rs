@@ -15,8 +15,7 @@ pub enum ProbePart {
     Extraction,
     /// Laying out and emitting a text item's glyphs, inside extraction.
     TextLayout,
-    /// Deciding whether a layer bakes its transform, and noting what its
-    /// primitives draw from, inside extraction.
+    /// Deciding whether a layer bakes its transform, inside extraction.
     LayerScan,
     /// Batching a run's primitives and writing their vertices.
     Batching,
