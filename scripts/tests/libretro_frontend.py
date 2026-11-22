@@ -208,6 +208,43 @@ class Frontend:
                 actual(*values)
             self.proc_wrappers[name.encode()] = self.callback(None, arguments, upload)
 
+        # Count the untinted programs the core links (ADR 0082). Under
+        # --refuse-untinted-programs the driver refuses each of them instead,
+        # so the core draws everything with the general programs, and what it
+        # draws must not change by a single bit.
+        self.untinted_shaders, self.untinted_programs = set(), set()
+        self.untinted_linked = self.untinted_refused = 0
+        source = self.egl.gl("glShaderSource", None, U, I, C.POINTER(P), C.POINTER(I))
+        def shader_source(shader, count, strings, lengths):
+            text = b"".join(C.string_at(strings[i], lengths[i] if lengths and lengths[i] >= 0 else -1)
+                            for i in range(count))
+            # Drivers reuse the names of deleted shaders.
+            if b"#define UNTINTED" in text:
+                self.untinted_shaders.add(shader)
+            else:
+                self.untinted_shaders.discard(shader)
+            source(shader, count, strings, lengths)
+        self.proc_wrappers[b"glShaderSource"] = self.callback(
+            None, [U, I, C.POINTER(P), C.POINTER(I)], shader_source)
+        attach = self.egl.gl("glAttachShader", None, U, U)
+        def attach_shader(program, shader):
+            if shader in self.untinted_shaders:
+                self.untinted_programs.add(program)
+            attach(program, shader)
+        self.proc_wrappers[b"glAttachShader"] = self.callback(None, [U, U], attach_shader)
+        program_parameter = self.egl.gl("glGetProgramiv", None, U, U, C.POINTER(I))
+        def get_program(program, parameter, value):
+            program_parameter(program, parameter, value)
+            if parameter == 0x8B82 and program in self.untinted_programs:  # LINK_STATUS
+                self.untinted_programs.discard(program)
+                if self.args.refuse_untinted_programs:
+                    self.untinted_refused += 1
+                    value[0] = 0
+                elif value[0]:
+                    self.untinted_linked += 1
+        self.proc_wrappers[b"glGetProgramiv"] = self.callback(
+            None, [U, U, C.POINTER(I)], get_program)
+
     def proc(self, name):
         if name in self.proc_wrappers:
             return C.cast(self.proc_wrappers[name], P).value
@@ -644,7 +681,9 @@ class Frontend:
                       divisor_state_asserted=self.divisor_entry,
                       framebuffer_queries=self.framebuffer_queries,
                       framebuffer_ids=sorted(set(self.framebuffers)), captures=self.snapshots,
-                      controlled_reset=True, loss_without_destroy=True, messages=self.messages)
+                      controlled_reset=True, loss_without_destroy=True, messages=self.messages,
+                      untinted_programs_linked=self.untinted_linked,
+                      untinted_programs_refused=self.untinted_refused)
         (self.output / "report.json").write_text(json.dumps(report, indent=2) + "\n")
         print(json.dumps(report, indent=2))
 
@@ -660,6 +699,8 @@ def main():
     parser.add_argument("--button", type=int, choices=range(16), default=0, help="RetroPad button ID (default B=0)")
     parser.add_argument("--require-audio", action="store_true")
     parser.add_argument("--host-conformance", action="store_true", help="Assert known fixture geometry, held-button edges, movement, reset state and audio")
+    parser.add_argument("--refuse-untinted-programs", action="store_true",
+                        help="Fail the link of every untinted program, so the core draws with the general ones")
     args = parser.parse_args()
     if args.host_conformance:
         args.assert_input_change = args.require_audio = True

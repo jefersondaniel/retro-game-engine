@@ -14,6 +14,19 @@ for version in 2 3; do
     python3 scripts/tests/libretro_frontend.py \
         --core target/debug/libhost_conformance.so --content "$output/content/game.rge" \
         --gles "$version" --output "$output/gles$version" --host-conformance
+    # The same frames with every untinted program refused, drawn by the
+    # general ones instead, must match bit for bit (ADR 0082).
+    python3 scripts/tests/libretro_frontend.py \
+        --core target/debug/libhost_conformance.so --content "$output/content/game.rge" \
+        --gles "$version" --output "$output/gles$version-general" --host-conformance \
+        --refuse-untinted-programs
+    python3 - "$output/gles$version" "$output/gles$version-general" <<'PY'
+import json, sys
+untinted, general = (json.load(open(f"{folder}/report.json")) for folder in sys.argv[1:])
+assert untinted["untinted_programs_linked"] > 0, "No untinted program drew"
+assert general["untinted_programs_refused"] > 0, "No untinted program was refused"
+assert untinted["captures"] == general["captures"], "Untinted programs changed what was drawn"
+PY
  done
 cat > "$output/retroarch.cfg" <<CFG
 video_driver = "gl"
