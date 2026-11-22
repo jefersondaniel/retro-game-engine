@@ -80,7 +80,7 @@ impl engine::BitmapFontData
 
 Starts a font builder with native metrics and Reject duplicate policy. Supply pages and glyphs, then call build for cross-reference validation.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/font/bitmap.rs#L444)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/font/bitmap.rs#L452)
 
 <a id="api-engine-3a-3aBitmapFontData-3a-3ametrics"></a>
 
@@ -98,7 +98,7 @@ impl engine::BitmapFontData
 
 Returns the font's native height and line-gap data, before requested text-size scaling.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/font/bitmap.rs#L455)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/font/bitmap.rs#L463)
 
 <a id="api-engine-3a-3aBitmapFontData-3a-3anative-5fglyph-5fheight-5fpx"></a>
 
@@ -116,7 +116,7 @@ impl engine::BitmapFontData
 
 Returns the source-font glyph height used to scale bitmap text. This is not the current TextInit font size.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/font/bitmap.rs#L459)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/font/bitmap.rs#L467)
 
 ### Trait implementation inventory
 
