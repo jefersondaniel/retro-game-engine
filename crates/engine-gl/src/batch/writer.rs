@@ -22,7 +22,9 @@ use crate::capabilities::{GlLimits, GlPlanError, ValidatedCapabilities};
 use crate::shader::ShaderVariant;
 use crate::state::LayerTransform;
 use crate::texture::{batch_texture, batch_texture_key, palette_coordinate, texture_size};
-use crate::vertex::{push_mesh, push_quad, FLOATS_PER_VERTEX, INDICES_PER_QUAD, VERTICES_PER_QUAD};
+use crate::vertex::{
+    is_white, push_mesh, push_quad, FLOATS_PER_VERTEX, INDICES_PER_QUAD, VERTICES_PER_QUAD,
+};
 
 /// The largest index a quad's four vertices use.
 const QUAD_MAX_INDEX: usize = VERTICES_PER_QUAD - 1;
@@ -118,7 +120,14 @@ impl<'a> BatchWriter<'a> {
             base,
         );
         self.primitives.quads += 1;
-        self.close_primitive(quad.color_transform, VERTICES_PER_QUAD, INDICES_PER_QUAD, 1);
+        let white = is_white(quad.color_mod);
+        self.close_primitive(
+            quad.color_transform,
+            white,
+            VERTICES_PER_QUAD,
+            INDICES_PER_QUAD,
+            1,
+        );
         Ok(())
     }
 
@@ -148,7 +157,7 @@ impl<'a> BatchWriter<'a> {
             index_count,
             max_index,
         )?;
-        push_mesh(
+        let white = push_mesh(
             self.vertices,
             self.indices,
             mesh,
@@ -156,7 +165,7 @@ impl<'a> BatchWriter<'a> {
             base,
         );
         self.primitives.meshes += 1;
-        self.close_primitive(mesh.color_transform, vertex_count, index_count, 0);
+        self.close_primitive(mesh.color_transform, white, vertex_count, index_count, 0);
         Ok(())
     }
 
@@ -223,10 +232,12 @@ impl<'a> BatchWriter<'a> {
         Ok(base as u16)
     }
 
-    /// Count a primitive whose geometry was just written into the open batch.
+    /// Count a primitive whose geometry was just written into the open batch,
+    /// `white` if every vertex color it wrote is exactly white.
     fn close_primitive(
         &mut self,
         color_transform: ColorTransform,
+        white: bool,
         vertex_count: usize,
         index_count: usize,
         quads: usize,
@@ -238,8 +249,10 @@ impl<'a> BatchWriter<'a> {
             .last_mut()
             .expect("batch should exist after insertion");
         // One color-effect primitive switches its whole batch to the effects
-        // program; identity transforms give the same result there.
+        // program; identity transforms give the same result there. Likewise
+        // one tinted primitive takes it off the untinted program.
         batch.key.shader.color_effects |= !color_transform.is_identity();
+        batch.key.shader.untinted &= white && color_transform.is_identity();
         batch.vertex_count += vertex_count;
         batch.index_count += index_count;
         batch.quad_count += quads;
@@ -323,13 +336,17 @@ fn validate_primitive_geometry(
     Ok(())
 }
 
-/// The program a primitive drawing `texture` asks for.
+/// The program a primitive drawing `texture` asks for. Untinted as far as its
+/// color transform says: its vertex colors are checked as they are written
+/// (`close_primitive`).
 fn shader(texture: &RenderTexture, repeat: bool, color_transform: ColorTransform) -> ShaderVariant {
     let palette = matches!(texture, RenderTexture::Indexed { .. });
     let premultiplied = texture.alpha_mode() == AlphaMode::Premultiplied;
-    ShaderVariant::new(repeat, !color_transform.is_identity())
+    let identity = color_transform.is_identity();
+    ShaderVariant::new(repeat, !identity)
         .with_palette(palette)
         .with_premultiplied(premultiplied)
+        .with_untinted(identity)
 }
 
 /// Along each axis a linear repeat covers its whole texture, the texture's

@@ -163,17 +163,28 @@ fn shared_attributes(
     ]
 }
 
+/// Write `mesh`'s vertices and indices, and return whether every vertex
+/// color it wrote is exactly white.
 pub(crate) fn push_mesh(
     vertices: &mut Vec<f32>,
     indices: &mut Vec<u16>,
     mesh: &RenderMesh,
     palette: f32,
     base: u16,
-) {
+) -> bool {
+    let mut white = true;
     for vertex in mesh.vertices() {
+        white &= is_white(vertex.color);
         push_render_vertex(vertices, vertex, palette);
     }
     indices.extend(mesh.indices().iter().map(|index| base + *index as u16));
+    white
+}
+
+/// Whether `color` leaves what it multiplies unchanged, exactly: the tint
+/// an untinted program assumes.
+pub(crate) fn is_white(color: Color) -> bool {
+    color == Color::WHITE
 }
 
 fn push_render_vertex(vertices: &mut Vec<f32>, vertex: RenderVertex, palette: f32) {

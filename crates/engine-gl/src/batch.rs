@@ -8,13 +8,14 @@
 use std::ops::Range;
 
 use engine_core::{
-    LayerColor, MeshWrap, RenderPrimitive, RenderPrimitiveState, RenderQuad, TextureFilter, UvRect,
+    Color, LayerColor, MeshWrap, RenderPrimitive, RenderPrimitiveState, RenderQuad, TextureFilter,
+    UvRect,
 };
 
 use crate::buffer::GeometrySlot;
 use crate::capabilities::{GlCapabilities, GlPlanError, SubmissionPath, ValidatedCapabilities};
 use crate::shader::ShaderVariant;
-use crate::state::LayerTransform;
+use crate::state::{lower_blend, LayerTransform, SourceScale};
 use crate::texture::{BatchTexture, BatchTextureKey};
 use crate::vertex::{
     primitive_index_count, primitive_vertex_count, FLOATS_PER_VERTEX, INDICES_PER_QUAD,
@@ -39,6 +40,8 @@ pub struct BatchKey {
 impl BatchKey {
     /// Whether a primitive with `next` can join a batch with this key. Color
     /// effects don't split batches: the batch upgrades to the effects program.
+    /// Nor does a tint: one tinted primitive takes the batch off the untinted
+    /// program.
     fn accepts(&self, next: &BatchKey) -> bool {
         self.texture == next.texture
             && self.filter == next.filter
@@ -86,9 +89,21 @@ impl Batch {
     /// The program this batch draws with. A layer color that adds, greys or
     /// inverts needs the effects program, whatever its primitives asked for;
     /// identity transforms give the same result there.
+    ///
+    /// A batch whose primitives are all untinted (white vertices, no color
+    /// transform) draws with the untinted program while nothing else tints
+    /// it: a source scale of exactly one, so any blend mode but `AlphaSrcDst`
+    /// with weights other than (1, 0), and a layer color that leaves colors
+    /// unchanged. A kept run gets its layer's color every frame, so a layer
+    /// fading takes its batches to the general program for as long as it
+    /// fades, without rebuilding them. Both programs draw the same pixels
+    /// there (ADR 0082).
     pub fn program(&self) -> ShaderVariant {
         let mut program = self.key.shader;
         program.color_effects |= self.color.needs_color_effects();
+        program.untinted &= !program.color_effects
+            && self.color.multiply_color() == Color::WHITE
+            && lower_blend(self.key.state.blend).source_scale == SourceScale::ONE;
         program
     }
 }
@@ -526,3 +541,5 @@ fn byte_len<T>(elements: usize) -> usize {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod untinted_tests;

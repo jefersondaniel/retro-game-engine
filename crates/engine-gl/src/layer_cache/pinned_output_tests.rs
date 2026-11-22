@@ -183,7 +183,8 @@ fn hash_frame(hash: &mut Fnv, frame: &BatchFrame) {
 
 /// The shader variant as the pins hashed it, before `untinted` existed: the
 /// same `Debug` text, of the five fields it had then, so the hashes still
-/// prove every other part of the batches unchanged.
+/// prove every other part of the batches unchanged. Which batches draw
+/// untinted is pinned apart (`PINNED_UNTINTED`).
 fn as_pinned(variant: crate::ShaderVariant) -> pinned::ShaderVariant {
     pinned::ShaderVariant {
         repeat: variant.repeat,
@@ -218,6 +219,9 @@ struct PlanningHost {
     texture_scratch: TextureResidencyScratch,
     submission_scratch: SubmissionScratch,
     frame: u64,
+    /// Batches planned so far, and how many of them draw untinted.
+    batches: usize,
+    untinted_batches: usize,
 }
 
 impl PlanningHost {
@@ -239,6 +243,8 @@ impl PlanningHost {
             texture_scratch: TextureResidencyScratch::new(),
             submission_scratch: SubmissionScratch::new(),
             frame: 0,
+            batches: 0,
+            untinted_batches: 0,
         }
     }
 
@@ -260,6 +266,12 @@ impl PlanningHost {
             )
             .expect("frame");
         hash_frame(hash, frame);
+        self.batches += frame.batches().len();
+        self.untinted_batches += frame
+            .batches()
+            .iter()
+            .filter(|batch| batch.program().untinted)
+            .count();
         let submission = SubmissionPlanner::new()
             .plan_frame_into(
                 crate::test_support::drawable_target(VIEW_WIDTH * 3, VIEW_HEIGHT * 2),
@@ -934,6 +946,43 @@ fn every_scene_plans_what_it_planned_before() {
         actual.iter().all(|(_, hash, expected)| hash == expected),
         "planned output changed; this run's hashes:\n{table}"
     );
+}
+
+/// Each scene, how many of its frames' batches draw untinted, and of how
+/// many, taken when untinted programs were added: everything white with no
+/// color transform, no layer color and no weighted blend that scales the
+/// source (`Batch::program`).
+const PINNED_UNTINTED: [(&str, usize, usize); 7] = [
+    ("sprites", 20, 25),
+    // The three `AlphaSrcDst` weights scale the source.
+    ("blends", 30, 45),
+    ("clips", 20, 20),
+    // Every mesh has a gradient of vertex colors.
+    ("meshes", 0, 30),
+    ("text", 15, 30),
+    ("palette and color", 15, 20),
+    ("layers", 32, 32),
+];
+
+#[test]
+fn every_scene_draws_untinted_what_it_did_when_untinted_programs_came() {
+    let mut actual = Vec::new();
+    for ((name, build, _), (pinned_name, ..)) in PINNED.into_iter().zip(PINNED_UNTINTED) {
+        assert_eq!(name, pinned_name);
+        let mut host = PlanningHost::new();
+        let mut update = build(&mut host.renderer);
+        let mut hash = Fnv::new();
+        for frame in 0..FRAMES {
+            update(&mut host.renderer, frame);
+            host.plan_frame(&mut hash);
+        }
+        actual.push((name, host.untinted_batches, host.batches));
+    }
+    let table: String = actual
+        .iter()
+        .map(|(name, untinted, batches)| format!("    ({name:?}, {untinted}, {batches}),\n"))
+        .collect();
+    assert_eq!(actual, PINNED_UNTINTED, "this run's counts:\n{table}");
 }
 
 #[test]
