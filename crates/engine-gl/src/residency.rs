@@ -46,7 +46,8 @@ mod table;
 use budget::{plan_evictions, UploadAllowance, UploadPriority};
 pub use budget::{TextureResidentBudget, TextureUploadBudget};
 use steady::{plan_steady_frame, FrameTexture};
-use table::{ResidentSlot, ResidentTable, TextureKeyHasher};
+use table::{ResidentSlot, ResidentTable};
+pub use table::{ResidentTextureMap, TextureKeyHasher};
 
 /// The full plan's maps and sets, hashed as the resident table's key map is
 /// (`table.rs`).

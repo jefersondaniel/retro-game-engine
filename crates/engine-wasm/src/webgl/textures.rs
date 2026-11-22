@@ -14,12 +14,10 @@
 //! `UploadRegions` updates rectangles of an existing texture with
 //! `texSubImage2D`, packing rows into a reused scratch buffer (ADR 0045).
 
-use std::collections::HashMap;
-
 use engine_core::TextureFilter;
 use engine_gl::{
-    region_texels, DrawOrdinal, ResidentTextureKey, SamplerKey, TextureAction, TextureFormat,
-    TextureRevision, TextureUploadSource,
+    region_texels, DrawOrdinal, ResidentTextureKey, ResidentTextureMap, SamplerKey, TextureAction,
+    TextureFormat, TextureRevision, TextureUploadSource,
 };
 use web_sys::{WebGlRenderingContext, WebGlTexture};
 
@@ -27,7 +25,7 @@ use crate::browser::js_error;
 
 #[derive(Default)]
 pub(super) struct WebGlTextures {
-    handles: HashMap<ResidentTextureKey, WebGlTexture>,
+    handles: ResidentTextureMap<WebGlTexture>,
     bound: Option<ResidentTextureKey>,
     bound_palette: Option<ResidentTextureKey>,
     /// Rows of a changed rectangle, packed for `texSubImage2D`.
@@ -80,13 +78,15 @@ impl WebGlTextures {
         gl: &WebGlRenderingContext,
         key: ResidentTextureKey,
     ) -> anyhow::Result<bool> {
+        // Only a texture with a name is ever bound, and deleting a name
+        // forgets its binding, so a bound key needs no lookup.
+        if self.bound == Some(key) {
+            return Ok(false);
+        }
         let texture = self
             .handles
             .get(&key)
             .ok_or_else(|| anyhow::anyhow!("missing resident WebGL texture for draw"))?;
-        if self.bound == Some(key) {
-            return Ok(false);
-        }
         gl.bind_texture(WebGlRenderingContext::TEXTURE_2D, Some(texture));
         self.bound = Some(key);
         Ok(true)
@@ -98,13 +98,13 @@ impl WebGlTextures {
         gl: &WebGlRenderingContext,
         key: ResidentTextureKey,
     ) -> anyhow::Result<bool> {
+        if self.bound_palette == Some(key) {
+            return Ok(false);
+        }
         let texture = self
             .handles
             .get(&key)
             .ok_or_else(|| anyhow::anyhow!("missing resident WebGL palette page for draw"))?;
-        if self.bound_palette == Some(key) {
-            return Ok(false);
-        }
         gl.active_texture(WebGlRenderingContext::TEXTURE1);
         gl.bind_texture(WebGlRenderingContext::TEXTURE_2D, Some(texture));
         gl.active_texture(WebGlRenderingContext::TEXTURE0);

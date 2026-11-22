@@ -16,7 +16,8 @@
 //! 32-bit words. Keys are engine ids, never chosen by an attacker, so the
 //! flooding resistance of std's SipHash buys nothing here, and SipHash's
 //! 64-bit arithmetic is slow on the 32-bit ARM cores of TV sticks and older
-//! phones.
+//! phones. Hosts key their GPU texture names the same way
+//! (`ResidentTextureMap`).
 
 use std::collections::HashMap;
 use std::hash::{BuildHasherDefault, Hasher};
@@ -40,12 +41,18 @@ struct ResidentEntry {
     texture: ResidentTexture,
 }
 
+/// A map keyed by resident texture, hashed for engine ids rather than with
+/// SipHash (see the module comment): what hosts keep their GPU texture
+/// names in, and look up for every draw.
+pub type ResidentTextureMap<V> =
+    HashMap<ResidentTextureKey, V, BuildHasherDefault<TextureKeyHasher>>;
+
 #[derive(Debug, Default)]
 pub(super) struct ResidentTable {
     /// `None` for a slot that emptied, which `vacant` lists for reuse.
     slots: Vec<Option<ResidentEntry>>,
     vacant: Vec<ResidentSlot>,
-    slot_of: HashMap<ResidentTextureKey, ResidentSlot, BuildHasherDefault<TextureKeyHasher>>,
+    slot_of: ResidentTextureMap<ResidentSlot>,
     /// The sum of every resident's `bytes`.
     bytes: u64,
 }
@@ -176,7 +183,7 @@ impl ResidentTable {
 /// golden ratio, the usual choice for multiplicative hashing (Knuth, TAOCP
 /// vol. 3, 6.4).
 #[derive(Debug, Clone, Copy, Default)]
-pub(super) struct TextureKeyHasher {
+pub struct TextureKeyHasher {
     hash: u32,
 }
 

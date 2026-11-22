@@ -12,17 +12,15 @@
 //! `tex_sub_image_2d` in the format it was created with, packing rows into a
 //! reused scratch buffer (ADR 0045).
 
-use std::collections::HashMap;
-
 use engine_core::TextureFilter;
 use engine_gl::{
-    region_texels, DrawOrdinal, ResidentTextureKey, SamplerKey, TextureAction, TextureFormat,
-    TextureRevision, TextureUploadSource,
+    region_texels, DrawOrdinal, ResidentTextureKey, ResidentTextureMap, SamplerKey, TextureAction,
+    TextureFormat, TextureRevision, TextureUploadSource,
 };
 use glow::HasContext;
 
 pub(super) struct GlTextures {
-    handles: HashMap<ResidentTextureKey, glow::NativeTexture>,
+    handles: ResidentTextureMap<glow::NativeTexture>,
     bound: Option<ResidentTextureKey>,
     bound_palette: Option<ResidentTextureKey>,
     index_format: IndexUploadFormat,
@@ -68,7 +66,7 @@ impl GlTextures {
             }
         };
         Self {
-            handles: HashMap::new(),
+            handles: ResidentTextureMap::default(),
             bound: None,
             bound_palette: None,
             index_format,
@@ -110,13 +108,15 @@ impl GlTextures {
         gl: &glow::Context,
         key: ResidentTextureKey,
     ) -> anyhow::Result<bool> {
+        // Only a texture with a name is ever bound, and deleting a name
+        // forgets its binding, so a bound key needs no lookup.
+        if self.bound == Some(key) {
+            return Ok(false);
+        }
         let texture = self
             .handles
             .get(&key)
             .ok_or_else(|| anyhow::anyhow!("missing resident GPU texture for draw"))?;
-        if self.bound == Some(key) {
-            return Ok(false);
-        }
         unsafe { gl.bind_texture(glow::TEXTURE_2D, Some(*texture)) };
         self.bound = Some(key);
         Ok(true)
@@ -128,13 +128,13 @@ impl GlTextures {
         gl: &glow::Context,
         key: ResidentTextureKey,
     ) -> anyhow::Result<bool> {
+        if self.bound_palette == Some(key) {
+            return Ok(false);
+        }
         let texture = self
             .handles
             .get(&key)
             .ok_or_else(|| anyhow::anyhow!("missing resident palette page for draw"))?;
-        if self.bound_palette == Some(key) {
-            return Ok(false);
-        }
         unsafe {
             gl.active_texture(glow::TEXTURE1);
             gl.bind_texture(glow::TEXTURE_2D, Some(*texture));

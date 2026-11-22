@@ -60,11 +60,11 @@ pub use present::{
     PRESENT_TEX_COORD_LOCATION, PRESENT_VERTEX_FLOATS,
 };
 pub use residency::{
-    AppliedTextureActionPrefix, DrawableFrameIndex, ResidentTextureKey, SamplerKey, TextureAction,
-    TextureActionPlan, TextureResidency, TextureResidencyPolicy, TextureResidencyScratch,
-    TextureResidencyScratchCapacities, TextureResidencyStats, TextureResidentBudget,
-    TextureUploadBudget, TextureUploadBytes, TextureUploadReason, TextureUploadStats,
-    TextureUseOrdinal,
+    AppliedTextureActionPrefix, DrawableFrameIndex, ResidentTextureKey, ResidentTextureMap,
+    SamplerKey, TextureAction, TextureActionPlan, TextureKeyHasher, TextureResidency,
+    TextureResidencyPolicy, TextureResidencyScratch, TextureResidencyScratchCapacities,
+    TextureResidencyStats, TextureResidentBudget, TextureUploadBudget, TextureUploadBytes,
+    TextureUploadReason, TextureUploadStats, TextureUseOrdinal,
 };
 pub use shader::{
     layer_effects_uniform, shader_source, ShaderContract, ShaderDialect, ShaderSource,
