@@ -37,7 +37,7 @@ use crate::browser::{
 };
 use crate::diagnostics::Diagnostics;
 use crate::input::BrowserInput;
-use crate::lifecycle::{install_lifecycle_listeners, FrameClock, LifecycleListeners};
+use crate::lifecycle::{install_lifecycle_listeners, FrameClock, LifecycleListeners, PageFocus};
 use crate::loader::{spawn_load, DecodeScheduler, OffThreadDecoder};
 use crate::storage::IndexedDbStorage;
 use crate::user_content::UserContentImporter;
@@ -114,6 +114,8 @@ pub(crate) fn run<G: Game>() -> anyhow::Result<()> {
         frame_clock.reset_handle(),
         diagnostics.clone(),
     )?;
+    let page_focus = PageFocus::new();
+    let page_focus_listeners = page_focus.listen()?;
     let input_resolver = InputResolver::new(&input_config);
     let input = SampledInputs::empty_for_host_config(&input_config);
     let input_bindings = InputBindings::for_host_config(&input_config);
@@ -160,6 +162,8 @@ pub(crate) fn run<G: Game>() -> anyhow::Result<()> {
         output_state,
         _output_listeners: output_listeners,
         _lifecycle_listeners: lifecycle_listeners,
+        page_focus,
+        _page_focus_listeners: page_focus_listeners,
         presentation_size: size,
         canvas_image_rendering: CanvasImageRendering::PageDefault,
         frame: 0,
@@ -222,6 +226,9 @@ struct WasmRuntime<G: Game> {
     output_state: Rc<RefCell<CanvasOutputState>>,
     _output_listeners: CanvasOutputListeners,
     _lifecycle_listeners: LifecycleListeners,
+    /// `ctx.focused`, asked of the page only when it may have changed.
+    page_focus: PageFocus,
+    _page_focus_listeners: Vec<crate::browser::EventListener>,
     presentation_size: UVec2,
     /// The canvas's `image-rendering` as last set (`PageDefault` at first:
     /// the engine has set nothing).
@@ -279,7 +286,7 @@ impl<G: Game> WasmRuntime<G> {
             frame: self.frame,
             dt,
             time: crate::browser::frame_time(timestamp_ms, self.started_ms),
-            focused: crate::browser::page_focused(),
+            focused: self.page_focus.focused(timestamp_ms),
             input: &self.input,
             input_bindings: &mut self.input_bindings,
             rumble: &mut self.rumble,
@@ -333,11 +340,12 @@ impl<G: Game> WasmRuntime<G> {
                 &format!("no answer within {STORAGE_LOAD_TIMEOUT:?}"),
             );
         }
+        let now_ms = crate::browser::now_ms();
         let mut ctx = FrameContext {
             frame: 0,
             dt: Duration::ZERO,
-            time: crate::browser::frame_time(crate::browser::now_ms(), self.started_ms),
-            focused: crate::browser::page_focused(),
+            time: crate::browser::frame_time(now_ms, self.started_ms),
+            focused: self.page_focus.focused(now_ms),
             input: &self.input,
             input_bindings: &mut self.input_bindings,
             rumble: &mut self.rumble,
@@ -396,11 +404,12 @@ impl<G: Game> WasmRuntime<G> {
             .borrow_mut()
             .set_limits(self.gl.output_limits());
         refresh_renderer_backend_caps_for_reset(&mut self.renderer, self.gl.backend_caps())?;
+        let now_ms = crate::browser::now_ms();
         let mut ctx = FrameContext {
             frame: self.frame,
             dt: Duration::ZERO,
-            time: crate::browser::frame_time(crate::browser::now_ms(), self.started_ms),
-            focused: crate::browser::page_focused(),
+            time: crate::browser::frame_time(now_ms, self.started_ms),
+            focused: self.page_focus.focused(now_ms),
             input: &self.input,
             input_bindings: &mut self.input_bindings,
             rumble: &mut self.rumble,
