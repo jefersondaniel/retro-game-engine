@@ -2,7 +2,7 @@
 //! vertex layout they share.
 //!
 //! This module compiles the shared GLSL ES 1.00 sources from `engine-gl` for
-//! every general variant at startup, and for an untinted one (ADR 0082) when
+//! every general variant at startup, and for an untinted one (ADR 0086) when
 //! a batch first asks for it, so startup compiles no more programs than
 //! before they existed; if the browser refuses one, its general twin draws
 //! instead, with the same pixels. It binds attribute locations to the shared contract

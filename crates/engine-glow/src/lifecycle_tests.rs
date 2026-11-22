@@ -83,7 +83,7 @@ unsafe extern "system" fn delete_program(_: u32) {
     DELETIONS.with(|n| n.set(n.get() + 1));
 }
 /// One program per general shader variant; untinted ones compile when first
-/// drawn (ADR 0082). Geometry buffers come with the first frame
+/// drawn (ADR 0086). Geometry buffers come with the first frame
 /// that has geometry, so a renderer that never drew owns none.
 const OWNED_OBJECTS: usize = engine_gl::ShaderVariant::GENERAL_COUNT;
 

@@ -97,7 +97,7 @@ impl Batch {
     /// unchanged. A kept run gets its layer's color every frame, so a layer
     /// fading takes its batches to the general program for as long as it
     /// fades, without rebuilding them. Both programs draw the same pixels
-    /// there (ADR 0082).
+    /// there (ADR 0086).
     pub fn program(&self) -> ShaderVariant {
         let mut program = self.key.shader;
         program.color_effects |= self.color.needs_color_effects();

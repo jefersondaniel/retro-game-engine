@@ -1,4 +1,4 @@
-//! Which batches may draw with an untinted program (ADR 0082): every vertex
+//! Which batches may draw with an untinted program (ADR 0086): every vertex
 //! color exactly white and no color transform, decided per batch like the
 //! color effects upgrade, so a tint never splits a batch or adds a draw.
 

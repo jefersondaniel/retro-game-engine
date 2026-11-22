@@ -15,7 +15,7 @@ for version in 2 3; do
         --core target/debug/libhost_conformance.so --content "$output/content/game.rge" \
         --gles "$version" --output "$output/gles$version" --host-conformance
     # The same frames with every untinted program refused, drawn by the
-    # general ones instead, must match bit for bit (ADR 0082).
+    # general ones instead, must match bit for bit (ADR 0086).
     python3 scripts/tests/libretro_frontend.py \
         --core target/debug/libhost_conformance.so --content "$output/content/game.rge" \
         --gles "$version" --output "$output/gles$version-general" --host-conformance \

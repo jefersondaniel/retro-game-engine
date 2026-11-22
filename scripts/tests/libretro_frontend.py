@@ -208,7 +208,7 @@ class Frontend:
                 actual(*values)
             self.proc_wrappers[name.encode()] = self.callback(None, arguments, upload)
 
-        # Count the untinted programs the core links (ADR 0082). Under
+        # Count the untinted programs the core links (ADR 0086). Under
         # --refuse-untinted-programs the driver refuses each of them instead,
         # so the core draws everything with the general programs, and what it
         # draws must not change by a single bit.

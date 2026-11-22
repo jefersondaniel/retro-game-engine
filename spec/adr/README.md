@@ -73,7 +73,7 @@ that hold the full history.
 | [0029](0029-releases-and-docs-deploys.md) | Releases with release-please, and docs deployed per release | Accepted |
 | [0030](0030-gpu-palettes-atlases-and-large-images.md) | Indexed images draw with a GPU palette lookup, from atlases or tiles | Superseded by 0042 (who sets the resident budget only) and 0043 (image placement) |
 | [0031](0031-android-api-22-and-opensl-es.md) | Android apps run from API 22, with OpenSL ES audio | Superseded by 0038 (dependency set only) |
-| [0032](0032-premultiplied-blending-and-color-transforms.md) | Premultiplied blending and palette-style color transforms | Accepted; amended by 0082 (untinted shader programs) |
+| [0032](0032-premultiplied-blending-and-color-transforms.md) | Premultiplied blending and palette-style color transforms | Accepted; amended by 0086 (untinted shader programs) |
 | [0033](0033-texture-prewarm.md) | Texture prewarm requests within the upload budget | Accepted |
 | [0034](0034-loop-regions-in-frames-on-every-sound.md) | Direct-call audio: loop regions in frames, group volume, and unlock queueing | Accepted |
 | [0035](0035-audio-formats-streaming-and-pcm-streams.md) | Audio formats, resident budget, streaming, and game-fed PCM streams | Accepted |
@@ -123,4 +123,4 @@ that hold the full history.
 | [0079](0079-android-browser-pads-in-the-standard-order.md) | On Android the web host reads every pad in the standard order | Accepted |
 | [0080](0080-games-can-be-fullscreen-on-touchscreens.md) | A game can be fullscreen on touchscreens | Accepted |
 | [0081](0081-games-can-be-fullscreen-on-televisions.md) | A game can be fullscreen on televisions | Accepted |
-| [0082](0082-untinted-shader-programs.md) | Batches with no tint draw with untinted shader programs | Accepted |
+| [0086](0086-untinted-shader-programs.md) | Batches with no tint draw with untinted shader programs | Accepted |

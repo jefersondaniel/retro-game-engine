@@ -1,4 +1,4 @@
-# 0082. Batches with no tint draw with untinted shader programs
+# 0086. Batches with no tint draw with untinted shader programs
 
 - Status: Accepted
 - Date: 2026-11-22

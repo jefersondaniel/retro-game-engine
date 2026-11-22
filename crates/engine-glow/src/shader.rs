@@ -2,7 +2,7 @@
 //! vertex layout binding they share.
 //!
 //! Every general variant is compiled at startup, so a draw never waits for
-//! one. An untinted variant (ADR 0082) compiles when a batch first asks for
+//! one. An untinted variant (ADR 0086) compiles when a batch first asks for
 //! it, so startup compiles no more programs than before they existed; if the
 //! driver refuses one, its general twin draws instead, with the same pixels.
 //! Attribute

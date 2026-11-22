@@ -88,7 +88,7 @@ pub struct FrameShape {
     pub planned_texture_uploads: u32,
     pub texture_actions: usize,
     /// Program changes the submission asks for, and how many there would be
-    /// with no untinted programs (ADR 0082): the same batches, each drawing
+    /// with no untinted programs (ADR 0086): the same batches, each drawing
     /// with its general twin.
     pub program_switches: u32,
     pub general_program_switches: u32,
