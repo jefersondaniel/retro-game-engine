@@ -725,6 +725,34 @@ mod tests {
     }
 
     #[test]
+    fn a_completed_fallback_keeps_its_bytes_charged_until_drained() -> anyhow::Result<()> {
+        // Every decode falls back to streaming, handing its payload on.
+        let worker = DecodeWorker::start_with_decoder(Arc::new(|payload, _| {
+            let (DecodePayload::Ogg(bytes) | DecodePayload::Mp3(bytes)) = payload;
+            Ok(DecodeOutcome::Streamed {
+                bytes,
+                codec: StreamCodec::Ogg,
+            })
+        }))?;
+        let large = 9 * 1024 * 1024;
+        worker.enqueue(1, DecodePayload::Ogg(vec![0; large].into()))?;
+        wait_for_state(&worker, |state| state.completions.len() == 1);
+        // Its completion still holds the 9 MiB, so another 9 MiB waits:
+        // the backend's install answers `Deferred` when this is false.
+        assert!(!worker.has_room(large)?, "the held fallback is charged");
+        assert_eq!(worker.load(), (1, large));
+        assert_eq!(worker.drain_completions().len(), 1);
+        assert!(worker.has_room(large)?, "drained, the bytes are free");
+
+        // A cancelled completion frees its bytes too.
+        worker.enqueue(2, DecodePayload::Ogg(vec![0; large].into()))?;
+        wait_for_state(&worker, |state| state.completions.len() == 1);
+        assert!(worker.cancel(2));
+        assert_eq!(worker.load(), (0, 0));
+        Ok(())
+    }
+
+    #[test]
     fn a_decoder_panic_fails_only_that_sound() -> anyhow::Result<()> {
         // A hostile file can reach a panic inside a decoder. It must fail
         // that one sound, and the worker must go on decoding the next.
