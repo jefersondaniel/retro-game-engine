@@ -7,8 +7,10 @@
 # 32-bit ARM builds use `thumbv7neon-linux-androideabi`, which assumes NEON
 # (ADR 0089); `aarch64-linux-android` is the 64-bit target. The NEON-free
 # `armv7-linux-androideabi` stays configured for whoever asks for it
-# explicitly, for example to measure what NEON changes. Both 32-bit triples
-# link with the same NDK clang, `armv7a-linux-androideabi<API>-clang`.
+# explicitly, for example to measure what NEON changes. Only its Rust code
+# is NEON-free: C that a crate builds with the NDK's clang, which defaults to
+# NEON, can use NEON there too. Both 32-bit triples link with the same NDK
+# clang, `armv7a-linux-androideabi<API>-clang`.
 #
 # The NDK is found through ANDROID_NDK_HOME, then the newest NDK under
 # ANDROID_HOME/ndk (default ~/Android/Sdk). API level 22 (Android 5.1) is the
@@ -39,11 +41,12 @@ export CARGO_TARGET_THUMBV7NEON_LINUX_ANDROIDEABI_LINKER="$armv7_clang"
 # With the NDK's clang wrapper the `cc` crate adds no instruction-set flags,
 # and that clang alone builds ARM-mode code. `-mthumb -mfpu=neon` builds C as
 # the Rust target does: Thumb-2, NEON and VFPv3 with 32 D registers, without
-# VFPv4 (which a Cortex-A9 lacks). Nothing in the workspace builds C for
-# Android today; this holds for the first dependency that does.
+# VFPv4 (which a Cortex-A9 lacks). They go after the caller's own flags for
+# the triple, which are kept. Nothing in the workspace builds C for Android
+# today; this holds for the first dependency that does.
 c_flags_thumbv7neon="-mthumb -mfpu=neon"
-export CFLAGS_thumbv7neon_linux_androideabi="${CFLAGS_thumbv7neon_linux_androideabi:-$c_flags_thumbv7neon}"
-export CXXFLAGS_thumbv7neon_linux_androideabi="${CXXFLAGS_thumbv7neon_linux_androideabi:-$c_flags_thumbv7neon}"
+export CFLAGS_thumbv7neon_linux_androideabi="${CFLAGS_thumbv7neon_linux_androideabi:+$CFLAGS_thumbv7neon_linux_androideabi }$c_flags_thumbv7neon"
+export CXXFLAGS_thumbv7neon_linux_androideabi="${CXXFLAGS_thumbv7neon_linux_androideabi:+$CXXFLAGS_thumbv7neon_linux_androideabi }$c_flags_thumbv7neon"
 export CC_armv7_linux_androideabi="$armv7_clang"
 export CXX_armv7_linux_androideabi="$armv7_clang++"
 export AR_armv7_linux_androideabi="$toolchain/llvm-ar"
