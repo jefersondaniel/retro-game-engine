@@ -435,7 +435,11 @@ fn streamed_mp3_mixes_without_retaining_full_decoded_file() {
     };
     let mut output = vec![0; 48_000];
 
-    for _ in 0..120 {
+    // The decoder runs on its own thread, and a stream sounds once it holds
+    // a fill's worth (`holds_start`): wait for it by time, not by a count
+    // of yields.
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while std::time::Instant::now() < deadline {
         if playback.mix_into(&mut output, format) {
             break;
         }

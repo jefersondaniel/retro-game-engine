@@ -43,6 +43,13 @@ impl StreamedPlayback {
         if source_step == 0.0 {
             return false;
         }
+        // Not in the mixer as it was: the start rule (`holds_start` in
+        // `stream.rs`), so that the differential tests compare the mix after
+        // the same start. With the frames a step passes beyond the ring
+        // (below), it is one of the two changes to this copy.
+        if self.holds_start(output.len().div_ceil(output_channels), source_step) {
+            return self.is_complete();
+        }
         let (left_gain, right_gain) = stereo_gains(self.params);
 
         for frame in output.chunks_mut(output_channels) {
@@ -58,6 +65,11 @@ impl StreamedPlayback {
 
             let source_frame = self.position_frames.floor() as usize;
             if source_frame >= self.reference_available_frames() {
+                // Not in the mixer as it was, like the consume below.
+                let queued = self.reference_available_frames();
+                self.source_samples
+                    .consume(queued * source_channels as usize);
+                self.position_frames -= queued as f64;
                 break;
             }
             // Interpolate toward the next decoded frame; hold the last one
@@ -106,12 +118,15 @@ impl StreamedPlayback {
             }
 
             self.position_frames += source_step;
-            let consumed_frames = self.position_frames.floor() as usize;
+            // Not in the mixer as it was: it subtracted every frame passed
+            // from the position, even those beyond the ring, and so resumed
+            // on the wrong frame after running dry at a step above one. Now
+            // only the queued frames passed are consumed and subtracted.
+            let consumed_frames =
+                (self.position_frames.floor() as usize).min(self.reference_available_frames());
             if consumed_frames > 0 {
-                let consumed_samples = consumed_frames
-                    .saturating_mul(source_channels as usize)
-                    .min(self.source_samples.len());
-                self.source_samples.consume(consumed_samples);
+                self.source_samples
+                    .consume(consumed_frames * source_channels as usize);
                 self.position_frames -= consumed_frames as f64;
             }
         }
