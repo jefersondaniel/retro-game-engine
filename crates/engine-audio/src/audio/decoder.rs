@@ -172,7 +172,11 @@ impl DecodeWorker {
             .iter()
             .position(|completion| completion.sound_id == sound_id)
         {
-            state.completions.remove(index);
+            let completion = state
+                .completions
+                .remove(index)
+                .expect("completion index was just found");
+            state.encoded_bytes = state.encoded_bytes.saturating_sub(completion.held_bytes);
             wake.notify_all();
             return true;
         }
@@ -184,6 +188,7 @@ impl DecodeWorker {
         let mut state = state.lock().expect("software decode queue poisoned");
         let mut completions = Vec::with_capacity(state.completions.len());
         while let Some(completion) = state.completions.pop_front() {
+            state.encoded_bytes = state.encoded_bytes.saturating_sub(completion.held_bytes);
             completions.push(completion);
         }
         wake.notify_all();
@@ -256,6 +261,9 @@ pub(super) enum DecodeOutcome {
 pub(super) struct DecodeCompletion {
     pub(super) sound_id: u64,
     pub(super) result: Result<DecodeOutcome, String>,
+    /// Encoded bytes the completion still holds and the queue still
+    /// charges: a fallback's payload, until it is drained or cancelled.
+    held_bytes: usize,
 }
 
 impl DecodePayload {
@@ -393,13 +401,21 @@ fn run_worker(shared: Arc<(Mutex<DecodeQueueState>, Condvar)>, decoder: Arc<Deco
             .active
             .take()
             .expect("worker completion has an active decode");
+        // A fallback hands its payload on in the completion, which keeps it
+        // charged until drained; anything else frees it now.
+        let held_bytes = match &result {
+            Ok(DecodeOutcome::Streamed { .. }) => active.encoded_bytes,
+            _ => 0,
+        };
         state.encoded_bytes = state.encoded_bytes.saturating_sub(active.encoded_bytes);
         if !state.shutdown && !active.cancelled.load(Ordering::Acquire) {
             debug_assert!(state.accepted_jobs() < MAX_PENDING_DECODE_JOBS);
             if state.completions.len() < MAX_PENDING_DECODE_JOBS {
+                state.encoded_bytes += held_bytes;
                 state.completions.push_back(DecodeCompletion {
                     sound_id: active.sound_id,
                     result,
+                    held_bytes,
                 });
                 #[cfg(test)]
                 {
