@@ -12,7 +12,7 @@ use engine_core::LoopRegion;
 
 use super::{run_pass, try_run_pass, EXCERPT_OGG, JUMP_OGG};
 use crate::audio::decoder::decode_ogg;
-use crate::audio::decoder::ogg_vorbis::OggVorbisReader;
+use crate::audio::decoder::ogg_vorbis::{page_checksum, OggVorbisReader};
 use crate::audio::stream::codecs::stream_ogg_pass;
 use crate::audio::stream::worker::DecodePassOutcome;
 
@@ -209,4 +209,53 @@ fn a_file_with_two_logical_streams_is_refused() {
     assert!(pcm.is_empty());
     let error = format!("{:#}", resident(TWO_STREAMS_OGG).unwrap_err());
     assert!(error.contains("2 logical streams"), "{error}");
+}
+
+/// `bytes` with `offset` added to the granule position of every page on
+/// which an audio packet ends, page checksums recomputed, packets untouched:
+/// a stream whose first audio frame is not timestamp 0, as some encoders
+/// and FFmpeg's stream copies write.
+fn with_granule_offset(bytes: &[u8], offset: u64) -> Vec<u8> {
+    let mut bytes = bytes.to_vec();
+    let mut at = 0;
+    while at + 27 <= bytes.len() {
+        let segments = usize::from(bytes[at + 26]);
+        let body: usize = bytes[at + 27..at + 27 + segments]
+            .iter()
+            .map(|size| usize::from(*size))
+            .sum();
+        let length = 27 + segments + body;
+        let granule = u64::from_le_bytes(bytes[at + 6..at + 14].try_into().unwrap());
+        // Header pages say 0, pages on which no packet ends say all ones.
+        if granule != 0 && granule != u64::MAX {
+            bytes[at + 6..at + 14].copy_from_slice(&(granule + offset).to_le_bytes());
+            bytes[at + 22..at + 26].fill(0);
+            let checksum = page_checksum(&bytes[at..at + length]);
+            bytes[at + 22..at + 26].copy_from_slice(&checksum.to_le_bytes());
+        }
+        at += length;
+    }
+    bytes
+}
+
+#[test]
+fn loops_count_frames_from_the_first_audible_frame_whatever_its_timestamp() {
+    let shifted = with_granule_offset(EXCERPT_OGG, 4_096);
+    let whole = whole(&shifted);
+    assert_same(
+        &whole,
+        &self::whole(EXCERPT_OGG),
+        "the shifted file plays the same",
+    );
+    // A window in the first page (decoded from the start) and one on a later
+    // page (reached by a seek, whose target converts back to a timestamp).
+    for range in [1..65, 30_001..33_001, 50_000..50_064] {
+        let region = LoopRegion::frames(range.start as u64..range.end as u64).unwrap();
+        assert_same(
+            &from_loop_start(&shifted, region),
+            &whole[range.clone()],
+            &format!("shifted {range:?}"),
+        );
+    }
+    assert_same(&resident(&shifted).unwrap(), &whole, "resident");
 }
