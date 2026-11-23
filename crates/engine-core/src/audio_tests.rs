@@ -878,3 +878,34 @@ fn a_waiting_sound_that_fits_installs_although_one_before_it_still_waits() {
     audio.prepare().unwrap();
     assert_eq!(audio.sound_status(large).unwrap(), ResourceStatus::Ready);
 }
+
+#[test]
+fn a_ready_sound_keeps_no_compressed_bytes_the_backend_was_given() {
+    let (backend, _state) = SpyAudioBackend::new();
+    let mut audio = test_audio_with_backend(
+        AudioConfig {
+            sample_rate: 44_100,
+            channels: 2,
+        },
+        Box::new(backend),
+    )
+    .unwrap();
+    let sound = audio
+        .create_sound(SoundPayload::Encoded {
+            bytes: vec![1; 4_096],
+            mime: "audio/ogg",
+        })
+        .unwrap();
+    audio.prepare().unwrap();
+    assert_eq!(audio.sound_status(sound).unwrap(), ResourceStatus::Ready);
+    // The backend decoded or streams its own copy; the facade's is freed.
+    let held = audio
+        .owner()
+        .with_store(|stores| match stores.sound(sound) {
+            Some(crate::resources::SoundState::Ready(SoundData {
+                payload: SoundPayload::Encoded { bytes, .. },
+            })) => bytes.capacity(),
+            _ => panic!("the sound is ready with its encoded payload's MIME"),
+        });
+    assert_eq!(held, 0, "bytes the facade still holds");
+}
