@@ -446,6 +446,21 @@ mod tests {
     }
 
     #[test]
+    fn ogg_passes_ignore_text_after_the_last_page() {
+        for bytes in [JUMP_OGG, EXCERPT_OGG] {
+            let (clean, _) = run_pass(stream_ogg_pass, bytes, false, None);
+            let mut tailed = bytes.to_vec();
+            tailed
+                .extend_from_slice(b"<br />\n<b>Warning</b>: text appended by a download<br />\n");
+
+            let (decoded, outcome) = run_pass(stream_ogg_pass, &tailed, false, None);
+
+            assert_eq!(outcome, DecodePassOutcome::EndOfFile { produced_pcm: true });
+            assert_eq!(decoded, clean);
+        }
+    }
+
+    #[test]
     fn mp3_passes_skip_a_packet_that_fails_to_decode() {
         let (clean, _) = run_pass(stream_mp3_pass, ADVENTURE_MP3, false, None);
         // Damaged main data in the middle: `symphonia` reports a decode

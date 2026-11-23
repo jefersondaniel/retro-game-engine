@@ -6,6 +6,9 @@ Small committed audio files used to exercise example asset loading across file f
 
 - `kenney-sfx-coin.wav` - WAV conversion of `../kenney-new-platformer-pack/sounds/sfx_coin.ogg`.
 - `komiku-adventure-excerpt.ogg` - a 3 s mono OGG Vorbis excerpt of `../komiku-poupi-adventures/adventure.mp3`, long enough to span many Ogg pages, so streamed-OGG loop seeks can be tested.
+- `komiku-adventure-excerpt-128k.mp3` - a 0.4 s stereo excerpt of the same track, MPEG-1 Layer III at 128 kbit/s joint stereo, with an Info frame whose LAME extension gives the encoder delay and padding.
+- `komiku-adventure-excerpt-22050-mono.mp3` - a 0.6 s mono excerpt at 22,050 Hz (MPEG-2 Layer III, 64 kbit/s), after an ID3v2 tag, also with an Info frame.
+- `*.ffmpeg.wav` - FFmpeg's decode of each MP3 excerpt, the reference the engine's MP3 decoding is compared with.
 
 ## Provenance
 
@@ -15,6 +18,12 @@ Small committed audio files used to exercise example asset loading across file f
 - Conversion: `ffmpeg -i sfx_coin.ogg -ac 2 -ar 44100 kenney-sfx-coin.wav`
 - License: Creative Commons CC0 1.0 Universal, public domain dedication
 - License URL: https://creativecommons.org/publicdomain/zero/1.0/
+
+The MP3 excerpts come from the same CC0 track, made with FFmpeg 7.1 and LAME 3.100:
+
+- `ffmpeg -ss 30 -t 0.4 -i adventure.mp3 -vn -ac 2 -ar 44100 -c:a libmp3lame -b:a 128k -joint_stereo 1 -map_metadata -1 -id3v2_version 0 komiku-adventure-excerpt-128k.mp3`
+- `ffmpeg -ss 30 -t 0.6 -i adventure.mp3 -vn -ac 1 -ar 22050 -c:a libmp3lame -b:a 64k -map_metadata -1 komiku-adventure-excerpt-22050-mono.mp3`
+- references: `ffmpeg -i <excerpt>.mp3 -map_metadata -1 -bitexact -acodec pcm_s16le <excerpt>.ffmpeg.wav`
 
 `komiku-adventure-excerpt.ogg` comes from Komiku, "Poupi's Incredible Adventures" (CC0, see `../komiku-poupi-adventures/`), converted with `ffmpeg -ss 30 -t 3 -i adventure.mp3 -vn -ac 1 -ar 22050 -c:a libvorbis -q:a 0 -map_metadata -1 komiku-adventure-excerpt.ogg`.
 

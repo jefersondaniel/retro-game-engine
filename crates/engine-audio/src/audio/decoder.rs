@@ -453,14 +453,18 @@ mod tests {
         let (state, wake) = &*worker.shared;
         let mut state = state.lock().expect("software decode queue poisoned");
         while !predicate(&state) {
-            let remaining = deadline
-                .checked_duration_since(Instant::now())
-                .expect("timed out waiting for deterministic decode state");
+            // Panics only after releasing the lock, so that a timeout fails
+            // the test instead of poisoning the queue the worker's drop needs.
+            let Some(remaining) = deadline.checked_duration_since(Instant::now()) else {
+                drop(state);
+                panic!("timed out waiting for deterministic decode state");
+            };
             let (next, timeout) = wake
                 .wait_timeout(state, remaining)
                 .expect("software decode queue poisoned");
             state = next;
             if timeout.timed_out() && !predicate(&state) {
+                drop(state);
                 panic!("timed out waiting for decode state");
             }
         }
@@ -480,6 +484,26 @@ mod tests {
         assert_eq!((pcm.sample_rate, pcm.channels), (44_100, 1));
         assert!(!pcm.samples.is_empty());
         assert!(pcm.samples.iter().any(|sample| *sample != 0));
+        Ok(())
+    }
+
+    #[test]
+    fn resident_ogg_ignores_text_after_the_last_page() -> anyhow::Result<()> {
+        let bytes = include_bytes!(
+            "../../../../examples/assets/kenney-new-platformer-pack/sounds/sfx_jump.ogg"
+        );
+        let clean = decode_ogg(bytes.to_vec(), &AtomicBool::new(false))?;
+        let mut tailed = bytes.to_vec();
+        tailed.extend_from_slice(b"<br />\n<b>Warning</b>: text appended by a download<br />\n");
+
+        // Through the backend's decode worker, as an installed sound is.
+        let worker = DecodeWorker::start()?;
+        worker.enqueue(1, DecodePayload::Ogg(tailed))?;
+        wait_for_state(&worker, |state| !state.completions.is_empty());
+        let completion = worker.drain_completions().pop().expect("one completion");
+
+        let decoded = completion.result.map_err(anyhow::Error::msg)?;
+        assert_eq!(decoded.samples, clean.samples);
         Ok(())
     }
 
@@ -617,6 +641,38 @@ mod tests {
         assert!(worker.enqueue(99, DecodePayload::Ogg(Vec::new())).is_err());
         assert_eq!(worker.drain_completions().len(), MAX_PENDING_DECODE_JOBS);
         worker.enqueue(99, DecodePayload::Ogg(Vec::new()))?;
+        Ok(())
+    }
+
+    #[test]
+    fn a_decoder_panic_fails_only_that_sound() -> anyhow::Result<()> {
+        // A hostile file can reach a panic inside a decoder. It must fail
+        // that one sound, and the worker must go on decoding the next.
+        let worker = DecodeWorker::start_with_decoder(Arc::new(|payload, _| match payload {
+            DecodePayload::Ogg(bytes) if bytes.is_empty() => panic!("decoder bug"),
+            DecodePayload::Ogg(_) => test_pcm(),
+        }))?;
+        worker.enqueue(1, DecodePayload::Ogg(Vec::new()))?;
+        worker.enqueue(2, DecodePayload::Ogg(vec![0]))?;
+        wait_for_state(&worker, |state| state.completions.len() == 2);
+
+        let completions = worker.drain_completions();
+        let failed = completions
+            .iter()
+            .find(|completion| completion.sound_id == 1);
+        let decoded = completions
+            .iter()
+            .find(|completion| completion.sound_id == 2);
+        let error = failed
+            .expect("sound 1 completes")
+            .result
+            .as_ref()
+            .unwrap_err();
+        assert!(
+            error.contains("panicked") && error.contains("decoder bug"),
+            "{error}"
+        );
+        assert!(decoded.expect("sound 2 completes").result.is_ok());
         Ok(())
     }
 

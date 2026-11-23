@@ -9,6 +9,8 @@ use crate::audio_decode::{
 
 #[cfg(not(target_arch = "wasm32"))]
 mod mp3_damage;
+#[cfg(not(target_arch = "wasm32"))]
+mod mp3_reference;
 
 #[test]
 fn wav_fixture_decodes_to_resident_pcm() {
