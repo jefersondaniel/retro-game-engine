@@ -395,3 +395,44 @@ fn an_ogg_with_more_than_two_channels_fails_to_install_whatever_its_route() {
     assert_eq!(install_error("jump.ogg", JUMP_OGG.to_vec()), None);
     assert_eq!(install_error("coin.ogg", COIN_OGG.to_vec()), None);
 }
+
+const STEREO_OGG: &[u8] =
+    include_bytes!("../../../../../examples/assets/audio-formats/two-channel-tones-48000.ogg");
+
+/// Bytes a file can carry before its first Ogg page: a tag, and zeros.
+fn prefixes() -> [Vec<u8>; 2] {
+    let mut tag = b"ID3\x03\x00\x00\x00\x00\x00\x10".to_vec();
+    tag.extend_from_slice(&[b'.'; 16]);
+    [tag, vec![0; 3_000]]
+}
+
+#[test]
+fn an_ogg_with_bytes_before_its_first_page_is_judged_by_the_page_the_demuxer_finds() {
+    for prefix in prefixes() {
+        let six = [&prefix[..], SIX_CHANNEL_OGG].concat();
+        let error = install_error("prefixed-six.ogg", six);
+        assert!(
+            error
+                .as_deref()
+                .is_some_and(|error| error.contains("with 6 channels")),
+            "{} bytes before a six-channel file: {error:?}",
+            prefix.len()
+        );
+
+        // `main` decoded a prefixed OGG resident, as the same file without
+        // the prefix; so does this branch.
+        let stereo = [&prefix[..], STEREO_OGG].concat();
+        let routed = engine_core::decode_sound_data("prefixed-stereo.ogg", stereo.clone()).unwrap();
+        assert!(
+            matches!(routed.payload, SoundPayload::Encoded { .. }),
+            "{} bytes before a short stereo file: routed to streaming",
+            prefix.len()
+        );
+        assert_eq!(install_error("prefixed-stereo.ogg", stereo.clone()), None);
+        let flag = std::sync::atomic::AtomicBool::new(false);
+        let decoded = super::decode_ogg(stereo, &flag).unwrap();
+        let clean = super::decode_ogg(STEREO_OGG, &flag).unwrap();
+        assert_eq!(decoded.channels, 2);
+        assert_eq!(decoded.samples, clean.samples);
+    }
+}
