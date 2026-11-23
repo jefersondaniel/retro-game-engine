@@ -42,11 +42,15 @@ q4 OGG took 3.67 / 3.39 / 3.05 % of one core with `lewton` and 2.00 / 1.27 /
   `opt-simd`) decodes MP3 and OGG Vorbis on the native, Android and libretro
   hosts, resident and streamed. `lewton`, `ogg`, `puremp3` and
   `bitstream-io` leave. The browser still decodes on the web.
-- `engine-core` carries no compressed-audio decoder. It routes: an OGG by its
-  last page's granule position, an MP3 by its first frame's bitrate and then
-  by counting its frames (every Layer III frame is the same number of
-  samples). A resident MP3 becomes `SoundPayload::Encoded` with `audio/mpeg`,
-  holding its Info/Xing/VBRI frame (side info zeroed) and the frames
+- `engine-core` carries no compressed-audio decoder. It routes: an OGG by
+  walking its page headers and summing each chained link's last granule
+  position, resident only when every link ends with a last-of-stream page
+  and the sum fits the budget (a length it can't establish streams); an MP3
+  by its first frame's bitrate and then by counting its frames (every Layer
+  III frame is the same number of samples). A resident MP3 becomes
+  `SoundPayload::Encoded` with `audio/mpeg`, holding its Info/Xing/VBRI
+  frame (side info zeroed, its frame count made the scan's, and the LAME
+  end padding dropped when that count was wrong) and the frames
   `audio_decode/mp3_frames.rs` kept, back to back, under the damage rules
   that file states. `engine-audio`'s decode worker decodes it as it decodes
   resident OGG, so a resident MP3 installs `Pending`.
@@ -72,15 +76,27 @@ q4 OGG took 3.67 / 3.39 / 3.05 % of one core with `lewton` and 2.00 / 1.27 /
   is refused (the seek would loop on the other stream's packets); more
   than 38 undecodable packets in a row fail the sound, and a resident sound
   that decodes to nothing fails its install.
-- Seeking: each decoded buffer is placed at its packet's timestamp plus its
-  trimmed start, counted from the stream's first audible frame (an OGG cut
-  from a longer stream starts at a later granule position). An OGG seeks
-  only when its length is known and it is not chained, never into its last
-  page, and decodes from the start for a loop start inside its first audio
-  page, where `symphonia` placed a seeked page 12 frames short.
+- Positions: an OGG's frame N is the N-th frame continuous decoding emits;
+  the resident decode, a streamed pass and the loop window all count
+  emitted frames, and a timestamp places only the first packet after a
+  seek. A stream's worker keeps `OggFacts` across its passes, learnt while
+  a pass decodes from the start: the timestamp of the first emitted frame,
+  how far from the start every packet's timestamp agrees with the frames
+  emitted before it, and the first link's page bounds from one checked walk
+  over the pages. An OGG loop seeks only to a target inside that agreeing
+  stretch, with the file's length known, never into its last page or its
+  first audio page; anything else (a chain past its first link, damage,
+  granule positions that disagree with the packets) decodes the pass from
+  the start. An MP3 is placed by its packets' timestamps, and a loop seeks
+  far enough back to rebuild what the decoder carries: 2 frames of overlap
+  and synthesis history plus the frames the bit reservoir can reach at the
+  format's smallest frames (10 for 44.1 kHz stereo, 7 for 8 kHz mono), or
+  decodes from the start past 32.
 - A full decode worker defers an install (`BackendInstall::Deferred`):
   `Audio` keeps the sound `Loading` with the data it holds and offers it
-  again each `prepare`, so a burst of short sounds all become ready; the
+  again each `prepare`, every waiting sound in turn (one the backend can't
+  take yet holds back none behind it), so a burst of short sounds all
+  become ready; the
   worker's 8 jobs and 16 MiB stay its bound. Resident OGG failed the ninth
   sound of a burst before this decision.
 - Every decode runs under `catch_decoder_panic`: a panic fails that sound,
@@ -139,10 +155,18 @@ q4 OGG took 3.67 / 3.39 / 3.05 % of one core with `lewton` and 2.00 / 1.27 /
   like OGG: it no longer blocks a load, and it waits behind other resident
   decodes (8 jobs, 16 MiB in the worker, the rest deferred).
 - The resident-or-streamed choice errs toward streaming: the first frame's
-  bitrate can overstate a VBR file's length, and the frame count includes
-  the encoder delay and padding that decoding trims. A sound over the
-  budget is never made resident, and the decode checks the budget again
-  before the vector grows.
+  bitrate can overstate a VBR file's length, the frame count includes the
+  encoder delay and padding that decoding trims, and an OGG whose length
+  the page walk can't establish streams. A sound over the budget is never
+  made resident, and the decode checks the budget again before the vector
+  grows.
+- An OGG loop in a chained or damaged file, or in one whose granule
+  positions disagree with its packets, decodes from the start on every
+  wrap: slower, and right. A plain file seeks as before; the page walk is
+  made once per stream, not once per wrap.
+- A streamed MP3 still trusts a gapless header's frame count: a file the
+  loader estimates long is never scanned, so a count written short still
+  cuts it.
 - Layer I and II files still fail to load as resident sounds, as before;
   the `mpa` feature keeps their decoders, which a stream of them would use.
 

@@ -33,7 +33,8 @@ no way to start title music before the player's first gesture.
 - Loop regions apply to resident and streamed sounds:
   - software mixer: the stream worker ends each decode pass at the loop end
     and seeks to the loop start (symphonia for MP3, lewton page seeks for OGG;
-    `symphonia` for both since [0090](0090-symphonia-decodes-mp3-and-ogg-vorbis.md)),
+    `symphonia` for both since [0090](0090-symphonia-decodes-mp3-and-ogg-vorbis.md),
+    which says when a pass decodes from the start instead),
     so the seam is sample-exact;
   - wasm: resident buffers loop in the audio graph; media elements loop only
     whole files, so the backend seeks a streamed voice back once per frame,
