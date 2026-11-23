@@ -13,8 +13,8 @@
 //!   bounds checks leave the per-sample code.
 //! - [`AnyShape`] for every other layout, with the counts known at run time.
 //!
-//! Gains from `2^-7` up to 2 (`NearUnityGain`) get a copy of the loop per
-//! fixed shape; the rarer exact gains outside that range and the gains in the
+//! Unity gains (`UnityGain`) and gains from `2^-7` up to 2 (`NearUnityGain`)
+//! get a copy of the loop per fixed shape; the rarer exact gains outside that range and the gains in the
 //! general form share the run-time shape.
 //!
 //! The loops themselves (how a voice walks its source and advances its
@@ -26,6 +26,17 @@ use super::mix_arithmetic::{interpolate, ChannelGains, Gain, VoiceGains};
 pub(super) trait FrameShape: Copy {
     fn source_channels(self) -> usize;
     fn output_channels(self) -> usize;
+
+    /// Mixes every whole frame of `output`, each lying exactly on the frame
+    /// of `source` with the same index (equal rates at pitch 1): what
+    /// `mix_aligned_frame` gives for each. This is the equal-rate inner loop,
+    /// written over slices so that the compiler can vectorise it.
+    fn accumulate_aligned<G: Gain>(
+        self,
+        output: &mut [i32],
+        source: &[i16],
+        gains: &ChannelGains<G>,
+    );
 }
 
 /// A layout known when the mixer is compiled.
@@ -43,6 +54,23 @@ impl<const SOURCE_CHANNELS: usize, const OUTPUT_CHANNELS: usize> FrameShape
     #[inline(always)]
     fn output_channels(self) -> usize {
         OUTPUT_CHANNELS
+    }
+
+    /// Frames as arrays of the layout's channel counts: no bounds check and
+    /// no channel loop is left per frame, and the loop vectorises where the
+    /// target has integer vectors (four frames at a time on 32-bit NEON).
+    #[inline(always)]
+    fn accumulate_aligned<G: Gain>(
+        self,
+        output: &mut [i32],
+        source: &[i16],
+        gains: &ChannelGains<G>,
+    ) {
+        let (frames, _) = output.as_chunks_mut::<OUTPUT_CHANNELS>();
+        let (sources, _) = source.as_chunks::<SOURCE_CHANNELS>();
+        for (frame, current) in frames.iter_mut().zip(sources) {
+            mix_aligned_frame(self, frame, current, gains);
+        }
     }
 }
 
@@ -62,6 +90,21 @@ impl FrameShape for AnyShape {
     #[inline(always)]
     fn output_channels(self) -> usize {
         self.output_channels
+    }
+
+    #[inline(always)]
+    fn accumulate_aligned<G: Gain>(
+        self,
+        output: &mut [i32],
+        source: &[i16],
+        gains: &ChannelGains<G>,
+    ) {
+        for (frame, current) in output
+            .chunks_exact_mut(self.output_channels)
+            .zip(source.chunks_exact(self.source_channels))
+        {
+            mix_aligned_frame(self, frame, current, gains);
+        }
     }
 }
 
@@ -105,7 +148,7 @@ pub(super) fn mix_interpolated_frame<S: FrameShape, G: Gain>(
 /// reference's interpolation returned `current` itself when the fraction was
 /// zero, which it always is at equal rates and pitch 1.
 #[inline(always)]
-pub(super) fn mix_aligned_frame<S: FrameShape, G: Gain>(
+fn mix_aligned_frame<S: FrameShape, G: Gain>(
     shape: S,
     output: &mut [i32],
     current: &[i16],
@@ -113,7 +156,7 @@ pub(super) fn mix_aligned_frame<S: FrameShape, G: Gain>(
 ) {
     for (channel, mixed) in output.iter_mut().enumerate() {
         let sample = channel_sample(shape, current, channel);
-        *mixed = mixed.saturating_add(gains.channel(channel).apply(sample));
+        *mixed = mixed.saturating_add(gains.channel(channel).apply_in_lanes(sample));
     }
 }
 
@@ -128,6 +171,9 @@ pub(super) fn mix_boundary_frame(
     fraction: f32,
 ) {
     match gains {
+        VoiceGains::Unity(gains) => {
+            mix_interpolated_frame(shape, output, current, next, fraction, gains)
+        }
         VoiceGains::NearUnity(gains) => {
             mix_interpolated_frame(shape, output, current, next, fraction, gains)
         }
@@ -158,6 +204,13 @@ pub(super) fn dispatch<L: VoiceLoop>(
         output_channels,
     };
     match gains {
+        VoiceGains::Unity(gains) => match (source_channels, output_channels) {
+            (1, 1) => voice_loop.run(FixedShape::<1, 1>, gains),
+            (1, 2) => voice_loop.run(FixedShape::<1, 2>, gains),
+            (2, 1) => voice_loop.run(FixedShape::<2, 1>, gains),
+            (2, 2) => voice_loop.run(FixedShape::<2, 2>, gains),
+            _ => voice_loop.run(any, gains),
+        },
         VoiceGains::NearUnity(gains) => match (source_channels, output_channels) {
             (1, 1) => voice_loop.run(FixedShape::<1, 1>, gains),
             (1, 2) => voice_loop.run(FixedShape::<1, 2>, gains),

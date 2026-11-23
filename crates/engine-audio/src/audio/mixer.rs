@@ -20,8 +20,7 @@ use engine_core::{BackendSoundId, DecodedPcm, LoopRegion, PlayParams};
 
 use super::mix_arithmetic::{ChannelGains, Gain, VoiceGains};
 use super::mix_frames::{
-    dispatch, mix_aligned_frame, mix_boundary_frame, mix_interpolated_frame, AnyShape, FrameShape,
-    VoiceLoop,
+    dispatch, mix_boundary_frame, mix_interpolated_frame, AnyShape, FrameShape, VoiceLoop,
 };
 #[cfg(test)]
 use reference::remix_sample;
@@ -273,12 +272,7 @@ impl VoiceLoop for ResidentRun<'_> {
             let frames = (output.len() / output_channels).min(limit - first);
             let source =
                 &sound.samples[first * source_channels..(first + frames) * source_channels];
-            for (frame, current) in output
-                .chunks_exact_mut(output_channels)
-                .zip(source.chunks_exact(source_channels))
-            {
-                mix_aligned_frame(shape, frame, current, gains);
-            }
+            shape.accumulate_aligned(&mut output[..frames * output_channels], source, gains);
             playback.position_frames = position + frames as f64;
             return frames;
         }

@@ -16,8 +16,10 @@
 //!   `f32` as before, rounded half away from zero inline.
 //! - [`ExactGain`]: a gain applied to a sample with an integer multiply and an
 //!   integer rounding shift.
-//! - [`NearUnityGain`]: the same, with a constant shift, for the gains from
-//!   `2^-7` up to 2 that games use.
+//! - [`UnityGain`]: a gain of exactly 1.
+//! - [`NearUnityGain`]: the same as `ExactGain`, with a constant shift, for
+//!   the gains from `2^-7` up to 2 that games use, in a form that vectorises
+//!   in 32-bit lanes.
 //! - [`FloatGain`]: the old expression, for the gains `ExactGain` does not
 //!   cover (magnitudes of 2^23 and above, and infinities).
 //! - [`VoiceGains`]: one voice's gains for one buffer, in the one form that
@@ -73,7 +75,15 @@ pub(super) fn round_sample(value: f32) -> i16 {
 /// `(sample as f64 * gain as f64).round() as i64`, clamped to `i32` for the
 /// `i32` mix bus (see the bus's bound in `mod.rs`).
 pub(super) trait Gain {
+    /// The contribution, in the form cheapest one sample at a time.
     fn apply(&self, sample: i16) -> i32;
+
+    /// The same value, in the form cheapest in a loop the compiler
+    /// vectorises.
+    #[inline(always)]
+    fn apply_in_lanes(&self, sample: i16) -> i32 {
+        self.apply(sample)
+    }
 }
 
 /// Bits of an `f32`'s stored mantissa.
@@ -202,13 +212,96 @@ impl NearUnityGain {
     }
 }
 
+/// Whether `NearUnityGain` uses its form in 32-bit lanes (`apply_in_i32`)
+/// rather than its 64-bit product (`apply_in_i64`) in vectorised loops. Both give the same value
+/// for every sample and multiplier; which is faster depends on the target:
+/// the 32-bit form vectorises four samples at a time on 32-bit NEON (where
+/// LLVM does not vectorise the 64-bit product: it moves each lane out to a
+/// scalar multiply) and on x86-64; without NEON on 32-bit ARM the 64-bit
+/// product is one `smull` and the fewest instructions, and on AArch64 it
+/// vectorises with widening multiplies. `build.rs` sets `mix_on_arm_neon`,
+/// because stable Rust does not expose NEON to `cfg(target_feature)` on
+/// 32-bit ARM.
+const NEAR_UNITY_IN_I32: bool = cfg!(any(
+    mix_on_arm_neon,
+    target_arch = "x86_64",
+    target_arch = "x86",
+    all(target_arch = "wasm32", target_feature = "simd128")
+));
+
+impl NearUnityGain {
+    const ROUNDING: i64 = 1 << (NEAR_UNITY_SHIFT - 1);
+
+    /// The rounding of `sample * multiplier / 2^30` half away from zero,
+    /// with a 64-bit product.
+    #[inline(always)]
+    pub(super) fn apply_in_i64(&self, sample: i16) -> i32 {
+        let product = sample as i64 * self.multiplier as i64;
+        // Below 2 in gain, the result is at most 2^16 in magnitude: no clamp.
+        ((product + Self::ROUNDING + (product >> 63)) >> NEAR_UNITY_SHIFT) as i32
+    }
+
+    /// The same value with 32-bit products only, for every `i16` sample
+    /// and every `i32` multiplier.
+    ///
+    /// Why it is equal. Split the multiplier at bit 16: `m = h * 2^16 + l`
+    /// with `h = m >> 16` in `-2^15..2^15` and `l` in `0..2^16`. Then
+    /// `a = s * h` is at most `2^30` and `b = s * l` lies strictly inside
+    /// `±2^31`, so neither overflows, and `s * m = a * 2^16 + b`. Carry the
+    /// high part of `b` into `a`: with `c = a + (b >> 16)` (which fits:
+    /// `|b >> 16| <= 2^15`) and `b_low = b & 0xffff`, `s * m = c * 2^16 +
+    /// b_low` with `b_low` in `0..2^16`, so `s * m` is negative exactly when
+    /// `c` is. Split `c` at bit 14: `c = (c >> 14) * 2^14 + c_low`. Then
+    /// `s * m + 2^29 - [s * m < 0] = (c >> 14) * 2^30 + d` with `d = c_low *
+    /// 2^16 + b_low + 2^29 - [c < 0]`, and `d` lies in
+    /// `2^29 - 1 .. 2^30 + 2^29`, inside `i32`. Floor-dividing by `2^30`
+    /// (which is what `apply_in_i64`'s shift does) gives `(c >> 14) + (d >>
+    /// 30)`. `mix_arithmetic/tests.rs` checks it against `apply_in_i64` for
+    /// every sample and a large set of multipliers, random ones included.
+    #[inline(always)]
+    pub(super) fn apply_in_i32(&self, sample: i16) -> i32 {
+        const LOW_BITS: i32 = 16;
+        const LOW_MASK: i32 = (1 << LOW_BITS) - 1;
+        const CARRY_BITS: i32 = NEAR_UNITY_SHIFT as i32 - LOW_BITS;
+        const CARRY_MASK: i32 = (1 << CARRY_BITS) - 1;
+        let sample = sample as i32;
+        let high = sample * (self.multiplier >> LOW_BITS);
+        let low = sample * (self.multiplier & LOW_MASK);
+        let carried = high + (low >> LOW_BITS);
+        let remainder = ((carried & CARRY_MASK) << LOW_BITS)
+            + (low & LOW_MASK)
+            + Self::ROUNDING as i32
+            + (carried >> 31);
+        (carried >> CARRY_BITS) + (remainder >> NEAR_UNITY_SHIFT)
+    }
+}
+
 impl Gain for NearUnityGain {
     #[inline(always)]
     fn apply(&self, sample: i16) -> i32 {
-        const ROUNDING: i64 = 1 << (NEAR_UNITY_SHIFT - 1);
-        let product = sample as i64 * self.multiplier as i64;
-        // Below 2 in gain, the result is at most 2^16 in magnitude: no clamp.
-        ((product + ROUNDING + (product >> 63)) >> NEAR_UNITY_SHIFT) as i32
+        self.apply_in_i64(sample)
+    }
+
+    #[inline(always)]
+    fn apply_in_lanes(&self, sample: i16) -> i32 {
+        if NEAR_UNITY_IN_I32 {
+            self.apply_in_i32(sample)
+        } else {
+            self.apply_in_i64(sample)
+        }
+    }
+}
+
+/// A gain of exactly 1: the sample itself, which is what the reference's
+/// `(sample as f64 * 1.0).round()` gives. No multiply, so its loops are the
+/// cheapest; a centred voice at volume 1 has gain 1 on both channels.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct UnityGain;
+
+impl Gain for UnityGain {
+    #[inline(always)]
+    fn apply(&self, sample: i16) -> i32 {
+        sample as i32
     }
 }
 
@@ -261,6 +354,7 @@ impl<G> ChannelGains<G> {
 /// the form is chosen once and not per sample.
 #[derive(Debug, Clone, Copy)]
 pub(super) enum VoiceGains {
+    Unity(ChannelGains<UnityGain>),
     NearUnity(ChannelGains<NearUnityGain>),
     Exact(ChannelGains<ExactGain>),
     Float(ChannelGains<FloatGain>),
@@ -278,6 +372,13 @@ impl VoiceGains {
             (left, right)
         };
         let rest = params.volume;
+        if [first, second, rest] == [1.0; 3] {
+            return Self::Unity(ChannelGains {
+                first: UnityGain,
+                second: UnityGain,
+                rest: UnityGain,
+            });
+        }
         let (Some(exact_first), Some(exact_second), Some(exact_rest)) = (
             ExactGain::new(first),
             ExactGain::new(second),

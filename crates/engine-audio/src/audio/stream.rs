@@ -25,8 +25,7 @@ use engine_core::{BackendSoundId, PlayParams};
 
 use super::mix_arithmetic::{ChannelGains, Gain, VoiceGains};
 use super::mix_frames::{
-    dispatch, mix_aligned_frame, mix_boundary_frame, mix_interpolated_frame, AnyShape, FrameShape,
-    VoiceLoop,
+    dispatch, mix_boundary_frame, mix_interpolated_frame, AnyShape, FrameShape, VoiceLoop,
 };
 use super::mixer::MixFormat;
 use super::pcm_ring::PcmRing;
@@ -494,14 +493,11 @@ impl VoiceLoop for StreamedRun<'_> {
             // stepped to 1.0 and consumed exactly that frame, back at 0.0,
             // for as long as frames were queued.
             let frames = (self.output.len() / output_channels).min(front_frames);
-            for (frame, current) in self
-                .output
-                .chunks_exact_mut(output_channels)
-                .zip(front.chunks_exact(source_channels))
-                .take(frames)
-            {
-                mix_aligned_frame(shape, frame, current, gains);
-            }
+            shape.accumulate_aligned(
+                &mut self.output[..frames * output_channels],
+                &front[..frames * source_channels],
+                gains,
+            );
             if frames > 0 {
                 base = frames;
                 mixed = frames;

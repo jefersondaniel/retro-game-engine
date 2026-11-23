@@ -333,6 +333,7 @@ fn voice_gains_give_each_channel_the_reference_gain() {
                 };
                 for sample in [i16::MIN, -12_345, -1, 0, 1, 777, i16::MAX] {
                     let applied = match &gains {
+                        VoiceGains::Unity(gains) => gains.channel(channel).apply(sample),
                         VoiceGains::NearUnity(gains) => gains.channel(channel).apply(sample),
                         VoiceGains::Exact(gains) => gains.channel(channel).apply(sample),
                         VoiceGains::Float(gains) => gains.channel(channel).apply(sample),
@@ -346,4 +347,62 @@ fn voice_gains_give_each_channel_the_reference_gain() {
             }
         }
     }
+}
+
+/// `NearUnityGain`'s two forms agree for every sample and multiplier: the
+/// multipliers of every near-unity gain of the gain proofs, the edges of
+/// the `i32` range and of the split at bit 16, and random `i32`s (the
+/// argument in `apply_in_i32` holds for any `i32` multiplier).
+#[test]
+fn near_unity_forms_agree_for_every_sample() {
+    let mut random = TestRandom::new(0x5eed_0105);
+    let mut multipliers: Vec<i32> = gains(&mut random, 0)
+        .into_iter()
+        .filter_map(|gain| ExactGain::new(gain).and_then(NearUnityGain::new))
+        .map(|gain| gain.multiplier)
+        .collect();
+    multipliers.extend([
+        0,
+        1,
+        -1,
+        i32::MAX,
+        i32::MIN,
+        i32::MIN + 1,
+        0xffff,
+        0x1_0000,
+        -0x1_0000,
+        -0xffff,
+        0x3fff_ffff,
+        0x4000_0000,
+        -0x4000_0000,
+        0x7fff_0000,
+        -0x7fff_0000,
+    ]);
+    let random_multipliers = if cfg!(debug_assertions) {
+        1_000
+    } else {
+        50_000
+    };
+    multipliers.extend((0..random_multipliers).map(|_| random.next_u64() as i32));
+    for multiplier in multipliers {
+        let gain = NearUnityGain { multiplier };
+        for sample in i16::MIN..=i16::MAX {
+            assert_eq!(
+                gain.apply_in_i32(sample),
+                gain.apply_in_i64(sample),
+                "sample {sample} multiplier {multiplier:#x}"
+            );
+        }
+    }
+}
+
+#[test]
+fn unity_gain_is_the_reference_at_gain_one() {
+    for sample in i16::MIN..=i16::MAX {
+        assert_eq!(UnityGain.apply(sample), reference_contribution(sample, 1.0));
+    }
+    let gains = VoiceGains::new(PlayParams::default(), 2);
+    assert!(matches!(gains, VoiceGains::Unity(_)));
+    let panned = VoiceGains::new(PlayParams::default().pan(0.5), 2);
+    assert!(matches!(panned, VoiceGains::NearUnity(_)));
 }
