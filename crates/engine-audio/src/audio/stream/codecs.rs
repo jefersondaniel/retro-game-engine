@@ -287,16 +287,32 @@ mod tests {
     fn mp3_passes_decode_as_the_reference_does() {
         use crate::audio::decoder::mp3_reference_tests::{
             assert_matches_reference, read_reference, JOINT_STEREO_MP3, JOINT_STEREO_REFERENCE,
-            MPEG2_MONO_MP3, MPEG2_MONO_REFERENCE,
+            MPEG2_MONO_MP3, MPEG2_MONO_REFERENCE, UNTAGGED_VBR_MP3, UNTAGGED_VBR_REFERENCE,
         };
         for (name, mp3, reference) in [
             ("joint stereo", JOINT_STEREO_MP3, JOINT_STEREO_REFERENCE),
             ("MPEG-2 mono", MPEG2_MONO_MP3, MPEG2_MONO_REFERENCE),
+            // No gapless header: every frame, to the last.
+            ("untagged VBR", UNTAGGED_VBR_MP3, UNTAGGED_VBR_REFERENCE),
         ] {
             let expected = read_reference(reference);
             let (decoded, _) = run_pass(stream_mp3_pass, mp3, false, None);
             assert_matches_reference(name, &decoded, expected.channels, &expected);
         }
+    }
+
+    #[test]
+    fn mp3_passes_decode_every_frame_of_a_file_without_a_gapless_header() {
+        use crate::audio::decoder::mp3_tests::{valid_mp3_with_frame_count, SAMPLES_PER_FRAME};
+        // A large first frame: a length estimated from the opening frames'
+        // average size would be 24 frames.
+        let (decoded, _) = run_pass(
+            stream_mp3_pass,
+            &valid_mp3_with_frame_count(32),
+            false,
+            None,
+        );
+        assert_eq!(decoded.len(), 32 * SAMPLES_PER_FRAME);
     }
 
     #[test]

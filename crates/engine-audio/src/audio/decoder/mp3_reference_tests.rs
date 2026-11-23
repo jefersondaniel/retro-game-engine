@@ -34,6 +34,13 @@ pub(in crate::audio) const MPEG2_MONO_REFERENCE: &[u8] = include_bytes!(
     "../../../../../examples/assets/audio-formats/komiku-adventure-excerpt-22050-mono.ffmpeg.wav"
 );
 
+pub(in crate::audio) const UNTAGGED_VBR_MP3: &[u8] = include_bytes!(
+    "../../../../../examples/assets/audio-formats/komiku-adventure-excerpt-vbr-untagged.mp3"
+);
+pub(in crate::audio) const UNTAGGED_VBR_REFERENCE: &[u8] = include_bytes!(
+    "../../../../../examples/assets/audio-formats/komiku-adventure-excerpt-vbr-untagged.ffmpeg.wav"
+);
+
 /// A 16-bit PCM WAV's sample rate, channels and samples.
 pub(in crate::audio) struct Reference {
     pub(in crate::audio) sample_rate: u32,
@@ -148,5 +155,16 @@ fn an_mpeg2_mono_mp3_decodes_as_the_reference_does() {
         "komiku-adventure-excerpt-22050-mono.mp3",
         MPEG2_MONO_MP3,
         MPEG2_MONO_REFERENCE,
+    );
+}
+
+#[test]
+fn an_mp3_without_a_gapless_header_decodes_every_frame_as_the_reference_does() {
+    // No Xing, Info or LAME header: nothing says where the sound ends but
+    // its last frame, and the reference decodes all 36 frames.
+    assert_resident_matches_reference(
+        "komiku-adventure-excerpt-vbr-untagged.mp3",
+        UNTAGGED_VBR_MP3,
+        UNTAGGED_VBR_REFERENCE,
     );
 }

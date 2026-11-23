@@ -14,7 +14,7 @@ pub(in crate::audio) mod mp3;
 #[cfg(test)]
 pub(in crate::audio) mod mp3_reference_tests;
 #[cfg(test)]
-mod mp3_tests;
+pub(in crate::audio) mod mp3_tests;
 pub(in crate::audio) mod ogg_vorbis;
 pub(in crate::audio) mod planar;
 
