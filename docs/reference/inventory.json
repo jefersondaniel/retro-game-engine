@@ -8002,7 +8002,7 @@
       "kind": "struct",
       "signature": "struct DecodedPcm",
       "docs": "",
-      "source": "crates/engine-core/src/audio/sound.rs#L329",
+      "source": "crates/engine-core/src/audio/sound.rs#L345",
       "dependency": false,
       "members": [
         {
@@ -8012,7 +8012,7 @@
           "kind": "field",
           "signature": "channels: u16",
           "docs": "",
-          "source": "crates/engine-core/src/audio/sound.rs#L331",
+          "source": "crates/engine-core/src/audio/sound.rs#L347",
           "links": {}
         },
         {
@@ -8022,7 +8022,7 @@
           "kind": "field",
           "signature": "sample_rate: u32",
           "docs": "",
-          "source": "crates/engine-core/src/audio/sound.rs#L330",
+          "source": "crates/engine-core/src/audio/sound.rs#L346",
           "links": {}
         },
         {
@@ -8032,7 +8032,7 @@
           "kind": "field",
           "signature": "samples: alloc::vec::Vec<i16>",
           "docs": "",
-          "source": "crates/engine-core/src/audio/sound.rs#L332",
+          "source": "crates/engine-core/src/audio/sound.rs#L348",
           "links": {}
         },
         {
@@ -8042,7 +8042,7 @@
           "kind": "function",
           "signature": "fn new(sample_rate: u32, channels: u16, samples: alloc::vec::Vec<i16>) -> engine::Result<Self>",
           "docs": "",
-          "source": "crates/engine-core/src/audio/sound.rs#L336",
+          "source": "crates/engine-core/src/audio/sound.rs#L352",
           "links": {}
         }
       ],
@@ -24552,7 +24552,7 @@
       "kind": "struct",
       "signature": "struct SoundData",
       "docs": "",
-      "source": "crates/engine-core/src/audio/sound.rs#L257",
+      "source": "crates/engine-core/src/audio/sound.rs#L258",
       "dependency": false,
       "members": [
         {
@@ -24562,7 +24562,7 @@
           "kind": "function",
           "signature": "fn encoded(bytes: alloc::vec::Vec<u8>, mime: &'static str) -> engine::Result<Self>",
           "docs": "",
-          "source": "crates/engine-core/src/audio/sound.rs#L262",
+          "source": "crates/engine-core/src/audio/sound.rs#L263",
           "links": {}
         },
         {
@@ -24572,7 +24572,7 @@
           "kind": "field",
           "signature": "payload: engine::SoundPayload",
           "docs": "",
-          "source": "crates/engine-core/src/audio/sound.rs#L258",
+          "source": "crates/engine-core/src/audio/sound.rs#L259",
           "links": {}
         },
         {
@@ -24582,7 +24582,7 @@
           "kind": "function",
           "signature": "fn pcm(pcm: engine::DecodedPcm) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/audio/sound.rs#L271",
+          "source": "crates/engine-core/src/audio/sound.rs#L287",
           "links": {}
         },
         {
@@ -24592,7 +24592,7 @@
           "kind": "function",
           "signature": "fn streamed_bytes(bytes: alloc::vec::Vec<u8>, mime: &'static str) -> engine::Result<Self>",
           "docs": "",
-          "source": "crates/engine-core/src/audio/sound.rs#L278",
+          "source": "crates/engine-core/src/audio/sound.rs#L294",
           "links": {}
         },
         {
@@ -24602,7 +24602,7 @@
           "kind": "function",
           "signature": "fn streamed_url(url: alloc::string::String, mime: &'static str) -> engine::Result<Self>",
           "docs": "",
-          "source": "crates/engine-core/src/audio/sound.rs#L291",
+          "source": "crates/engine-core/src/audio/sound.rs#L307",
           "links": {}
         }
       ],
@@ -24667,7 +24667,7 @@
       "kind": "enum",
       "signature": "enum SoundPayload",
       "docs": "",
-      "source": "crates/engine-core/src/audio/sound.rs#L305",
+      "source": "crates/engine-core/src/audio/sound.rs#L321",
       "dependency": false,
       "members": [
         {
@@ -24677,7 +24677,7 @@
           "kind": "variant",
           "signature": "Encoded { bytes: alloc::vec::Vec<u8>, mime: &'static str }",
           "docs": "",
-          "source": "crates/engine-core/src/audio/sound.rs#L310",
+          "source": "crates/engine-core/src/audio/sound.rs#L326",
           "links": {}
         },
         {
@@ -24687,7 +24687,7 @@
           "kind": "field",
           "signature": "bytes: alloc::vec::Vec<u8>",
           "docs": "",
-          "source": "crates/engine-core/src/audio/sound.rs#L311",
+          "source": "crates/engine-core/src/audio/sound.rs#L327",
           "links": {}
         },
         {
@@ -24697,7 +24697,7 @@
           "kind": "field",
           "signature": "mime: &'static str",
           "docs": "",
-          "source": "crates/engine-core/src/audio/sound.rs#L312",
+          "source": "crates/engine-core/src/audio/sound.rs#L328",
           "links": {}
         },
         {
@@ -24707,7 +24707,7 @@
           "kind": "variant",
           "signature": "Pcm(engine::DecodedPcm)",
           "docs": "",
-          "source": "crates/engine-core/src/audio/sound.rs#L306",
+          "source": "crates/engine-core/src/audio/sound.rs#L322",
           "links": {}
         },
         {
@@ -24717,7 +24717,7 @@
           "kind": "field",
           "signature": "0: engine::DecodedPcm",
           "docs": "",
-          "source": "crates/engine-core/src/audio/sound.rs#L306",
+          "source": "crates/engine-core/src/audio/sound.rs#L322",
           "links": {}
         },
         {
@@ -24727,7 +24727,7 @@
           "kind": "variant",
           "signature": "PcmStream(engine::PcmStreamConfig)",
           "docs": "A game-fed stream (`Audio::create_pcm_stream`): the backend keeps a\nbuffer of this format that `AudioBackend::push_pcm` fills.",
-          "source": "crates/engine-core/src/audio/sound.rs#L309",
+          "source": "crates/engine-core/src/audio/sound.rs#L325",
           "links": {}
         },
         {
@@ -24737,7 +24737,7 @@
           "kind": "field",
           "signature": "0: engine::PcmStreamConfig",
           "docs": "",
-          "source": "crates/engine-core/src/audio/sound.rs#L309",
+          "source": "crates/engine-core/src/audio/sound.rs#L325",
           "links": {}
         },
         {
@@ -24747,7 +24747,7 @@
           "kind": "variant",
           "signature": "Streamed { source: engine::StreamedAudioSource, mime: &'static str }",
           "docs": "",
-          "source": "crates/engine-core/src/audio/sound.rs#L315",
+          "source": "crates/engine-core/src/audio/sound.rs#L331",
           "links": {}
         },
         {
@@ -24757,7 +24757,7 @@
           "kind": "field",
           "signature": "mime: &'static str",
           "docs": "",
-          "source": "crates/engine-core/src/audio/sound.rs#L317",
+          "source": "crates/engine-core/src/audio/sound.rs#L333",
           "links": {}
         },
         {
@@ -24767,7 +24767,7 @@
           "kind": "field",
           "signature": "source: engine::StreamedAudioSource",
           "docs": "",
-          "source": "crates/engine-core/src/audio/sound.rs#L316",
+          "source": "crates/engine-core/src/audio/sound.rs#L332",
           "links": {}
         }
       ],
@@ -27121,7 +27121,7 @@
       "kind": "enum",
       "signature": "enum StreamedAudioSource",
       "docs": "",
-      "source": "crates/engine-core/src/audio/sound.rs#L323",
+      "source": "crates/engine-core/src/audio/sound.rs#L339",
       "dependency": false,
       "members": [
         {
@@ -27131,7 +27131,7 @@
           "kind": "variant",
           "signature": "Bytes(alloc::sync::Arc<[u8]>)",
           "docs": "",
-          "source": "crates/engine-core/src/audio/sound.rs#L325",
+          "source": "crates/engine-core/src/audio/sound.rs#L341",
           "links": {}
         },
         {
@@ -27141,7 +27141,7 @@
           "kind": "field",
           "signature": "0: alloc::sync::Arc<[u8]>",
           "docs": "",
-          "source": "crates/engine-core/src/audio/sound.rs#L325",
+          "source": "crates/engine-core/src/audio/sound.rs#L341",
           "links": {}
         },
         {
@@ -27151,7 +27151,7 @@
           "kind": "variant",
           "signature": "Url(alloc::string::String)",
           "docs": "",
-          "source": "crates/engine-core/src/audio/sound.rs#L324",
+          "source": "crates/engine-core/src/audio/sound.rs#L340",
           "links": {}
         },
         {
@@ -27161,7 +27161,7 @@
           "kind": "field",
           "signature": "0: alloc::string::String",
           "docs": "",
-          "source": "crates/engine-core/src/audio/sound.rs#L324",
+          "source": "crates/engine-core/src/audio/sound.rs#L340",
           "links": {}
         }
       ],
@@ -30853,7 +30853,7 @@
       "kind": "function",
       "signature": "fn encoded_audio_sample_rate(bytes: &[u8], mime: &str) -> core::option::Option<u32>",
       "docs": "The source sample rate of encoded or streamed audio bytes, when a probe\nfor its MIME type finds one. Hosts that decode in the browser use it to\nplace loop regions given in sample frames.",
-      "source": "crates/engine-core/src/audio_probe.rs#L141",
+      "source": "crates/engine-core/src/audio_probe.rs#L170",
       "dependency": false,
       "members": [],
       "trait_impls": [],
