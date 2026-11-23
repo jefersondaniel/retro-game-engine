@@ -1,0 +1,166 @@
+//! One output frame of one voice, and the choice of inner loop.
+//!
+//! Every voice kind (resident, streamed, pushed PCM) mixes a frame the same
+//! way: each output channel takes a sample from the source frame (the remix),
+//! interpolates it toward the next source frame, applies its gain and adds the
+//! result to the bus with saturation. This file holds that frame arithmetic,
+//! written once, and the dispatch that picks, once per voice per buffer, which
+//! compiled copy of a voice's loop runs:
+//!
+//! - [`FixedShape`] for the four layouts games use (mono or stereo source into
+//!   mono or stereo output). The channel counts are constants there, so the
+//!   compiler unrolls the channel loop and the remix, the gain choice and the
+//!   bounds checks leave the per-sample code.
+//! - [`AnyShape`] for every other layout, with the counts known at run time.
+//!
+//! Gains in their exact integer form get a copy of the loop per fixed shape;
+//! the rare gains in the general form share the run-time shape.
+//!
+//! The loops themselves (how a voice walks its source and advances its
+//! position) belong to each voice kind; they implement [`VoiceLoop`].
+
+use super::mix_arithmetic::{interpolate, ChannelGains, Gain, VoiceGains};
+
+/// A source and output channel layout.
+pub(super) trait FrameShape: Copy {
+    fn source_channels(self) -> usize;
+    fn output_channels(self) -> usize;
+}
+
+/// A layout known when the mixer is compiled.
+#[derive(Clone, Copy)]
+pub(super) struct FixedShape<const SOURCE_CHANNELS: usize, const OUTPUT_CHANNELS: usize>;
+
+impl<const SOURCE_CHANNELS: usize, const OUTPUT_CHANNELS: usize> FrameShape
+    for FixedShape<SOURCE_CHANNELS, OUTPUT_CHANNELS>
+{
+    #[inline(always)]
+    fn source_channels(self) -> usize {
+        SOURCE_CHANNELS
+    }
+
+    #[inline(always)]
+    fn output_channels(self) -> usize {
+        OUTPUT_CHANNELS
+    }
+}
+
+/// A layout known only when the voice plays.
+#[derive(Clone, Copy)]
+pub(super) struct AnyShape {
+    pub(super) source_channels: usize,
+    pub(super) output_channels: usize,
+}
+
+impl FrameShape for AnyShape {
+    #[inline(always)]
+    fn source_channels(self) -> usize {
+        self.source_channels
+    }
+
+    #[inline(always)]
+    fn output_channels(self) -> usize {
+        self.output_channels
+    }
+}
+
+/// The sample output channel `channel` takes from a source frame, as the
+/// reference `remix_sample` chose it: the mean of both channels, truncated
+/// toward zero, for stereo into mono; otherwise the source channel of the
+/// same number, or the last source channel for output channels the source
+/// does not have.
+#[inline(always)]
+fn channel_sample<S: FrameShape>(shape: S, frame: &[i16], channel: usize) -> i16 {
+    if shape.source_channels() == 2 && shape.output_channels() == 1 {
+        return ((frame[0] as i32 + frame[1] as i32) / 2) as i16;
+    }
+    frame[channel.min(shape.source_channels() - 1)]
+}
+
+/// Mixes one frame interpolated between `current` and `next` source frames.
+///
+/// `output` is one output frame, or the first channels of one when a buffer
+/// ends inside a frame; each channel gets what the reference gave it.
+#[inline(always)]
+pub(super) fn mix_interpolated_frame<S: FrameShape, G: Gain>(
+    shape: S,
+    output: &mut [i64],
+    current: &[i16],
+    next: &[i16],
+    fraction: f32,
+    gains: &ChannelGains<G>,
+) {
+    for (channel, mixed) in output.iter_mut().enumerate() {
+        let sample = interpolate(
+            channel_sample(shape, current, channel),
+            channel_sample(shape, next, channel),
+            fraction,
+        );
+        *mixed = mixed.saturating_add(gains.channel(channel).apply(sample));
+    }
+}
+
+/// Mixes one frame that lies exactly on the source frame `current`: the
+/// reference's interpolation returned `current` itself when the fraction was
+/// zero, which it always is at equal rates and pitch 1.
+#[inline(always)]
+pub(super) fn mix_aligned_frame<S: FrameShape, G: Gain>(
+    shape: S,
+    output: &mut [i64],
+    current: &[i16],
+    gains: &ChannelGains<G>,
+) {
+    for (channel, mixed) in output.iter_mut().enumerate() {
+        let sample = channel_sample(shape, current, channel);
+        *mixed = mixed.saturating_add(gains.channel(channel).apply(sample));
+    }
+}
+
+/// Mixes `current` and `next` frames with run-time layout, for the frames a
+/// voice mixes one at a time at its boundaries.
+pub(super) fn mix_boundary_frame(
+    gains: &VoiceGains,
+    shape: AnyShape,
+    output: &mut [i64],
+    current: &[i16],
+    next: &[i16],
+    fraction: f32,
+) {
+    match gains {
+        VoiceGains::Exact(gains) => {
+            mix_interpolated_frame(shape, output, current, next, fraction, gains)
+        }
+        VoiceGains::Float(gains) => {
+            mix_interpolated_frame(shape, output, current, next, fraction, gains)
+        }
+    }
+}
+
+/// A voice's inner loop, compiled once per shape and gain form.
+pub(super) trait VoiceLoop {
+    type Output;
+    fn run<S: FrameShape, G: Gain>(self, shape: S, gains: &ChannelGains<G>) -> Self::Output;
+}
+
+/// Runs `voice_loop` in the copy compiled for this layout and gain form.
+pub(super) fn dispatch<L: VoiceLoop>(
+    voice_loop: L,
+    source_channels: usize,
+    output_channels: usize,
+    gains: &VoiceGains,
+) -> L::Output {
+    let any = AnyShape {
+        source_channels,
+        output_channels,
+    };
+    match gains {
+        VoiceGains::Exact(gains) => match (source_channels, output_channels) {
+            (1, 1) => voice_loop.run(FixedShape::<1, 1>, gains),
+            (1, 2) => voice_loop.run(FixedShape::<1, 2>, gains),
+            (2, 1) => voice_loop.run(FixedShape::<2, 1>, gains),
+            (2, 2) => voice_loop.run(FixedShape::<2, 2>, gains),
+            _ => voice_loop.run(any, gains),
+        },
+        VoiceGains::Float(gains) => voice_loop.run(any, gains),
+    }
+}

@@ -11,7 +11,11 @@
 
 use engine_core::{BackendSoundId, DecodedPcm, LoopRegion, PlayParams};
 
-use super::mix_arithmetic::{interpolate, VoiceGains};
+use super::mix_arithmetic::{ChannelGains, Gain, VoiceGains};
+use super::mix_frames::{
+    dispatch, mix_aligned_frame, mix_boundary_frame, mix_interpolated_frame, AnyShape, FrameShape,
+    VoiceLoop,
+};
 #[cfg(test)]
 use reference::mix_sample;
 
@@ -72,6 +76,18 @@ impl Playback {
         })
     }
 
+    /// Mixes the voice into `output` (interleaved frames of the mix format,
+    /// the last one possibly partial); returns whether the voice finished.
+    ///
+    /// Most frames are mixed in runs: stretches where the position is far
+    /// enough from every boundary (the loop end, the end of the sound) that
+    /// the frame and the one after it are plain neighbours, which a tight
+    /// loop compiled for the voice's layout and gain form mixes. The frames
+    /// next to a boundary, and a partial frame at the end of the buffer, take
+    /// the reference's per-frame steps in `mix_boundary_frame`. Both advance
+    /// the `f64` position by the same additions in the same order as the
+    /// reference, so positions and samples stay identical after any number of
+    /// buffers.
     pub(super) fn mix_into(
         &mut self,
         output: &mut [i64],
@@ -88,49 +104,84 @@ impl Playback {
             return false;
         }
         let gains = VoiceGains::new(self.params, output_channels);
-        let mut finished = false;
+        let shape = AnyShape {
+            source_channels: sound.channels as usize,
+            output_channels,
+        };
+        let whole_frames_length = output.len() - output.len() % output_channels;
+        let (whole_frames, partial_frame) = output.split_at_mut(whole_frames_length);
 
-        for frame in output.chunks_mut(output_channels) {
-            if self.rewind_if_loop_end(sound.frames) {
-                finished = true;
+        let mut mixed = 0;
+        while mixed < whole_frames.len() {
+            let run = ResidentRun {
+                playback: self,
+                sound,
+                output: &mut whole_frames[mixed..],
+                source_step,
+            };
+            mixed +=
+                dispatch(run, shape.source_channels, output_channels, &gains) * output_channels;
+            if mixed == whole_frames.len() {
                 break;
             }
-            // `as usize` truncates toward zero and saturates negatives to 0,
-            // so it equals `floor() as usize` for every f64, without the call
-            // `floor` is on 32-bit ARM.
-            let source_frame = self.position_frames as usize;
-            if source_frame >= sound.frames {
-                if self.advance_past_end(sound.frames) {
-                    finished = true;
-                    break;
-                }
+            let frame = &mut whole_frames[mixed..mixed + output_channels];
+            if self.mix_boundary_frame(frame, sound, source_step, &gains, shape) {
+                return true;
             }
-            let source_frame = self.position_frames as usize;
-            if source_frame >= sound.frames {
-                finished = true;
-                break;
-            }
-
-            let next_frame = self.next_frame(source_frame, sound.frames);
-            let fraction = (self.position_frames - source_frame as f64) as f32;
-            for (channel, sample_out) in frame.iter_mut().enumerate() {
-                let remix = |frame| {
-                    remix_sample(
-                        &sound.samples,
-                        frame,
-                        sound.channels as usize,
-                        channel,
-                        output_channels,
-                    )
-                };
-                let sample = interpolate(remix(source_frame), remix(next_frame), fraction);
-                *sample_out = sample_out.saturating_add(gains.apply(channel, sample));
-            }
-
-            self.position_frames += source_step;
+            mixed += output_channels;
         }
+        !partial_frame.is_empty()
+            && self.mix_boundary_frame(partial_frame, sound, source_step, &gains, shape)
+    }
 
-        finished
+    /// One output frame exactly as the reference mixed it, for the frames
+    /// next to a boundary; returns whether the voice finished there.
+    fn mix_boundary_frame(
+        &mut self,
+        frame: &mut [i64],
+        sound: &ResidentSound,
+        source_step: f64,
+        gains: &VoiceGains,
+        shape: AnyShape,
+    ) -> bool {
+        if self.rewind_if_loop_end(sound.frames) {
+            return true;
+        }
+        // `as usize` truncates toward zero and saturates negatives and NaN
+        // to 0, so it equals `floor() as usize` for every f64, without the
+        // call `floor` is on 32-bit ARM.
+        let source_frame = self.position_frames as usize;
+        if source_frame >= sound.frames && self.advance_past_end(sound.frames) {
+            return true;
+        }
+        let source_frame = self.position_frames as usize;
+        if source_frame >= sound.frames {
+            return true;
+        }
+        let next_frame = self.next_frame(source_frame, sound.frames);
+        let fraction = (self.position_frames - source_frame as f64) as f32;
+        let channels = shape.source_channels;
+        mix_boundary_frame(
+            gains,
+            shape,
+            frame,
+            &sound.samples[source_frame * channels..][..channels],
+            &sound.samples[next_frame * channels..][..channels],
+            fraction,
+        );
+        self.position_frames += source_step;
+        false
+    }
+
+    /// The frame playback reaches before it wraps or ends: the loop end when
+    /// a loop region applies, otherwise the end of the sound. A frame below
+    /// it and its successor are plain neighbours (`next_frame` returns
+    /// `frame + 1` for every `frame + 1 < limit`).
+    fn play_limit(&self, sound_frames: usize) -> usize {
+        match (self.loop_start_frame, self.loop_end_frame) {
+            (Some(start), Some(end)) if start < end && end <= sound_frames => end,
+            _ => sound_frames,
+        }
     }
 
     /// The frame that follows `frame` in playback order, which interpolation
@@ -176,6 +227,77 @@ impl Playback {
             return false;
         }
         true
+    }
+}
+
+/// The runs of one resident voice in one buffer: as many frames as fit
+/// before the next boundary, mixed by a loop compiled for the voice's shape
+/// and gain form. Returns the number of output frames mixed.
+struct ResidentRun<'a> {
+    playback: &'a mut Playback,
+    sound: &'a ResidentSound,
+    output: &'a mut [i64],
+    source_step: f64,
+}
+
+impl VoiceLoop for ResidentRun<'_> {
+    type Output = usize;
+
+    fn run<S: FrameShape, G: Gain>(self, shape: S, gains: &ChannelGains<G>) -> usize {
+        let Self {
+            playback,
+            sound,
+            output,
+            source_step,
+        } = self;
+        let source_channels = shape.source_channels();
+        let output_channels = shape.output_channels();
+        let limit = playback.play_limit(sound.frames);
+        let position = playback.position_frames;
+
+        // Equal rates at pitch 1 from a whole-frame position: the reference's
+        // fraction is 0 on every frame (each addition of 1.0 to a whole
+        // number below 2^53 is exact), so each frame is its source frame, and
+        // every frame below `limit` is before any boundary (the loop and end
+        // tests compare the position with `limit` or with larger values).
+        // `n` additions of 1.0 give `position + n` exactly.
+        let first = position as usize;
+        if source_step == 1.0 && first as f64 == position && first < limit {
+            let frames = (output.len() / output_channels).min(limit - first);
+            let source =
+                &sound.samples[first * source_channels..(first + frames) * source_channels];
+            for (frame, current) in output
+                .chunks_exact_mut(output_channels)
+                .zip(source.chunks_exact(source_channels))
+            {
+                mix_aligned_frame(shape, frame, current, gains);
+            }
+            playback.position_frames = position + frames as f64;
+            return frames;
+        }
+
+        // Any other step: a frame whose position is below `limit - 1` has
+        // its source frame and the next one below `limit`, so the reference's
+        // boundary tests all pass and its next frame is the following one.
+        // NaN positions fail the comparison and go to the boundary path.
+        let interior_end = (limit - 1) as f64;
+        let mut position = position;
+        let mut mixed = 0;
+        for frame in output.chunks_exact_mut(output_channels) {
+            if !(position < interior_end) {
+                break;
+            }
+            let source_frame = position as usize;
+            let fraction = (position - source_frame as f64) as f32;
+            let pair = &sound.samples
+                [source_frame * source_channels..(source_frame + 2) * source_channels];
+            let (current, next) = pair.split_at(source_channels);
+            mix_interpolated_frame(shape, frame, current, next, fraction, gains);
+            position += source_step;
+            mixed += 1;
+        }
+        playback.position_frames = position;
+        mixed
     }
 }
 
