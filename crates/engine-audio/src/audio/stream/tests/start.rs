@@ -9,14 +9,19 @@
 //! 1,152 frames. Fills are a host frame of 800 frames at 48 kHz.
 
 use std::sync::Arc;
+use std::thread;
+use std::time::Duration;
 
 use engine_core::{
     AudioBackend, AudioConfig, BackendPlaybackEvent, BackendPlaybackId, BackendSoundId, PlayParams,
 };
 
-use super::super::worker::{MAX_STREAM_CHUNK_SAMPLES, MAX_STREAM_MESSAGES_PER_MIX};
+use super::super::worker::{
+    DecodePass, StreamWorker, StreamWorkerReaper, MAX_STREAM_CHUNK_SAMPLES,
+    MAX_STREAM_MESSAGES_PER_MIX,
+};
 use super::super::{MixFormat, StreamedPlayback, StreamedSound};
-use super::synthetic;
+use super::{emit_driver_chunk, retirement, synthetic, MONO_FORMAT};
 use crate::audio::{SoftwareAudioBackend, SoftwarePlayback, SoftwareSound};
 use crate::diagnostics::StreamDiagnosticsRecorder;
 
@@ -282,4 +287,90 @@ fn the_threshold_follows_a_pitch_change_and_ignores_empty_buffers() {
     let (finished, audible_frames) = mix(&mut playback, FILL_FRAMES);
     assert!(!finished);
     assert!(audible_frames > 578 && audible_frames < FILL_FRAMES);
+}
+
+#[test]
+fn an_exact_fit_plays_at_once_and_a_fractional_end_waits_for_its_neighbour() {
+    // Equal rates at pitch 1: an 800-frame fill reads frames 0 to 799 and
+    // no neighbour after the last; 800 queued frames are enough.
+    let (mut playback, transport) = synthetic(PlayParams::default());
+    transport.chunk(FORMAT.sample_rate, 2, audible(FILL_FRAMES, 0));
+    assert_eq!(mix(&mut playback, FILL_FRAMES), (false, FILL_FRAMES));
+
+    // 44.1 kHz into 48 kHz: the last output frame lies at 734.08 and blends
+    // frames 734 and 735, so 735 frames wait and 736 play.
+    let (mut playback, transport) = synthetic(PlayParams::default());
+    transport.chunk(SOURCE_RATE, 2, audible(735, 0));
+    assert_eq!(mix(&mut playback, FILL_FRAMES), (false, 0));
+    transport.chunk(SOURCE_RATE, 2, audible(1, 735));
+    assert_eq!(mix(&mut playback, FILL_FRAMES), (false, FILL_FRAMES));
+
+    // Pitch 2 at equal rates: the last of 800 frames is at 1,598 exactly.
+    let (mut playback, transport) = synthetic(PlayParams::default().pitch(2.0));
+    transport.chunk(FORMAT.sample_rate, 2, audible(1_598, 0));
+    assert_eq!(mix(&mut playback, FILL_FRAMES), (false, 0));
+    transport.chunk(FORMAT.sample_rate, 2, audible(1, 1_598));
+    assert_eq!(mix(&mut playback, FILL_FRAMES).1, FILL_FRAMES);
+}
+
+/// The fill on which a looping stream whose passes are `frames_per_pass`
+/// frames long first sounds, with a real worker thread that is never
+/// behind: each pass sends one chunk and the worker restarts it at once,
+/// with no end message (a loop region of that many frames).
+fn first_audible_fill_of_short_passes(frames_per_pass: usize) -> Option<usize> {
+    let samples = vec![1_000_i16; frames_per_pass];
+    let driver = Arc::new(move |pass: &DecodePass<'_>| {
+        emit_driver_chunk(
+            pass.generation,
+            pass.cancelled,
+            pass.messages,
+            pass.recycle,
+            &samples,
+        )
+    });
+    let worker = StreamWorker::start_with_driver(
+        Arc::from([]),
+        true,
+        None,
+        StreamDiagnosticsRecorder::default(),
+        driver,
+    )
+    .expect("injected stream worker should start");
+    let mut playback = StreamedPlayback::with_worker(
+        BackendSoundId::new(1),
+        PlayParams::default().looped(),
+        0,
+        worker,
+    );
+    let mut first_audible = None;
+    for fill in 0..FILLS_IN_A_SECOND {
+        // Time for the worker to fill its queue between fills.
+        thread::sleep(Duration::from_millis(2));
+        let mut output = [0_i32; FILL_FRAMES];
+        playback.mix_into(&mut output, MONO_FORMAT);
+        if output.iter().any(|sample| *sample != 0) {
+            first_audible = Some(fill);
+            break;
+        }
+    }
+    let mut reaper = StreamWorkerReaper::start().expect("stream reaper should start");
+    assert!(reaper.retire_blocking(retirement(playback)).is_ok());
+    reaper.shutdown();
+    first_audible
+}
+
+#[test]
+fn a_loop_of_a_few_frames_sounds_within_a_few_fills() {
+    // A fill drains at most four messages: one-frame passes never fill the
+    // ring with a fill's worth (800 frames: 200 fills), so the voice must
+    // begin once its first pass is queued. The worker starts on its own
+    // thread; three fills (about 6 ms of sleeps) leave it ample time.
+    const MOST_FILLS_BEFORE_THE_FIRST_SOUND: usize = 3;
+    for frames_per_pass in [1, 16] {
+        let first = first_audible_fill_of_short_passes(frames_per_pass);
+        assert!(
+            first.is_some_and(|fill| fill <= MOST_FILLS_BEFORE_THE_FIRST_SOUND),
+            "{frames_per_pass}-frame passes first sounded on fill {first:?}"
+        );
+    }
 }
