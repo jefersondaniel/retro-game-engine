@@ -231,7 +231,7 @@ impl AudioBackend for SoftwareAudioBackend {
                 if matches!(*mime, "audio/ogg" | "audio/mpeg") =>
             {
                 if *mime == "audio/ogg" {
-                    decoder::ogg_vorbis::refuse_more_than_two_channels(bytes)?;
+                    decoder::ogg_vorbis::check_ogg_install(bytes)?;
                 }
                 // A full queue means later: the facade keeps the payload and
                 // offers it again, so nothing is copied while it waits.
@@ -251,7 +251,7 @@ impl AudioBackend for SoftwareAudioBackend {
                 mime,
             } if matches!(*mime, "audio/mpeg" | "audio/ogg") => {
                 if *mime == "audio/ogg" {
-                    decoder::ogg_vorbis::refuse_more_than_two_channels(bytes)?;
+                    decoder::ogg_vorbis::check_ogg_install(bytes)?;
                 }
                 let codec = if *mime == "audio/ogg" {
                     StreamCodec::Ogg

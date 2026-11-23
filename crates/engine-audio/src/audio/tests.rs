@@ -193,8 +193,12 @@ fn failed_async_ogg_enqueue_does_not_leave_pending_install() {
 
     let error = match backend.install_sound(
         13,
+        // A real OGG: a payload that isn't one is refused before the worker.
         &SoundPayload::Encoded {
-            bytes: vec![1, 2, 3],
+            bytes: include_bytes!(
+                "../../../../examples/assets/kenney-new-platformer-pack/sounds/sfx_jump.ogg"
+            )
+            .to_vec(),
             mime: "audio/ogg",
         },
     ) {

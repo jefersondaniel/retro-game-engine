@@ -192,7 +192,9 @@ impl OggVorbisReader {
 
     fn open_source(source: AudioBytes, seek_bytes: Option<Arc<[u8]>>) -> anyhow::Result<Self> {
         if let Some(bytes) = &seek_bytes {
-            refuse_more_than_two_channels(bytes)?;
+            if let VorbisChannels::Refused(channels) = classify_vorbis_channels(bytes) {
+                return Err(too_many_channels(channels));
+            }
         }
         let open = |source: AudioBytes| {
             OggReader::try_new(
@@ -218,6 +220,10 @@ impl OggVorbisReader {
             );
         };
         let (sample_rate, channels) = audio_format(track)?;
+        // What the demuxer found, checked again before any decoder is made.
+        if channels > u16::from(MAX_CHANNELS) {
+            return Err(too_many_channels(channels));
+        }
         let decoder = vorbis_decoder(track)?;
         let track_id = track.id;
         let seekable = told_length && track.num_frames.is_some();
@@ -386,30 +392,79 @@ impl OggVorbisReader {
 /// The most channels the engine plays: its mixer takes mono and stereo.
 const MAX_CHANNELS: u8 = 2;
 
-/// Refuses an OGG Vorbis whose identification header (the first packet,
-/// on a first page whose checksum holds) says more than two channels,
-/// before any demuxer or decoder is made. `symphonia-codec-vorbis` 0.6.0
-/// decodes such streams wrongly (ADR 0090), and the mixer plays mono and
-/// stereo. A first page that isn't a valid Vorbis identification header is
-/// left to the demuxer, which reports it.
-pub(in crate::audio) fn refuse_more_than_two_channels(bytes: &[u8]) -> anyhow::Result<()> {
-    /// The identification packet: type 1, "vorbis", a 4-byte version, then
-    /// the channel count (Vorbis I specification, section 4.2.2).
+/// What an OGG's first page says about the stream the demuxer will open.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(in crate::audio) enum VorbisChannels {
+    /// A Vorbis stream in mono or stereo.
+    Supported,
+    /// A Vorbis stream with this many channels, more than the engine plays.
+    Refused(u8),
+    /// No first page the demuxer would open, or no Vorbis stream on it: the
+    /// demuxer fails such a file too.
+    Unclassified,
+}
+
+/// Reads the page `symphonia`'s Ogg reader opens a file with, before any
+/// demuxer or decoder is made: the first `OggS` in the file, wherever it is
+/// (the reader synchronises to it over any bytes before it), whose checksum
+/// must hold and which must begin a stream; and on it the first packet, the
+/// Vorbis identification header (type 1, "vorbis", a 4-byte version, then
+/// the channel count: Vorbis I specification, section 4.2.2).
+pub(in crate::audio) fn classify_vorbis_channels(bytes: &[u8]) -> VorbisChannels {
     const IDENTIFICATION: &[u8] = b"\x01vorbis";
     const CHANNELS_AT: usize = 11;
-    let Some(page) = valid_page(bytes) else {
-        return Ok(());
+    /// The header flag of a stream's first page.
+    const FIRST_PAGE_FLAG: u8 = 0x02;
+    /// A lacing value below this ends a packet.
+    const FULL_SEGMENT: u8 = 255;
+    let Some(start) = bytes.windows(4).position(|window| window == b"OggS") else {
+        return VorbisChannels::Unclassified;
     };
-    let segments = usize::from(bytes[PAGE_HEADER_LEN - 1]);
-    let packet = &bytes[PAGE_HEADER_LEN + segments..page.length];
+    let page_bytes = &bytes[start..];
+    let Some(page) = valid_page(page_bytes) else {
+        return VorbisChannels::Unclassified;
+    };
+    if page.flags & FIRST_PAGE_FLAG == 0 {
+        return VorbisChannels::Unclassified;
+    }
+    let segments = usize::from(page_bytes[PAGE_HEADER_LEN - 1]);
+    let lacing = &page_bytes[PAGE_HEADER_LEN..PAGE_HEADER_LEN + segments];
+    let packet_segments = lacing
+        .iter()
+        .position(|size| *size < FULL_SEGMENT)
+        .map_or(segments, |last| last + 1);
+    let packet_length: usize = lacing[..packet_segments]
+        .iter()
+        .map(|size| usize::from(*size))
+        .sum();
+    let body = PAGE_HEADER_LEN + segments;
+    let packet = &page_bytes[body..body + packet_length];
     if packet.get(..IDENTIFICATION.len()) != Some(IDENTIFICATION) {
-        return Ok(());
+        return VorbisChannels::Unclassified;
     }
     match packet.get(CHANNELS_AT) {
-        Some(&channels) if channels > MAX_CHANNELS => {
-            anyhow::bail!("OGG Vorbis with {channels} channels: the engine plays mono and stereo")
-        }
-        _ => Ok(()),
+        Some(&channels) if channels > MAX_CHANNELS => VorbisChannels::Refused(channels),
+        Some(&channels) if channels > 0 => VorbisChannels::Supported,
+        _ => VorbisChannels::Unclassified,
+    }
+}
+
+/// The error for a stream of `channels` channels.
+fn too_many_channels(channels: impl std::fmt::Display) -> anyhow::Error {
+    anyhow::anyhow!("OGG Vorbis with {channels} channels: the engine plays mono and stereo")
+}
+
+/// The install check: an OGG is accepted only when its first page shows a
+/// mono or stereo Vorbis stream. One that can't be classified is refused
+/// too, since the demuxer would fail it when played: no sound becomes ready
+/// that can't play.
+pub(in crate::audio) fn check_ogg_install(bytes: &[u8]) -> anyhow::Result<()> {
+    match classify_vorbis_channels(bytes) {
+        VorbisChannels::Supported => Ok(()),
+        VorbisChannels::Refused(channels) => Err(too_many_channels(channels)),
+        VorbisChannels::Unclassified => anyhow::bail!(
+            "OGG holds no Ogg Vorbis stream the engine can open (no valid first page with a Vorbis identification header)"
+        ),
     }
 }
 
