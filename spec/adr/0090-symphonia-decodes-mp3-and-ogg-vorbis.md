@@ -1,0 +1,158 @@
+# 0090. `symphonia` decodes MP3 and OGG Vorbis, resident and streamed
+
+- Status: Accepted
+- Date: 2026-11-23
+- Supersedes: [0035](0035-audio-formats-streaming-and-pcm-streams.md) (its decoders only; formats, budget, streaming and PCM streams stand), [0068](0068-atlases-reuse-freed-space-and-free-what-nothing-draws.md) and [0072](0072-truetype-outlines-read-when-drawn.md) (their dependency set only)
+
+## Context
+
+Three decoders served the software audio backend: `puremp3` decoded resident
+MP3 in `engine-core`, `symphonia` streamed MP3, and `lewton` decoded OGG
+Vorbis, resident and streamed, in `engine-audio`. Two of them were wrong or
+fragile, and the slowest targets pay for decoding on every streamed frame:
+
+- `puremp3` gave the wrong samples. Against FFmpeg 7.1 on a 0.4 s 128 kbit/s
+  joint-stereo excerpt it kept the encoder's delay and padding (19,584 frames
+  against 17,640) and, aligned, 6,950 of 35,280 samples were off by more than
+  1, the largest by 5,158; on a 22.05 kHz mono (MPEG-2) excerpt, 13,215 of
+  13,230. Both excerpts are committed with FFmpeg's decode
+  (`examples/assets/audio-formats/`); the test that showed it is
+  `decoder/mp3_reference_tests.rs`.
+- `lewton` failed a file with text after its last page (a short OGG failed to
+  install, a looping stream failed at its first loop), stopped at a damaged
+  page, and errored on a file cut short, where players play on.
+- A panic inside any decoder killed its worker: the resident sound hung and
+  a stream reported a disconnected worker.
+
+Measured on the three ARMv7 devices of
+[`arm-cpus.md`](../references/arm-cpus.md) (Fire TV Stick 2nd gen, Moto E5
+Play, Samsung SM-J260M), with a decode bench built for
+`armv7-linux-androideabi` that alternates each candidate with the engine's own
+path over 4 rounds in one process (not in this repository): streaming a 57 s
+q4 OGG took 3.67 / 3.39 / 3.05 % of one core with `lewton` and 2.00 / 1.27 /
+1.25 % with `symphonia`'s Vorbis (−45.5, −62.5, −59.0 %); loading a 25 s OGG
+931 / 875 / 773 ms against 512 / 342 / 329 ms; loading a 25 s MP3 with
+`puremp3` 2.9 s on the Fire TV Stick, 0.80 s with `symphonia` (−72.5 to
+−73.6 % on every device). Streaming a 128 kbit/s MP3 with `symphonia` took
+3.19 / 2.04 / 1.99 %.
+
+## Decision
+
+- `symphonia` 0.6.0 (`mpa`, `ogg` and `vorbis` features, no others, no
+  `opt-simd`) decodes MP3 and OGG Vorbis on the native, Android and libretro
+  hosts, resident and streamed. `lewton`, `ogg`, `puremp3` and
+  `bitstream-io` leave. The browser still decodes on the web.
+- `engine-core` carries no compressed-audio decoder. It routes: an OGG by its
+  last page's granule position, an MP3 by its first frame's bitrate and then
+  by counting its frames (every Layer III frame is the same number of
+  samples). A resident MP3 becomes `SoundPayload::Encoded` with `audio/mpeg`,
+  holding its Info/Xing/VBRI frame (side info zeroed) and the frames
+  `audio_decode/mp3_frames.rs` kept, back to back, under the damage rules
+  that file states. `engine-audio`'s decode worker decodes it as it decodes
+  resident OGG, so a resident MP3 installs `Pending`.
+- Both decoders are opened directly (`OggReader` with `VorbisDecoder`,
+  `MpaReader` with `MpaDecoder`), not through `symphonia`'s probe, in
+  `engine-audio/src/audio/decoder/{ogg_vorbis,mp3}.rs`, which the resident
+  decode and the streamed passes share. Leading ID3v2 tags are skipped by
+  the engine, so the `id3v2` feature is off.
+- What the engine does with a damaged file, pinned by tests in
+  `stream/codecs/tests/ogg.rs`, `decoder/mp3_tests.rs` and `stream/codecs.rs`:
+  text after the end, a file cut short and a damaged OGG page play every
+  whole frame and end cleanly; a chained OGG plays its first link; an OGG
+  with more than one logical stream is refused (the seek would loop on the
+  other stream's packets); more than 38 undecodable packets in a row fail
+  the sound.
+- Seeking: each decoded buffer is placed at its packet's timestamp plus its
+  trimmed start. An OGG seeks only when its length is known, never into its
+  last page, and decodes from the start for a loop start inside its first
+  audio page, where `symphonia` placed a seeked page 12 frames short.
+- Every decode runs under `catch_decoder_panic`: a panic fails that sound,
+  resident or streamed, and the worker goes on.
+- Dependency set, by crate (as in 0072, with the audio rows changed):
+  - `engine-core`: `anyhow`, `thiserror`, `glam` (public, with its `serde`
+    feature), `thunderdome`, `skrifa` and `ab_glyph_rasterizer`, `hound`,
+    `image` (PNG/JPEG), `serde` (public through `WorkerMessage`), `postcard`
+    (private), `log` (public as `engine::log`), `etagere`. No dependency is
+    native-only any more.
+  - `engine-audio`: `symphonia` (MP3 and OGG Vorbis).
+  - `engine-glow` and every host: as in 0050.
+
+## Consequences
+
+- Correct resident MP3: within 1 of FFmpeg, same length, resident and
+  streamed, on both excerpts and a 57 s file. A short looping MP3 now starts
+  where players start it (after the encoder delay) and is shorter by the
+  padding it no longer keeps.
+- OGG samples change by at most 1 (26 of 66,150 in the 3 s excerpt, 1,435 of
+  5,080,320 in a 57 s file, against `lewton`); every sample of both stays
+  within 1 of FFmpeg. A streamed single-page OGG is now the length its last
+  page states (7,054 frames for the jump sound; `lewton`'s pass kept 818
+  frames of padding). `symphonia`'s Vorbis gives the same samples on the
+  devices as on the desktop (`lewton`: 150 differed).
+- Desktop, release, through the engine's own paths, best of 7, two rounds
+  alternated: streamed 57 s OGG 88–98 ms → 51–56 ms; resident 25 s OGG
+  37.5 → 20.5 ms; resident 25 s MP3 71.5 → 17.4 ms (routing plus decode);
+  streamed MP3 unchanged (43–55 ms, the same decoder). The devices were not
+  run on this branch; the bench figures above are the evidence for them.
+- Size: the stripped ARMv7 bench binary grew by 260,232 bytes with
+  `symphonia`'s Ogg and Vorbis crates, against 64,296 + 13,460 bytes of
+  `lewton` and `ogg` symbols and 26,520 of `puremp3` removed (inferred from
+  symbol sizes). Measured on the libretro example core (`clear-color`,
+  release, x86-64, stripped), which links the whole software backend: 4,088,200
+  bytes before, 3,979,384 after (−108,816), with `lewton`, `ogg`, `puremp3`,
+  `bitstream-io`, `byteorder` and `symphonia`'s ID3v2 reader gone.
+- `opt-simd` stays off: it swaps `symphonia-core`'s FFT for `rustfft`, whose
+  NEON code is AArch64-only; on the ARMv7 devices it bought 1.2 to 2.3 % on
+  a stream, cost up to 5.3 % on a short sound, and added 192,216 bytes.
+- `symphonia` has no limit on what a header makes it allocate. Its Vorbis
+  setup reserves each codebook's code values up front from the declared
+  entry count (up to 2^24 entries, 64 MiB) and a lookup table of entries ×
+  dimensions floats, which a crafted file can make large enough to abort the
+  process on a failed allocation; no guard catches that. A seeded fuzz test
+  (`stream/codecs/tests/fuzz.rs`, 400 damaged copies of each of four
+  fixtures through every path) asserts no allocation over 64 MiB; 5,000
+  copies each asked for at most 32 MiB (OGG) and 144 KiB (MP3), and hit 39
+  panics in `symphonia-format-ogg`'s Vorbis mapping (`lookup1_values`), each
+  a failed sound. Backlog: Bounded Decoder Allocations.
+- Resident MP3 decoding moved from the loader thread to the decode worker,
+  like OGG: it no longer blocks a load, and it waits behind other resident
+  decodes (8 jobs, 16 MiB queued).
+- Layer I and II files still fail to load as resident sounds, as before;
+  the `mpa` feature keeps their decoders, which a stream of them would use.
+
+### Alternatives not chosen
+
+- **`nanomp3` 0.2.0 for MP3** (a safe port of minimp3, `no_std`, usable from
+  `engine-core`). Measured on the devices: streaming the 128 kbit/s MP3 took
+  1.66 % of the Fire TV Stick's core against `symphonia`'s 3.19 % (−47.9 to
+  −52.7 % on every file and device), and loading the 25 s MP3 415 ms against
+  `symphonia`'s 800 ms; +68,752 bytes. Not adopted now, for what review and
+  tests found in it:
+  - an index out of bounds in `l3_reorder`
+    (`nanomp3-core-0.2.0/src/minimp3.rs:877`, "the len is 504 but the index
+    is 504") for an 8 kHz MPEG-2.5 frame with a short block and the mixed
+    flag: reproduced with bit flips seeded into the side info of an FFmpeg
+    8 kHz mono file, 59 panics in the 92 of 20,000 tries that reached such
+    a frame, and every time when the flag was set in every frame;
+  - text after the last frame fails the decode ("the stream's format changed
+    mid-stream") and loses the last frames: measured on both committed
+    excerpts;
+  - the intensity-stereo test reads only the mode-extension bit
+    (`minimp3.rs:324`, `hdr[3] & 0x10`), not the joint-stereo mode: read,
+    the same test as upstream minimp3;
+  - no VBRI header support: read (no VBRI in its sources);
+  - corrupt frames are skipped silently and free-format streams are scanned
+    quadratically: raised in review, not verified.
+  Backlog: `nanomp3` For MP3.
+- **C decoders** (`minimp3`, `minimp3_fixed` and `rmp3`, which bundle
+  minimp3's C, and `vorbis_rs`): a C toolchain for every target, including wasm and the
+  Android NDK builds, and C parsing hostile files.
+- **Keeping `lewton`** with a fix for trailing bytes: still 45–63 % slower on
+  the devices and stopping at a damaged page.
+- **`rusty_mp3` 1.2.2 and `rusty_vorbis` 0.1.5**: `rusty_mp3` was 70–89 %
+  slower than `symphonia` on ARMv7 and keeps the encoder delay; `rusty_vorbis`
+  was slower than `symphonia`'s Vorbis on every device and needs the `ogg`
+  demuxer; both are weeks old.
+- **Not run**: `mp3dec` 0.1.0, `oxideav-mp3`/`-vorbis` (0.0.x/0.1.x),
+  `rustb-vorbis` 0.2.0 (needs a newer Rust than the workspace's), and crates
+  days or weeks old with few users.

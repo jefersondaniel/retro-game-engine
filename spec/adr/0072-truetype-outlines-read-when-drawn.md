@@ -1,6 +1,6 @@
 # 0072. TrueType outlines read when a glyph is drawn
 
-- Status: Accepted
+- Status: Superseded by [0090](0090-symphonia-decodes-mp3-and-ogg-vorbis.md) (dependency set only; the font decisions stand)
 - Date: 2026-11-11
 
 ## Context

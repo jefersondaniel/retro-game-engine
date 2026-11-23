@@ -214,6 +214,22 @@ these come next.
   - effects on groups (a mix bus beyond a volume multiplier).
 - Notes: Stay within the direct-call model. There is no event queue. An AudioWorklet stream on the web would make browser streamed loop seams sample-exact (media elements follow a loop region once per frame, ADR 0034) and remove the 0.15 s scheduling lookahead of web PCM streams (ADR 0035).
 
+### Bounded Decoder Allocations
+
+- Status: Open
+- Source: [ADR 0090](adr/0090-symphonia-decodes-mp3-and-ogg-vorbis.md)
+- Deferred because: `symphonia` 0.6 has no allocation limit, and its Vorbis setup reserves codebook tables from the counts a header declares (up to 64 MiB of code values, and entries × dimensions floats for a lookup table), so a crafted OGG can abort the process on a failed allocation; the fuzz test bounds what damaged copies of real files ask for, not what a crafted file can.
+- Revisit when: a game loads OGG files it does not ship (user content, downloads), or `symphonia` offers a limit.
+- Notes: The engine could read the setup header's codebook counts before opening the decoder and refuse a file whose tables exceed a budget; `stream/codecs/tests/fuzz.rs` is the place to pin it.
+
+### `nanomp3` For MP3
+
+- Status: Open
+- Source: [ADR 0090](adr/0090-symphonia-decodes-mp3-and-ogg-vorbis.md)
+- Deferred because: `nanomp3` 0.2.0 halves streamed MP3 decoding on the ARMv7 devices (1.66 % of the Fire TV Stick's core against `symphonia`'s 3.19 % for a 128 kbit/s stream; a 25 s load in 415 against 800 ms), but panics in `l3_reorder` on an 8 kHz MPEG-2.5 frame with a mixed short block (reproduced), fails a file with text after its last frame (measured), and has unreviewed gaps (intensity-stereo test, no VBRI, silent skips of corrupt frames).
+- Revisit when: a `nanomp3` release fixes the `l3_reorder` bound and ends cleanly on trailing bytes, or streamed MP3 decoding shows up as a cost on a device.
+- Notes: Rerun the engine's MP3 tests (`decoder/mp3_reference_tests.rs`, `decoder/mp3_tests.rs`, the streamed MP3 tests in `stream/codecs.rs`) and the fuzz test against it, then measure streamed and resident decoding on the three ARMv7 devices, alternated with `symphonia` in one process.
+
 ### Browser Audio Automation Coverage
 
 - Status: Open

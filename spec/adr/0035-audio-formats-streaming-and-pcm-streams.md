@@ -1,6 +1,6 @@
 # 0035. Audio formats, resident budget, streaming, and game-fed PCM streams
 
-- Status: Accepted
+- Status: Superseded by [0090](0090-symphonia-decodes-mp3-and-ogg-vorbis.md) (the decoders only; formats, budget, streaming and PCM streams stand)
 - Date: 2026-10-31
 - Supersedes: [0015](0015-audio-formats-and-budgets.md)
 
