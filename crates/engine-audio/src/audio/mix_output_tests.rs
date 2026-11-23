@@ -222,3 +222,38 @@ fn every_mix_path_runs_without_allocating() -> anyhow::Result<()> {
     }
     Ok(())
 }
+
+/// With nothing audible `fill` takes its shortcut: silence over whatever the
+/// buffer held, no events, and paused voices keep their place.
+#[test]
+fn fills_with_every_voice_paused_write_silence_and_keep_voices() -> anyhow::Result<()> {
+    let mut backend = SoftwareAudioBackend::new(AudioConfig {
+        sample_rate: 4,
+        channels: 2,
+    })?;
+    let mut output = [123_i16; 6];
+    backend.fill(&mut output);
+    assert_eq!(output, [0; 6]);
+
+    let BackendInstall::Ready(sound) = backend.install_sound(
+        1,
+        &SoundPayload::Pcm(DecodedPcm::new(4, 1, vec![10, 20, 30, 40])?),
+    )?
+    else {
+        panic!("PCM should install immediately");
+    };
+    let BackendPlay::Started(playback) = backend.play(sound, &PlayParams::default())? else {
+        panic!("the voice should start");
+    };
+    backend.fill(&mut output[..2]);
+    assert_eq!(output[..2], [10, 10]);
+    backend.pause(playback)?;
+    output.fill(-5);
+    backend.fill(&mut output);
+    assert_eq!(output, [0; 6]);
+    assert!(backend.poll_playback_events().is_empty());
+    backend.resume(playback, &PlayParams::default())?;
+    backend.fill(&mut output);
+    assert_eq!(output, [20, 20, 30, 30, 40, 40]);
+    Ok(())
+}

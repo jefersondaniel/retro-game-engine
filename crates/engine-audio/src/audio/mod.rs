@@ -384,11 +384,17 @@ impl AudioBackend for SoftwareAudioBackend {
     }
 
     fn fill(&mut self, buffer: &mut [i16]) {
-        buffer.fill(0);
         let channels = self.mix_format.channels as usize;
-        if channels == 0 {
+        // With every voice paused (or none), the mix below would zero the
+        // scratch, skip every voice, and clamp zeros: silence, and no voice
+        // removed or reported. Only a voice that is not paused can finish or
+        // lose its sound.
+        if channels == 0 || self.playbacks.values().all(SoftwarePlayback::paused) {
+            buffer.fill(0);
             return;
         }
+
+        // Each chunk of `buffer` is written whole by the clamp at its end.
 
         for chunk in buffer.chunks_mut(self.mix_scratch.len()) {
             let scratch = &mut self.mix_scratch[..chunk.len()];
