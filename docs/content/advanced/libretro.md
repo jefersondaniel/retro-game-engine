@@ -136,8 +136,28 @@ CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER=aarch64-linux-gnu-gcc \
 ```
 
 The core is then in `target/aarch64-unknown-linux-gnu/release/`. Older
-32-bit devices use `armv7-unknown-linux-gnueabihf` with a matching
-`arm-linux-gnueabihf-gcc` linker. (`cargo check` with the same `--target`
+32-bit devices use `thumbv7neon-unknown-linux-gnueabihf` with a matching
+`arm-linux-gnueabihf-gcc` linker:
+
+```sh
+rustup target add thumbv7neon-unknown-linux-gnueabihf
+CARGO_TARGET_THUMBV7NEON_UNKNOWN_LINUX_GNUEABIHF_LINKER=arm-linux-gnueabihf-gcc \
+  cargo build -p my-game --release --features libretro --lib \
+  --target thumbv7neon-unknown-linux-gnueabihf
+```
+
+That target assumes NEON, the ARM vector instructions, and the 32 double
+registers that come with them. Arm lets chip makers leave NEON out of most
+32-bit cores, but nearly all chips in handhelds and boards include it. A few
+older ARMv7 chips do not, such as Nvidia's Tegra 2 and Marvell's Dove and
+Armada 370, and they have only 16 double registers. The NEON-free
+`armv7-unknown-linux-gnueabihf` target is not known to reach them either:
+both the code Rust builds for it and the standard library rustup installs
+for it use 32 double registers. No other way to build for those chips has
+been tried. The NEON target also compiles to Thumb-2 where
+`armv7-unknown-linux-gnueabihf` compiles to ARM mode; what that changes for
+speed has not been measured. The first Raspberry Pi and the Pi Zero are not ARMv7 at all but ARMv6, and need
+`arm-unknown-linux-gnueabihf`. (`cargo check` with the same `--target`
 checks the code without needing the linker.) These targets are Linux
 handhelds; Android builds of RetroArch need an Android target instead.
 

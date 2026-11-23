@@ -10,7 +10,8 @@
 #
 # Needs the Android SDK (platform jar, build-tools aapt2/zipalign/apksigner),
 # an NDK (see scripts/android/cargo.sh), `rustup target add <target>`, a JDK
-# runtime for apksigner/keytool, and `zip`.
+# runtime for apksigner/keytool, and `zip`. The library is taken from
+# CARGO_TARGET_DIR when it is set, otherwise from the workspace's target/.
 set -euo pipefail
 
 usage() {
@@ -21,8 +22,11 @@ Usage: scripts/android/build_apk.sh -p CRATE [options]
   --assets DIR            workspace-relative asset directory to bundle (repeatable)
   --no-compress EXT       store assets ending in EXT uncompressed (repeatable), so
                           ranged reads of them seek directly (ADR 0048)
-  --target TRIPLE         Rust target (repeatable; default armv7-linux-androideabi)
-                          supported: armv7-linux-androideabi, aarch64-linux-android
+  --target TRIPLE         Rust target (repeatable; default thumbv7neon-linux-androideabi)
+                          supported: thumbv7neon-linux-androideabi (32-bit, NEON),
+                          aarch64-linux-android (64-bit), and
+                          armv7-linux-androideabi (32-bit without NEON, ADR 0089);
+                          both 32-bit triples go to lib/armeabi-v7a, so pass one
   --release               build with the release profile
   --app-id ID             Android application id (default dev.retrogameengine.<crate>)
   --label TEXT            launcher label (default: the crate name)
@@ -68,7 +72,7 @@ if [[ -z "$package" ]]; then
   exit 2
 fi
 if [[ ${#targets[@]} -eq 0 ]]; then
-  targets=("armv7-linux-androideabi")
+  targets=("thumbv7neon-linux-androideabi")
 fi
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -98,16 +102,34 @@ staging="target/android/${package}"
 rm -rf "$staging"
 mkdir -p "$staging/lib" "$staging/assets"
 
-for target in "${targets[@]}"; do
-  case "$target" in
-    armv7-linux-androideabi) abi="armeabi-v7a" ;;
-    aarch64-linux-android) abi="arm64-v8a" ;;
-    *) echo "unsupported Android target: $target" >&2; exit 2 ;;
+# The ABI directory names the instruction set Android installs from, not the
+# Rust triple: both 32-bit triples build `armeabi-v7a` code (ADR 0089).
+abi_of() {
+  case "$1" in
+    thumbv7neon-linux-androideabi|armv7-linux-androideabi) echo "armeabi-v7a" ;;
+    aarch64-linux-android) echo "arm64-v8a" ;;
+    *) echo "unsupported Android target: $1" >&2; return 2 ;;
   esac
+}
+abis=()
+for target in "${targets[@]}"; do
+  abi="$(abi_of "$target")" || exit 2
+  for seen in ${abis[@]+"${abis[@]}"}; do
+    if [[ "$seen" == "$abi" ]]; then
+      echo "two targets for lib/$abi: pass one 32-bit triple" >&2
+      exit 2
+    fi
+  done
+  abis+=("$abi")
+done
+
+cargo_target_dir="${CARGO_TARGET_DIR:-target}"
+for target in "${targets[@]}"; do
+  abi="$(abi_of "$target")"
   "$repo_root/scripts/android/cargo.sh" build --target "$target" -p "$package" \
     --features native --lib ${cargo_profile_args[@]+"${cargo_profile_args[@]}"}
   mkdir -p "$staging/lib/$abi"
-  cp "target/$target/$profile/lib${lib_name}.so" "$staging/lib/$abi/"
+  cp "$cargo_target_dir/$target/$profile/lib${lib_name}.so" "$staging/lib/$abi/"
 done
 
 for dir in ${assets[@]+"${assets[@]}"}; do
