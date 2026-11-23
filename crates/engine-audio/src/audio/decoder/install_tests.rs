@@ -9,9 +9,17 @@ use engine_core::host::RuntimeBuilder;
 use engine_core::{Audio, AudioConfig, ResourceStatus, Sound, SoundPayload};
 
 use super::mp3_tests::{undecodable_mp3, valid_mp3_with_frame_count};
+use super::ogg_vorbis::page_checksum;
 use super::{MAX_PENDING_DECODE_BYTES, MAX_PENDING_DECODE_JOBS};
 use crate::SoftwareAudioBackend;
 
+const EXCERPT_OGG: &[u8] =
+    include_bytes!("../../../../../examples/assets/audio-formats/komiku-adventure-excerpt.ogg");
+const LONG_OGG: &[u8] = include_bytes!(
+    "../../../../../examples/assets/audio-formats/komiku-adventure-31s-8000-mono.ogg"
+);
+const COIN_OGG: &[u8] =
+    include_bytes!("../../../../../examples/assets/kenney-new-platformer-pack/sounds/sfx_coin.ogg");
 const JUMP_OGG: &[u8] =
     include_bytes!("../../../../../examples/assets/kenney-new-platformer-pack/sounds/sfx_jump.ogg");
 /// How long the decodes of a batch may take on a slow test machine.
@@ -145,4 +153,72 @@ fn a_resident_mp3_of_which_no_packet_decodes_fails() {
     assert_eq!(audio.sound_status(sound).unwrap(), ResourceStatus::Failed);
     let error = audio.sound_error(sound).unwrap().unwrap_or_default();
     assert!(error.contains("decoded no audio"), "{error}");
+}
+
+/// `bytes` with every page's serial number set to `serial`, checksums
+/// recomputed: a copy that can follow the original as a chained link.
+fn with_serial(bytes: &[u8], serial: u32) -> Vec<u8> {
+    let mut bytes = bytes.to_vec();
+    let mut at = 0;
+    while at + 27 <= bytes.len() {
+        let segments = usize::from(bytes[at + 26]);
+        let body: usize = bytes[at + 27..at + 27 + segments]
+            .iter()
+            .map(|size| usize::from(*size))
+            .sum();
+        let length = 27 + segments + body;
+        bytes[at + 14..at + 18].copy_from_slice(&serial.to_le_bytes());
+        let checksum = page_checksum(&bytes[at..at + length]);
+        bytes[at + 22..at + 26].copy_from_slice(&checksum.to_le_bytes());
+        at += length;
+    }
+    bytes
+}
+
+/// Loads `bytes` as the built-in loader does and installs the sound through
+/// the facade and the software backend; returns whether it streams.
+fn load_and_install(name: &str, bytes: Vec<u8>) -> bool {
+    let sound_data = engine_core::decode_sound_data(name, bytes)
+        .unwrap_or_else(|error| panic!("{name} should route: {error:#}"));
+    let streams = matches!(sound_data.payload, SoundPayload::Streamed { .. });
+    let mut audio = audio();
+    let sound = audio.create_sound(sound_data.payload).unwrap();
+    prepare_until_ready(&mut audio, &[sound], name);
+    streams
+}
+
+#[test]
+fn an_ogg_the_loader_cannot_show_fits_streams() {
+    // Eleven 3 s links of one format, 33 s in all: over the 30 s budget.
+    let mut chain = Vec::new();
+    for link in 0..11 {
+        chain.extend(with_serial(EXCERPT_OGG, 0x5eed_0000 + link));
+    }
+    assert!(
+        load_and_install("long-chain.ogg", chain),
+        "the 33 s chain streams"
+    );
+    // 31 s in one link, then 70 KiB of text: no last page near the end.
+    let mut texted = LONG_OGG.to_vec();
+    texted.extend(
+        b"<b>Warning</b>: text appended by a download<br />\n"
+            .iter()
+            .cycle()
+            .take(70 * 1024),
+    );
+    assert!(
+        load_and_install("long-texted.ogg", texted),
+        "the texted 31 s file streams"
+    );
+    assert!(
+        load_and_install("long.ogg", LONG_OGG.to_vec()),
+        "the 31 s file streams"
+    );
+}
+
+#[test]
+fn a_short_chained_ogg_stays_resident() {
+    let mut chain = JUMP_OGG.to_vec();
+    chain.extend_from_slice(COIN_OGG);
+    assert!(!load_and_install("short-chain.ogg", chain));
 }
