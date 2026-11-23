@@ -11,12 +11,14 @@ desktop. Only the packaging differs.
 ## Requirements
 
 - Android 5.1 (API 22) or newer. Audio output uses OpenSL ES.
-- 32-bit (`armeabi-v7a`) or 64-bit (`arm64-v8a`) ARM.
+- 32-bit (`armeabi-v7a`) ARM with NEON, or 64-bit (`arm64-v8a`) ARM. Every
+  Android device that shipped with Android 5.0 or later has NEON, so the
+  32-bit build assumes it.
 - On the build machine: the Android SDK (a platform jar and build-tools), an
   NDK, a Java runtime for `apksigner`, `zip`, and the Rust targets:
 
 ```bash
-rustup target add armv7-linux-androideabi aarch64-linux-android
+rustup target add thumbv7neon-linux-androideabi aarch64-linux-android
 ```
 
 `scripts/android/cargo.sh` finds the NDK through `ANDROID_NDK_HOME`, or the
@@ -42,11 +44,22 @@ Useful options:
 
 | Option | Default |
 |---|---|
-| `--target aarch64-linux-android` (repeatable) | `armv7-linux-androideabi` |
+| `--target aarch64-linux-android` (repeatable) | `thumbv7neon-linux-androideabi` |
 | `--orientation portrait` | `sensorLandscape` |
 | `--app-id com.example.mygame` | `dev.retrogameengine.<crate>` |
 | `--release` | debug profile |
 | `--no-compress pak` (repeatable) | The build tools choose: most files are compressed |
+
+Pass `--target` twice, with `thumbv7neon-linux-androideabi` and
+`aarch64-linux-android`, for an APK that holds both 32-bit and 64-bit code.
+For a 32-bit build that does not assume NEON, ask for
+`--target armv7-linux-androideabi` (after
+`rustup target add armv7-linux-androideabi`). Both 32-bit targets go into the
+APK's `lib/armeabi-v7a/` folder, so an APK holds one or the other. The
+NEON-free build is there to measure what NEON changes: loops the compiler
+would have turned into NEON code stay scalar. It does not reach the rare old
+chips without NEON, because the Rust compiler and its standard library still
+use 32 double registers with it, and those chips have 16.
 
 Packaging compresses most assets, which keeps the APK small and is what you
 want for files you load whole. A file you read in small parts with

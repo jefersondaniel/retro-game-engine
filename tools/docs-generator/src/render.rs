@@ -414,7 +414,7 @@ Package an Android-capable example as a debug-signed APK, then install and
 start it on a device connected with USB debugging:
 
 ```bash
-rustup target add armv7-linux-androideabi aarch64-linux-android
+rustup target add thumbv7neon-linux-androideabi aarch64-linux-android
 scripts/android/build_apk.sh -p clear-color --assets examples/assets --run
 adb logcat -s engine
 ```

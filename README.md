@@ -38,7 +38,7 @@ Android apps reuse the native host. Package an example as a debug-signed APK
 and run it on a phone connected with USB debugging:
 
 ```bash
-rustup target add armv7-linux-androideabi aarch64-linux-android
+rustup target add thumbv7neon-linux-androideabi aarch64-linux-android
 scripts/android/build_apk.sh -p bouncing-sprite --assets examples/assets --run
 adb logcat -s engine
 ```
