@@ -305,12 +305,13 @@ fn an_exact_fit_plays_at_once_and_a_fractional_end_waits_for_its_neighbour() {
     transport.chunk(SOURCE_RATE, 2, audible(1, 735));
     assert_eq!(mix(&mut playback, FILL_FRAMES), (false, FILL_FRAMES));
 
-    // Pitch 2 at equal rates: the last of 800 frames is at 1,598 exactly.
+    // Pitch 2 at equal rates: the last of 800 frames reads 1,598 exactly
+    // but the fill advances to 1,600, so 1,599 frames wait and 1,600 play.
     let (mut playback, transport) = synthetic(PlayParams::default().pitch(2.0));
     transport.chunk(FORMAT.sample_rate, 2, audible(1_152, 0));
-    transport.chunk(FORMAT.sample_rate, 2, audible(446, 1_152));
+    transport.chunk(FORMAT.sample_rate, 2, audible(447, 1_152));
     assert_eq!(mix(&mut playback, FILL_FRAMES), (false, 0));
-    transport.chunk(FORMAT.sample_rate, 2, audible(1, 1_598));
+    transport.chunk(FORMAT.sample_rate, 2, audible(1, 1_599));
     assert_eq!(mix(&mut playback, FILL_FRAMES).1, FILL_FRAMES);
 }
 
@@ -364,8 +365,8 @@ fn first_audible_fill_of_short_passes(frames_per_pass: usize) -> Option<usize> {
 fn a_loop_of_a_few_frames_sounds_within_a_few_fills() {
     // A fill drains at most four messages: one-frame passes never fill the
     // ring with a fill's worth (800 frames: 200 fills), so the voice must
-    // begin once its first pass is queued. The worker starts on its own
-    // thread; three fills (about 6 ms of sleeps) leave it ample time.
+    // stop waiting for one after a couple of fills. The worker starts on
+    // its own thread; a fill (about 2 ms of sleep) leaves it ample time.
     const MOST_FILLS_BEFORE_THE_FIRST_SOUND: usize = 3;
     for frames_per_pass in [1, 16] {
         let first = first_audible_fill_of_short_passes(frames_per_pass);
@@ -374,21 +375,6 @@ fn a_loop_of_a_few_frames_sounds_within_a_few_fills() {
             "{frames_per_pass}-frame passes first sounded on fill {first:?}"
         );
     }
-}
-
-#[test]
-fn a_looping_streams_first_pass_begins_it_once_queued() {
-    let (mut playback, transport) = synthetic(PlayParams::default().looped());
-    transport.chunk(FORMAT.sample_rate, 2, audible(1, 0));
-    assert_eq!(mix(&mut playback, FILL_FRAMES), (false, 0));
-    transport.first_pass_ended();
-    transport.chunk(FORMAT.sample_rate, 2, audible(1, 1));
-    let (finished, audible_frames) = mix(&mut playback, FILL_FRAMES);
-    assert!(!finished);
-    // Both frames play and the rest of the buffer is silent: passes this
-    // short arrive at four messages a mix, a throughput this rule does not
-    // change.
-    assert_eq!(audible_frames, 2);
 }
 
 #[test]
@@ -551,7 +537,9 @@ fn a_start_at_pitch_two_leaves_the_next_fill_on_the_right_frame() {
 /// found by mixing: the fewest queued frames for which the fill is the one
 /// a ring with far more frames gives (same samples, same frames consumed,
 /// same position after it). Source frames alternate between two levels,
-/// so a blend toward a missing neighbour shows.
+/// so a blend toward a missing neighbour shows. (A blend whose fraction is
+/// too small to move a sample would not show; the rule counts its
+/// neighbour as read, and none of these cases has one.)
 struct Case {
     source_rate: u32,
     pitch: f32,

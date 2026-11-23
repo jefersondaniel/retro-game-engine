@@ -42,16 +42,7 @@ pub(in crate::audio) enum StreamCodec {
 
 pub(super) enum StreamMessage {
     Chunk(StreamChunk),
-    End {
-        generation: u64,
-    },
-    /// The first pass of a looping stream has sent all of its PCM, and the
-    /// worker goes on to the next pass (a looping stream sends no `End`).
-    /// Sent once, so that a voice whose passes are shorter than a buffer
-    /// can begin to sound (`StreamedPlayback::holds_start`).
-    FirstPassEnded {
-        generation: u64,
-    },
+    End { generation: u64 },
     Error(String),
     Disconnected,
 }
@@ -284,7 +275,6 @@ fn run_stream_worker(
         };
         let generation = pass.generation;
         let outcome = driver(&pass);
-        let first_pass = !from_loop_start;
         // Every pass after the first replays the loop.
         from_loop_start = true;
         match outcome {
@@ -299,13 +289,6 @@ fn run_stream_worker(
                     return;
                 }
                 if control.looping.load(Ordering::Acquire) {
-                    if first_pass
-                        && messages
-                            .send(StreamMessage::FirstPassEnded { generation })
-                            .is_err()
-                    {
-                        return;
-                    }
                     continue;
                 }
                 if messages.send(StreamMessage::End { generation }).is_err() {
@@ -560,14 +543,6 @@ impl SyntheticStreamTransport {
     pub(super) fn end(&self) {
         self.messages
             .send(StreamMessage::End {
-                generation: self.control.generation.load(Ordering::Acquire),
-            })
-            .expect("synthetic stream playback should be connected");
-    }
-
-    pub(super) fn first_pass_ended(&self) {
-        self.messages
-            .send(StreamMessage::FirstPassEnded {
                 generation: self.control.generation.load(Ordering::Acquire),
             })
             .expect("synthetic stream playback should be connected");
