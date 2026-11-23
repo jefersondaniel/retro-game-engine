@@ -23,8 +23,23 @@ float mixer on three ARMv7 devices, the target alone moved the mixer by
 separate change) takes 8.5 instructions per output frame with NEON against
 24 without, for a mono voice into a stereo bus.
 
-TODO(measurements): the integer mixer's device numbers, both targets
-alternated in one sitting on each of the three devices, rounds stated.
+Measured with that integer mixer (pull request #99) on a Cortex-A7 TV
+stick and two Cortex-A53 phones, both targets alternated in one sitting,
+three rounds, 16 voices, µs per buffer of one sixtieth of a second,
+`armv7` → `thumbv7neon`:
+
+| | Cortex-A7 | Cortex-A53 |
+|---|---|---|
+| mono voices at the mix rate | 119 → 99 | 66 → 53 |
+| mono voices at a quarter of the mix rate | 417 → 325 | 242 → 125 |
+| mono voices at another ratio (22,050 Hz into 48 kHz) | 1,013 → 938 | 639 → 512 |
+| stereo voices at another ratio | 1,257 → 1,222 | 804 → 708 |
+| one streamed voice at the mix rate, per fill | 52 → 43 | 57 → 40 |
+
+Every build gave the same samples. The second phone is within 3% of the
+first. An example built for the new target loaded and drew on one of the
+phones; on the other two devices it was installed and started without a
+crash while their screens were off.
 
 ## Decision
 
