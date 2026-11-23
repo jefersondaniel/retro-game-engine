@@ -22,7 +22,8 @@ use std::sync::Arc;
 
 use engine_core::{BackendSoundId, PlayParams};
 
-use super::mixer::{lerp_sample, mix_sample, remix_sample, stereo_gains, MixFormat};
+use super::mix_arithmetic::{interpolate, VoiceGains};
+use super::mixer::{remix_sample, MixFormat};
 use super::pcm_ring::PcmRing;
 use crate::diagnostics::StreamDiagnosticsRecorder;
 pub(super) use worker::StreamCodec;
@@ -192,7 +193,7 @@ impl StreamedPlayback {
         if source_step == 0.0 {
             return false;
         }
-        let (left_gain, right_gain) = stereo_gains(self.params);
+        let gains = VoiceGains::new(self.params, output_channels);
 
         for frame in output.chunks_mut(output_channels) {
             if self.available_frames() == 0 {
@@ -205,7 +206,8 @@ impl StreamedPlayback {
                 }
             }
 
-            let source_frame = self.position_frames.floor() as usize;
+            // Equal to `floor() as usize` for every f64 (see the resident mixer).
+            let source_frame = self.position_frames as usize;
             if source_frame >= self.available_frames() {
                 break;
             }
@@ -241,21 +243,12 @@ impl StreamedPlayback {
                         output_channels,
                     )
                 };
-                let sample = lerp_sample(remix(&current), remix(&next), fraction);
-                let gain = if output_channels == 1 {
-                    self.params.volume
-                } else if channel == 0 {
-                    left_gain
-                } else if channel == 1 {
-                    right_gain
-                } else {
-                    self.params.volume
-                };
-                *sample_out = mix_sample(*sample_out, sample, gain);
+                let sample = interpolate(remix(&current), remix(&next), fraction);
+                *sample_out = sample_out.saturating_add(gains.apply(channel, sample));
             }
 
             self.position_frames += source_step;
-            let consumed_frames = self.position_frames.floor() as usize;
+            let consumed_frames = self.position_frames as usize;
             if consumed_frames > 0 {
                 let consumed_samples = consumed_frames
                     .saturating_mul(source_channels as usize)

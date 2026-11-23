@@ -8,7 +8,8 @@
 
 use engine_core::{BackendSoundId, PcmStreamConfig, PlayParams};
 
-use super::mixer::{lerp_sample, mix_sample, remix_sample, stereo_gains, MixFormat};
+use super::mix_arithmetic::{interpolate, VoiceGains};
+use super::mixer::{remix_sample, MixFormat};
 use super::pcm_ring::PcmRing;
 
 #[cfg(test)]
@@ -91,7 +92,7 @@ impl PcmStreamPlayback {
         if source_step == 0.0 || output_channels == 0 {
             return false;
         }
-        let (left_gain, right_gain) = stereo_gains(self.params);
+        let gains = VoiceGains::new(self.params, output_channels);
 
         for frame in output.chunks_mut(output_channels) {
             let available = sound.available_frames();
@@ -113,21 +114,13 @@ impl PcmStreamPlayback {
                         output_channels,
                     )
                 };
-                let sample = lerp_sample(remix(&current), remix(&next), fraction);
-                let gain = if output_channels == 1 {
-                    self.params.volume
-                } else if channel == 0 {
-                    left_gain
-                } else if channel == 1 {
-                    right_gain
-                } else {
-                    self.params.volume
-                };
-                *sample_out = mix_sample(*sample_out, sample, gain);
+                let sample = interpolate(remix(&current), remix(&next), fraction);
+                *sample_out = sample_out.saturating_add(gains.apply(channel, sample));
             }
 
             self.position_frames += source_step;
-            let consumed = (self.position_frames.floor() as usize).min(available);
+            // Equal to `floor() as usize` for every f64 (see the resident mixer).
+            let consumed = (self.position_frames as usize).min(available);
             sound.ring.consume(consumed * source_channels);
             self.position_frames -= consumed as f64;
             if consumed == available {

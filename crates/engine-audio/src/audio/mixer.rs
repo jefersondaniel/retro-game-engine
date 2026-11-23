@@ -11,6 +11,10 @@
 
 use engine_core::{BackendSoundId, DecodedPcm, LoopRegion, PlayParams};
 
+use super::mix_arithmetic::{interpolate, VoiceGains};
+#[cfg(test)]
+use reference::mix_sample;
+
 #[cfg(test)]
 mod differential_tests;
 #[cfg(test)]
@@ -83,7 +87,7 @@ impl Playback {
         if source_step == 0.0 {
             return false;
         }
-        let (left_gain, right_gain) = stereo_gains(self.params);
+        let gains = VoiceGains::new(self.params, output_channels);
         let mut finished = false;
 
         for frame in output.chunks_mut(output_channels) {
@@ -91,14 +95,17 @@ impl Playback {
                 finished = true;
                 break;
             }
-            let source_frame = self.position_frames.floor() as usize;
+            // `as usize` truncates toward zero and saturates negatives to 0,
+            // so it equals `floor() as usize` for every f64, without the call
+            // `floor` is on 32-bit ARM.
+            let source_frame = self.position_frames as usize;
             if source_frame >= sound.frames {
                 if self.advance_past_end(sound.frames) {
                     finished = true;
                     break;
                 }
             }
-            let source_frame = self.position_frames.floor() as usize;
+            let source_frame = self.position_frames as usize;
             if source_frame >= sound.frames {
                 finished = true;
                 break;
@@ -116,17 +123,8 @@ impl Playback {
                         output_channels,
                     )
                 };
-                let sample = lerp_sample(remix(source_frame), remix(next_frame), fraction);
-                let gain = if output_channels == 1 {
-                    self.params.volume
-                } else if channel == 0 {
-                    left_gain
-                } else if channel == 1 {
-                    right_gain
-                } else {
-                    self.params.volume
-                };
-                *sample_out = mix_sample(*sample_out, sample, gain);
+                let sample = interpolate(remix(source_frame), remix(next_frame), fraction);
+                *sample_out = sample_out.saturating_add(gains.apply(channel, sample));
             }
 
             self.position_frames += source_step;
@@ -217,19 +215,6 @@ pub(super) fn remix_sample(
 
     let source_channel = output_channel.min(source_channels - 1);
     samples[frame_start + source_channel]
-}
-
-/// Blend `from` toward `to` by `fraction` in `0.0..1.0`; 0 returns `from`
-/// exactly.
-pub(super) fn lerp_sample(from: i16, to: i16, fraction: f32) -> i16 {
-    if fraction == 0.0 {
-        return from;
-    }
-    (from as f32 + (to as f32 - from as f32) * fraction).round() as i16
-}
-
-pub(super) fn mix_sample(current: i64, incoming: i16, gain: f32) -> i64 {
-    current.saturating_add((incoming as f64 * gain as f64).round() as i64)
 }
 
 pub(super) fn output_sample(sample: i64) -> i16 {

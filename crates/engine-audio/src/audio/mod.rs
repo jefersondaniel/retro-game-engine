@@ -14,6 +14,7 @@ use engine_core::{
 };
 
 mod decoder;
+mod mix_arithmetic;
 #[cfg(test)]
 mod mix_test_support;
 mod mixer;
