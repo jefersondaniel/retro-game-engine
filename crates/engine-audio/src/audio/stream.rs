@@ -286,6 +286,9 @@ impl StreamedPlayback {
         // resident mixer).
         let source_frame = self.position_frames as usize;
         if source_frame >= self.available_frames() {
+            // A step passed beyond what is queued: these frames are passed
+            // too, and the rest are passed as they arrive.
+            self.skip_queued_frames(self.available_frames());
             return BoundaryFrame::Stopped;
         }
         // Interpolate toward the next decoded frame; hold the last one
@@ -315,15 +318,21 @@ impl StreamedPlayback {
         );
 
         self.position_frames += source_step;
-        let consumed_frames = self.position_frames as usize;
-        if consumed_frames > 0 {
-            let consumed_samples = consumed_frames
-                .saturating_mul(channels)
-                .min(self.source_samples.len());
-            self.source_samples.consume(consumed_samples);
-            self.position_frames -= consumed_frames as f64;
-        }
+        let passed_frames = (self.position_frames as usize).min(self.available_frames());
+        self.skip_queued_frames(passed_frames);
         BoundaryFrame::Mixed
+    }
+
+    /// Consumes `frames` queued frames that the position has passed. Only
+    /// queued frames are consumed: a step past the end of the ring leaves
+    /// the frames it passed beyond it in the position, so that the voice
+    /// resumes on the frame it would have reached once more arrive.
+    fn skip_queued_frames(&mut self, frames: usize) {
+        if frames > 0 {
+            let channels = self.source_channels.unwrap_or(1) as usize;
+            self.source_samples.consume(frames * channels);
+            self.position_frames -= frames as f64;
+        }
     }
 
     /// Whether the voice stays silent for this buffer of `output_frames`
@@ -349,8 +358,13 @@ impl StreamedPlayback {
     /// voice. The wait drains messages as a mix does and consumes nothing.
     ///
     /// What it guarantees: the first buffer the voice sounds in is whole,
-    /// unless one of the three releases above let it start short. What it
-    /// does not: once begun, the voice never waits again, so a decoder that
+    /// unless one of the three releases above let it start short: a decoder
+    /// that has delivered less than a buffer's worth by the third buffer
+    /// with PCM still starts short (at 44.1 kHz, four 32-frame chunks a
+    /// buffer leave 382 of 800 frames silent). Wherever a buffer stops, the
+    /// position keeps the frames its last step passed beyond the ring.
+    ///
+    /// What it does not: once begun, the voice never waits again, so a decoder that
     /// falls behind later still leaves the end of a buffer silent, as
     /// before (the hand-off model over the measured chunk sequences, with
     /// the decoder ahead, gives no such buffer after this rule). A withheld
@@ -383,9 +397,9 @@ impl StreamedPlayback {
 
     /// The fewest queued frames with which a buffer of `output_frames`
     /// frames from the current position is what the mixer gives with
-    /// plenty queued: every frame it reads, the neighbour each blend moves
-    /// toward, and every frame it advances past (so that no advance is cut
-    /// short at the end of the ring).
+    /// plenty queued: every frame it reads and the neighbour each blend
+    /// moves toward. The frames its last step passes need not be queued:
+    /// the position keeps those beyond the ring (`skip_queued_frames`).
     ///
     /// The positions are the mixer's own, reached by the same additions in
     /// the same order (`StreamedRun::run` and `mix_boundary_frame`: add the
@@ -409,7 +423,7 @@ impl StreamedPlayback {
                 position -= advanced as f64;
             }
         }
-        needed.max(consumed)
+        needed
     }
 
     pub(super) fn begin_retire(mut self) -> Option<(usize, RetiredStreamWorker)> {
@@ -566,9 +580,9 @@ enum BoundaryFrame {
 /// Within a run the ring is not empty, so the reference drained no messages;
 /// the frame and the next one are both queued, so it interpolated between
 /// them. The run keeps the reference's per-frame bookkeeping in local
-/// variables (`base` counts the frames consumed, clamped to what is queued as
-/// the reference's consume clamped) and consumes the ring once at the end,
-/// which leaves it as the per-frame consumes did.
+/// variables (`base` counts the frames consumed, no more than are queued,
+/// as the reference consumed) and consumes the ring once at the end, which
+/// leaves it as the per-frame consumes did.
 struct StreamedRun<'a> {
     position_frames: &'a mut f64,
     ring: &'a mut PcmRing,
@@ -622,13 +636,11 @@ impl VoiceLoop for StreamedRun<'_> {
                 let fraction = (position - source_frame as f64) as f32;
                 mix_interpolated_frame(shape, frame, current, next, fraction, gains);
                 position += self.source_step;
-                let consumed = position as usize;
-                if consumed > 0 {
-                    // The reference consumed `consumed` frames, or every
-                    // queued one when fewer were left.
-                    base += consumed.min(available - base);
-                    position -= consumed as f64;
-                }
+                // The frames passed, as far as they are queued; the rest
+                // stay in the position (`skip_queued_frames`).
+                let passed = (position as usize).min(available - base);
+                base += passed;
+                position -= passed as f64;
                 mixed += 1;
             }
         }

@@ -309,13 +309,14 @@ fn an_exact_fit_plays_at_once_and_a_fractional_end_waits_for_its_neighbour() {
     transport.chunk(SOURCE_RATE, 2, audible(1, 735));
     assert_eq!(mix(&mut playback, FILL_FRAMES), (false, FILL_FRAMES));
 
-    // Pitch 2 at equal rates: the last of 800 frames reads 1,598 exactly
-    // but the fill advances to 1,600, so 1,599 frames wait and 1,600 play.
+    // Pitch 2 at equal rates: the last of 800 frames reads 1,598 exactly,
+    // so 1,598 frames wait and 1,599 play (the frame the last step passes
+    // stays in the position until it arrives).
     let (mut playback, transport) = synthetic(PlayParams::default().pitch(2.0));
     transport.chunk(FORMAT.sample_rate, 2, audible(1_152, 0));
-    transport.chunk(FORMAT.sample_rate, 2, audible(447, 1_152));
+    transport.chunk(FORMAT.sample_rate, 2, audible(446, 1_152));
     assert_eq!(mix(&mut playback, FILL_FRAMES), (false, 0));
-    transport.chunk(FORMAT.sample_rate, 2, audible(1, 1_599));
+    transport.chunk(FORMAT.sample_rate, 2, audible(1, 1_598));
     assert_eq!(mix(&mut playback, FILL_FRAMES).1, FILL_FRAMES);
 }
 
@@ -520,7 +521,8 @@ fn audible_left(frame: usize) -> i32 {
 #[test]
 fn a_start_at_pitch_two_leaves_the_next_fill_on_the_right_frame() {
     // An 800-frame fill at pitch 2 reads frames 0, 2, ... 1,598 and
-    // advances to 1,600: with 1,599 frames it would advance past the ring.
+    // steps to 1,600: with 1,599 frames it begins at once, and the frame
+    // its last step passes beyond the ring stays in the position.
     let (mut playback, transport) = synthetic(PlayParams::default().pitch(2.0));
     transport.chunk(FORMAT.sample_rate, 2, audible(1_152, 0));
     transport.chunk(FORMAT.sample_rate, 2, audible(447, 1_152));
@@ -548,8 +550,8 @@ fn a_start_at_pitch_two_leaves_the_next_fill_on_the_right_frame() {
 
 /// What a fill of `output_frames` frames needs before a voice may begin,
 /// found by mixing: the fewest queued frames for which the fill is the one
-/// a ring with far more frames gives (same samples, same frames consumed,
-/// same position after it). Source frames alternate between two levels,
+/// a ring with far more frames gives (same samples, and the same place in
+/// the source after it: frames consumed plus position). Source frames alternate between two levels,
 /// so a blend toward a missing neighbour shows. (A blend whose fraction is
 /// too small to move a sample would not show; the rule counts its
 /// neighbour as read, and none of these cases has one.)
@@ -606,9 +608,9 @@ fn rule_begins(case: &Case, frames: usize) -> bool {
 fn whole_fill(case: &Case, frames: usize) -> bool {
     let (plenty_output, plenty_left, plenty_position) = mix_begun(case, PLENTY_OF_FRAMES);
     let (output, left, position) = mix_begun(case, frames);
-    output == plenty_output
-        && frames - left == PLENTY_OF_FRAMES - plenty_left
-        && position.to_bits() == plenty_position.to_bits()
+    let place = (frames - left) as f64 + position;
+    let plenty_place = (PLENTY_OF_FRAMES - plenty_left) as f64 + plenty_position;
+    output == plenty_output && place.to_bits() == plenty_place.to_bits()
 }
 
 #[test]
