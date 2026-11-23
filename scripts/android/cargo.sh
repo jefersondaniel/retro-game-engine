@@ -28,8 +28,12 @@ fi
 toolchain="$(find "$ndk/toolchains/llvm/prebuilt" -mindepth 1 -maxdepth 1 -type d | head -n 1)/bin"
 
 export ANDROID_NDK_HOME="$ndk"
+# Each triple gets the NDK's C and C++ compilers by name: without CXX_<triple>
+# the `cc` crate looks for `<triple prefix>-clang++`, which the NDK does not
+# ship, so a dependency that builds C++ would fail.
 armv7_clang="$toolchain/armv7a-linux-androideabi${ANDROID_API}-clang"
 export CC_thumbv7neon_linux_androideabi="$armv7_clang"
+export CXX_thumbv7neon_linux_androideabi="$armv7_clang++"
 export AR_thumbv7neon_linux_androideabi="$toolchain/llvm-ar"
 export CARGO_TARGET_THUMBV7NEON_LINUX_ANDROIDEABI_LINKER="$armv7_clang"
 # With the NDK's clang wrapper the `cc` crate adds no instruction-set flags,
@@ -41,9 +45,11 @@ c_flags_thumbv7neon="-mthumb -mfpu=neon"
 export CFLAGS_thumbv7neon_linux_androideabi="${CFLAGS_thumbv7neon_linux_androideabi:-$c_flags_thumbv7neon}"
 export CXXFLAGS_thumbv7neon_linux_androideabi="${CXXFLAGS_thumbv7neon_linux_androideabi:-$c_flags_thumbv7neon}"
 export CC_armv7_linux_androideabi="$armv7_clang"
+export CXX_armv7_linux_androideabi="$armv7_clang++"
 export AR_armv7_linux_androideabi="$toolchain/llvm-ar"
 export CARGO_TARGET_ARMV7_LINUX_ANDROIDEABI_LINKER="$CC_armv7_linux_androideabi"
 export CC_aarch64_linux_android="$toolchain/aarch64-linux-android${ANDROID_API}-clang"
+export CXX_aarch64_linux_android="$CC_aarch64_linux_android++"
 export AR_aarch64_linux_android="$toolchain/llvm-ar"
 export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$CC_aarch64_linux_android"
 
