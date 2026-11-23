@@ -32,7 +32,7 @@ This example installs a short silent sound. The returned handle is controlled th
 enum SoundPayload
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio/sound.rs#L264)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio/sound.rs#L305)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -58,7 +58,7 @@ Encoded { bytes: alloc::vec::Vec<u8>, mime: &'static str }
 
 Compressed audio bytes with a MIME hint. Decoding support is backend-specific; prefer the standard Assets::load_audio route for supported files.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio/sound.rs#L269)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio/sound.rs#L310)
 
 <a id="api-engine-3a-3aSoundPayload-3a-3aEncoded-3a-3afield-3a-3abytes"></a>
 
@@ -70,7 +70,7 @@ bytes: alloc::vec::Vec<u8>
 
 Encoded file bytes retained until the backend has processed the sound. These must represent a codec accepted by that host.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio/sound.rs#L270)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio/sound.rs#L311)
 
 <a id="api-engine-3a-3aSoundPayload-3a-3aEncoded-3a-3afield-3a-3amime"></a>
 
@@ -82,7 +82,7 @@ mime: &'static str
 
 Static MIME hint describing the encoded content, such as audio/ogg. The hint does not validate the actual bytes.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio/sound.rs#L271)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio/sound.rs#L312)
 
 <a id="api-engine-3a-3aSoundPayload-3a-3aPcm"></a>
 
@@ -94,7 +94,7 @@ Pcm(engine::DecodedPcm)
 
 Decoded signed 16-bit interleaved audio with a declared source rate and channel count. Choose this for generated audio or a custom portable decoder.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio/sound.rs#L265)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio/sound.rs#L306)
 
 <a id="api-engine-3a-3aSoundPayload-3a-3aPcm-3a-3afield-3a-3a0"></a>
 
@@ -106,7 +106,7 @@ Decoded signed 16-bit interleaved audio with a declared source rate and channel 
 
 Decoded PCM data, including source sample rate, channel count and interleaved samples.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio/sound.rs#L265)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio/sound.rs#L306)
 
 <a id="api-engine-3a-3aSoundPayload-3a-3aPcmStream"></a>
 
@@ -119,7 +119,7 @@ PcmStream(engine::PcmStreamConfig)
 A game-fed stream (`Audio::create_pcm_stream`): the backend keeps a
 buffer of this format that `AudioBackend::push_pcm` fills.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio/sound.rs#L268)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio/sound.rs#L309)
 
 <a id="api-engine-3a-3aSoundPayload-3a-3aPcmStream-3a-3afield-3a-3a0"></a>
 
@@ -131,7 +131,7 @@ buffer of this format that `AudioBackend::push_pcm` fills.
 
 Format and buffer size of a game-fed stream created by Audio::create_pcm_stream; the backend keeps a buffer of this shape that push_pcm fills.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio/sound.rs#L268)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio/sound.rs#L309)
 
 ### Trait implementation inventory
 

@@ -2866,7 +2866,7 @@
           "kind": "function",
           "signature": "fn config(&self) -> engine::AudioConfig",
           "docs": "",
-          "source": "crates/engine-core/src/audio.rs#L259",
+          "source": "crates/engine-core/src/audio.rs#L263",
           "links": {}
         },
         {
@@ -2896,7 +2896,7 @@
           "kind": "function",
           "signature": "fn create_sound(&mut self, payload: engine::SoundPayload) -> engine::Result<engine::Sound>",
           "docs": "",
-          "source": "crates/engine-core/src/audio/sound.rs#L107",
+          "source": "crates/engine-core/src/audio/sound.rs#L144",
           "links": {}
         },
         {
@@ -2916,7 +2916,7 @@
           "kind": "function",
           "signature": "fn fill(&mut self, buffer: &mut [i16])",
           "docs": "",
-          "source": "crates/engine-core/src/audio.rs#L294",
+          "source": "crates/engine-core/src/audio.rs#L300",
           "links": {}
         },
         {
@@ -2936,7 +2936,7 @@
           "kind": "trait_function",
           "signature": "fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result",
           "docs": "",
-          "source": "crates/engine-core/src/audio.rs#L656",
+          "source": "crates/engine-core/src/audio.rs#L663",
           "links": {}
         },
         {
@@ -2946,7 +2946,7 @@
           "kind": "trait_function",
           "signature": "fn drop(&mut self)",
           "docs": "",
-          "source": "crates/engine-core/src/audio.rs#L645",
+          "source": "crates/engine-core/src/audio.rs#L651",
           "links": {}
         },
         {
@@ -2966,7 +2966,7 @@
           "kind": "function",
           "signature": "fn is_unlocked(&self) -> bool",
           "docs": "Whether the host lets sound play yet. Browsers block audio until the\nplayer's first click, tap, or key press; every other host is always\nunlocked. While locked, `play` keeps looping voices (music) queued and\nstarts them on unlock, and drops one-shot voices, since a sound effect\nthat plays late would be wrong. Games decide whether to prompt.",
-          "source": "crates/engine-core/src/audio.rs#L303",
+          "source": "crates/engine-core/src/audio.rs#L309",
           "links": {}
         },
         {
@@ -2976,7 +2976,7 @@
           "kind": "function",
           "signature": "fn pause(&mut self, handle: engine::PlaybackHandle) -> engine::Result<()>",
           "docs": "Pauses a playback handle without destroying its playback position.\n\nMissing, stopped, failed, or host-suppressed handles are accepted no-ops.\nPausing a queued playback gates backend start until `resume` is called.\nThis is a runtime control, not a guaranteed initial-paused constructor:\n`play(); pause();` can briefly start an already-ready sound.",
-          "source": "crates/engine-core/src/audio.rs#L421",
+          "source": "crates/engine-core/src/audio.rs#L427",
           "links": {}
         },
         {
@@ -2996,7 +2996,7 @@
           "kind": "function",
           "signature": "fn play(&mut self, sound: engine::Sound, params: engine::PlayParams) -> engine::Result<engine::PlaybackHandle>",
           "docs": "",
-          "source": "crates/engine-core/src/audio.rs#L316",
+          "source": "crates/engine-core/src/audio.rs#L322",
           "links": {}
         },
         {
@@ -3006,7 +3006,7 @@
           "kind": "function",
           "signature": "fn playback_status(&self, handle: engine::PlaybackHandle) -> engine::PlaybackStatus",
           "docs": "Where a playback is in its life, as of the last `prepare` (which the\nhost runs before every frame). A non-looping voice becomes\n[`PlaybackStatus::Stopped`] on every backend once it has played to\nits end; so does a stopped, failed, or suppressed voice, and a handle\nfrom another `Audio`. Use it to sequence music, keep a sound from\ninterrupting itself, or reuse a limited set of voices.",
-          "source": "crates/engine-core/src/audio.rs#L384",
+          "source": "crates/engine-core/src/audio.rs#L390",
           "links": {
             "`PlaybackStatus::Stopped`": "engine::PlaybackStatus::Stopped"
           }
@@ -3018,7 +3018,7 @@
           "kind": "function",
           "signature": "fn prepare(&mut self) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/audio.rs#L263",
+          "source": "crates/engine-core/src/audio.rs#L267",
           "links": {}
         },
         {
@@ -3040,7 +3040,7 @@
           "kind": "function",
           "signature": "fn resume(&mut self, handle: engine::PlaybackHandle) -> engine::Result<()>",
           "docs": "Resumes a paused playback handle from its preserved playback position.\n\nMissing, stopped, failed, or host-suppressed handles are accepted no-ops.\nResuming a queued playback allows it to start once the sound is ready;\nresuming after `stop` does not resurrect the stopped voice.\nFor streamed wasm media, `Ok(())` means the browser resume request was\naccepted; audible playback can still resolve asynchronously.",
-          "source": "crates/engine-core/src/audio.rs#L455",
+          "source": "crates/engine-core/src/audio.rs#L461",
           "links": {}
         },
         {
@@ -3060,7 +3060,7 @@
           "kind": "function",
           "signature": "fn set_params(&mut self, handle: engine::PlaybackHandle, params: engine::PlayParams) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/audio.rs#L398",
+          "source": "crates/engine-core/src/audio.rs#L404",
           "links": {}
         },
         {
@@ -3070,7 +3070,7 @@
           "kind": "function",
           "signature": "fn sound_error(&self, sound: engine::Sound) -> engine::Result<core::option::Option<alloc::string::String>>",
           "docs": "",
-          "source": "crates/engine-core/src/audio/sound.rs#L135",
+          "source": "crates/engine-core/src/audio/sound.rs#L174",
           "links": {}
         },
         {
@@ -3080,7 +3080,7 @@
           "kind": "function",
           "signature": "fn sound_status(&self, sound: engine::Sound) -> engine::Result<engine::ResourceStatus>",
           "docs": "",
-          "source": "crates/engine-core/src/audio/sound.rs#L120",
+          "source": "crates/engine-core/src/audio/sound.rs#L159",
           "links": {}
         },
         {
@@ -3090,7 +3090,7 @@
           "kind": "function",
           "signature": "fn stop(&mut self, handle: engine::PlaybackHandle)",
           "docs": "",
-          "source": "crates/engine-core/src/audio.rs#L371",
+          "source": "crates/engine-core/src/audio.rs#L377",
           "links": {}
         },
         {
@@ -3100,7 +3100,7 @@
           "kind": "function",
           "signature": "fn stop_all(&mut self)",
           "docs": "Stops every playback, queued, playing, or paused. Groups keep their\nvolume.",
-          "source": "crates/engine-core/src/audio.rs#L309",
+          "source": "crates/engine-core/src/audio.rs#L315",
           "links": {}
         },
         {
@@ -3120,7 +3120,7 @@
           "kind": "function",
           "signature": "fn unload_sound(&mut self, sound: engine::Sound) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/audio/sound.rs#L150",
+          "source": "crates/engine-core/src/audio/sound.rs#L189",
           "links": {}
         }
       ],
@@ -3177,7 +3177,7 @@
       "kind": "trait",
       "signature": "trait AudioBackend: 'static",
       "docs": "",
-      "source": "crates/engine-core/src/audio/backend.rs#L74",
+      "source": "crates/engine-core/src/audio/backend.rs#L80",
       "dependency": false,
       "members": [
         {
@@ -3187,7 +3187,7 @@
           "kind": "function",
           "signature": "fn cancel_sound_install(&mut self, _sound_id: u64)",
           "docs": "Cancels backend work accepted as [`BackendInstall::Pending`].\n\nBackends without asynchronous install work may keep the default no-op.\nPhysically cancelable resources should be released promptly. Work with\nno abort mechanism must remain accounted until settlement and discard\nits result before install, or report a materialized backend object so\ncore can retire it exactly once.",
-          "source": "crates/engine-core/src/audio/backend.rs#L98",
+          "source": "crates/engine-core/src/audio/backend.rs#L104",
           "links": {
             "`BackendInstall::Pending`": "engine::BackendInstall::Pending"
           }
@@ -3199,7 +3199,7 @@
           "kind": "function",
           "signature": "fn drop_sound(&mut self, _sound: engine::BackendSoundId)",
           "docs": "",
-          "source": "crates/engine-core/src/audio/backend.rs#L128",
+          "source": "crates/engine-core/src/audio/backend.rs#L134",
           "links": {}
         },
         {
@@ -3209,7 +3209,7 @@
           "kind": "function",
           "signature": "fn fill(&mut self, buffer: &mut [i16])",
           "docs": "",
-          "source": "crates/engine-core/src/audio/backend.rs#L142",
+          "source": "crates/engine-core/src/audio/backend.rs#L148",
           "links": {}
         },
         {
@@ -3219,7 +3219,7 @@
           "kind": "function",
           "signature": "fn install_sound(&mut self, sound_id: u64, payload: &engine::SoundPayload) -> engine::Result<engine::BackendInstall>",
           "docs": "",
-          "source": "crates/engine-core/src/audio/backend.rs#L85",
+          "source": "crates/engine-core/src/audio/backend.rs#L91",
           "links": {}
         },
         {
@@ -3229,7 +3229,7 @@
           "kind": "function",
           "signature": "fn is_unlocked(&self) -> bool",
           "docs": "Whether sound can play yet; `Audio::is_unlocked` reports it. Hosts that\nblock audio until a user gesture (browsers) return false until then,\nand `Audio` keeps looping voices queued meanwhile. Unlike\n`playback_start_gate`, this is a plain query with no diagnostics.",
-          "source": "crates/engine-core/src/audio/backend.rs#L81",
+          "source": "crates/engine-core/src/audio/backend.rs#L87",
           "links": {}
         },
         {
@@ -3239,7 +3239,7 @@
           "kind": "function",
           "signature": "fn pause(&mut self, playback: engine::BackendPlaybackId) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/audio/backend.rs#L110",
+          "source": "crates/engine-core/src/audio/backend.rs#L116",
           "links": {}
         },
         {
@@ -3249,7 +3249,7 @@
           "kind": "function",
           "signature": "fn pcm_stream_free_frames(&self, _sound: engine::BackendSoundId) -> usize",
           "docs": "Frames a PCM stream can take now.",
-          "source": "crates/engine-core/src/audio/backend.rs#L138",
+          "source": "crates/engine-core/src/audio/backend.rs#L144",
           "links": {}
         },
         {
@@ -3259,7 +3259,7 @@
           "kind": "function",
           "signature": "fn play(&mut self, sound: engine::BackendSoundId, params: &engine::PlayParams) -> engine::Result<engine::BackendPlay>",
           "docs": "Attempts to start one backend voice.\n\nReturn [`BackendPlay::Deferred`] only for a temporary condition. The\nfacade turns it into an actionable error for direct play of a ready\nsound, while a voice accepted during loading remains queued for bounded\nprepare-time retries.",
-          "source": "crates/engine-core/src/audio/backend.rs#L106",
+          "source": "crates/engine-core/src/audio/backend.rs#L112",
           "links": {
             "`BackendPlay::Deferred`": "engine::BackendPlay::Deferred"
           }
@@ -3271,7 +3271,7 @@
           "kind": "function",
           "signature": "fn playback_start_gate(&self) -> engine::BackendStartGate",
           "docs": "",
-          "source": "crates/engine-core/src/audio/backend.rs#L75",
+          "source": "crates/engine-core/src/audio/backend.rs#L81",
           "links": {}
         },
         {
@@ -3281,7 +3281,7 @@
           "kind": "function",
           "signature": "fn poll_installs(&mut self) -> alloc::vec::Vec<(u64, core::result::Result<engine::BackendSoundId, alloc::string::String>)>",
           "docs": "",
-          "source": "crates/engine-core/src/audio/backend.rs#L87",
+          "source": "crates/engine-core/src/audio/backend.rs#L93",
           "links": {}
         },
         {
@@ -3291,7 +3291,7 @@
           "kind": "function",
           "signature": "fn poll_playback_events(&mut self) -> alloc::vec::Vec<(engine::BackendPlaybackId, engine::BackendPlaybackEvent)>",
           "docs": "",
-          "source": "crates/engine-core/src/audio/backend.rs#L124",
+          "source": "crates/engine-core/src/audio/backend.rs#L130",
           "links": {}
         },
         {
@@ -3301,7 +3301,7 @@
           "kind": "function",
           "signature": "fn push_pcm(&mut self, _sound: engine::BackendSoundId, _samples: &[i16]) -> engine::Result<usize>",
           "docs": "Appends interleaved samples to a stream installed from\n[`SoundPayload::PcmStream`] and returns the frames accepted, at most\nits free space. `Audio` checks that `samples` holds whole frames.",
-          "source": "crates/engine-core/src/audio/backend.rs#L133",
+          "source": "crates/engine-core/src/audio/backend.rs#L139",
           "links": {
             "`SoundPayload::PcmStream`": "engine::SoundPayload::PcmStream"
           }
@@ -3313,7 +3313,7 @@
           "kind": "function",
           "signature": "fn resume(&mut self, playback: engine::BackendPlaybackId, params: &engine::PlayParams) -> engine::Result<engine::BackendResume>",
           "docs": "",
-          "source": "crates/engine-core/src/audio/backend.rs#L112",
+          "source": "crates/engine-core/src/audio/backend.rs#L118",
           "links": {}
         },
         {
@@ -3323,7 +3323,7 @@
           "kind": "function",
           "signature": "fn set_params(&mut self, _playback: engine::BackendPlaybackId, _params: &engine::PlayParams) -> engine::Result<()>",
           "docs": "Applies a complete live parameter update atomically.\n\nOn `Err`, preserve the voice's previous parameters and transport state.\nCore commits its parameters (including group membership) only after\nsuccess; validate fallible host operations before mutating a live voice.",
-          "source": "crates/engine-core/src/audio/backend.rs#L120",
+          "source": "crates/engine-core/src/audio/backend.rs#L126",
           "links": {}
         },
         {
@@ -3333,7 +3333,7 @@
           "kind": "function",
           "signature": "fn stop(&mut self, _playback: engine::BackendPlaybackId)",
           "docs": "",
-          "source": "crates/engine-core/src/audio/backend.rs#L108",
+          "source": "crates/engine-core/src/audio/backend.rs#L114",
           "links": {}
         }
       ],
@@ -3541,6 +3541,16 @@
         {
           "hidden": false,
           "impl_context": null,
+          "symbol": "engine::BackendInstall::Deferred",
+          "kind": "variant",
+          "signature": "Deferred",
+          "docs": "The backend has no room for this install now (a bounded decode\nqueue is full). Nothing was kept; `Audio` offers the payload again on\neach later `prepare`, after the backend's completed installs are\npolled, offering every waiting sound in the order they came, so a\npayload the backend can take is not held back by one it can't yet.",
+          "source": "crates/engine-core/src/audio/backend.rs#L22",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
           "symbol": "engine::BackendInstall::Pending",
           "kind": "variant",
           "signature": "Pending",
@@ -3616,7 +3626,7 @@
       "kind": "enum",
       "signature": "enum BackendPlay",
       "docs": "",
-      "source": "crates/engine-core/src/audio/backend.rs#L20",
+      "source": "crates/engine-core/src/audio/backend.rs#L26",
       "dependency": false,
       "members": [
         {
@@ -3626,7 +3636,7 @@
           "kind": "variant",
           "signature": "Deferred(engine::BackendPlayDeferredReason)",
           "docs": "The backend can start this voice later if the facade keeps it queued.",
-          "source": "crates/engine-core/src/audio/backend.rs#L23",
+          "source": "crates/engine-core/src/audio/backend.rs#L29",
           "links": {}
         },
         {
@@ -3636,7 +3646,7 @@
           "kind": "field",
           "signature": "0: engine::BackendPlayDeferredReason",
           "docs": "",
-          "source": "crates/engine-core/src/audio/backend.rs#L23",
+          "source": "crates/engine-core/src/audio/backend.rs#L29",
           "links": {}
         },
         {
@@ -3646,7 +3656,7 @@
           "kind": "variant",
           "signature": "Started(engine::BackendPlaybackId)",
           "docs": "",
-          "source": "crates/engine-core/src/audio/backend.rs#L21",
+          "source": "crates/engine-core/src/audio/backend.rs#L27",
           "links": {}
         },
         {
@@ -3656,7 +3666,7 @@
           "kind": "field",
           "signature": "0: engine::BackendPlaybackId",
           "docs": "",
-          "source": "crates/engine-core/src/audio/backend.rs#L21",
+          "source": "crates/engine-core/src/audio/backend.rs#L27",
           "links": {}
         },
         {
@@ -3666,7 +3676,7 @@
           "kind": "variant",
           "signature": "Suppressed",
           "docs": "",
-          "source": "crates/engine-core/src/audio/backend.rs#L24",
+          "source": "crates/engine-core/src/audio/backend.rs#L30",
           "links": {}
         }
       ],
@@ -3733,7 +3743,7 @@
       "kind": "enum",
       "signature": "enum BackendPlayDeferredReason",
       "docs": "A temporary backend condition that can be retried for an accepted voice.",
-      "source": "crates/engine-core/src/audio/backend.rs#L29",
+      "source": "crates/engine-core/src/audio/backend.rs#L35",
       "dependency": false,
       "members": [
         {
@@ -3743,7 +3753,7 @@
           "kind": "variant",
           "signature": "Capacity { resource: &'static str, limit: usize }",
           "docs": "A bounded backend resource has no available slot yet.",
-          "source": "crates/engine-core/src/audio/backend.rs#L31",
+          "source": "crates/engine-core/src/audio/backend.rs#L37",
           "links": {}
         },
         {
@@ -3753,7 +3763,7 @@
           "kind": "field",
           "signature": "limit: usize",
           "docs": "",
-          "source": "crates/engine-core/src/audio/backend.rs#L33",
+          "source": "crates/engine-core/src/audio/backend.rs#L39",
           "links": {}
         },
         {
@@ -3763,7 +3773,7 @@
           "kind": "field",
           "signature": "resource: &'static str",
           "docs": "",
-          "source": "crates/engine-core/src/audio/backend.rs#L32",
+          "source": "crates/engine-core/src/audio/backend.rs#L38",
           "links": {}
         },
         {
@@ -3773,7 +3783,7 @@
           "kind": "trait_function",
           "signature": "fn fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result",
           "docs": "",
-          "source": "crates/engine-core/src/audio/backend.rs#L38",
+          "source": "crates/engine-core/src/audio/backend.rs#L44",
           "links": {}
         }
       ],
@@ -3844,7 +3854,7 @@
       "kind": "enum",
       "signature": "enum BackendPlaybackEvent",
       "docs": "",
-      "source": "crates/engine-core/src/audio/backend.rs#L64",
+      "source": "crates/engine-core/src/audio/backend.rs#L70",
       "dependency": false,
       "members": [
         {
@@ -3854,7 +3864,7 @@
           "kind": "variant",
           "signature": "Finished",
           "docs": "",
-          "source": "crates/engine-core/src/audio/backend.rs#L71",
+          "source": "crates/engine-core/src/audio/backend.rs#L77",
           "links": {}
         },
         {
@@ -3864,7 +3874,7 @@
           "kind": "variant",
           "signature": "ResumeCompleted",
           "docs": "",
-          "source": "crates/engine-core/src/audio/backend.rs#L65",
+          "source": "crates/engine-core/src/audio/backend.rs#L71",
           "links": {}
         },
         {
@@ -3874,7 +3884,7 @@
           "kind": "variant",
           "signature": "ResumeFailed(alloc::string::String)",
           "docs": "A backend resume request failed asynchronously.\n\nBackends should emit any platform-specific diagnostic before returning\nthis event; core uses it to restore the handle to paused/resumable state.",
-          "source": "crates/engine-core/src/audio/backend.rs#L70",
+          "source": "crates/engine-core/src/audio/backend.rs#L76",
           "links": {}
         },
         {
@@ -3884,7 +3894,7 @@
           "kind": "field",
           "signature": "0: alloc::string::String",
           "docs": "",
-          "source": "crates/engine-core/src/audio/backend.rs#L70",
+          "source": "crates/engine-core/src/audio/backend.rs#L76",
           "links": {}
         }
       ],
@@ -4036,7 +4046,7 @@
       "kind": "enum",
       "signature": "enum BackendResume",
       "docs": "",
-      "source": "crates/engine-core/src/audio/backend.rs#L57",
+      "source": "crates/engine-core/src/audio/backend.rs#L63",
       "dependency": false,
       "members": [
         {
@@ -4046,7 +4056,7 @@
           "kind": "variant",
           "signature": "Finished",
           "docs": "",
-          "source": "crates/engine-core/src/audio/backend.rs#L60",
+          "source": "crates/engine-core/src/audio/backend.rs#L66",
           "links": {}
         },
         {
@@ -4056,7 +4066,7 @@
           "kind": "variant",
           "signature": "Pending",
           "docs": "",
-          "source": "crates/engine-core/src/audio/backend.rs#L59",
+          "source": "crates/engine-core/src/audio/backend.rs#L65",
           "links": {}
         },
         {
@@ -4066,7 +4076,7 @@
           "kind": "variant",
           "signature": "Resumed",
           "docs": "",
-          "source": "crates/engine-core/src/audio/backend.rs#L58",
+          "source": "crates/engine-core/src/audio/backend.rs#L64",
           "links": {}
         }
       ],
@@ -4222,7 +4232,7 @@
       "kind": "enum",
       "signature": "enum BackendStartGate",
       "docs": "",
-      "source": "crates/engine-core/src/audio/backend.rs#L51",
+      "source": "crates/engine-core/src/audio/backend.rs#L57",
       "dependency": false,
       "members": [
         {
@@ -4232,7 +4242,7 @@
           "kind": "variant",
           "signature": "Open",
           "docs": "",
-          "source": "crates/engine-core/src/audio/backend.rs#L52",
+          "source": "crates/engine-core/src/audio/backend.rs#L58",
           "links": {}
         },
         {
@@ -4242,7 +4252,7 @@
           "kind": "variant",
           "signature": "Suppress",
           "docs": "",
-          "source": "crates/engine-core/src/audio/backend.rs#L53",
+          "source": "crates/engine-core/src/audio/backend.rs#L59",
           "links": {}
         }
       ],
@@ -7992,7 +8002,7 @@
       "kind": "struct",
       "signature": "struct DecodedPcm",
       "docs": "",
-      "source": "crates/engine-core/src/audio/sound.rs#L288",
+      "source": "crates/engine-core/src/audio/sound.rs#L329",
       "dependency": false,
       "members": [
         {
@@ -8002,7 +8012,7 @@
           "kind": "field",
           "signature": "channels: u16",
           "docs": "",
-          "source": "crates/engine-core/src/audio/sound.rs#L290",
+          "source": "crates/engine-core/src/audio/sound.rs#L331",
           "links": {}
         },
         {
@@ -8012,7 +8022,7 @@
           "kind": "field",
           "signature": "sample_rate: u32",
           "docs": "",
-          "source": "crates/engine-core/src/audio/sound.rs#L289",
+          "source": "crates/engine-core/src/audio/sound.rs#L330",
           "links": {}
         },
         {
@@ -8022,7 +8032,7 @@
           "kind": "field",
           "signature": "samples: alloc::vec::Vec<i16>",
           "docs": "",
-          "source": "crates/engine-core/src/audio/sound.rs#L291",
+          "source": "crates/engine-core/src/audio/sound.rs#L332",
           "links": {}
         },
         {
@@ -8032,7 +8042,7 @@
           "kind": "function",
           "signature": "fn new(sample_rate: u32, channels: u16, samples: alloc::vec::Vec<i16>) -> engine::Result<Self>",
           "docs": "",
-          "source": "crates/engine-core/src/audio/sound.rs#L295",
+          "source": "crates/engine-core/src/audio/sound.rs#L336",
           "links": {}
         }
       ],
@@ -24542,7 +24552,7 @@
       "kind": "struct",
       "signature": "struct SoundData",
       "docs": "",
-      "source": "crates/engine-core/src/audio/sound.rs#L216",
+      "source": "crates/engine-core/src/audio/sound.rs#L257",
       "dependency": false,
       "members": [
         {
@@ -24552,7 +24562,7 @@
           "kind": "function",
           "signature": "fn encoded(bytes: alloc::vec::Vec<u8>, mime: &'static str) -> engine::Result<Self>",
           "docs": "",
-          "source": "crates/engine-core/src/audio/sound.rs#L221",
+          "source": "crates/engine-core/src/audio/sound.rs#L262",
           "links": {}
         },
         {
@@ -24562,7 +24572,7 @@
           "kind": "field",
           "signature": "payload: engine::SoundPayload",
           "docs": "",
-          "source": "crates/engine-core/src/audio/sound.rs#L217",
+          "source": "crates/engine-core/src/audio/sound.rs#L258",
           "links": {}
         },
         {
@@ -24572,7 +24582,7 @@
           "kind": "function",
           "signature": "fn pcm(pcm: engine::DecodedPcm) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/audio/sound.rs#L230",
+          "source": "crates/engine-core/src/audio/sound.rs#L271",
           "links": {}
         },
         {
@@ -24582,7 +24592,7 @@
           "kind": "function",
           "signature": "fn streamed_bytes(bytes: alloc::vec::Vec<u8>, mime: &'static str) -> engine::Result<Self>",
           "docs": "",
-          "source": "crates/engine-core/src/audio/sound.rs#L237",
+          "source": "crates/engine-core/src/audio/sound.rs#L278",
           "links": {}
         },
         {
@@ -24592,7 +24602,7 @@
           "kind": "function",
           "signature": "fn streamed_url(url: alloc::string::String, mime: &'static str) -> engine::Result<Self>",
           "docs": "",
-          "source": "crates/engine-core/src/audio/sound.rs#L250",
+          "source": "crates/engine-core/src/audio/sound.rs#L291",
           "links": {}
         }
       ],
@@ -24657,7 +24667,7 @@
       "kind": "enum",
       "signature": "enum SoundPayload",
       "docs": "",
-      "source": "crates/engine-core/src/audio/sound.rs#L264",
+      "source": "crates/engine-core/src/audio/sound.rs#L305",
       "dependency": false,
       "members": [
         {
@@ -24667,7 +24677,7 @@
           "kind": "variant",
           "signature": "Encoded { bytes: alloc::vec::Vec<u8>, mime: &'static str }",
           "docs": "",
-          "source": "crates/engine-core/src/audio/sound.rs#L269",
+          "source": "crates/engine-core/src/audio/sound.rs#L310",
           "links": {}
         },
         {
@@ -24677,7 +24687,7 @@
           "kind": "field",
           "signature": "bytes: alloc::vec::Vec<u8>",
           "docs": "",
-          "source": "crates/engine-core/src/audio/sound.rs#L270",
+          "source": "crates/engine-core/src/audio/sound.rs#L311",
           "links": {}
         },
         {
@@ -24687,7 +24697,7 @@
           "kind": "field",
           "signature": "mime: &'static str",
           "docs": "",
-          "source": "crates/engine-core/src/audio/sound.rs#L271",
+          "source": "crates/engine-core/src/audio/sound.rs#L312",
           "links": {}
         },
         {
@@ -24697,7 +24707,7 @@
           "kind": "variant",
           "signature": "Pcm(engine::DecodedPcm)",
           "docs": "",
-          "source": "crates/engine-core/src/audio/sound.rs#L265",
+          "source": "crates/engine-core/src/audio/sound.rs#L306",
           "links": {}
         },
         {
@@ -24707,7 +24717,7 @@
           "kind": "field",
           "signature": "0: engine::DecodedPcm",
           "docs": "",
-          "source": "crates/engine-core/src/audio/sound.rs#L265",
+          "source": "crates/engine-core/src/audio/sound.rs#L306",
           "links": {}
         },
         {
@@ -24717,7 +24727,7 @@
           "kind": "variant",
           "signature": "PcmStream(engine::PcmStreamConfig)",
           "docs": "A game-fed stream (`Audio::create_pcm_stream`): the backend keeps a\nbuffer of this format that `AudioBackend::push_pcm` fills.",
-          "source": "crates/engine-core/src/audio/sound.rs#L268",
+          "source": "crates/engine-core/src/audio/sound.rs#L309",
           "links": {}
         },
         {
@@ -24727,7 +24737,7 @@
           "kind": "field",
           "signature": "0: engine::PcmStreamConfig",
           "docs": "",
-          "source": "crates/engine-core/src/audio/sound.rs#L268",
+          "source": "crates/engine-core/src/audio/sound.rs#L309",
           "links": {}
         },
         {
@@ -24737,7 +24747,7 @@
           "kind": "variant",
           "signature": "Streamed { source: engine::StreamedAudioSource, mime: &'static str }",
           "docs": "",
-          "source": "crates/engine-core/src/audio/sound.rs#L274",
+          "source": "crates/engine-core/src/audio/sound.rs#L315",
           "links": {}
         },
         {
@@ -24747,7 +24757,7 @@
           "kind": "field",
           "signature": "mime: &'static str",
           "docs": "",
-          "source": "crates/engine-core/src/audio/sound.rs#L276",
+          "source": "crates/engine-core/src/audio/sound.rs#L317",
           "links": {}
         },
         {
@@ -24757,7 +24767,7 @@
           "kind": "field",
           "signature": "source: engine::StreamedAudioSource",
           "docs": "",
-          "source": "crates/engine-core/src/audio/sound.rs#L275",
+          "source": "crates/engine-core/src/audio/sound.rs#L316",
           "links": {}
         }
       ],
@@ -27111,7 +27121,7 @@
       "kind": "enum",
       "signature": "enum StreamedAudioSource",
       "docs": "",
-      "source": "crates/engine-core/src/audio/sound.rs#L282",
+      "source": "crates/engine-core/src/audio/sound.rs#L323",
       "dependency": false,
       "members": [
         {
@@ -27121,7 +27131,7 @@
           "kind": "variant",
           "signature": "Bytes(alloc::sync::Arc<[u8]>)",
           "docs": "",
-          "source": "crates/engine-core/src/audio/sound.rs#L284",
+          "source": "crates/engine-core/src/audio/sound.rs#L325",
           "links": {}
         },
         {
@@ -27131,7 +27141,7 @@
           "kind": "field",
           "signature": "0: alloc::sync::Arc<[u8]>",
           "docs": "",
-          "source": "crates/engine-core/src/audio/sound.rs#L284",
+          "source": "crates/engine-core/src/audio/sound.rs#L325",
           "links": {}
         },
         {
@@ -27141,7 +27151,7 @@
           "kind": "variant",
           "signature": "Url(alloc::string::String)",
           "docs": "",
-          "source": "crates/engine-core/src/audio/sound.rs#L283",
+          "source": "crates/engine-core/src/audio/sound.rs#L324",
           "links": {}
         },
         {
@@ -27151,7 +27161,7 @@
           "kind": "field",
           "signature": "0: alloc::string::String",
           "docs": "",
-          "source": "crates/engine-core/src/audio/sound.rs#L283",
+          "source": "crates/engine-core/src/audio/sound.rs#L324",
           "links": {}
         }
       ],
@@ -30843,7 +30853,7 @@
       "kind": "function",
       "signature": "fn encoded_audio_sample_rate(bytes: &[u8], mime: &str) -> core::option::Option<u32>",
       "docs": "The source sample rate of encoded or streamed audio bytes, when a probe\nfor its MIME type finds one. Hosts that decode in the browser use it to\nplace loop regions given in sample frames.",
-      "source": "crates/engine-core/src/audio_probe.rs#L110",
+      "source": "crates/engine-core/src/audio_probe.rs#L141",
       "dependency": false,
       "members": [],
       "trait_impls": [],

@@ -32,7 +32,7 @@ Wrap the result in `SoundPayload::Pcm` and pass it to `Audio::create_sound` to o
 struct DecodedPcm
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio/sound.rs#L288)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio/sound.rs#L329)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -55,7 +55,7 @@ channels: u16
 
 Samples per interleaved frame. Mono uses one; stereo alternates left and right. Must be nonzero.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio/sound.rs#L290)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio/sound.rs#L331)
 
 <a id="api-engine-3a-3aDecodedPcm-3a-3afield-3a-3asample-5frate"></a>
 
@@ -67,7 +67,7 @@ sample_rate: u32
 
 Source frames per second, independent of the output AudioConfig rate. Must be nonzero when constructed or installed.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio/sound.rs#L289)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio/sound.rs#L330)
 
 <a id="api-engine-3a-3aDecodedPcm-3a-3afield-3a-3asamples"></a>
 
@@ -79,7 +79,7 @@ samples: alloc::vec::Vec<i16>
 
 Interleaved signed 16-bit samples. The vector must contain complete frames; duration is len / channels / sample_rate seconds.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio/sound.rs#L291)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio/sound.rs#L332)
 
 <a id="api-engine-3a-3aDecodedPcm-3a-3anew"></a>
 
@@ -97,7 +97,7 @@ impl engine::DecodedPcm
 
 Validate and construct interleaved signed 16-bit samples. Sample rate and channel count must be nonzero; sample length must be divisible by the channel count. An empty vector is valid zero-duration PCM.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio/sound.rs#L295)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio/sound.rs#L336)
 
 ### Trait implementation inventory
 

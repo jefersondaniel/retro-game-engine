@@ -2878,6 +2878,10 @@ impl BackendPlaybackId {
 pub enum BackendInstall {
     Ready(BackendSoundId),
     Pending,
+    /// No room now (a bounded decode queue is full); nothing was kept, and
+    /// `Audio` offers the payload again on each later `prepare`, every
+    /// waiting sound in turn.
+    Deferred,
 }
 
 pub enum BackendPlay {
