@@ -435,7 +435,11 @@ fn streamed_mp3_mixes_without_retaining_full_decoded_file() {
     };
     let mut output = vec![0; 48_000];
 
-    for _ in 0..120 {
+    // The decoder runs on its own thread, and a stream sounds once it holds
+    // a fill's worth (`holds_start`): wait for it by time, not by a count
+    // of yields.
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while std::time::Instant::now() < deadline {
         if playback.mix_into(&mut output, format) {
             break;
         }
@@ -473,7 +477,7 @@ fn streamed_ogg_plays_its_intro_then_repeats_the_loop_region() {
             .expect("stream worker should start");
         let deadline = Instant::now() + Duration::from_secs(10);
         let mut output = Vec::with_capacity(frames);
-        let mut block = [0_i64; 256];
+        let mut block = [0_i32; 256];
         while output.len() < frames {
             // Mix only blocks the ring already holds, so no underrun gap
             // lands in the output.
@@ -526,7 +530,7 @@ fn a_looping_streamed_ogg_with_text_after_its_last_page_keeps_looping() {
     };
     // Twice the sound's 66,150 frames: the second half comes from the loop.
     let mut mixed = 0;
-    let mut block = [0_i64; 1_024];
+    let mut block = [0_i32; 1_024];
     let deadline = Instant::now() + Duration::from_secs(10);
     while mixed < 2 * 66_150 {
         playback.mix_into(&mut [], format);
@@ -607,7 +611,7 @@ fn a_looping_ogg_walks_its_pages_once_however_often_it_wraps() {
         channels: 1,
     };
     let mut mixed = 0;
-    let mut block = [0_i64; 256];
+    let mut block = [0_i32; 256];
     let deadline = Instant::now() + Duration::from_secs(20);
     while mixed < 9_000 + 8 * 8_000 {
         playback.mix_into(&mut [], format);
@@ -671,7 +675,7 @@ fn a_loop_inside_the_first_audio_page_checks_no_page_past_it() {
     };
     // Past the first wrap and many more.
     let mut mixed = 0;
-    let mut block = [0_i64; 256];
+    let mut block = [0_i32; 256];
     let deadline = Instant::now() + Duration::from_secs(20);
     while mixed < 2_048 {
         playback.mix_into(&mut [], format);

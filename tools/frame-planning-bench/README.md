@@ -23,8 +23,8 @@ M=tools/frame-planning-bench/Cargo.toml
 export CARGO_TARGET_DIR=$PWD/target
 
 # Android
-scripts/android/cargo.sh build --release --target armv7-linux-androideabi --manifest-path $M
-adb push target/armv7-linux-androideabi/release/frame-planning-bench /data/local/tmp/
+scripts/android/cargo.sh build --release --target thumbv7neon-linux-androideabi --manifest-path $M
+adb push target/thumbv7neon-linux-androideabi/release/frame-planning-bench /data/local/tmp/
 adb shell /data/local/tmp/frame-planning-bench
 
 # Desktop
@@ -38,7 +38,10 @@ node --no-warnings tools/frame-planning-bench/run-wasi.mjs \
 
 An argument sets the frames measured per scene (3,000 by default). Keep a
 device cold and idle. To compare two versions of the engine, build the same
-benchmark against each.
+benchmark against each. 32-bit Android numbers recorded before
+[ADR 0089](../../spec/adr/0089-32-bit-arm-builds-assume-neon.md) were built for
+`armv7-linux-androideabi`, which `scripts/android/cargo.sh` still accepts:
+build that triple to compare with them.
 
 The lock file starts from the workspace's, so the tool builds with the
 dependency versions the engine is tested with.

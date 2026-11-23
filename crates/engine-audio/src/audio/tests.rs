@@ -134,7 +134,11 @@ fn streamed_mp3_payload_installs_without_resident_pcm_and_outputs_audio() {
         .expect("streamed test MP3 should play");
 
     let mut mix_buffer = vec![0; 4096];
-    for _ in 0..120 {
+    // The decoder runs on its own thread, and a stream sounds once it holds
+    // a fill's worth (`holds_start`): wait for it by time, not by a count
+    // of yields.
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while std::time::Instant::now() < deadline {
         backend.fill(&mut mix_buffer);
         if mix_buffer.iter().any(|sample| sample.unsigned_abs() > 327) {
             return;
@@ -383,7 +387,11 @@ fn assert_payload_reaches_mixed_samples(
         .unwrap_or_else(|error| panic!("{label} should play: {error}"));
 
     let mut mix_buffer = vec![0; 4096];
-    for _ in 0..120 {
+    // The decoder runs on its own thread, and a stream sounds once it holds
+    // a fill's worth (`holds_start`): wait for it by time, not by a count
+    // of yields.
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while std::time::Instant::now() < deadline {
         backend.fill(&mut mix_buffer);
         if mix_buffer.iter().any(|sample| sample.unsigned_abs() > 327) {
             return;

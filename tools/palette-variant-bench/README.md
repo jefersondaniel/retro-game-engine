@@ -15,8 +15,8 @@ M=tools/palette-variant-bench/Cargo.toml
 export CARGO_TARGET_DIR=$PWD/target
 
 # Android
-scripts/android/cargo.sh build --release --target armv7-linux-androideabi --manifest-path $M
-adb push target/armv7-linux-androideabi/release/palette-variant-bench /data/local/tmp/
+scripts/android/cargo.sh build --release --target thumbv7neon-linux-androideabi --manifest-path $M
+adb push target/thumbv7neon-linux-androideabi/release/palette-variant-bench /data/local/tmp/
 adb shell /data/local/tmp/palette-variant-bench
 
 # Desktop
@@ -29,7 +29,10 @@ node --no-warnings tools/palette-variant-bench/run-wasi.mjs \
 ```
 
 Keep a device cold and idle. To compare two versions of the engine, build the
-same benchmark against each.
+same benchmark against each. 32-bit Android numbers recorded before
+[ADR 0089](../../spec/adr/0089-32-bit-arm-builds-assume-neon.md) were built for
+`armv7-linux-androideabi`, which `scripts/android/cargo.sh` still accepts:
+build that triple to compare with them.
 
 ## Reading it
 

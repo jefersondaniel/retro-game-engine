@@ -94,7 +94,7 @@ run `cargo fmt` and the unit tests of the crates you touched, with
 ```sh
 CARGO_BUILD_JOBS=2 nice -n 19 cargo test -p <crate>
 CARGO_BUILD_JOBS=2 nice -n 19 cargo check --target wasm32-unknown-unknown -p engine-wasm  # wasm-only code
-CARGO_BUILD_JOBS=2 nice -n 19 scripts/android/cargo.sh check --target armv7-linux-androideabi -p engine-native  # Android-only code (needs the NDK)
+CARGO_BUILD_JOBS=2 nice -n 19 scripts/android/cargo.sh check --target thumbv7neon-linux-androideabi -p engine-native  # Android-only code (needs the NDK)
 IPHONEOS_DEPLOYMENT_TARGET=15.0 cargo check --target aarch64-apple-ios -p engine-native  # iOS-only code (macOS with Xcode)
 ```
 
@@ -111,7 +111,7 @@ cargo fmt --check
 cargo test --workspace
 cargo check --target wasm32-unknown-unknown --workspace --exclude docs-generator
 cargo build -p clear-color --features libretro --lib   # libretro compile/link
-scripts/android/cargo.sh build --target armv7-linux-androideabi -p clear-color --features native --lib  # Android compile/link
+scripts/android/cargo.sh build --target thumbv7neon-linux-androideabi -p clear-color --features native --lib  # Android compile/link
 scripts/android/build_apk.sh -p clear-color --run        # Android APK on a connected device (adb)
 scripts/ios/build_app.sh -p clear-color --run            # iOS app in the Simulator (macOS with Xcode)
 bash scripts/tests/production_source_checks.sh          # CI source checks

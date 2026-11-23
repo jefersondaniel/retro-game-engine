@@ -12,5 +12,7 @@ pub use diagnostics::{StreamDiagnostics, StreamDiagnosticsReader};
 #[cfg(test)]
 mod allocation_counter;
 #[cfg(test)]
+mod build_script_tests;
+#[cfg(test)]
 #[global_allocator]
 static ALLOCATOR: allocation_counter::CountingAllocator = allocation_counter::CountingAllocator;

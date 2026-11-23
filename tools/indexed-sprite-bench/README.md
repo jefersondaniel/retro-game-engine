@@ -14,13 +14,18 @@ code mirrors the engine's GLES2-level path (`LUMINANCE` index textures,
 
 ```sh
 CARGO_TARGET_DIR=$PWD/target scripts/android/cargo.sh build --release \
-    --target armv7-linux-androideabi --manifest-path tools/indexed-sprite-bench/Cargo.toml
-adb push target/armv7-linux-androideabi/release/indexed-sprite-bench /data/local/tmp/
+    --target thumbv7neon-linux-androideabi --manifest-path tools/indexed-sprite-bench/Cargo.toml
+adb push target/thumbv7neon-linux-androideabi/release/indexed-sprite-bench /data/local/tmp/
 adb shell /data/local/tmp/indexed-sprite-bench [SET_DUMP]
 adb shell /data/local/tmp/indexed-sprite-bench scene STAGE_DUMP HUD_DUMP CHARACTER_DUMP
 adb shell /data/local/tmp/indexed-sprite-bench engine CHARACTER_DUMP [STAGE_DUMP HUD_DUMP]
 adb shell /data/local/tmp/indexed-sprite-bench seam [FRAMES] [LAYERS]
 ```
+
+32-bit Android numbers recorded before
+[ADR 0089](../../spec/adr/0089-32-bit-arm-builds-assume-neon.md) were built for
+`armv7-linux-androideabi`, which `scripts/android/cargo.sh` still accepts:
+build that triple to compare with them.
 
 The seam mode (`src/seam.rs`, ADR 0062) times full-screen layers of a linear
 image as wide as the largest texture, repeated across, through each way of
