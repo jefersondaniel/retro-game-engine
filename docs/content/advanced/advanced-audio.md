@@ -109,6 +109,34 @@ a gap, and pausing the stream drops what was already scheduled. If computing
 the samples is expensive, do it in a [background worker](/concepts/background-work/)
 and push the results from `frame`.
 
+## Known Limits
+
+These apply on desktop, Android, iOS and RetroArch, where the engine decodes
+OGG and MP3 itself; in a browser, the browser decodes them.
+
+- **OGG Vorbis plays in mono and stereo only.** A file with more channels
+  fails to load with the error "OGG Vorbis with N channels: the engine plays
+  mono and stereo". Earlier versions loaded a short one and played only its
+  first two channels (front left and centre), and refused a long one.
+  Re-encode it to stereo: `ffmpeg -i in.ogg -ac 2 -c:a libvorbis out.ogg`.
+- **One rare stereo OGG layout decodes wrongly, without an error.** The
+  decoder undoes a stereo file's channel coupling in the wrong order when
+  the file declares two coupling steps. No encoder tested writes that
+  (libvorbis and FFmpeg's own encoder, at several settings; 167 stereo
+  files from varied sources all declare one step). If a stereo OGG sounds
+  wrong only in this engine, re-encode it with libvorbis.
+- **Streamed MP3 trusts its length header.** A long MP3 whose Xing or Info
+  header states fewer frames than it holds ends early. Rewrite the header
+  with `ffmpeg -i in.mp3 -c copy out.mp3`, or re-encode it.
+- **Looping a chained or damaged OGG reads it from the start on every
+  loop.** A file made of several joined streams, or with a damaged page,
+  loops correctly but costs more on each loop the longer the track. Re-encode
+  it to one clean stream: `ffmpeg -i in.ogg -c:a libvorbis out.ogg`.
+- **A crafted OGG can make the decoder ask for a lot of memory.** Its header
+  can declare tables of up to tens of MiB, and a failed allocation ends the
+  program. Files you ship are safe; check or re-encode OGG files players
+  supply before loading them.
+
 ## Not Available Yet
 
 There is no seeking within a sound, no fades or crossfades (lower the
