@@ -587,6 +587,7 @@ fn a_looping_ogg_walks_its_pages_once_however_often_it_wraps() {
             "../../../../../../examples/assets/audio-formats/komiku-adventure-31s-8000-mono.ogg"
         )[..],
     );
+    page_walks::reset(&bytes);
     let sound = StreamedSound::new(
         Arc::clone(&bytes),
         StreamCodec::Ogg,

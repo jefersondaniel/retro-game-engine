@@ -501,7 +501,15 @@ pub(in crate::audio) mod page_walks {
             .or_default() += 1;
     }
 
-    /// Walks over the bytes starting at `bytes`.
+    /// Forgets the walks counted at `bytes`' address, which bytes freed
+    /// earlier (another test's) may have had; call it while `bytes` lives.
+    pub(in crate::audio) fn reset(bytes: &[u8]) {
+        if let Some(walks) = WALKS.lock().unwrap().as_mut() {
+            walks.remove(&(bytes.as_ptr() as usize));
+        }
+    }
+
+    /// Walks over the bytes starting at `bytes` since its [`reset`].
     pub(in crate::audio) fn of(bytes: &[u8]) -> usize {
         WALKS
             .lock()
