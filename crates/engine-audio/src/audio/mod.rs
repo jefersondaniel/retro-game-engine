@@ -230,6 +230,9 @@ impl AudioBackend for SoftwareAudioBackend {
             SoundPayload::Encoded { bytes, mime }
                 if matches!(*mime, "audio/ogg" | "audio/mpeg") =>
             {
+                if *mime == "audio/ogg" {
+                    decoder::ogg_vorbis::refuse_more_than_two_channels(bytes)?;
+                }
                 // A full queue means later: the facade keeps the payload and
                 // offers it again, so nothing is copied while it waits.
                 if !self.worker.has_room(bytes.len())? {
@@ -247,6 +250,9 @@ impl AudioBackend for SoftwareAudioBackend {
                 source: StreamedAudioSource::Bytes(bytes),
                 mime,
             } if matches!(*mime, "audio/mpeg" | "audio/ogg") => {
+                if *mime == "audio/ogg" {
+                    decoder::ogg_vorbis::refuse_more_than_two_channels(bytes)?;
+                }
                 let codec = if *mime == "audio/ogg" {
                     StreamCodec::Ogg
                 } else {

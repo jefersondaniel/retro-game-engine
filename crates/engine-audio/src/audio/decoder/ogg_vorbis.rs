@@ -191,6 +191,9 @@ impl OggVorbisReader {
     }
 
     fn open_source(source: AudioBytes, seek_bytes: Option<Arc<[u8]>>) -> anyhow::Result<Self> {
+        if let Some(bytes) = &seek_bytes {
+            refuse_more_than_two_channels(bytes)?;
+        }
         let open = |source: AudioBytes| {
             OggReader::try_new(
                 MediaSourceStream::new(Box::new(source), Default::default()),
@@ -242,7 +245,10 @@ impl OggVorbisReader {
             );
             return Ok(false);
         };
-        let (sample_rate, channels) = audio_format(track)?;
+        let Ok((sample_rate, channels)) = audio_format(track) else {
+            eprintln!("OGG: a chained link's format can't be read; the sound ends before it");
+            return Ok(false);
+        };
         if (sample_rate, channels) != (self.sample_rate, self.channels) {
             eprintln!(
                 "OGG: a chained link is {sample_rate} Hz with {channels} channels, the sound {} Hz with {}; the sound ends before it",
@@ -374,6 +380,36 @@ impl OggVorbisReader {
                 Err(error) => anyhow::bail!("failed to decode OGG packet: {error}"),
             }
         }
+    }
+}
+
+/// The most channels the engine plays: its mixer takes mono and stereo.
+const MAX_CHANNELS: u8 = 2;
+
+/// Refuses an OGG Vorbis whose identification header (the first packet,
+/// on a first page whose checksum holds) says more than two channels,
+/// before any demuxer or decoder is made. `symphonia-codec-vorbis` 0.6.0
+/// decodes such streams wrongly (ADR 0090), and the mixer plays mono and
+/// stereo. A first page that isn't a valid Vorbis identification header is
+/// left to the demuxer, which reports it.
+pub(in crate::audio) fn refuse_more_than_two_channels(bytes: &[u8]) -> anyhow::Result<()> {
+    /// The identification packet: type 1, "vorbis", a 4-byte version, then
+    /// the channel count (Vorbis I specification, section 4.2.2).
+    const IDENTIFICATION: &[u8] = b"\x01vorbis";
+    const CHANNELS_AT: usize = 11;
+    let Some(page) = valid_page(bytes) else {
+        return Ok(());
+    };
+    let segments = usize::from(bytes[PAGE_HEADER_LEN - 1]);
+    let packet = &bytes[PAGE_HEADER_LEN + segments..page.length];
+    if packet.get(..IDENTIFICATION.len()) != Some(IDENTIFICATION) {
+        return Ok(());
+    }
+    match packet.get(CHANNELS_AT) {
+        Some(&channels) if channels > MAX_CHANNELS => {
+            anyhow::bail!("OGG Vorbis with {channels} channels: the engine plays mono and stereo")
+        }
+        _ => Ok(()),
     }
 }
 

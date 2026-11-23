@@ -296,25 +296,6 @@ fn a_decode_past_the_budget_hands_on_its_bytes_holding_no_more_than_the_budget()
     assert!(largest <= 240_000 * 2, "largest allocation {largest} bytes");
 }
 
-/// The tone of each channel of interleaved `samples`, to the nearest
-/// 100 Hz, from its zero crossings.
-fn channel_tones(samples: &[i16], channels: usize, sample_rate: u32) -> Vec<u32> {
-    let frames = samples.len() / channels;
-    (0..channels)
-        .map(|channel| {
-            let crossings = (1..frames)
-                .filter(|frame| {
-                    let before = samples[(frame - 1) * channels + channel];
-                    let after = samples[frame * channels + channel];
-                    (before < 0) != (after < 0)
-                })
-                .count();
-            let hertz = crossings as f64 / 2.0 * f64::from(sample_rate) / frames as f64;
-            (hertz / 100.0).round() as u32 * 100
-        })
-        .collect()
-}
-
 const SIX_CHANNEL_OGG: &[u8] =
     include_bytes!("../../../../../examples/assets/audio-formats/six-channel-tones-48000.ogg");
 
@@ -338,12 +319,18 @@ pub(in crate::audio) fn with_channels(bytes: &[u8], channels: u8) -> Vec<u8> {
 }
 
 /// Loads and installs `bytes` as a game does, preparing until the sound is
-/// no longer loading: its error, or `None` when it became ready.
+/// no longer loading: its error, or `None` when it became ready. An install
+/// the backend refuses at once is `create_sound`'s error here; the asset
+/// loader turns the same error into the sound's `Failed` status
+/// (`engine-core`'s `assets.rs`).
 fn install_error(name: &str, bytes: Vec<u8>) -> Option<String> {
     let sound_data = engine_core::decode_sound_data(name, bytes)
         .unwrap_or_else(|error| panic!("{name} should route: {error:#}"));
     let mut audio = audio();
-    let sound = audio.create_sound(sound_data.payload).unwrap();
+    let sound = match audio.create_sound(sound_data.payload) {
+        Ok(sound) => sound,
+        Err(error) => return Some(format!("{error:#}")),
+    };
     let deadline = Instant::now() + BATCH_DEADLINE;
     loop {
         audio.prepare().unwrap();
