@@ -186,8 +186,43 @@ fn a_damaged_page_is_skipped_and_play_goes_on() {
     assert_same(&resident(&damaged).unwrap(), &pcm, "resident");
 }
 
+const COIN_OGG: &[u8] = include_bytes!(
+    "../../../../../../../examples/assets/kenney-new-platformer-pack/sounds/sfx_coin.ogg"
+);
+
 #[test]
-fn a_chained_file_plays_its_first_link() {
+fn a_chained_file_plays_each_link_of_the_same_format_in_turn() {
+    // Two 44.1 kHz mono links with their own serial numbers.
+    assert_ne!(JUMP_OGG[14..18], COIN_OGG[14..18]);
+    let mut chained = JUMP_OGG.to_vec();
+    chained.extend_from_slice(COIN_OGG);
+    let mut expected = whole(JUMP_OGG);
+    let first_link = expected.len();
+    expected.extend(whole(COIN_OGG));
+
+    let (pcm, outcome) = run_pass(stream_ogg_pass, &chained, false, None);
+
+    assert_eq!(outcome, DecodePassOutcome::EndOfFile { produced_pcm: true });
+    assert_same(&pcm, &expected, "both links");
+    assert_same(&resident(&chained).unwrap(), &expected, "resident");
+    // Loops inside the second link, and across the join.
+    for range in [
+        first_link + 100..first_link + 600,
+        first_link - 50..first_link + 50,
+    ] {
+        let region = LoopRegion::frames(range.start as u64..range.end as u64).unwrap();
+        assert_same(
+            &from_loop_start(&chained, region),
+            &expected[range.clone()],
+            &format!("chained {range:?}"),
+        );
+    }
+}
+
+#[test]
+fn a_chained_link_of_another_format_ends_the_sound() {
+    // The excerpt is 22,050 Hz: it can't be mixed at the first link's rate,
+    // so the sound is the first link, and it ends cleanly.
     let mut chained = JUMP_OGG.to_vec();
     chained.extend_from_slice(EXCERPT_OGG);
 
