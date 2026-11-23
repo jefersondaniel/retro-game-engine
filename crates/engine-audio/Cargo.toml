@@ -9,6 +9,9 @@ anyhow.workspace = true
 engine-core.workspace = true
 # MP3 and OGG Vorbis, streamed and resident (ADR 0090).
 symphonia = { version = "0.6.0", default-features = false, features = ["mpa", "ogg", "vorbis"] }
+# Resident OGG Vorbis with more than two channels only, which `symphonia`
+# 0.6.0 decodes wrongly (ADR 0090).
+lewton = "0.10.2"
 
 [dev-dependencies]
 platform-scene = { path = "../../examples/platform-scene" }
