@@ -336,6 +336,37 @@ mod tests {
     }
 
     #[test]
+    fn mp3_loop_passes_match_continuous_decoding() {
+        use crate::audio::decoder::mp3_reference_tests::JOINT_STEREO_MP3;
+        use crate::audio::decoder::mp3_tests::LOW_BITRATE_FRAME;
+        // One 576-sample frame repeated: the loop starts on frame 8, whose
+        // main data begins in itself, so a seek could land right on it.
+        let repeated = LOW_BITRATE_FRAME.repeat(32);
+        // A real file, a loop start in the middle of a frame.
+        for (name, bytes, range) in [
+            ("repeated frame", &repeated[..], 4_608..5_184),
+            ("joint stereo excerpt", JOINT_STEREO_MP3, 8_000..9_000),
+        ] {
+            let (whole, _) = run_pass(stream_mp3_pass, bytes, false, None);
+            let region = LoopRegion::frames(range.start as u64..range.end as u64).unwrap();
+            let (looped, _) = run_pass(stream_mp3_pass, bytes, true, Some(region));
+            let channels = if name == "repeated frame" { 1 } else { 2 };
+            let expected = &whole[range.start * channels..range.end * channels];
+            let differing = looped
+                .iter()
+                .zip(expected)
+                .filter(|(looped, expected)| looped != expected)
+                .count();
+            assert!(
+                looped.len() == expected.len() && differing == 0,
+                "{name}: {} samples against {}, {differing} differ",
+                looped.len(),
+                expected.len()
+            );
+        }
+    }
+
+    #[test]
     fn mp3_passes_play_a_file_cut_short_to_its_last_whole_frame() {
         let (clean, _) = run_pass(stream_mp3_pass, ADVENTURE_MP3, false, None);
         let cut = &ADVENTURE_MP3[..ADVENTURE_MP3.len() - 200];
