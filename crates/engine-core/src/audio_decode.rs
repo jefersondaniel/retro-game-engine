@@ -258,12 +258,34 @@ fn strip_fixed_end_tags(
     Ok((end != original_end).then_some(end))
 }
 
+/// Which decoder will play an OGG, which decides how it is routed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum OggDecoder {
+    /// The browser's, on the web host.
+    Browser,
+    /// The software backend's, on every other host.
+    Software,
+}
+
+impl OggDecoder {
+    /// The decoder of the host this build is for.
+    pub(crate) const HOST: Self = if cfg!(target_arch = "wasm32") {
+        Self::Browser
+    } else {
+        Self::Software
+    };
+}
+
 /// OGG Vorbis is decoded by the audio backend: resident only when its pages
 /// show that the whole sound, every chained link, fits the resident budget;
 /// streamed otherwise, including when they don't show its length (the
 /// backend's decoder plays every link and past damage, so a resident sound
 /// of unknown length could reach the budget and fail).
 pub(crate) fn route_ogg(bytes: Vec<u8>) -> Result<SoundData> {
+    route_ogg_for(bytes, OggDecoder::HOST)
+}
+
+pub(crate) fn route_ogg_for(bytes: Vec<u8>, _decoder: OggDecoder) -> Result<SoundData> {
     let fits = crate::audio_probe::ogg_vorbis_info(&bytes).is_some_and(|info| {
         info.frames.is_some_and(|frames| {
             frames.saturating_mul(info.channels as u64)

@@ -314,3 +314,58 @@ fn integer_wav_widths_normalize_to_i16_full_scale() {
         assert_eq!(pcm.samples, [-32768, 0, 32512], "{bits}-bit WAV");
     }
 }
+
+/// OGG shapes the routing must tell apart, and whether `main` streamed each
+/// on the web host (checked by running `main`'s `route_ogg` on them).
+fn ogg_shapes() -> Vec<(&'static str, Vec<u8>, bool)> {
+    const JUMP: &[u8] =
+        include_bytes!("../../../examples/assets/kenney-new-platformer-pack/sounds/sfx_jump.ogg");
+    const EXCERPT: &[u8] =
+        include_bytes!("../../../examples/assets/audio-formats/komiku-adventure-excerpt.ogg");
+    const LONG: &[u8] =
+        include_bytes!("../../../examples/assets/audio-formats/komiku-adventure-31s-8000-mono.ogg");
+    let text = |bytes: &[u8]| [bytes, &[b'x'; 70 * 1024][..]].concat();
+    let mut long_granule = JUMP.to_vec();
+    let last_page = long_granule
+        .windows(4)
+        .rposition(|window| window == b"OggS")
+        .unwrap();
+    long_granule[last_page + 6..last_page + 14].copy_from_slice(&(44_100_u64 * 31).to_le_bytes());
+    let mut chain = Vec::new();
+    for link in 0..11_u32 {
+        let mut excerpt = EXCERPT.to_vec();
+        let mut at = 0;
+        while at + 27 <= excerpt.len() && &excerpt[at..at + 4] == b"OggS" {
+            excerpt[at + 14..at + 18].copy_from_slice(&(0x5eed_0000 + link).to_le_bytes());
+            let segments = usize::from(excerpt[at + 26]);
+            let body: usize = excerpt[at + 27..at + 27 + segments]
+                .iter()
+                .map(|size| usize::from(*size))
+                .sum();
+            at += 27 + segments + body;
+        }
+        // Checksums are left stale: routing reads headers only.
+        chain.extend_from_slice(&excerpt);
+    }
+    vec![
+        ("jump", JUMP.to_vec(), false),
+        ("jump cut short", JUMP[..JUMP.len() - 10].to_vec(), false),
+        ("jump with text", text(JUMP), false),
+        ("jump twice", [JUMP, JUMP].concat(), false),
+        ("jump saying 31 s", long_granule, true),
+        ("excerpt", EXCERPT.to_vec(), false),
+        ("31 s", LONG.to_vec(), true),
+        ("31 s with text", text(LONG), false),
+        ("33 s chain", chain, false),
+    ]
+}
+
+#[test]
+fn ogg_routes_on_the_web_host_as_on_main() {
+    use crate::audio_decode::{route_ogg_for, OggDecoder};
+    for (name, bytes, streamed_on_main) in ogg_shapes() {
+        let sound = route_ogg_for(bytes, OggDecoder::Browser).unwrap();
+        let streams = matches!(sound.payload, SoundPayload::Streamed { .. });
+        assert_eq!(streams, streamed_on_main, "{name}");
+    }
+}
