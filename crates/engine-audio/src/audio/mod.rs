@@ -219,9 +219,15 @@ impl AudioBackend for SoftwareAudioBackend {
                 );
                 Ok(BackendInstall::Ready(backend_id))
             }
-            SoundPayload::Encoded { bytes, mime } if *mime == "audio/ogg" => {
-                self.worker
-                    .enqueue(sound_id, DecodePayload::Ogg(bytes.clone()))?;
+            SoundPayload::Encoded { bytes, mime }
+                if matches!(*mime, "audio/ogg" | "audio/mpeg") =>
+            {
+                let payload = if *mime == "audio/ogg" {
+                    DecodePayload::Ogg(bytes.clone())
+                } else {
+                    DecodePayload::Mp3(bytes.clone())
+                };
+                self.worker.enqueue(sound_id, payload)?;
                 Ok(BackendInstall::Pending)
             }
             SoundPayload::Streamed {

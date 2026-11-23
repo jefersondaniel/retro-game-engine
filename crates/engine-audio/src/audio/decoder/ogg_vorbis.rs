@@ -41,7 +41,7 @@ use symphonia::core::units::Timestamp;
 use symphonia::default::codecs::VorbisDecoder;
 use symphonia::default::formats::OggReader;
 
-use super::planar::PlanarFrames;
+use super::planar::{PlacedFrames, PlanarFrames};
 
 /// Packets in a row the decoder may reject before the sound fails. As for
 /// MP3: players skip a packet that does not decode; this many (about a
@@ -61,12 +61,6 @@ pub(in crate::audio) struct OggVorbisReader {
     /// Frames in the stream, when the demuxer found its last page.
     frames: Option<u64>,
     consecutive_errors: usize,
-}
-
-/// A decoded packet and the frame of the sound its first frame is.
-pub(in crate::audio) struct PlacedFrames<'a> {
-    pub(in crate::audio) position: u64,
-    pub(in crate::audio) frames: PlanarFrames<'a>,
 }
 
 impl OggVorbisReader {

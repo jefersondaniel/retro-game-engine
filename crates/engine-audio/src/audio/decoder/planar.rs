@@ -15,6 +15,12 @@ use std::ops::Range;
 use symphonia::core::audio::conv::FromSample;
 use symphonia::core::audio::{Audio, GenericAudioBufferRef};
 
+/// A decoded packet and the frame of the sound its first frame is.
+pub(in crate::audio) struct PlacedFrames<'a> {
+    pub(in crate::audio) position: u64,
+    pub(in crate::audio) frames: PlanarFrames<'a>,
+}
+
 /// One decoded buffer: up to two planes of `frames` samples.
 pub(in crate::audio) struct PlanarFrames<'a> {
     planes: [&'a [f32]; 2],

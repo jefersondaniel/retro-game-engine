@@ -1,5 +1,5 @@
-//! Damaged and hostile files through the engine's real decode paths, from a
-//! fixed seed so that a failure reproduces.
+//! Damaged and hostile OGG and MP3 files through the engine's real decode
+//! paths, from a fixed seed so that a failure reproduces.
 //!
 //! Each case flips bits (anywhere, or in the header pages and frames where a
 //! decoder reads sizes and tables), cuts the file short, overwrites a run of
@@ -19,9 +19,10 @@ use engine_core::LoopRegion;
 
 use super::{try_run_pass, PassDriver, EXCERPT_OGG, JUMP_OGG};
 use crate::allocation_counter::largest_allocation;
-use crate::audio::decoder::decode_ogg;
+use crate::audio::decoder::mp3_reference_tests::{JOINT_STEREO_MP3, MPEG2_MONO_MP3};
 use crate::audio::decoder::ogg_vorbis::page_checksum;
-use crate::audio::stream::codecs::stream_ogg_pass;
+use crate::audio::decoder::{decode_mp3, decode_ogg};
+use crate::audio::stream::codecs::{stream_mp3_pass, stream_ogg_pass};
 use crate::diagnostics::catch_decoder_panic;
 
 /// Cases per fixture.
@@ -32,8 +33,11 @@ const CASES: usize = 400;
 /// of 4 bytes). `symphonia` has no limit to set, and a crafted codebook can
 /// ask for more than this (its lookup table is entries × dimensions floats);
 /// see ADR 0090. 5,000 cases per fixture (release build) asked for at most
-/// 32 MiB, and hit 39 panics in `symphonia-format-ogg`'s Vorbis mapping
-/// (`lookup1_values`), each caught as a failed sound.
+/// 32 MiB for OGG and 144 KiB for MP3, and hit 39 panics in
+/// `symphonia-format-ogg`'s Vorbis mapping (`lookup1_values`), each caught
+/// as a failed sound, and none in MP3. Before the engine skipped leading
+/// ID3v2 tags itself, `symphonia`'s tag reader asked for 16 MiB on a damaged
+/// tag (`decoder/mp3.rs`).
 const LARGEST_ALLOCATION_BYTES: usize = 64 * 1024 * 1024;
 /// How far a damaged file's output may exceed the clean file's, in frames:
 /// damaged headers can change the block sizes, and with them each packet's
@@ -101,7 +105,7 @@ fn damaged(
             let length = random.below(clean.len());
             bytes = (0..length).map(|_| random.next() as u8).collect();
             // Half of them start as the format does, to get past the probe.
-            if index % 2 == 0 && length >= 4 {
+            if index.is_multiple_of(2) && length >= 4 {
                 bytes[..4].copy_from_slice(&clean[..4]);
             }
         }
@@ -240,4 +244,36 @@ fn damaged_ogg_files_fail_or_play_without_panics_or_runaway_memory() {
     };
     fuzz(ogg("excerpt OGG", EXCERPT_OGG, 3_376), 0x0dd5_eed1);
     fuzz(ogg("jump OGG", JUMP_OGG, 3_931), 0x0dd5_eed2);
+}
+
+/// MP3 frames carry no checksum the decoders check.
+fn keep_as_is(_bytes: &mut [u8]) {}
+
+/// A resident MP3 as the engine loads it: the loader finds the frames, and
+/// the backend decodes them.
+fn resident_mp3(bytes: Vec<u8>) -> anyhow::Result<Vec<i16>> {
+    let sound = engine_core::decode_sound_data("fuzz.mp3", bytes)?;
+    match sound.payload {
+        engine_core::SoundPayload::Encoded { bytes, .. } => {
+            decode_mp3(bytes, &AtomicBool::new(false)).map(|pcm| pcm.samples)
+        }
+        // Damage that makes the first frame claim a low bitrate can route a
+        // short file to streaming; the streamed passes cover that.
+        _ => Ok(Vec::new()),
+    }
+}
+
+#[test]
+fn damaged_mp3_files_fail_or_play_without_panics_or_runaway_memory() {
+    // The Info frame and the first audio frames: 1,000 bytes of each.
+    let mp3 = |name, clean| Target {
+        name,
+        clean,
+        header_len: 1_000,
+        repair: keep_as_is,
+        driver: stream_mp3_pass,
+        resident: resident_mp3,
+    };
+    fuzz(mp3("joint stereo MP3", JOINT_STEREO_MP3), 0x0dd5_eed3);
+    fuzz(mp3("MPEG-2 mono MP3", MPEG2_MONO_MP3), 0x0dd5_eed4);
 }

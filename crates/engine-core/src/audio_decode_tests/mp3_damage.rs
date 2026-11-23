@@ -1,20 +1,26 @@
 //! Damaged MP3 files that players play through, and the damage that still
-//! fails a load. See `audio_decode/mp3_frames.rs` for the rules.
+//! fails a load. See `audio_decode/mp3_frames.rs` for the rules. What the
+//! backend decodes from these payloads (silence for a muted frame, and the
+//! samples of every frame) is tested in `engine-audio`
+//! (`audio/decoder/mp3_tests.rs`), with the same files.
 
-use super::{
-    valid_mp3_with_frame_count, HIGH_BITRATE_FRAME_BYTES, LOW_BITRATE_FRAME, MP3_SAMPLES_PER_FRAME,
-};
-use crate::audio_decode::{decode_or_stream_mp3_with_diagnostics, Mp3Damage};
-use crate::{decode_sound_data, DecodedPcm, SoundPayload};
+use super::{valid_mp3_with_frame_count, HIGH_BITRATE_FRAME_BYTES, LOW_BITRATE_FRAME};
+use crate::audio_decode::{route_mp3_with_diagnostics, Mp3Damage};
+use crate::{decode_sound_data, SoundPayload};
 
-/// Decodes a short MP3 that must stay resident.
-fn decode_resident(name: &str, bytes: Vec<u8>) -> (DecodedPcm, usize, Mp3Damage) {
-    let (sound, diagnostics) = decode_or_stream_mp3_with_diagnostics(name, bytes)
-        .unwrap_or_else(|error| panic!("{name} should decode: {error:#}"));
-    let SoundPayload::Pcm(pcm) = sound.payload else {
+/// Routes a short MP3 that must stay resident: its payload (the frames the
+/// scan found, back to back), how many frames that is, and the damage.
+fn decode_resident(name: &str, bytes: Vec<u8>) -> (Vec<u8>, usize, Mp3Damage) {
+    let (sound, diagnostics) = route_mp3_with_diagnostics(name, bytes)
+        .unwrap_or_else(|error| panic!("{name} should route: {error:#}"));
+    let SoundPayload::Encoded {
+        bytes,
+        mime: "audio/mpeg",
+    } = sound.payload
+    else {
         panic!("{name} should stay resident");
     };
-    (pcm, diagnostics.decoded_frames, diagnostics.damage)
+    (bytes, diagnostics.scanned_frames, diagnostics.damage)
 }
 
 fn low_bitrate_frames(count: usize) -> Vec<u8> {
@@ -27,10 +33,10 @@ fn trailing_text_after_the_last_frame_is_ignored() {
     let mut bytes = valid_mp3_with_frame_count(3);
     bytes.extend_from_slice(text);
 
-    let (pcm, decoded_frames, damage) = decode_resident("trailing-text.mp3", bytes);
+    let (payload, decoded_frames, damage) = decode_resident("trailing-text.mp3", bytes);
 
     assert_eq!(decoded_frames, 3);
-    assert_eq!(pcm.samples.len(), 3 * MP3_SAMPLES_PER_FRAME);
+    assert_eq!(payload, valid_mp3_with_frame_count(3));
     assert_eq!(
         damage,
         Mp3Damage {
@@ -45,10 +51,10 @@ fn a_final_frame_cut_short_is_dropped() {
     let mut bytes = valid_mp3_with_frame_count(3);
     bytes.extend_from_slice(&LOW_BITRATE_FRAME[..36]);
 
-    let (pcm, decoded_frames, damage) = decode_resident("cut-short.mp3", bytes);
+    let (payload, decoded_frames, damage) = decode_resident("cut-short.mp3", bytes);
 
     assert_eq!(decoded_frames, 3);
-    assert_eq!(pcm.samples.len(), 3 * MP3_SAMPLES_PER_FRAME);
+    assert_eq!(payload, valid_mp3_with_frame_count(3));
     assert_eq!(damage.trailing_bytes, 36);
 }
 
@@ -58,10 +64,10 @@ fn bytes_between_frames_are_skipped() {
     let corruption_offset = HIGH_BITRATE_FRAME_BYTES + 4 * LOW_BITRATE_FRAME.len();
     bytes.splice(corruption_offset..corruption_offset, [0x01, 0x02, 0x03]);
 
-    let (pcm, decoded_frames, damage) = decode_resident("middle-corruption.mp3", bytes);
+    let (payload, decoded_frames, damage) = decode_resident("middle-corruption.mp3", bytes);
 
     assert_eq!(decoded_frames, 12);
-    assert_eq!(pcm.samples.len(), 12 * MP3_SAMPLES_PER_FRAME);
+    assert_eq!(payload, valid_mp3_with_frame_count(12));
     assert_eq!(damage.skipped_bytes, 3);
 }
 
@@ -75,7 +81,7 @@ fn a_false_sync_word_in_junk_is_skipped() {
     bytes.extend_from_slice(&junk);
     bytes.extend_from_slice(&low_bitrate_frames(4));
 
-    let (_pcm, decoded_frames, damage) = decode_resident("false-sync.mp3", bytes);
+    let (_payload, decoded_frames, damage) = decode_resident("false-sync.mp3", bytes);
 
     assert_eq!(decoded_frames, 7);
     assert_eq!(damage.skipped_bytes, junk.len());
@@ -90,7 +96,7 @@ fn a_layer_two_header_in_junk_is_skipped() {
     bytes.extend_from_slice(&junk);
     bytes.extend_from_slice(&low_bitrate_frames(4));
 
-    let (_pcm, decoded_frames, damage) = decode_resident("layer-two-junk.mp3", bytes);
+    let (_payload, decoded_frames, damage) = decode_resident("layer-two-junk.mp3", bytes);
 
     assert_eq!(decoded_frames, 7);
     assert_eq!(damage.skipped_bytes, junk.len());
@@ -102,7 +108,7 @@ fn an_id3v2_tag_inside_the_stream_is_skipped() {
     bytes.extend_from_slice(b"ID3\x04\x00\x00\x00\x00\x00\x04test");
     bytes.extend_from_slice(&low_bitrate_frames(4));
 
-    let (_pcm, decoded_frames, damage) = decode_resident("mid-stream-tag.mp3", bytes);
+    let (_payload, decoded_frames, damage) = decode_resident("mid-stream-tag.mp3", bytes);
 
     assert_eq!(decoded_frames, 7);
     assert!(damage.is_empty());
@@ -116,27 +122,35 @@ fn an_info_header_frame_is_not_decoded() {
     let mut bytes = info_frame;
     bytes.extend_from_slice(&valid_mp3_with_frame_count(3));
 
-    let (pcm, decoded_frames, damage) = decode_resident("info-frame.mp3", bytes);
+    let (payload, decoded_frames, damage) = decode_resident("info-frame.mp3", bytes);
 
+    // Not counted, and kept first for the decoder to read.
     assert_eq!(decoded_frames, 3);
-    assert_eq!(pcm.samples.len(), 3 * MP3_SAMPLES_PER_FRAME);
+    assert_eq!(
+        payload.len(),
+        HIGH_BITRATE_FRAME_BYTES * 2 + 2 * LOW_BITRATE_FRAME.len()
+    );
+    assert_eq!(&payload[13..17], b"Info");
     assert!(damage.is_empty());
 }
 
 #[test]
 fn a_frame_without_its_bit_reservoir_decodes_as_silence() {
     // main_data_begin points 5 bytes before the first frame, as in a file
-    // cut from a longer stream. `puremp3` panics on this by itself.
+    // cut from a longer stream.
     let mut bytes = valid_mp3_with_frame_count(3);
     bytes[4] = 5;
 
-    let (pcm, decoded_frames, damage) = decode_resident("cut-from-stream.mp3", bytes);
+    let (payload, decoded_frames, damage) = decode_resident("cut-from-stream.mp3", bytes);
 
     assert_eq!(decoded_frames, 3);
     assert_eq!(damage.muted_frames, 1);
-    assert!(pcm.samples[..MP3_SAMPLES_PER_FRAME]
-        .iter()
-        .all(|sample| *sample == 0));
+    // Its side info now says the frame holds empty granules.
+    assert_eq!(payload[4], 0);
+    assert_eq!(
+        payload[HIGH_BITRATE_FRAME_BYTES..],
+        valid_mp3_with_frame_count(3)[HIGH_BITRATE_FRAME_BYTES..]
+    );
 }
 
 #[test]

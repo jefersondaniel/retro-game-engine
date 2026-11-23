@@ -9,19 +9,10 @@
 //! is `audio/decoder/ogg_vorbis.rs`. Worker ownership, restart, and transport
 //! live in [`super::worker`]; nothing here runs on the game or audio thread.
 
-use std::io::Cursor;
-use std::ops::Range;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
-use symphonia::core::codecs::audio::AudioDecoderOptions;
-use symphonia::core::errors::Error as SymphoniaError;
-use symphonia::core::formats::probe::Hint;
-use symphonia::core::formats::{FormatOptions, SeekMode, SeekTo, TrackType};
-use symphonia::core::io::MediaSourceStream;
-use symphonia::core::meta::MetadataOptions;
-use symphonia::core::units::Timestamp;
-
+use crate::audio::decoder::mp3::Mp3Reader;
 use crate::audio::decoder::ogg_vorbis::OggVorbisReader;
 use crate::audio::decoder::planar::PlanarFrames;
 
@@ -29,12 +20,6 @@ use super::worker::{
     wait_for_recycled_buffer, DecodePass, DecodePassOutcome, StreamChunk, StreamMessage,
     MAX_STREAM_CHUNK_SAMPLES,
 };
-
-/// Undecodable MP3 packets in a row a pass skips before failing. Players
-/// skip a packet that fails to decode (a frame whose bit reservoir is
-/// missing, damaged main data) and play on; this many in a row (about a
-/// second) means the stream is not MP3 audio any more.
-const MAX_CONSECUTIVE_MP3_DECODE_ERRORS: usize = 38;
 
 /// Where a pass starts and stops, and the chunking of its output.
 struct PassOutput<'p, 'a> {
@@ -73,32 +58,11 @@ impl<'p, 'a> PassOutput<'p, 'a> {
         }
     }
 
-    /// Sends the part of `samples` (interleaved, first frame at `position`)
-    /// that falls inside the pass, and stops the pass at the loop end.
-    fn emit(&mut self, position: u64, samples: &[i16]) -> Emit {
-        let channels = usize::from(self.channels);
-        self.emit_with(position, samples.len() / channels, |chunk, frames| {
-            chunk.extend_from_slice(&samples[frames.start * channels..frames.end * channels]);
-        })
-    }
-
-    /// As [`Self::emit`], converting decoded planes straight into the chunks.
-    fn emit_planar(&mut self, position: u64, frames: &PlanarFrames<'_>) -> Emit {
-        self.emit_with(position, frames.frames(), |chunk, range| {
-            frames.extend_interleaved(chunk, range);
-        })
-    }
-
-    /// Sends the frames of `frames` (first at `position`) that fall inside the
-    /// pass, each chunk filled by `fill` with a range of them, and stops the
-    /// pass at the loop end.
-    fn emit_with(
-        &mut self,
-        position: u64,
-        frames: usize,
-        mut fill: impl FnMut(&mut Vec<i16>, Range<usize>),
-    ) -> Emit {
-        let frames = frames as u64;
+    /// Sends the frames of a decoded packet (its first at `position`) that
+    /// fall inside the pass, converted straight into recycled chunks, and
+    /// stops the pass at the loop end.
+    fn emit_planar(&mut self, position: u64, decoded: &PlanarFrames<'_>) -> Emit {
+        let frames = decoded.frames() as u64;
         let first = self.start.saturating_sub(position).min(frames) as usize;
         let last = self
             .end
@@ -113,7 +77,7 @@ impl<'p, 'a> PassOutput<'p, 'a> {
                 return Emit::Stop(DecodePassOutcome::Cancelled);
             };
             buffer.clear();
-            fill(&mut buffer, chunk_start..chunk_end);
+            decoded.extend_interleaved(&mut buffer, chunk_start..chunk_end);
             let message = StreamMessage::Chunk(StreamChunk {
                 generation: self.pass.generation,
                 sample_rate: self.sample_rate,
@@ -147,105 +111,31 @@ fn check_stream_channels(codec: &str, channels: u16) -> anyhow::Result<()> {
 }
 
 pub(super) fn stream_mp3_pass(pass: &DecodePass<'_>) -> anyhow::Result<DecodePassOutcome> {
-    let source = Box::new(Cursor::new(Arc::clone(pass.bytes)));
-    let stream = MediaSourceStream::new(source, Default::default());
-    let mut hint = Hint::new();
-    hint.with_extension("mp3");
-    let mut format = symphonia::default::get_probe()
-        .probe(
-            &hint,
-            stream,
-            FormatOptions::default(),
-            MetadataOptions::default(),
-        )
-        .map_err(|error| anyhow::anyhow!("failed to probe streamed MP3 audio: {error}"))?;
-    let track = format
-        .default_track(TrackType::Audio)
-        .ok_or_else(|| anyhow::anyhow!("streamed MP3 has no default audio track"))?;
-    let codec_params = track
-        .codec_params
-        .as_ref()
-        .and_then(|params| params.audio())
-        .ok_or_else(|| anyhow::anyhow!("streamed MP3 track has no audio codec parameters"))?;
-    let track_id = track.id;
-    let sample_rate = codec_params
-        .sample_rate
-        .ok_or_else(|| anyhow::anyhow!("streamed MP3 track has no sample rate"))?;
-    let channels = codec_params
-        .channels
-        .as_ref()
-        .ok_or_else(|| anyhow::anyhow!("streamed MP3 track has no channel layout"))?
-        .count() as u16;
-    check_stream_channels("MP3", channels)?;
-    let mut decoder = symphonia::default::get_codecs()
-        .make_audio_decoder(codec_params, &AudioDecoderOptions::default())
-        .map_err(|error| anyhow::anyhow!("failed to create streamed MP3 decoder: {error}"))?;
-    let mut output = PassOutput::new(pass, sample_rate, channels);
-    if output.start > 0 {
-        // An accurate seek lands on the packet holding the start, or a few
-        // before it; `PassOutput` drops the frames ahead of the start.
-        let ts = Timestamp::try_from(output.start)
-            .map_err(|_| anyhow::anyhow!("streamed MP3 loop start is out of range"))?;
-        format
-            .seek(SeekMode::Accurate, SeekTo::Timestamp { ts, track_id })
-            .map_err(|error| {
-                anyhow::anyhow!("failed to seek streamed MP3 to its loop start: {error}")
-            })?;
-        decoder.reset();
-    }
-    let mut samples = Vec::with_capacity(MAX_STREAM_CHUNK_SAMPLES);
-    let mut skipped_packets = 0;
-    let mut consecutive_errors = 0;
-
+    let mut reader = Mp3Reader::open_shared(Arc::clone(pass.bytes), "streamed MP3")?;
+    check_stream_channels("MP3", reader.channels())?;
+    let mut output = PassOutput::new(pass, reader.sample_rate(), reader.channels());
+    // An accurate seek lands on the packet holding the start, or a few
+    // before it; `PassOutput` drops the frames ahead of the start.
+    reader.seek_before(output.start)?;
     loop {
         if pass.cancelled.load(Ordering::Acquire) {
             return Ok(DecodePassOutcome::Cancelled);
         }
-        let Some(packet) = format.next_packet()? else {
+        let Some(packet) = reader.next_frames()? else {
             break;
         };
-        if packet.track_id != track_id {
-            continue;
+        if packet.frames.channels() != output.channels {
+            anyhow::bail!("streamed MP3 changed its channel count");
         }
-        // Packet timestamps count frames from the start of the stream.
-        let position = packet.pts.get().max(0) as u64;
-        match decoder.decode(&packet) {
-            Ok(buffer) => {
-                consecutive_errors = 0;
-                if buffer.samples_interleaved() > MAX_STREAM_CHUNK_SAMPLES {
-                    anyhow::bail!(
-                        "streamed MP3 decoder produced {} samples, exceeding chunk maximum {MAX_STREAM_CHUNK_SAMPLES}",
-                        buffer.samples_interleaved()
-                    );
-                }
-                samples.clear();
-                samples.resize(buffer.samples_interleaved(), 0);
-                buffer.copy_to_slice_interleaved(samples.as_mut_slice());
-                if let Emit::Stop(outcome) = output.emit(position, &samples) {
-                    return Ok(outcome);
-                }
-            }
-            Err(SymphoniaError::DecodeError(error)) => {
-                skipped_packets += 1;
-                consecutive_errors += 1;
-                if consecutive_errors > MAX_CONSECUTIVE_MP3_DECODE_ERRORS {
-                    anyhow::bail!(
-                        "failed to decode {consecutive_errors} streamed MP3 packets in a row: {error}"
-                    );
-                }
-            }
-            Err(SymphoniaError::ResetRequired) => {
-                anyhow::bail!("streamed MP3 decoder reset is not supported in software audio");
-            }
-            Err(error) => {
-                return Err(anyhow::anyhow!(
-                    "failed to decode streamed MP3 packet: {error}"
-                ));
-            }
+        if let Emit::Stop(outcome) = output.emit_planar(packet.position, &packet.frames) {
+            return Ok(outcome);
         }
     }
-    if skipped_packets > 0 {
-        eprintln!("streamed MP3 audio: skipped {skipped_packets} undecodable packet(s)");
+    if reader.skipped_packets() > 0 {
+        eprintln!(
+            "streamed MP3 audio: skipped {} undecodable packet(s)",
+            reader.skipped_packets()
+        );
     }
     Ok(output.end_of_pass())
 }
@@ -391,6 +281,34 @@ mod tests {
         let (looped, outcome) = run_pass(stream_mp3_pass, ADVENTURE_MP3, true, Some(region));
         assert_eq!(outcome, DecodePassOutcome::EndOfFile { produced_pcm: true });
         assert_eq!(looped, intro[441_000 * 2..]);
+    }
+
+    #[test]
+    fn mp3_passes_decode_as_the_reference_does() {
+        use crate::audio::decoder::mp3_reference_tests::{
+            assert_matches_reference, read_reference, JOINT_STEREO_MP3, JOINT_STEREO_REFERENCE,
+            MPEG2_MONO_MP3, MPEG2_MONO_REFERENCE,
+        };
+        for (name, mp3, reference) in [
+            ("joint stereo", JOINT_STEREO_MP3, JOINT_STEREO_REFERENCE),
+            ("MPEG-2 mono", MPEG2_MONO_MP3, MPEG2_MONO_REFERENCE),
+        ] {
+            let expected = read_reference(reference);
+            let (decoded, _) = run_pass(stream_mp3_pass, mp3, false, None);
+            assert_matches_reference(name, &decoded, expected.channels, &expected);
+        }
+    }
+
+    #[test]
+    fn mp3_passes_play_a_file_cut_short_to_its_last_whole_frame() {
+        let (clean, _) = run_pass(stream_mp3_pass, ADVENTURE_MP3, false, None);
+        let cut = &ADVENTURE_MP3[..ADVENTURE_MP3.len() - 200];
+
+        let (decoded, outcome) = run_pass(stream_mp3_pass, cut, false, None);
+
+        assert_eq!(outcome, DecodePassOutcome::EndOfFile { produced_pcm: true });
+        assert!(decoded.len() < clean.len() && decoded.len() > clean.len() - 2 * 2 * 1_152);
+        assert_eq!(decoded, clean[..decoded.len()]);
     }
 
     #[test]
