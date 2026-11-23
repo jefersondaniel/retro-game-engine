@@ -17,7 +17,7 @@
 //!   in a row fail the sound: that many (about a second) means the bytes are
 //!   not MP3 audio any more.
 
-use std::io::{Cursor, ErrorKind, Read, Seek, SeekFrom};
+use std::io::{ErrorKind, Read, Seek, SeekFrom};
 use std::sync::Arc;
 
 use symphonia::core::codecs::audio::{AudioDecoder, AudioDecoderOptions};
@@ -59,7 +59,7 @@ impl Mp3Reader {
         label: &'static str,
     ) -> anyhow::Result<Self> {
         let start = leading_id3v2_length(&bytes);
-        Self::open(Box::new(SharedTail::new(bytes, start)), label)
+        Self::open(Box::new(AudioBytes::new(bytes, start)), label)
     }
 
     /// Opens a resident MP3's payload, decoded once from the start, without
@@ -68,7 +68,7 @@ impl Mp3Reader {
         bytes: Vec<u8>,
         label: &'static str,
     ) -> anyhow::Result<Self> {
-        Self::open(Box::new(Cursor::new(bytes)), label)
+        Self::open(Box::new(AudioBytes::new(bytes, 0)), label)
     }
 
     /// Opens MPEG audio frames with `symphonia`'s reader and decoder
@@ -216,17 +216,28 @@ fn leading_id3v2_length(bytes: &[u8]) -> usize {
     length
 }
 
-/// A shared file's bytes from `start` on, as a seekable source: streamed
-/// passes read the file the sound holds, without copying it.
-struct SharedTail {
-    bytes: Arc<[u8]>,
+/// A file's bytes from `start` on (after its leading tags), as a seekable
+/// source that does not say how long it is: streamed passes read the bytes
+/// the sound shares, and the resident decode the payload it owns, neither
+/// copied.
+///
+/// Hiding the length is deliberate. Given it and no Xing, Info or VBRI
+/// header, `symphonia`'s reader estimates the number of frames from the
+/// average size of the first 16 and trims every packet after the estimate,
+/// which cut the ending of any untagged file whose opening frames are larger
+/// than its average (20 of 36 frames of a VBR excerpt). Without it, the
+/// sound ends with its last whole frame, as FFmpeg decodes it, and a header
+/// that states the length still trims it. Accurate seeks only need the
+/// source to seek.
+struct AudioBytes<B> {
+    bytes: B,
     start: usize,
     /// Where the next read starts, from `start`.
     position: u64,
 }
 
-impl SharedTail {
-    fn new(bytes: Arc<[u8]>, start: usize) -> Self {
+impl<B: AsRef<[u8]>> AudioBytes<B> {
+    fn new(bytes: B, start: usize) -> Self {
         Self {
             bytes,
             start,
@@ -234,25 +245,25 @@ impl SharedTail {
         }
     }
 
-    fn tail(&self) -> &[u8] {
-        &self.bytes[self.start..]
+    fn audio(&self) -> &[u8] {
+        &self.bytes.as_ref()[self.start..]
     }
 }
 
-impl Read for SharedTail {
+impl<B: AsRef<[u8]>> Read for AudioBytes<B> {
     fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
-        let tail = self.tail();
-        let at = (self.position as usize).min(tail.len());
-        let count = buffer.len().min(tail.len() - at);
-        buffer[..count].copy_from_slice(&tail[at..at + count]);
+        let audio = self.audio();
+        let at = (self.position as usize).min(audio.len());
+        let count = buffer.len().min(audio.len() - at);
+        buffer[..count].copy_from_slice(&audio[at..at + count]);
         self.position += count as u64;
         Ok(count)
     }
 }
 
-impl Seek for SharedTail {
+impl<B: AsRef<[u8]>> Seek for AudioBytes<B> {
     fn seek(&mut self, to: SeekFrom) -> std::io::Result<u64> {
-        let length = self.tail().len() as i64;
+        let length = self.audio().len() as i64;
         let position = match to {
             SeekFrom::Start(offset) => offset as i64,
             SeekFrom::End(offset) => length + offset,
@@ -269,12 +280,12 @@ impl Seek for SharedTail {
     }
 }
 
-impl MediaSource for SharedTail {
+impl<B: AsRef<[u8]> + Send + Sync> MediaSource for AudioBytes<B> {
     fn is_seekable(&self) -> bool {
         true
     }
 
     fn byte_len(&self) -> Option<u64> {
-        Some(self.tail().len() as u64)
+        None
     }
 }
