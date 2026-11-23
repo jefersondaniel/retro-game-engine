@@ -222,3 +222,55 @@ fn a_short_chained_ogg_stays_resident() {
     chain.extend_from_slice(COIN_OGG);
     assert!(!load_and_install("short-chain.ogg", chain));
 }
+
+/// Each page of `bytes`: its start, length and granule position.
+fn pages(bytes: &[u8]) -> Vec<(usize, usize, i64)> {
+    let mut pages = Vec::new();
+    let mut at = 0;
+    while at + 27 <= bytes.len() && &bytes[at..at + 4] == b"OggS" {
+        let segments = usize::from(bytes[at + 26]);
+        let body: usize = bytes[at + 27..at + 27 + segments]
+            .iter()
+            .map(|size| usize::from(*size))
+            .sum();
+        let granule = i64::from_le_bytes(bytes[at + 6..at + 14].try_into().unwrap());
+        pages.push((at, 27 + segments + body, granule));
+        at += 27 + segments + body;
+    }
+    pages
+}
+
+/// `bytes` ended after the first page whose granule position passes
+/// `frames` (marked last, so its granule ends the sound), then every audio
+/// granule moved back so the last says `frames`. The first packet then
+/// starts before frame 0, and decoding emits more frames than the last
+/// granule says.
+fn ending_at(bytes: &[u8], frames: i64) -> Vec<u8> {
+    let pages = pages(bytes);
+    let index = pages.iter().position(|page| page.2 > frames).unwrap();
+    let (start, length, granule) = pages[index];
+    let mut cut = bytes[..start + length].to_vec();
+    cut[start + 5] |= 0x04;
+    let shift = frames - granule;
+    for (start, length, granule) in &pages[..=index] {
+        if *granule > 0 {
+            cut[start + 6..start + 14].copy_from_slice(&(granule + shift).to_le_bytes());
+        }
+        cut[start + 22..start + 26].fill(0);
+        let checksum = page_checksum(&cut[*start..start + length]);
+        cut[start + 22..start + 26].copy_from_slice(&checksum.to_le_bytes());
+    }
+    cut
+}
+
+#[test]
+fn an_ogg_that_decodes_past_the_budget_its_pages_fit_streams() {
+    // 8 kHz mono: the budget is 240,000 frames, and the last page says
+    // exactly that, but decoding emits more.
+    let boundary = ending_at(LONG_OGG, 240_000);
+    assert_eq!(pages(&boundary).last().unwrap().2, 240_000);
+    assert!(
+        !load_and_install("boundary.ogg", boundary),
+        "the loader routes it resident"
+    );
+}
