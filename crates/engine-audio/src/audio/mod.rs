@@ -222,6 +222,11 @@ impl AudioBackend for SoftwareAudioBackend {
             SoundPayload::Encoded { bytes, mime }
                 if matches!(*mime, "audio/ogg" | "audio/mpeg") =>
             {
+                // A full queue means later: the facade keeps the payload and
+                // offers it again, so nothing is copied while it waits.
+                if !self.worker.has_room(bytes.len())? {
+                    return Ok(BackendInstall::Deferred);
+                }
                 let payload = if *mime == "audio/ogg" {
                     DecodePayload::Ogg(bytes.clone())
                 } else {

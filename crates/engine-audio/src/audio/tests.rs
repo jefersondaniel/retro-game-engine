@@ -351,6 +351,7 @@ fn install_payload_for_test(
         .expect("fixture payload should install")
     {
         BackendInstall::Ready(sound) => sound,
+        BackendInstall::Deferred => panic!("fixture found the decode queue full"),
         BackendInstall::Pending => {
             for _ in 0..200 {
                 for (completed_id, completed) in backend.poll_installs() {

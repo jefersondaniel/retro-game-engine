@@ -14,6 +14,10 @@ use crate::Result;
 pub enum BackendInstall {
     Ready(BackendSoundId),
     Pending,
+    /// The backend has no room for this install now (a bounded decode
+    /// queue is full). Nothing was kept; `Audio` offers the payload again on
+    /// a later `prepare`, after the backend's completed installs are polled.
+    Deferred,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -63,6 +63,32 @@ impl DecodeWorker {
         })
     }
 
+    /// Whether a payload of `encoded_bytes` fits in the queue now. Errors when
+    /// it never would: larger than the whole byte budget, or the worker
+    /// stopped.
+    pub(super) fn has_room(&self, encoded_bytes: usize) -> anyhow::Result<bool> {
+        if encoded_bytes > MAX_PENDING_DECODE_BYTES {
+            anyhow::bail!(
+                "software audio decode payload of {encoded_bytes} bytes exceeds the queue budget of {MAX_PENDING_DECODE_BYTES}"
+            );
+        }
+        let (state, _) = &*self.shared;
+        let state = state.lock().expect("software decode queue poisoned");
+        if state.shutdown {
+            anyhow::bail!("software audio decode worker stopped");
+        }
+        Ok(state.accepted_jobs() < MAX_PENDING_DECODE_JOBS
+            && state.encoded_bytes + encoded_bytes <= MAX_PENDING_DECODE_BYTES)
+    }
+
+    /// The jobs and encoded bytes the worker holds.
+    #[cfg(test)]
+    pub(super) fn load(&self) -> (usize, usize) {
+        let (state, _) = &*self.shared;
+        let state = state.lock().expect("software decode queue poisoned");
+        (state.accepted_jobs(), state.encoded_bytes)
+    }
+
     pub(super) fn enqueue(&self, sound_id: u64, payload: DecodePayload) -> anyhow::Result<()> {
         let encoded_bytes = payload.encoded_bytes();
         let (state, wake) = &*self.shared;

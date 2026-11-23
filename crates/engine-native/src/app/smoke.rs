@@ -455,6 +455,9 @@ fn install_ready_sound(
 ) -> anyhow::Result<BackendSoundId> {
     match backend.install_sound(sound_id, payload)? {
         BackendInstall::Ready(sound) => Ok(sound),
+        BackendInstall::Deferred => {
+            anyhow::bail!("native audio smoke found the decode queue full for {label}")
+        }
         BackendInstall::Pending => {
             const MAX_POLLS: usize = 200;
             for _ in 0..MAX_POLLS {

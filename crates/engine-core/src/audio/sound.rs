@@ -71,10 +71,24 @@ impl Audio {
             SoundPayload::PcmStream(config) => config.validate()?,
             SoundPayload::Encoded { .. } | SoundPayload::Streamed { .. } => {}
         }
-        match self
+        let install = self
             .backend
-            .install_sound(sound.debug_id(), &data.payload)?
-        {
+            .install_sound(sound.debug_id(), &data.payload)?;
+        if let Some(deferred) = self.place_install(sound, data, install) {
+            self.deferred_installs.push_back(deferred);
+        }
+        Ok(())
+    }
+
+    /// Records what the backend did with an install; gives the sound and its
+    /// data back when the backend had no room for it.
+    fn place_install(
+        &mut self,
+        sound: Sound,
+        data: SoundData,
+        install: BackendInstall,
+    ) -> Option<(Sound, SoundData)> {
+        match install {
             BackendInstall::Ready(backend_id) => {
                 if self.set_sound_ready(sound, data, backend_id) {
                     self.mark_sound_ready_candidates(sound.debug_id());
@@ -84,8 +98,25 @@ impl Audio {
                 self.pending_installs
                     .insert(sound.debug_id(), (sound, data));
             }
+            BackendInstall::Deferred => return Some((sound, data)),
         }
-        Ok(())
+        None
+    }
+
+    /// Offers the deferred installs again, oldest first, until the backend
+    /// has no room for one. A sound stays `Loading` while it waits.
+    pub(crate) fn retry_deferred_installs(&mut self) {
+        while let Some((sound, data)) = self.deferred_installs.pop_front() {
+            match self.backend.install_sound(sound.debug_id(), &data.payload) {
+                Ok(install) => {
+                    if let Some(deferred) = self.place_install(sound, data, install) {
+                        self.deferred_installs.push_front(deferred);
+                        return;
+                    }
+                }
+                Err(error) => self.fail_sound(sound, error.to_string()),
+            }
+        }
     }
 
     pub(crate) fn fail_sound(&mut self, sound: Sound, error: String) {
@@ -98,6 +129,8 @@ impl Audio {
             }
         });
         self.pending_installs.remove(&sound.debug_id());
+        self.deferred_installs
+            .retain(|(deferred, _)| *deferred != sound);
         if let Some(backend_id) = self.backend_sounds.remove(&sound) {
             self.backend.drop_sound(backend_id);
         }
@@ -112,6 +145,8 @@ impl Audio {
             self.owner
                 .with_store_mut(|stores| stores.remove_sound(sound));
             self.pending_installs.remove(&sound.debug_id());
+            self.deferred_installs
+                .retain(|(deferred, _)| *deferred != sound);
             return Err(error);
         }
         Ok(sound)
@@ -167,6 +202,8 @@ impl Audio {
             if self.pending_installs.remove(&sound.debug_id()).is_some() {
                 self.backend.cancel_sound_install(sound.debug_id());
             }
+            self.deferred_installs
+                .retain(|(deferred, _)| *deferred != sound);
         }
         Ok(())
     }

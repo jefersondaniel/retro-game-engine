@@ -9,7 +9,7 @@ use engine_core::host::RuntimeBuilder;
 use engine_core::{Audio, AudioConfig, ResourceStatus, Sound, SoundPayload};
 
 use super::mp3_tests::valid_mp3_with_frame_count;
-use super::MAX_PENDING_DECODE_JOBS;
+use super::{MAX_PENDING_DECODE_BYTES, MAX_PENDING_DECODE_JOBS};
 use crate::SoftwareAudioBackend;
 
 const JUMP_OGG: &[u8] =
@@ -103,4 +103,22 @@ fn an_unloaded_sound_gives_its_place_to_one_that_waits() {
         audio.unload_sound(*sound).unwrap();
     }
     prepare_until_ready(&mut audio, &sounds[MAX_PENDING_DECODE_JOBS..], "the ninth");
+}
+
+#[test]
+fn sounds_that_wait_hold_no_place_or_bytes_in_the_worker() {
+    use engine_core::{AudioBackend, BackendInstall};
+    let mut backend = SoftwareAudioBackend::new(CONFIG).unwrap();
+    let mut waiting = 0;
+    for index in 0..40 {
+        match backend.install_sound(index, &payload(true, 0)).unwrap() {
+            BackendInstall::Pending => {}
+            BackendInstall::Deferred => waiting += 1,
+            BackendInstall::Ready(_) => panic!("sound {index} was ready at once"),
+        }
+        let (jobs, bytes) = backend.worker.load();
+        assert!(jobs <= MAX_PENDING_DECODE_JOBS, "{jobs} jobs");
+        assert!(bytes <= MAX_PENDING_DECODE_BYTES, "{bytes} bytes");
+    }
+    assert_eq!(waiting, 40 - MAX_PENDING_DECODE_JOBS);
 }
