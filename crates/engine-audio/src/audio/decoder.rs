@@ -30,7 +30,7 @@ use symphonia::core::io::MediaSourceStream;
 #[cfg(test)]
 use symphonia::core::meta::MetadataOptions;
 
-use crate::diagnostics::join_worker_with_warning;
+use crate::diagnostics::{catch_decoder_panic, join_worker_with_warning};
 
 pub(super) const MAX_PENDING_DECODE_JOBS: usize = 8;
 pub(super) const MAX_PENDING_DECODE_BYTES: usize = 16 * 1024 * 1024;
@@ -302,7 +302,7 @@ fn run_worker(shared: Arc<(Mutex<DecodeQueueState>, Condvar)>, decoder: Arc<Deco
         let result = if request.cancelled.load(Ordering::Acquire) {
             Err(anyhow::anyhow!("software audio decode was cancelled"))
         } else {
-            decoder(request.payload, &request.cancelled)
+            catch_decoder_panic(|| decoder(request.payload, &request.cancelled))
         }
         .map_err(|error| error.to_string());
 

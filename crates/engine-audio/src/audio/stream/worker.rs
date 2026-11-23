@@ -21,8 +21,8 @@ use std::time::Duration;
 use engine_core::LoopRegion;
 
 use super::codecs::{stream_mp3_pass, stream_ogg_pass};
-use crate::diagnostics::join_worker_with_warning;
 use crate::diagnostics::StreamDiagnosticsRecorder;
+use crate::diagnostics::{catch_decoder_panic, join_worker_with_warning};
 
 pub(super) const STREAM_MESSAGE_CAPACITY: usize = 4;
 pub(super) const STREAM_CHUNK_BUFFER_COUNT: usize = 4;
@@ -274,7 +274,8 @@ fn run_stream_worker(
             recycle: &recycle,
         };
         let generation = pass.generation;
-        let outcome = driver(&pass);
+        // A panic inside the decoder fails this stream like a decode error.
+        let outcome = catch_decoder_panic(|| driver(&pass));
         // Every pass after the first replays the loop.
         from_loop_start = true;
         match outcome {
