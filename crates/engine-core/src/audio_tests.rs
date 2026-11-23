@@ -31,6 +31,9 @@ struct SpyAudioState {
     resume_result: Cell<BackendResume>,
     start_gate: Cell<BackendStartGate>,
     unlocked: Cell<bool>,
+    /// When set, installs of encoded payloads larger than this many bytes
+    /// are deferred.
+    install_room: Cell<Option<usize>>,
 }
 
 impl Default for SpyAudioState {
@@ -52,6 +55,7 @@ impl Default for SpyAudioState {
             resume_result: Cell::new(BackendResume::Resumed),
             start_gate: Cell::new(BackendStartGate::Open),
             unlocked: Cell::new(true),
+            install_room: Cell::new(None),
         }
     }
 }
@@ -79,9 +83,16 @@ impl AudioBackend for SpyAudioBackend {
         self.state.borrow().unlocked.get()
     }
 
-    fn install_sound(&mut self, sound_id: u64, _payload: &SoundPayload) -> Result<BackendInstall> {
+    fn install_sound(&mut self, sound_id: u64, payload: &SoundPayload) -> Result<BackendInstall> {
         if self.state.borrow().fail_next_install.replace(false) {
             anyhow::bail!("spy backend rejected installation");
+        }
+        if let (Some(room), SoundPayload::Encoded { bytes, .. }) =
+            (self.state.borrow().install_room.get(), payload)
+        {
+            if bytes.len() > room {
+                return Ok(BackendInstall::Deferred);
+            }
         }
         Ok(BackendInstall::Ready(BackendSoundId::new(sound_id)))
     }
@@ -834,4 +845,36 @@ fn backend_parameter_rejection_preserves_group_and_resume_parameters() -> Result
         assert_eq!(audio.playback_count(), 0);
     }
     Ok(())
+}
+
+#[test]
+fn a_waiting_sound_that_fits_installs_although_one_before_it_still_waits() {
+    let (backend, state) = SpyAudioBackend::new();
+    let mut audio = test_audio_with_backend(
+        AudioConfig {
+            sample_rate: 44_100,
+            channels: 2,
+        },
+        Box::new(backend),
+    )
+    .unwrap();
+    state.borrow().install_room.set(Some(0));
+    let encoded = |length| SoundPayload::Encoded {
+        bytes: vec![1; length],
+        mime: "audio/ogg",
+    };
+    let large = audio.create_sound(encoded(1_000)).unwrap();
+    let small = audio.create_sound(encoded(10)).unwrap();
+    assert_eq!(audio.sound_status(large).unwrap(), ResourceStatus::Loading);
+    assert_eq!(audio.sound_status(small).unwrap(), ResourceStatus::Loading);
+
+    // Room for the small one only: it does not wait behind the large one.
+    state.borrow().install_room.set(Some(100));
+    audio.prepare().unwrap();
+    assert_eq!(audio.sound_status(small).unwrap(), ResourceStatus::Ready);
+    assert_eq!(audio.sound_status(large).unwrap(), ResourceStatus::Loading);
+
+    state.borrow().install_room.set(None);
+    audio.prepare().unwrap();
+    assert_eq!(audio.sound_status(large).unwrap(), ResourceStatus::Ready);
 }
