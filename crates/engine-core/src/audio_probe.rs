@@ -1,23 +1,21 @@
 //! Header probes for compressed audio: sample rate, channels, and length,
 //! without decoding.
 //!
-//! Loading uses them to route OGG: an Ogg page's granule position is its
-//! sample count, so the last page of each link gives the length, and an OGG
-//! stays resident only when the probe establishes the whole sound's length. Hosts
-//! that decode in the browser use the sample rate to place loop regions given
-//! in sample frames, since browser decoding resamples to the output rate.
-//! The probes read a few header bytes and never fail loudly: `None` means the
-//! caller falls back to its ordinary path, where a real decoder reports errors.
+//! Loading uses them to route OGG (an Ogg page's granule position is its
+//! sample count). The web host, which decodes in the browser, routes by the
+//! last page near the end of the file, as it always has; the software
+//! backend's hosts walk every page header and keep an OGG resident only when
+//! the walk establishes the whole sound's length. Hosts that decode in the
+//! browser use the sample rate to place loop regions given in sample frames,
+//! since browser decoding resamples to the output rate; that query reads the
+//! first page only. The probes never fail loudly: `None` means the caller
+//! falls back to its ordinary path, where a real decoder reports errors.
 
-/// What an Ogg Vorbis header says about the stream.
+/// What an Ogg Vorbis identification header says about the stream.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct OggVorbisInfo {
+pub(crate) struct OggVorbisHeader {
     pub(crate) sample_rate: u32,
     pub(crate) channels: u16,
-    /// Frames in the whole sound, every chained link counted, when the pages
-    /// show where each link ends; `None` when they don't (a file cut short,
-    /// damage that breaks the walk, pages after something that isn't one).
-    pub(crate) frames: Option<u64>,
 }
 
 const OGG_PAGE_HEADER_LEN: usize = 27;
@@ -25,8 +23,12 @@ const OGG_PAGE_HEADER_LEN: usize = 27;
 const OGG_FIRST_PAGE_FLAG: u8 = 0x02;
 /// The header flag of a stream's last page.
 const OGG_LAST_PAGE_FLAG: u8 = 0x04;
+/// How far from the end to look for the last page: Ogg pages are at most
+/// 65,307 bytes.
+const OGG_LAST_PAGE_SEARCH: usize = 65_307 + OGG_PAGE_HEADER_LEN;
 
-pub(crate) fn ogg_vorbis_info(bytes: &[u8]) -> Option<OggVorbisInfo> {
+/// The rate and channels from the first page, reading nothing else.
+pub(crate) fn ogg_vorbis_header(bytes: &[u8]) -> Option<OggVorbisHeader> {
     if bytes.get(..4)? != b"OggS" {
         return None;
     }
@@ -41,11 +43,38 @@ pub(crate) fn ogg_vorbis_info(bytes: &[u8]) -> Option<OggVorbisInfo> {
     if channels == 0 || sample_rate == 0 {
         return None;
     }
-    Some(OggVorbisInfo {
+    Some(OggVorbisHeader {
         sample_rate,
         channels,
-        frames: ogg_sound_frames(bytes),
     })
+}
+
+/// The granule position of the first stream's last page near the end of
+/// the file that ends a packet: the web host's length, unchanged from
+/// before the software backend's walk.
+pub(crate) fn ogg_last_granule(bytes: &[u8]) -> Option<u64> {
+    let serial = bytes.get(14..18)?;
+    let search_from = bytes.len().saturating_sub(OGG_LAST_PAGE_SEARCH);
+    let mut end = bytes.len();
+    while end > search_from {
+        let at = bytes[search_from..end]
+            .windows(4)
+            .rposition(|window| window == b"OggS")?
+            + search_from;
+        end = at;
+        let Some(header) = bytes.get(at..at + OGG_PAGE_HEADER_LEN) else {
+            continue;
+        };
+        if header[4] != 0 || &header[14..18] != serial {
+            continue;
+        }
+        let granule = i64::from_le_bytes(header[6..14].try_into().ok()?);
+        // -1 marks a page on which no packet ends.
+        if granule >= 0 {
+            return Some(granule as u64);
+        }
+    }
+    None
 }
 
 /// The frames of the whole sound: the sum over its chained links of each
@@ -53,7 +82,7 @@ pub(crate) fn ogg_vorbis_info(bytes: &[u8]) -> Option<OggVorbisInfo> {
 /// their lengths (no checksums, no packet data). `None` unless every link
 /// ends with a last-of-stream page and nothing after the walk's end looks
 /// like another page: then more audio may follow that the walk can't see.
-fn ogg_sound_frames(bytes: &[u8]) -> Option<u64> {
+pub(crate) fn ogg_sound_frames(bytes: &[u8]) -> Option<u64> {
     let mut total = 0_u64;
     let mut link_frames = 0_u64;
     let mut link_ended = false;
@@ -140,7 +169,7 @@ pub(crate) fn mp3_sample_rate(bytes: &[u8]) -> Option<u32> {
 #[doc(hidden)]
 pub fn encoded_audio_sample_rate(bytes: &[u8], mime: &str) -> Option<u32> {
     match mime {
-        "audio/ogg" => ogg_vorbis_info(bytes).map(|info| info.sample_rate),
+        "audio/ogg" => ogg_vorbis_header(bytes).map(|header| header.sample_rate),
         "audio/mpeg" => mp3_sample_rate(bytes),
         _ => None,
     }
@@ -158,12 +187,13 @@ mod tests {
 
     #[test]
     fn ogg_probe_reads_rate_channels_and_length_from_headers() {
-        let info = ogg_vorbis_info(JUMP_OGG).expect("committed OGG fixture probes");
-        assert_eq!(info.sample_rate, 44_100);
-        assert_eq!(info.channels, 1);
+        let header = ogg_vorbis_header(JUMP_OGG).expect("committed OGG fixture probes");
+        assert_eq!(header.sample_rate, 44_100);
+        assert_eq!(header.channels, 1);
         // The frame count the OGG decoder gives for the fixture (engine-audio's
         // decoder tests decode the same file).
-        assert_eq!(info.frames, Some(JUMP_OGG_FRAMES));
+        assert_eq!(ogg_last_granule(JUMP_OGG), Some(JUMP_OGG_FRAMES));
+        assert_eq!(ogg_sound_frames(JUMP_OGG), Some(JUMP_OGG_FRAMES));
     }
 
     #[test]
@@ -184,8 +214,8 @@ mod tests {
 
     #[test]
     fn probes_reject_other_bytes() {
-        assert_eq!(ogg_vorbis_info(b"RIFF....WAVE"), None);
-        assert_eq!(ogg_vorbis_info(&JUMP_OGG[..40]), None);
+        assert_eq!(ogg_vorbis_header(b"RIFF....WAVE"), None);
+        assert_eq!(ogg_vorbis_header(&JUMP_OGG[..40]), None);
         assert_eq!(mp3_sample_rate(b"not audio at all"), None);
         assert_eq!(encoded_audio_sample_rate(JUMP_OGG, "audio/wav"), None);
     }

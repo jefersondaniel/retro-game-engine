@@ -276,23 +276,37 @@ impl OggDecoder {
     };
 }
 
-/// OGG Vorbis is decoded by the audio backend: resident only when its pages
-/// show that the whole sound, every chained link, fits the resident budget;
-/// streamed otherwise, including when they don't show its length (the
-/// backend's decoder plays every link and past damage, so a resident sound
-/// of unknown length could reach the budget and fail).
+/// OGG Vorbis is decoded by the audio backend, resident or streamed by the
+/// rule of the host's decoder ([`route_ogg_for`]).
 pub(crate) fn route_ogg(bytes: Vec<u8>) -> Result<SoundData> {
     route_ogg_for(bytes, OggDecoder::HOST)
 }
 
-pub(crate) fn route_ogg_for(bytes: Vec<u8>, _decoder: OggDecoder) -> Result<SoundData> {
-    let fits = crate::audio_probe::ogg_vorbis_info(&bytes).is_some_and(|info| {
-        info.frames.is_some_and(|frames| {
-            frames.saturating_mul(info.channels as u64)
-                <= resident_sample_limit(info.sample_rate, info.channels) as u64
-        })
-    });
-    if !fits {
+/// - Browser: streamed when the last page near the end of the file says the
+///   sound is longer than the resident budget, resident otherwise (the
+///   browser decodes what it is given). This is the rule the web host has
+///   always had: a resident sound loops in the audio graph, sample-exact,
+///   where a streamed one is a media element.
+/// - Software: resident only when the pages show that the whole sound,
+///   every chained link, fits the resident budget; streamed otherwise,
+///   including when they don't show its length (the backend's decoder plays
+///   every link and past damage).
+pub(crate) fn route_ogg_for(bytes: Vec<u8>, decoder: OggDecoder) -> Result<SoundData> {
+    use crate::audio_probe::{ogg_last_granule, ogg_sound_frames, ogg_vorbis_header};
+    let header = ogg_vorbis_header(&bytes);
+    let over_budget = |frames: u64, header: crate::audio_probe::OggVorbisHeader| {
+        frames.saturating_mul(u64::from(header.channels))
+            > resident_sample_limit(header.sample_rate, header.channels) as u64
+    };
+    let streams = match decoder {
+        OggDecoder::Browser => header.is_some_and(|header| {
+            ogg_last_granule(&bytes).is_some_and(|frames| over_budget(frames, header))
+        }),
+        OggDecoder::Software => !header.is_some_and(|header| {
+            ogg_sound_frames(&bytes).is_some_and(|frames| !over_budget(frames, header))
+        }),
+    };
+    if streams {
         SoundData::streamed_bytes(bytes, "audio/ogg")
     } else {
         SoundData::encoded(bytes, "audio/ogg")

@@ -369,3 +369,20 @@ fn ogg_routes_on_the_web_host_as_on_main() {
         assert_eq!(streams, streamed_on_main, "{name}");
     }
 }
+
+#[test]
+fn ogg_routes_for_the_software_backend_by_what_its_pages_establish() {
+    use crate::audio_decode::{route_ogg_for, OggDecoder};
+    // Streamed besides what main streamed: the shapes whose length the walk
+    // can't establish, and the chain whose links add up past the budget.
+    let newly_streamed = ["jump cut short", "31 s with text", "33 s chain"];
+    for (name, bytes, streamed_on_main) in ogg_shapes() {
+        let sound = route_ogg_for(bytes, OggDecoder::Software).unwrap();
+        let streams = matches!(sound.payload, SoundPayload::Streamed { .. });
+        assert_eq!(
+            streams,
+            streamed_on_main || newly_streamed.contains(&name),
+            "{name}"
+        );
+    }
+}
