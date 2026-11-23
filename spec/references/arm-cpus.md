@@ -45,8 +45,9 @@ read a device benchmark. The short version:
   later) read it at 420 to 1800 MB/s, 3 to 10 times slower than their cached copy.
 - **The Rust target `armv7-linux-androideabi` does not assume NEON, but `memcpy`
   uses it anyway**, because `memcpy` is the device's libc.
-- **Every device with API 21 or later has NEON**, per Android's docs, so with our
-  API 22 floor the NEON-free baseline buys no reach. 32-bit builds now use
+- **Every device that shipped with API 21 or later has NEON**, per Android's docs. A device that shipped
+  earlier and was updated to API 22 meets our floor but is not covered by that statement; whether one
+  without NEON exists is unverified. 32-bit builds now require NEON: they use
   `thumbv7neon-linux-androideabi` ([ADR 0089][adr-neon]).
 - **A thread's CPU time depends on the clock.** A cheap frame can run at a lower
   frequency than an expensive one, so comparing two configurations by CPU time
@@ -584,13 +585,18 @@ calls, though arithmetic still uses the FPU ([Android ABIs][ndk-abi]).
 
 **The NEON-free triples use 32 double registers anyway.** Compiled here on 2026-11-23 with Rust 1.96.1:
 `armv7-linux-androideabi` and `armv7-unknown-linux-gnueabihf` pass `+vfp3d16,-neon` to LLVM, yet the
-assembly says `.fpu vfpv3`, `rustc --print cfg` lists `d32`, and the code uses D16 to D31 (156
-instructions in `engine-audio`, 581 in the `clear-color` library). The `core` that rustup ships for both
-uses them too (21 and 23 instructions). `-C target-feature=-d32`, an unstable flag, gives `.fpu
-vfpv3-d16` for our own code but not for the prebuilt `core`. Why LLVM ends with 32 registers was not
-traced. So those builds would fault on a chip with VFPv3-D16 and no NEON, which is what the known
-NEON-free ARMv7 chips have (**inferred**; not run on one): Tegra 2 and Marvell Dove ([Debian][debian-armhf]), Armada 370 ([OpenWrt][openwrt-370]), and a
-Cortex-A9 built without its NEON unit ([TRM][a9]). NEON is optional on the Cortex-A5, A7, A9 and A15
+assembly says `.fpu vfpv3` and the code uses D16 to D31: 156 VFP instructions in `engine-audio`, 581 in
+the `clear-color` library. The `core` that rustup ships for them has 21 and 23. To repeat: extract the
+objects of `libcore-*.rlib` under `$(rustc --print sysroot)/lib/rustlib/<triple>/lib` with `llvm-ar x`,
+disassemble them with `llvm-objdump -d`, and count VFP instructions (`v…`) that name `d16` to `d31`.
+Plain `rustc --print cfg` prints no ARM features on stable, so it cannot show this. `-C
+target-feature=-d32`, an unstable flag, gives `.fpu vfpv3-d16` for our own code but not for the prebuilt
+`core`. Why LLVM ends with 32 registers was not traced. Those instructions would fault if executed on a
+chip with VFPv3-D16, which is what the known NEON-free ARMv7 chips have (**inferred**; not run on one):
+Tegra 2 and Marvell Dove ([Debian][debian-armhf]), Armada 370 ([OpenWrt][openwrt-370]), and a Cortex-A9
+built without its NEON unit ([TRM][a9]). So the stock NEON-free triples are not a build for those chips.
+Whether one can be made another way (`arm-unknown-linux-gnueabihf`, which is ARMv6 with VFPv2, or a
+standard library rebuilt with `-d32`) was not tried. NEON is optional on the Cortex-A5, A7, A9 and A15
 ([A5 TRM][a5], [A7 TRM][a7], [A9 TRM][a9], [A15 TRM][a15]) (**documented**).
 
 **C code.** With the NDK's `armv7a-linux-androideabi22-clang` wrapper as the compiler, the `cc` crate
@@ -602,9 +608,10 @@ builds C for Android today: `android-activity` compiles C only with its `game-ac
 
 **NEON coverage.** "Almost all ARMv7-based Android devices support Neon, including all devices
 that shipped with API level 21 or later", and the NDK has enabled it by default for all API
-levels since r21 ([NDK docs][ndk-neon]) (**documented**). A minimum of API 22 therefore loses
-nothing to `thumbv7neon-linux-androideabi`. The NEON-free baseline exists for old ARMv7 parts
-without NEON, which the [NDK docs][ndk-neon] describe as rare (**documented**).
+levels since r21 ([NDK docs][ndk-neon]) (**documented**). The statement is about the version a device
+shipped with: one that shipped before API 21 and was updated to API 22 meets our floor and is not
+covered by it, and whether such a device without NEON exists is unverified. The NEON-free baseline exists
+for old ARMv7 parts without NEON, which the [NDK docs][ndk-neon] describe as rare (**documented**).
 
 **What NEON changes for Rust on 32-bit** (**source-verified**):
 
@@ -815,8 +822,8 @@ Recipe:
 - **Fill vertex arrays with `chunks_exact_mut` or iterators,** front to back, and keep the `Vec` allocated across frames.
 - **Ship both Android ABIs for real games,** since 64-bit-only devices exist ([4.4](#44-who-runs-what)). Build the
   `arm64-v8a` libraries with 16 KB ELF alignment: Play requires it for apps targeting API 35 and higher ([docs][ndk-16k]).
-- **Build 32-bit code for `thumbv7neon-linux-androideabi`** ([ADR 0089][adr-neon]): NEON is guaranteed at our API floor and
-  integer loops can use it. It will not vectorize floats, so a hot loop that should vectorize works on integers.
+- **Build 32-bit code for `thumbv7neon-linux-androideabi`** ([ADR 0089][adr-neon]): every device that shipped with API 21
+  or later has NEON, and integer loops can use it. It will not vectorize floats, so a hot loop that should vectorize works on integers.
 - **Label device numbers with clocks and duty.** Follow the recipe in [6.2](#62-measuring-fairly) for anything that decides a design.
 
 ### Avoid
@@ -857,7 +864,8 @@ Recipe:
 - **Which `memcpy` a closed GPU driver uses** when it does read mapped memory. The `vld1` rows assume stock bionic.
 - **Other ARM hosts.** libretro on glibc or musl, and browsers, have different `memcpy` routines. Not read.
 - **Thumb-2 against ARM mode on ARM Linux.** `thumbv7neon-unknown-linux-gnueabihf` is Thumb-2 and
-  `armv7-unknown-linux-gnueabihf` ARM mode; the difference for this engine was not measured. On Android both triples are Thumb-2.
+  `armv7-unknown-linux-gnueabihf` ARM mode (the prebuilt `core` has only `$t` or only `$a` mapping symbols); the effect for
+  this engine was not measured. On Android both triples are Thumb-2, so the Android timings in ADR 0089 do not measure it.
 - **Why `+vfp3d16,-neon` gives 32 double registers** (4.1). Not traced in LLVM; worth an upstream report.
 
 ## Sources

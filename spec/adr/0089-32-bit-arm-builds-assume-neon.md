@@ -13,9 +13,9 @@ loops autovectorise with NEON on 32-bit ARM; float loops do not
 On stable Rust 1.96 the only supported way to assume NEON there is a
 `thumbv7neon-*` target: `-C target-feature=+neon` warns "unstable feature
 specified for `-Ctarget-feature`", `#[target_feature(enable = "neon")]` is
-an error, and `cfg(target_feature = "neon")` is not set on any target.
-Android says all devices that shipped with API 21 or later have NEON, and
-that `armeabi-v7a` "includes Thumb-2 and Neon" ([NDK Neon][ndk-neon],
+an error, and `cfg(target_feature = "neon")` is not set on any 32-bit ARM
+target. Android says all devices that shipped with API 21 or later have
+NEON, and that `armeabi-v7a` "includes Thumb-2 and Neon" ([NDK Neon][ndk-neon],
 [NDK ABIs][ndk-abi]); apps here start at API 22
 ([ADR 0031](0031-android-api-22-and-opensl-es.md)). Measured with the
 float mixer on three ARMv7 devices, the target alone moved the mixer by
@@ -48,7 +48,8 @@ crash while their screens were off.
   one the docs name. It still goes to the APK's `lib/armeabi-v7a/`.
 - `armv7-linux-androideabi` stays configured in `scripts/android/cargo.sh`
   and accepted by `build_apk.sh` when named, to measure what NEON changes.
-  An APK holds one of the two.
+  Only its Rust code is NEON-free: C built with the NDK clang defaults to
+  NEON there. An APK holds one of the two.
 - C built through the `cc` crate for the NEON triple gets `-mthumb
   -mfpu=neon` (Thumb-2, VFPv3, NEON, 32 double registers), as the Rust
   code does; with the NDK clang, `cc` adds no such flags and C would be
@@ -61,29 +62,36 @@ crash while their screens were off.
 
 ## Consequences
 
-- **Left out:** ARMv7 chips without NEON, which is optional on the
-  Cortex-A5, A7, A9 and A15 ([A5][a5], [A7][a7], [A9][a9], [A15][a15]).
-  Tegra 2 and Marvell Dove ([Debian][debian]) and Armada 370
-  ([OpenWrt][openwrt]) are known ones, all with 16 double registers. Per
-  the NDK, no device that shipped with API 21 or later is among them.
-  Whether one was updated to 5.1 was not checked. They were already left
-  out in practice. Rust 1.96 compiles the old triples with `.fpu vfpv3`
-  and uses D16 to D31: 156 instructions in `engine-audio`, 581 in the
-  `clear-color` library, nearly all of them Rust code, and the `core`
-  rustup ships for them uses them too; 1.95 and 1.98 also report `d32`. That code would fault on these chips. This
-  was read from the compiled code; nothing ran on such a chip.
-- **Thumb-2 for all code:** no change on Android, where both specs set
-  `+thumb-mode` ([4.1](../references/arm-cpus.md#41-what-the-rust-targets-assume))
-  and the NDK's build systems default to Thumb-2. On ARM Linux the old triple was ARM
-  mode. That difference was not measured.
-- **32 double registers** are allowed (`+vfp3`), which the old triples
-  already used in practice.
+- **The default requires NEON.** It leaves out ARMv7 chips without it;
+  NEON is optional on the Cortex-A5, A7, A9 and A15 ([A5][a5], [A7][a7],
+  [A9][a9], [A15][a15]). Tegra 2 and Marvell Dove ([Debian][debian]) and
+  Armada 370 ([OpenWrt][openwrt]) are known ones, all with 16 double
+  registers. Per the NDK, no device that shipped with API 21 or later is
+  among them. A device that shipped earlier and was updated to API 22
+  meets the floor but is not covered by that statement; whether one
+  without NEON exists is unverified.
+- **The old triple is not known to serve such a device.** Rust 1.96
+  compiles both old triples with `.fpu vfpv3` and uses D16 to D31: 156
+  VFP instructions in `engine-audio`, 581 in the `clear-color` library,
+  and 21 (Android) and 23 (Linux) in the `core` rustup ships for them
+  (`llvm-objdump -d` of the objects in each `libcore-*.rlib`; plain
+  `rustc --print cfg` shows no ARM features on stable). Those would fault
+  if executed on a chip with 16 double registers. Read from the compiled
+  code; nothing ran on such a chip, and no other way to build for one was
+  tried.
+- **Thumb-2:** no change on Android, where both triples already compile
+  to Thumb (the prebuilt `core` of each has only Thumb mapping symbols),
+  so the timings above do not include an ARM-to-Thumb effect. On ARM Linux
+  the old triple is ARM mode and the new one Thumb-2; that effect was not
+  measured.
+- **32 double registers** are allowed (`+vfp3`), which the old triples'
+  code already uses.
 - **Refused:** `+neon` on the old triple (unstable flag, NEON-free `std`,
   no `cfg`). `-C target-cpu=cortex-a7`, which allows VFPv4, which a
   Cortex-A9 lacks, and `SDIV`/`UDIV`, which its manual does not list. Two
-  code paths chosen at run time,
-  which need unstable NEON intrinsics or attributes, and which have nothing
-  to choose between at API 22.
+  code paths chosen at run time, which need unstable NEON intrinsics or
+  attributes on 32-bit ARM, for the unverified case of a device updated to
+  API 22 without NEON.
 - Contributors run `rustup target add thumbv7neon-linux-androideabi`. Old
   32-bit numbers came from `armv7-linux-androideabi`, so compare them with
   builds for that triple.
