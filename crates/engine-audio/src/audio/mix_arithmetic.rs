@@ -16,6 +16,8 @@
 //!   `f32` as before, rounded half away from zero inline.
 //! - [`ExactGain`]: a gain applied to a sample with an integer multiply and an
 //!   integer rounding shift.
+//! - [`NearUnityGain`]: the same, with a constant shift, for the gains from
+//!   `2^-7` up to 2 that games use.
 //! - [`FloatGain`]: the old expression, for the gains `ExactGain` does not
 //!   cover (magnitudes of 2^23 and above, and infinities).
 //! - [`VoiceGains`]: one voice's gains for one buffer, in the one form that
@@ -165,6 +167,49 @@ impl Gain for ExactGain {
     }
 }
 
+/// The fixed right shift of [`NearUnityGain`].
+const NEAR_UNITY_SHIFT: u32 = 30;
+/// `ExactGain` shifts from 23 (gains in `1.0..2.0`) to 30 (gains in
+/// `2^-7..2^-6`) fit a 24-bit significand scaled to `NEAR_UNITY_SHIFT` in an
+/// `i32`: the significand is below `2^24` and is shifted left by at most 7.
+const NEAR_UNITY_SHIFTS: std::ops::RangeInclusive<u32> = 23..=NEAR_UNITY_SHIFT;
+
+/// An `ExactGain` from `2^-7` up to (not including) 2, about -42 dB to +6 dB:
+/// the volumes and pans games use. Its multiplier is scaled to a fixed shift
+/// of 30, so the rounding constant and the shift are constants in the mixing
+/// loop: on 32-bit ARM a 64-bit shift by a variable amount is about a dozen
+/// instructions with conditional execution, by a constant one about three.
+///
+/// Why it equals `ExactGain`: `multiplier * 2^-30` is the same number as the
+/// exact form's `significand * 2^-shift` (the significand shifted left by
+/// `30 - shift`, losing no bit), and the rounding is the same half away from
+/// zero of the same rational number. Zero contributions (`ExactGain::SILENT`)
+/// keep a multiplier of 0, which rounds to 0 at any shift.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct NearUnityGain {
+    multiplier: i32,
+}
+
+impl NearUnityGain {
+    pub(super) fn new(exact: ExactGain) -> Option<Self> {
+        if exact.multiplier == 0 {
+            return Some(Self { multiplier: 0 });
+        }
+        NEAR_UNITY_SHIFTS.contains(&exact.shift).then(|| Self {
+            multiplier: exact.multiplier << (NEAR_UNITY_SHIFT - exact.shift),
+        })
+    }
+}
+
+impl Gain for NearUnityGain {
+    #[inline(always)]
+    fn apply(&self, sample: i16) -> i64 {
+        const ROUNDING: i64 = 1 << (NEAR_UNITY_SHIFT - 1);
+        let product = sample as i64 * self.multiplier as i64;
+        (product + ROUNDING + (product >> 63)) >> NEAR_UNITY_SHIFT
+    }
+}
+
 /// The reference expression, for the gains `ExactGain` does not cover.
 #[derive(Debug, Clone, Copy)]
 pub(super) struct FloatGain {
@@ -211,6 +256,7 @@ impl<G> ChannelGains<G> {
 /// the form is chosen once and not per sample.
 #[derive(Debug, Clone, Copy)]
 pub(super) enum VoiceGains {
+    NearUnity(ChannelGains<NearUnityGain>),
     Exact(ChannelGains<ExactGain>),
     Float(ChannelGains<FloatGain>),
 }
@@ -227,20 +273,31 @@ impl VoiceGains {
             (left, right)
         };
         let rest = params.volume;
-        match (
+        let (Some(exact_first), Some(exact_second), Some(exact_rest)) = (
             ExactGain::new(first),
             ExactGain::new(second),
             ExactGain::new(rest),
+        ) else {
+            return Self::Float(ChannelGains {
+                first: FloatGain::new(first),
+                second: FloatGain::new(second),
+                rest: FloatGain::new(rest),
+            });
+        };
+        match (
+            NearUnityGain::new(exact_first),
+            NearUnityGain::new(exact_second),
+            NearUnityGain::new(exact_rest),
         ) {
-            (Some(first), Some(second), Some(rest)) => Self::Exact(ChannelGains {
+            (Some(first), Some(second), Some(rest)) => Self::NearUnity(ChannelGains {
                 first,
                 second,
                 rest,
             }),
-            _ => Self::Float(ChannelGains {
-                first: FloatGain::new(first),
-                second: FloatGain::new(second),
-                rest: FloatGain::new(rest),
+            _ => Self::Exact(ChannelGains {
+                first: exact_first,
+                second: exact_second,
+                rest: exact_rest,
             }),
         }
     }

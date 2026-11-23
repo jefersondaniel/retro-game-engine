@@ -205,12 +205,31 @@ fn assert_gain_matches_reference(gain: f32, samples: impl Iterator<Item = i16>) 
             "{gain:?} should be exact"
         );
     }
+    let near_unity = exact.and_then(NearUnityGain::new);
+    if near_unity.is_some() {
+        assert!(
+            gain.is_nan() || gain.abs() < 2.0,
+            "{gain:?} is outside the near-unity range"
+        );
+    } else if exact.is_some() {
+        assert!(
+            gain.abs() >= 2.0 || gain.abs() < power_of_two(-7),
+            "{gain:?}"
+        );
+    }
     let float = FloatGain::new(gain);
     for sample in samples {
         let applied = match exact {
             Some(exact) => exact.apply(sample),
             None => float.apply(sample),
         };
+        if let Some(near_unity) = near_unity {
+            assert_eq!(
+                near_unity.apply(sample),
+                applied,
+                "near-unity form of {gain:?}"
+            );
+        }
         assert_eq!(
             applied,
             mix_sample(0, sample, gain),
@@ -289,6 +308,7 @@ fn voice_gains_give_each_channel_the_reference_gain() {
                 };
                 for sample in [i16::MIN, -12_345, -1, 0, 1, 777, i16::MAX] {
                     let applied = match &gains {
+                        VoiceGains::NearUnity(gains) => gains.channel(channel).apply(sample),
                         VoiceGains::Exact(gains) => gains.channel(channel).apply(sample),
                         VoiceGains::Float(gains) => gains.channel(channel).apply(sample),
                     };

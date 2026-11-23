@@ -13,8 +13,9 @@
 //!   bounds checks leave the per-sample code.
 //! - [`AnyShape`] for every other layout, with the counts known at run time.
 //!
-//! Gains in their exact integer form get a copy of the loop per fixed shape;
-//! the rare gains in the general form share the run-time shape.
+//! Gains from `2^-7` up to 2 (`NearUnityGain`) get a copy of the loop per
+//! fixed shape; the rarer exact gains outside that range and the gains in the
+//! general form share the run-time shape.
 //!
 //! The loops themselves (how a voice walks its source and advances its
 //! position) belong to each voice kind; they implement [`VoiceLoop`].
@@ -127,6 +128,9 @@ pub(super) fn mix_boundary_frame(
     fraction: f32,
 ) {
     match gains {
+        VoiceGains::NearUnity(gains) => {
+            mix_interpolated_frame(shape, output, current, next, fraction, gains)
+        }
         VoiceGains::Exact(gains) => {
             mix_interpolated_frame(shape, output, current, next, fraction, gains)
         }
@@ -154,13 +158,14 @@ pub(super) fn dispatch<L: VoiceLoop>(
         output_channels,
     };
     match gains {
-        VoiceGains::Exact(gains) => match (source_channels, output_channels) {
+        VoiceGains::NearUnity(gains) => match (source_channels, output_channels) {
             (1, 1) => voice_loop.run(FixedShape::<1, 1>, gains),
             (1, 2) => voice_loop.run(FixedShape::<1, 2>, gains),
             (2, 1) => voice_loop.run(FixedShape::<2, 1>, gains),
             (2, 2) => voice_loop.run(FixedShape::<2, 2>, gains),
             _ => voice_loop.run(any, gains),
         },
+        VoiceGains::Exact(gains) => voice_loop.run(any, gains),
         VoiceGains::Float(gains) => voice_loop.run(any, gains),
     }
 }
