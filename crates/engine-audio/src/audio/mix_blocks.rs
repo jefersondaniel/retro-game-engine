@@ -18,7 +18,7 @@
 //! fraction is `k / 2^shift`, and `interpolate_at_phase` computes the
 //! reference's interpolation in integers, without a float or a gather.
 
-use super::mix_arithmetic::{ChannelGains, Gain};
+use super::mix_arithmetic::{interpolate, ChannelGains, Gain};
 use super::mix_frames::FrameShape;
 
 /// Samples in a block: 2 KB of stack, about 512 stereo output frames.
@@ -26,6 +26,20 @@ const BLOCK_SAMPLES: usize = 1024;
 
 /// The most channels a block takes; layouts with more mix in one pass.
 pub(super) const MAX_BLOCK_CHANNELS: usize = 8;
+
+/// Whether resampling at other steps also goes through a block
+/// (`mix_resampled`). It wins where the equal-rate pass vectorises: on
+/// 32-bit ARM with NEON (37.5 against 45 instructions per output frame for
+/// mono into mono, 41 against 55 for mono into stereo, 56 against 71 for
+/// stereo) and on x86-64. Without NEON the gather and the block's stores
+/// and loads cost what they save (49 against 46 for mono into mono, 57
+/// against 57 for mono into stereo, 77 against 74 for stereo), so the
+/// one-pass loop stays there; AArch64 has not been measured and keeps it.
+pub(super) const RESAMPLE_IN_TWO_PASSES: bool = cfg!(any(
+    mix_on_arm_neon,
+    target_arch = "x86_64",
+    target_arch = "x86"
+));
 
 /// The largest power-of-two step handled: 1/8 source frame per output frame.
 const LARGEST_STEP_SHIFT: u32 = 3;
@@ -211,6 +225,66 @@ fn upsample_whole_frames<S: FrameShape, const STEPS: usize>(
             }
         }
     }
+}
+
+/// Mixes the frames of a voice at any step in two passes: the reference's
+/// interpolation into the block, frame by frame from `position` (which it
+/// advances by `step` per frame, as the reference does) while the position
+/// is below `interior_end`, then the equal-rate loop over the block.
+/// Returns the frames mixed.
+#[inline(always)]
+pub(super) fn mix_resampled<S: FrameShape, G: Gain>(
+    shape: S,
+    gains: &ChannelGains<G>,
+    source: &[i16],
+    position: &mut f64,
+    step: f64,
+    interior_end: f64,
+    output: &mut [i32],
+) -> usize {
+    let source_channels = shape.source_channels();
+    let block_channels = shape.block_channels();
+    let output_channels = shape.output_channels();
+    let block_frames = BLOCK_SAMPLES / block_channels;
+    let frames = output.len() / output_channels;
+    let mut block = [0_i16; BLOCK_SAMPLES];
+    let mut at = *position;
+    let mut mixed = 0;
+    while mixed < frames {
+        let count = (frames - mixed).min(block_frames);
+        let mut written = 0;
+        for frame in block[..count * block_channels].chunks_exact_mut(block_channels) {
+            #[allow(clippy::neg_cmp_op_on_partial_ord)]
+            if !(at < interior_end) {
+                break;
+            }
+            let source_frame = at as usize;
+            let fraction = (at - source_frame as f64) as f32;
+            let pair =
+                &source[source_frame * source_channels..(source_frame + 2) * source_channels];
+            let (current, next) = pair.split_at(source_channels);
+            for (channel, sample) in frame.iter_mut().enumerate() {
+                *sample = interpolate(
+                    shape.block_sample(current, channel),
+                    shape.block_sample(next, channel),
+                    fraction,
+                );
+            }
+            at += step;
+            written += 1;
+        }
+        shape.accumulate_block(
+            &mut output[mixed * output_channels..(mixed + written) * output_channels],
+            &block[..written * block_channels],
+            gains,
+        );
+        mixed += written;
+        if written < count {
+            break;
+        }
+    }
+    *position = at;
+    mixed
 }
 
 #[cfg(test)]

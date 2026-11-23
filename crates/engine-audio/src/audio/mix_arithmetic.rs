@@ -213,8 +213,9 @@ impl NearUnityGain {
 }
 
 /// Whether `NearUnityGain` uses its form in 32-bit lanes (`apply_in_i32`)
-/// rather than its 64-bit product (`apply_in_i64`) in vectorised loops. Both give the same value
-/// for every sample and multiplier; which is faster depends on the target:
+/// rather than its 64-bit product (`apply_in_i64`) in vectorised loops. Both
+/// give the same value for every sample and multiplier; which is faster
+/// depends on the target:
 /// the 32-bit form vectorises four samples at a time on 32-bit NEON (where
 /// LLVM does not vectorise the 64-bit product: it moves each lane out to a
 /// scalar multiply) and on x86-64; without NEON on 32-bit ARM the 64-bit

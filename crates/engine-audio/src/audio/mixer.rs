@@ -19,7 +19,9 @@
 use engine_core::{BackendSoundId, DecodedPcm, LoopRegion, PlayParams};
 
 use super::mix_arithmetic::{ChannelGains, Gain, VoiceGains};
-use super::mix_blocks::{mix_upsampled, PowerOfTwoStep, MAX_BLOCK_CHANNELS};
+use super::mix_blocks::{
+    mix_resampled, mix_upsampled, PowerOfTwoStep, MAX_BLOCK_CHANNELS, RESAMPLE_IN_TWO_PASSES,
+};
 use super::mix_frames::{
     dispatch, mix_boundary_frame, mix_interpolated_frame, AnyShape, FrameShape, VoiceLoop,
 };
@@ -315,6 +317,21 @@ impl VoiceLoop for ResidentRun<'_> {
         // boundary tests all pass and its next frame is the following one.
         // NaN positions fail the comparison and go to the boundary path: one
         // compare, where `is_nan() || >=` costs a second one per frame.
+        // Two passes where they win (`mix_blocks.rs`), one pass otherwise.
+        if RESAMPLE_IN_TWO_PASSES && shape.block_channels() <= MAX_BLOCK_CHANNELS {
+            let mut position = position;
+            let mixed = mix_resampled(
+                shape,
+                gains,
+                &sound.samples,
+                &mut position,
+                source_step,
+                interior_end,
+                output,
+            );
+            playback.position_frames = position;
+            return mixed;
+        }
         let mut position = position;
         let mut mixed = 0;
         for frame in output.chunks_exact_mut(output_channels) {
