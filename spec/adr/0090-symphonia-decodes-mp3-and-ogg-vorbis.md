@@ -49,8 +49,13 @@ q4 OGG took 3.67 / 3.39 / 3.05 % of one core with `lewton` and 2.00 / 1.27 /
   refused with "OGG Vorbis with N channels: the engine plays mono and
   stereo" before any decoder is made, on every path; a resident sound then
   ends `Failed`, and a streamed one fails when played, as on `main`. One
-  check runs earlier, at install, because it cannot disagree with the
-  demuxer: when the first bytes are a valid first page whose first packet
+  check runs earlier, at install, because for a well-formed file it
+  cannot disagree with the demuxer (the one exception found is not
+  well-formed: a second beginning-of-stream page reusing the first one's
+  serial replaces the first stream in the demuxer, so a file whose first
+  identification says six channels and whose second, same serial, says
+  two is refused here though the demuxer would play it; only that sound
+  fails): when the first bytes are a valid first page whose first packet
   is a complete identification header passing every check of the
   demuxer's own (type, signature, version 0, channels and rate not zero,
   block sizes, framing bit), the demuxer must make that stream a track,
