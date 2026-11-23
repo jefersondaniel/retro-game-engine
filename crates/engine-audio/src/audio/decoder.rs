@@ -397,6 +397,9 @@ pub(in crate::audio) fn decode_ogg(
         };
         append_resident_frames(&mut samples, &packet.frames, channels, limit)?;
     }
+    if samples.is_empty() {
+        anyhow::bail!("OGG decoded no audio");
+    }
     DecodedPcm::new(sample_rate, channels, samples)
 }
 
@@ -424,6 +427,13 @@ pub(in crate::audio) fn decode_mp3(
             break;
         };
         append_resident_frames(&mut samples, &packet.frames, channels, limit)?;
+    }
+    // As a streamed pass that produced nothing fails its stream.
+    if samples.is_empty() {
+        anyhow::bail!(
+            "MP3 decoded no audio: {} packets failed to decode",
+            reader.skipped_packets()
+        );
     }
     DecodedPcm::new(sample_rate, channels, samples)
 }
