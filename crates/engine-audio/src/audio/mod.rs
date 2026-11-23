@@ -52,16 +52,24 @@ pub struct SoftwareAudioBackend {
     ///
     /// Voices add their contributions to it with saturating `i32` additions,
     /// each contribution clamped to `i32` first, and `output_sample` clamps
-    /// the sum to `i16`. The bound on this bus: as long as every voice's
-    /// contribution and every partial sum stays inside `i32`, the result is
-    /// what an exact (wider) sum gives, independent of the order of the
-    /// voices, and so equal to the earlier `i64` bus. A full-scale sample at
-    /// gain 1 is at most 2^15 in magnitude, so that takes more than 65,536
-    /// full-scale voices at gain 1, or gains of 2^16 and above. Beyond the
-    /// bound a sample is still defined: each addition saturates at the `i32`
-    /// limits, so the output clips at the `i16` limits on the side the sum
-    /// left by, but the value can depend on the order the voices were mixed
-    /// in. `mixer/differential_tests.rs` tests both sides.
+    /// the sum to `i16`.
+    ///
+    /// The bound on this bus: while every single contribution and every
+    /// partial sum (after each voice, in mixing order) stays inside `i32`,
+    /// each sample is the exact sum, independent of the order of the voices,
+    /// and so equal to the earlier `i64` bus. A full-scale sample at gain 1
+    /// is at most 2^15 in magnitude, so leaving it takes more than 65,536
+    /// full-scale voices at gain 1, or gains of 2^16 and above.
+    ///
+    /// Beyond the bound a sample is still defined, but it is not the `i64`
+    /// bus's: a contribution outside `i32` is clamped before it is added,
+    /// and a partial sum that leaves `i32` stops at the limit, so the later
+    /// voices add to the clamped value, even where the exact sum would have
+    /// come back inside `i32`. A voice of the other sign can then bring the
+    /// sample back inside the `i16` range, and the result can depend on the
+    /// order the voices were mixed in. The differential tests and
+    /// `the_i32_bus_is_exact_inside_its_bound_and_saturates_outside` in
+    /// `mixer.rs` test both sides.
     mix_scratch: Vec<i32>,
 }
 
