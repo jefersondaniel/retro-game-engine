@@ -30,30 +30,42 @@ fi
 toolchain="$(find "$ndk/toolchains/llvm/prebuilt" -mindepth 1 -maxdepth 1 -type d | head -n 1)/bin"
 
 export ANDROID_NDK_HOME="$ndk"
-# Each triple gets the NDK's C and C++ compilers by name: without CXX_<triple>
-# the `cc` crate looks for `<triple prefix>-clang++`, which the NDK does not
-# ship, so a dependency that builds C++ would fail.
+# Each triple gets the NDK's C and C++ compilers, archiver and linker by name,
+# unless the caller set its own. Without CXX_<triple> the `cc` crate looks for
+# `<triple prefix>-clang++`, which the NDK does not ship, so a dependency that
+# builds C++ would fail.
 armv7_clang="$toolchain/armv7a-linux-androideabi${ANDROID_API}-clang"
-export CC_thumbv7neon_linux_androideabi="$armv7_clang"
-export CXX_thumbv7neon_linux_androideabi="$armv7_clang++"
-export AR_thumbv7neon_linux_androideabi="$toolchain/llvm-ar"
-export CARGO_TARGET_THUMBV7NEON_LINUX_ANDROIDEABI_LINKER="$armv7_clang"
+aarch64_clang="$toolchain/aarch64-linux-android${ANDROID_API}-clang"
+export CC_thumbv7neon_linux_androideabi="${CC_thumbv7neon_linux_androideabi:-$armv7_clang}"
+export CXX_thumbv7neon_linux_androideabi="${CXX_thumbv7neon_linux_androideabi:-$armv7_clang++}"
+export AR_thumbv7neon_linux_androideabi="${AR_thumbv7neon_linux_androideabi:-$toolchain/llvm-ar}"
+export CARGO_TARGET_THUMBV7NEON_LINUX_ANDROIDEABI_LINKER="${CARGO_TARGET_THUMBV7NEON_LINUX_ANDROIDEABI_LINKER:-$armv7_clang}"
+export CC_armv7_linux_androideabi="${CC_armv7_linux_androideabi:-$armv7_clang}"
+export CXX_armv7_linux_androideabi="${CXX_armv7_linux_androideabi:-$armv7_clang++}"
+export AR_armv7_linux_androideabi="${AR_armv7_linux_androideabi:-$toolchain/llvm-ar}"
+export CARGO_TARGET_ARMV7_LINUX_ANDROIDEABI_LINKER="${CARGO_TARGET_ARMV7_LINUX_ANDROIDEABI_LINKER:-$armv7_clang}"
+export CC_aarch64_linux_android="${CC_aarch64_linux_android:-$aarch64_clang}"
+export CXX_aarch64_linux_android="${CXX_aarch64_linux_android:-$aarch64_clang++}"
+export AR_aarch64_linux_android="${AR_aarch64_linux_android:-$toolchain/llvm-ar}"
+export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="${CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER:-$aarch64_clang}"
+
 # With the NDK's clang wrapper the `cc` crate adds no instruction-set flags,
 # and that clang alone builds ARM-mode code. `-mthumb -mfpu=neon` builds C as
 # the Rust target does: Thumb-2, NEON and VFPv3 with 32 D registers, without
-# VFPv4 (which a Cortex-A9 lacks). They go after the caller's own flags for
-# the triple, which are kept. Nothing in the workspace builds C for Android
-# today; this holds for the first dependency that does.
+# VFPv4 (which a Cortex-A9 lacks). The caller's own flags are kept and the pair
+# goes last. `cc` reads both spellings of the triple, underscores and then
+# hyphens, so a hyphenated variable would come after the pair: bash cannot
+# assign that name, so it is re-exported through `env` with the pair appended.
+# Nothing in the workspace builds C for Android today; this holds for the first
+# dependency that does.
 c_flags_thumbv7neon="-mthumb -mfpu=neon"
 export CFLAGS_thumbv7neon_linux_androideabi="${CFLAGS_thumbv7neon_linux_androideabi:+$CFLAGS_thumbv7neon_linux_androideabi }$c_flags_thumbv7neon"
 export CXXFLAGS_thumbv7neon_linux_androideabi="${CXXFLAGS_thumbv7neon_linux_androideabi:+$CXXFLAGS_thumbv7neon_linux_androideabi }$c_flags_thumbv7neon"
-export CC_armv7_linux_androideabi="$armv7_clang"
-export CXX_armv7_linux_androideabi="$armv7_clang++"
-export AR_armv7_linux_androideabi="$toolchain/llvm-ar"
-export CARGO_TARGET_ARMV7_LINUX_ANDROIDEABI_LINKER="$CC_armv7_linux_androideabi"
-export CC_aarch64_linux_android="$toolchain/aarch64-linux-android${ANDROID_API}-clang"
-export CXX_aarch64_linux_android="$CC_aarch64_linux_android++"
-export AR_aarch64_linux_android="$toolchain/llvm-ar"
-export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$CC_aarch64_linux_android"
+hyphenated_flags=()
+for name in CFLAGS_thumbv7neon-linux-androideabi CXXFLAGS_thumbv7neon-linux-androideabi; do
+  if value="$(printenv "$name")"; then
+    hyphenated_flags+=("$name=${value:+$value }$c_flags_thumbv7neon")
+  fi
+done
 
-exec cargo "$@"
+exec env ${hyphenated_flags[@]+"${hyphenated_flags[@]}"} cargo "$@"
