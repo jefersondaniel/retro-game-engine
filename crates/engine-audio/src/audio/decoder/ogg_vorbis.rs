@@ -192,12 +192,6 @@ impl OggVorbisReader {
         Self::open_source(source, Some(bytes))
     }
 
-    /// Opens a stream decoded once from the start (a resident sound), without
-    /// copying its bytes.
-    pub(in crate::audio) fn open_owned(bytes: Vec<u8>) -> anyhow::Result<Self> {
-        Self::open_source(AudioBytes::owned(bytes), None)
-    }
-
     fn open_source(source: AudioBytes, seek_bytes: Option<Arc<[u8]>>) -> anyhow::Result<Self> {
         let open = |source: AudioBytes| {
             OggReader::try_new(

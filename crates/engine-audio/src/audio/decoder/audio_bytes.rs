@@ -1,9 +1,10 @@
-//! A sound's bytes as a seekable `symphonia` source, shared or owned, never
-//! copied, that may hide its length.
+//! A sound's bytes as a seekable `symphonia` source, shared, never copied,
+//! that may hide its length.
 //!
-//! The streamed passes read the file the sound shares (`Arc<[u8]>`); the
-//! resident decode reads the payload it was handed (`Vec<u8>`). Hiding the
-//! length changes what the readers do with it:
+//! The streamed passes read the file the sound shares, and the resident
+//! decode the payload it was handed, both as `Arc<[u8]>` (a resident decode
+//! that outgrows the budget hands its payload on to a streamed sound).
+//! Hiding the length changes what the readers do with it:
 //!
 //! - The MPEG audio reader, given the length and no Xing, Info or VBRI
 //!   header, estimates the number of frames from the average size of the
@@ -24,27 +25,10 @@ use std::sync::Arc;
 
 use symphonia::core::io::MediaSource;
 
-/// The bytes behind a source: a streamed sound's shared file or a resident
-/// sound's payload.
-#[derive(Clone)]
-enum Bytes {
-    Shared(Arc<[u8]>),
-    Owned(Arc<Vec<u8>>),
-}
-
-impl AsRef<[u8]> for Bytes {
-    fn as_ref(&self) -> &[u8] {
-        match self {
-            Self::Shared(bytes) => bytes,
-            Self::Owned(bytes) => bytes,
-        }
-    }
-}
-
 /// A sound's bytes from `start` on, as a seekable source.
 #[derive(Clone)]
 pub(in crate::audio) struct AudioBytes {
-    bytes: Bytes,
+    bytes: Arc<[u8]>,
     start: usize,
     /// Where the next read starts, from `start`.
     position: u64,
@@ -55,15 +39,6 @@ pub(in crate::audio) struct AudioBytes {
 impl AudioBytes {
     /// A shared file from `start` on (after the tags the caller skips).
     pub(in crate::audio) fn shared(bytes: Arc<[u8]>, start: usize) -> Self {
-        Self::new(Bytes::Shared(bytes), start)
-    }
-
-    /// A payload the decode owns.
-    pub(in crate::audio) fn owned(bytes: Vec<u8>) -> Self {
-        Self::new(Bytes::Owned(Arc::new(bytes)), 0)
-    }
-
-    fn new(bytes: Bytes, start: usize) -> Self {
         Self {
             bytes,
             start,
@@ -79,7 +54,7 @@ impl AudioBytes {
     }
 
     fn audio(&self) -> &[u8] {
-        &self.bytes.as_ref()[self.start..]
+        &self.bytes[self.start..]
     }
 }
 

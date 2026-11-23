@@ -126,15 +126,6 @@ impl Mp3Reader {
         Self::open(Box::new(AudioBytes::shared(bytes, start)), label)
     }
 
-    /// Opens a resident MP3's payload, decoded once from the start, without
-    /// copying it: the frames the loader found, with no tags.
-    pub(in crate::audio) fn open_owned(
-        bytes: Vec<u8>,
-        label: &'static str,
-    ) -> anyhow::Result<Self> {
-        Self::open(Box::new(AudioBytes::owned(bytes)), label)
-    }
-
     /// Opens MPEG audio frames with `symphonia`'s reader and decoder
     /// directly, not through its probe: the probe wants a second frame to
     /// confirm the first (a resident sound may be one frame long), and the

@@ -274,3 +274,24 @@ fn an_ogg_that_decodes_past_the_budget_its_pages_fit_streams() {
         "the loader routes it resident"
     );
 }
+
+#[test]
+fn a_decode_past_the_budget_hands_on_its_bytes_holding_no_more_than_the_budget() {
+    use super::{decode_resident, DecodeOutcome, DecodePayload};
+    let boundary: std::sync::Arc<[u8]> = ending_at(LONG_OGG, 240_000).into();
+    let (outcome, largest) = crate::allocation_counter::largest_allocation(|| {
+        decode_resident(
+            DecodePayload::Ogg(std::sync::Arc::clone(&boundary)),
+            &std::sync::atomic::AtomicBool::new(false),
+        )
+    });
+    let Ok(DecodeOutcome::Streamed { bytes, .. }) = outcome else {
+        panic!("the decode hands the sound on to be streamed: {outcome:?}");
+    };
+    assert!(
+        std::sync::Arc::ptr_eq(&bytes, &boundary),
+        "the same bytes, not a copy"
+    );
+    // The budget at 8 kHz mono: 240,000 `i16` samples.
+    assert!(largest <= 240_000 * 2, "largest allocation {largest} bytes");
+}
