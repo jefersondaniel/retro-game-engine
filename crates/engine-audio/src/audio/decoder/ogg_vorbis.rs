@@ -133,7 +133,8 @@ struct FirstLinkPages {
 impl FirstLinkPages {
     /// Walks the pages from the start, checking each one, to the first
     /// link's last-of-stream page. `None` when a page is damaged or of
-    /// another stream, or the link does not end.
+    /// another stream, a granule position goes back, or the link does not
+    /// end.
     fn walk(bytes: &[u8]) -> Option<Self> {
         /// The header flag of a stream's last page.
         const LAST_PAGE_FLAG: u8 = 0x04;
@@ -146,6 +147,11 @@ impl FirstLinkPages {
         loop {
             let page = valid_page(bytes.get(at..)?)?;
             if page.serial != serial {
+                return None;
+            }
+            // A granule position that goes back means pages that claim
+            // frames earlier pages hold: a seek could land on either.
+            if page.granule > 0 && (page.granule as u64) < previous_granule {
                 return None;
             }
             if page.flags & LAST_PAGE_FLAG != 0 {
