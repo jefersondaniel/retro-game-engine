@@ -7,7 +7,7 @@ version.workspace = true
 [dependencies]
 anyhow.workspace = true
 engine-core.workspace = true
-lewton = "0.10.2"
+# MP3 and OGG Vorbis, streamed and resident (ADR 0090).
 symphonia = { version = "0.6.0", default-features = false, features = ["id3v2", "mpa", "ogg", "vorbis"] }
 
 [dev-dependencies]
