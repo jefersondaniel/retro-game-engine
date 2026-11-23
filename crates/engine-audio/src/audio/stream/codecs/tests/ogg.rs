@@ -12,7 +12,7 @@ use engine_core::LoopRegion;
 
 use super::{run_pass, try_run_pass, try_run_pass_with, EXCERPT_OGG, JUMP_OGG};
 use crate::audio::decoder::decode_ogg;
-use crate::audio::decoder::ogg_vorbis::OggFacts;
+use crate::audio::decoder::frame_positions::StreamFacts;
 use crate::audio::decoder::ogg_vorbis::{page_checksum, OggVorbisReader};
 use crate::audio::stream::codecs::stream_ogg_pass;
 use crate::audio::stream::worker::DecodePassOutcome;
@@ -374,7 +374,7 @@ fn a_link_ending_in_padding_is_followed_at_once_by_the_next() {
 /// seeked.
 fn loop_pass_seeks(bytes: &[u8], range: std::ops::Range<usize>) -> (Vec<i16>, bool) {
     let bytes: std::sync::Arc<[u8]> = bytes.into();
-    let facts = OggFacts::default();
+    let facts = StreamFacts::default();
     let region = LoopRegion::frames(range.start as u64..range.end as u64).unwrap();
     let (_, first) = try_run_pass_with(stream_ogg_pass, &bytes, false, Some(region), &facts);
     first.unwrap();
@@ -493,7 +493,7 @@ fn a_cancelled_page_walk_stops_and_is_walked_again_later() {
     );
     let bytes: std::sync::Arc<[u8]> = LONG_OGG.into();
     page_walks::reset(&bytes);
-    let facts = OggFacts::default();
+    let facts = StreamFacts::default();
     let region = LoopRegion::frames(100_000..100_064).unwrap();
     // A first pass learns the facts; it seeks nowhere, so walks nothing.
     let (_, outcome) = try_run_pass_with(stream_ogg_pass, &bytes, false, Some(region), &facts);

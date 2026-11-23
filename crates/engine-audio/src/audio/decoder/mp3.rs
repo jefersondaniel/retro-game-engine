@@ -32,6 +32,7 @@ use symphonia::default::codecs::MpaDecoder;
 use symphonia::default::formats::MpaReader;
 
 use super::audio_bytes::AudioBytes;
+use super::frame_positions::{FrameCounter, TimestampAgreement};
 use super::planar::{PlacedFrames, PlanarFrames};
 
 /// Frames of a granule's history: the frame before the one a loop starts in
@@ -113,6 +114,7 @@ pub(in crate::audio) struct Mp3Reader {
     label: &'static str,
     consecutive_errors: usize,
     skipped_packets: usize,
+    positions: FrameCounter,
 }
 
 impl Mp3Reader {
@@ -162,6 +164,7 @@ impl Mp3Reader {
             label,
             consecutive_errors: 0,
             skipped_packets: 0,
+            positions: FrameCounter::new(),
         })
     }
 
@@ -181,18 +184,28 @@ impl Mp3Reader {
     /// Positions the reader early enough before `start` that the frames
     /// from `start` on decode as continuous decoding gives them; the caller
     /// drops the frames ahead of `start`. See [`seek_preroll_frames`].
-    pub(in crate::audio) fn seek_before(&mut self, start: u64) -> anyhow::Result<()> {
+    /// Seeks only where `timestamps` show every packet from the start to
+    /// `start` placed as continuous decoding counts it (see
+    /// [`super::frame_positions`]); otherwise the pass decodes from the start.
+    pub(in crate::audio) fn seek_before(
+        &mut self,
+        start: u64,
+        timestamps: &TimestampAgreement,
+    ) -> anyhow::Result<()> {
         let Some(preroll) = seek_preroll_frames(self.sample_rate, self.channels) else {
             return Ok(());
         };
-        let samples_per_frame = samples_per_frame(self.sample_rate);
-        let Some(target) = start.checked_sub(preroll * samples_per_frame) else {
+        let preroll = preroll * samples_per_frame(self.sample_rate);
+        if start <= preroll {
             // Too near the start for a seek to save anything.
             return Ok(());
-        };
-        if target == 0 {
-            return Ok(());
         }
+        let Some(start_timestamp) = timestamps.timestamp_of(start) else {
+            return Ok(());
+        };
+        let Ok(target) = u64::try_from(start_timestamp - preroll as i64) else {
+            return Ok(());
+        };
         let label = self.label;
         let ts = Timestamp::try_from(target)
             .map_err(|_| anyhow::anyhow!("{label} loop start is out of range"))?;
@@ -208,11 +221,18 @@ impl Mp3Reader {
                 anyhow::anyhow!("failed to seek {label} to its loop start: {error}")
             })?;
         self.decoder.reset();
+        timestamps.record_seek();
+        self.positions.seeked();
         Ok(())
     }
 
     /// The next decoded packet, or `None` at the end of what can be played.
-    pub(in crate::audio) fn next_frames(&mut self) -> anyhow::Result<Option<PlacedFrames<'_>>> {
+    /// A streamed pass passes its stream's `timestamps`, which a pass from
+    /// the start teaches; the resident decode passes none.
+    pub(in crate::audio) fn next_frames(
+        &mut self,
+        timestamps: Option<&TimestampAgreement>,
+    ) -> anyhow::Result<Option<PlacedFrames<'_>>> {
         let label = self.label;
         loop {
             let packet = match self.format.next_packet() {
@@ -227,12 +247,17 @@ impl Mp3Reader {
             if packet.track_id != self.track_id {
                 continue;
             }
-            // Packet timestamps count frames from the start of the sound.
-            let position = packet.pts.get().max(0) as u64;
+            let timestamp = packet
+                .pts
+                .get()
+                .saturating_add(packet.trim_start.get() as i64);
             match self.decoder.decode(&packet) {
                 Ok(_) => {
                     self.consecutive_errors = 0;
                     let frames = PlanarFrames::from_buffer(&self.decoder.last_decoded())?;
+                    let position =
+                        self.positions
+                            .place(timestamp, frames.frames() as u64, timestamps);
                     return Ok(Some(PlacedFrames { position, frames }));
                 }
                 Err(SymphoniaError::DecodeError(error)) => {

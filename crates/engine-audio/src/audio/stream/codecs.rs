@@ -116,12 +116,12 @@ pub(super) fn stream_mp3_pass(pass: &DecodePass<'_>) -> anyhow::Result<DecodePas
     let mut output = PassOutput::new(pass, reader.sample_rate(), reader.channels());
     // An accurate seek lands on the packet holding the start, or a few
     // before it; `PassOutput` drops the frames ahead of the start.
-    reader.seek_before(output.start)?;
+    reader.seek_before(output.start, &pass.facts.timestamps)?;
     loop {
         if pass.cancelled.load(Ordering::Acquire) {
             return Ok(DecodePassOutcome::Cancelled);
         }
-        let Some(packet) = reader.next_frames()? else {
+        let Some(packet) = reader.next_frames(Some(&pass.facts.timestamps))? else {
             break;
         };
         if packet.frames.channels() != output.channels {
@@ -145,13 +145,13 @@ pub(super) fn stream_ogg_pass(pass: &DecodePass<'_>) -> anyhow::Result<DecodePas
         .map_err(|error| anyhow::anyhow!("failed to open streamed OGG: {error:#}"))?;
     check_stream_channels("OGG", reader.channels())?;
     let mut output = PassOutput::new(pass, reader.sample_rate(), reader.channels());
-    reader.seek_before(output.start, pass.ogg_facts, pass.cancelled)?;
+    reader.seek_before(output.start, pass.facts, pass.cancelled)?;
     loop {
         if pass.cancelled.load(Ordering::Acquire) {
             return Ok(DecodePassOutcome::Cancelled);
         }
         let Some(packet) = reader
-            .next_frames(Some(pass.ogg_facts))
+            .next_frames(Some(&pass.facts.timestamps))
             .map_err(|error| anyhow::anyhow!("failed to decode streamed OGG: {error:#}"))?
         else {
             break;
@@ -168,7 +168,7 @@ pub(super) fn stream_ogg_pass(pass: &DecodePass<'_>) -> anyhow::Result<DecodePas
 
 #[cfg(test)]
 mod tests {
-    use crate::audio::decoder::ogg_vorbis::OggFacts;
+    use crate::audio::decoder::frame_positions::StreamFacts;
     mod fuzz;
     mod ogg;
 
@@ -207,7 +207,7 @@ mod tests {
         loop_region: Option<LoopRegion>,
     ) -> (Vec<i16>, anyhow::Result<DecodePassOutcome>) {
         let bytes: Arc<[u8]> = Arc::from(bytes);
-        let facts = OggFacts::default();
+        let facts = StreamFacts::default();
         if from_loop_start {
             let _ = try_run_pass_with(driver, &bytes, false, loop_region, &facts);
         }
@@ -220,7 +220,7 @@ mod tests {
         bytes: &Arc<[u8]>,
         from_loop_start: bool,
         loop_region: Option<LoopRegion>,
-        facts: &OggFacts,
+        facts: &StreamFacts,
     ) -> (Vec<i16>, anyhow::Result<DecodePassOutcome>) {
         let (messages, received) = mpsc::sync_channel(1);
         let (recycle_tx, recycle) = mpsc::sync_channel(STREAM_CHUNK_BUFFER_COUNT);
@@ -248,7 +248,7 @@ mod tests {
                 cancelled: &cancelled,
                 messages: &messages,
                 recycle: &recycle,
-                ogg_facts: facts,
+                facts,
             };
             let outcome = catch_decoder_panic(|| driver(&pass));
             drop(messages);
@@ -360,6 +360,28 @@ mod tests {
                 range.len()
             );
         }
+        // Damage before the first emitted frame moves no timestamp against
+        // the count, so the loop still seeks; damage after it does, and the
+        // loop then decodes from the start.
+        let mut damaged_later = LOW_BITRATE_FRAME.repeat(32);
+        damaged_later[4 * 72 + 5..4 * 72 + 13].fill(0xff);
+        let continuous_later = decode_mp3(damaged_later.clone(), &AtomicBool::new(false))
+            .unwrap()
+            .samples;
+        for (bytes, continuous, seeks) in [
+            (&damaged, &continuous, true),
+            (&damaged_later, &continuous_later, false),
+        ] {
+            let bytes: Arc<[u8]> = bytes[..].into();
+            let facts = StreamFacts::default();
+            let region = LoopRegion::frames(4_608..5_184).unwrap();
+            let _ = try_run_pass_with(stream_mp3_pass, &bytes, false, Some(region), &facts);
+            let (looped, outcome) =
+                try_run_pass_with(stream_mp3_pass, &bytes, true, Some(region), &facts);
+            outcome.unwrap();
+            assert_eq!(facts.seeks() > 0, seeks);
+            assert!(looped[..] == continuous[4_608..5_184], "seeks: {seeks}");
+        }
     }
 
     #[test]
@@ -369,14 +391,22 @@ mod tests {
         // One 576-sample frame repeated: the loop starts on frame 8, whose
         // main data begins in itself, so a seek could land right on it.
         let repeated = LOW_BITRATE_FRAME.repeat(32);
-        // A real file, a loop start in the middle of a frame.
+        // Real files, a loop start in the middle of a frame, far enough in
+        // to seek (past the 10 frames a 44.1 kHz stereo seek lands early).
         for (name, bytes, range) in [
             ("repeated frame", &repeated[..], 4_608..5_184),
-            ("joint stereo excerpt", JOINT_STEREO_MP3, 8_000..9_000),
+            ("joint stereo excerpt", JOINT_STEREO_MP3, 15_000..16_000),
+            ("57 s file", ADVENTURE_MP3, 1_234_567..1_235_567),
         ] {
             let (whole, _) = run_pass(stream_mp3_pass, bytes, false, None);
             let region = LoopRegion::frames(range.start as u64..range.end as u64).unwrap();
-            let (looped, _) = run_pass(stream_mp3_pass, bytes, true, Some(region));
+            let shared: Arc<[u8]> = bytes.into();
+            let facts = StreamFacts::default();
+            let _ = try_run_pass_with(stream_mp3_pass, &shared, false, Some(region), &facts);
+            let (looped, outcome) =
+                try_run_pass_with(stream_mp3_pass, &shared, true, Some(region), &facts);
+            outcome.unwrap();
+            assert_eq!(facts.seeks(), 1, "{name}: the loop seeks");
             let channels = if name == "repeated frame" { 1 } else { 2 };
             let expected = &whole[range.start * channels..range.end * channels];
             let differing = looped

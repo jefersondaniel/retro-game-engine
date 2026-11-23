@@ -11,6 +11,7 @@
 //! buffers to `i16`.
 
 mod audio_bytes;
+pub(in crate::audio) mod frame_positions;
 #[cfg(test)]
 mod install_tests;
 pub(in crate::audio) mod mp3;
@@ -472,7 +473,7 @@ pub(in crate::audio) fn decode_mp3(
             anyhow::bail!("software audio decode was cancelled");
         }
         let Some(packet) = reader
-            .next_frames()
+            .next_frames(None)
             .map_err(|error| anyhow::anyhow!("failed to decode MP3 audio: {error:#}"))?
         else {
             break;

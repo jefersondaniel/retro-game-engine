@@ -21,7 +21,7 @@ use std::time::Duration;
 use engine_core::LoopRegion;
 
 use super::codecs::{stream_mp3_pass, stream_ogg_pass};
-use crate::audio::decoder::ogg_vorbis::OggFacts;
+use crate::audio::decoder::frame_positions::StreamFacts;
 use crate::diagnostics::StreamDiagnosticsRecorder;
 use crate::diagnostics::{catch_decoder_panic, join_worker_with_warning};
 
@@ -262,7 +262,7 @@ fn run_stream_worker(
 ) {
     let mut from_loop_start = false;
     // Learnt once for this stream's bytes, kept across its passes.
-    let ogg_facts = OggFacts::default();
+    let facts = StreamFacts::default();
     loop {
         if control.cancelled.load(Ordering::Acquire) {
             return;
@@ -275,7 +275,7 @@ fn run_stream_worker(
             cancelled: &control.cancelled,
             messages: &messages,
             recycle: &recycle,
-            ogg_facts: &ogg_facts,
+            facts: &facts,
         };
         let generation = pass.generation;
         // A panic inside the decoder fails this stream like a decode error.
@@ -338,8 +338,8 @@ pub(super) struct DecodePass<'a> {
     pub(super) cancelled: &'a AtomicBool,
     pub(super) messages: &'a SyncSender<StreamMessage>,
     pub(super) recycle: &'a Receiver<Vec<i16>>,
-    /// What earlier passes of this stream learnt about an OGG file.
-    pub(super) ogg_facts: &'a OggFacts,
+    /// What earlier passes of this stream learnt about its file.
+    pub(super) facts: &'a StreamFacts,
 }
 
 pub(super) type DecodePassDriver =

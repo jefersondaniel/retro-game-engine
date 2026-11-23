@@ -2,18 +2,12 @@
 //! resident decode ([`super::decode_ogg`]) and the streamed passes
 //! (`stream/codecs.rs`).
 //!
-//! **Frame N of a sound is the N-th frame continuous decoding emits**, from
-//! the start of the file: the resident decode, a streamed pass from the
-//! start and the loop window all count emitted frames ([`OggVorbisReader`]
-//! places each decoded packet at the count so far). Timestamps serve one
-//! purpose: placing the first packet a seek lands on. That is exact only
-//! when, from the start of the file to the target, every packet's timestamp
-//! minus the first emitted frame's equals the frames emitted before it; the
-//! stream's [`OggFacts`] record how far that held, learnt while a pass
-//! decodes from the start, and a seek is used only within that stretch.
-//! Anything else (a chained file past its first link, a damaged page, a
-//! granule position that disagrees with the packets, an unknown length)
-//! decodes the pass from the start and counts: slower, and right.
+//! Positions follow [`super::frame_positions`]: frame N is the N-th frame
+//! continuous decoding emits, and a seek is used only where the stream's
+//! facts show it exact. Anything else (a chained file past its first link,
+//! a damaged page, granule positions that disagree with the packets or go
+//! back, an unknown length) decodes the pass from the start and counts:
+//! slower, and right.
 //!
 //! What the engine makes of the ways an Ogg file goes wrong (each pinned by
 //! a test):
@@ -45,7 +39,7 @@
 //! decoding from the start. The first link's page bounds come from one walk
 //! over the pages, made once per stream.
 
-use std::cell::{Cell, OnceCell};
+use std::cell::OnceCell;
 use std::io::ErrorKind;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -60,6 +54,7 @@ use symphonia::default::codecs::VorbisDecoder;
 use symphonia::default::formats::OggReader;
 
 use super::audio_bytes::AudioBytes;
+use super::frame_positions::{FrameCounter, StreamFacts, TimestampAgreement};
 use super::planar::{PlacedFrames, PlanarFrames};
 
 /// Packets in a row the decoder may reject before the sound fails. As for
@@ -67,9 +62,8 @@ use super::planar::{PlacedFrames, PlanarFrames};
 /// second of the shortest Vorbis blocks) means the stream is not audio.
 pub(in crate::audio) const MAX_CONSECUTIVE_DECODE_ERRORS: usize = 38;
 
-/// What the passes of one stream learn about its immutable bytes, kept by
-/// the stream's worker across its passes: established once, reused on every
-/// loop wrap.
+/// What the passes of one stream learn about an OGG file's pages, kept
+/// with its [`StreamFacts`].
 #[derive(Default)]
 pub(in crate::audio) struct OggFacts {
     /// Where the first audio page ends, as a granule position, from a walk
@@ -81,42 +75,9 @@ pub(in crate::audio) struct OggFacts {
     /// position that goes back, a link that does not end). Left unset when
     /// the walk was cancelled.
     pages: OnceCell<Option<FirstLinkPages>>,
-    /// The timestamp of the first frame continuous decoding emits.
-    origin: Cell<Option<i64>>,
-    /// Frames from the start whose packets' timestamps agree with the count
-    /// of frames emitted before them.
-    verified_frames: Cell<u64>,
-    /// Whether every packet so far agreed; once one does not, the stretch
-    /// stops growing.
-    agreeing: Cell<bool>,
-    /// Seeks made, for tests that check seeking still happens.
-    #[cfg(test)]
-    seeks: Cell<usize>,
 }
 
 impl OggFacts {
-    /// Records a packet of `frames` frames at `timestamp`, emitted at frame
-    /// `position` by a pass decoding from the start.
-    fn observe(&self, timestamp: i64, position: u64, frames: u64) {
-        if self.origin.get().is_none() {
-            self.origin.set(Some(timestamp));
-            self.agreeing.set(true);
-        }
-        let origin = self.origin.get().unwrap_or(timestamp);
-        if self.verified_frames.get() != position {
-            // Already past what was verified, or a later pass: nothing new.
-            if position > self.verified_frames.get() {
-                self.agreeing.set(false);
-            }
-            return;
-        }
-        if self.agreeing.get() && timestamp - origin == position as i64 {
-            self.verified_frames.set(position + frames);
-        } else {
-            self.agreeing.set(false);
-        }
-    }
-
     fn first_audio_page_end(&self, bytes: &[u8]) -> Option<u64> {
         *self
             .first_audio_page_end
@@ -132,11 +93,6 @@ impl OggFacts {
         let pages = FirstLinkPages::walk(bytes, cancelled)?;
         let _ = self.pages.set(pages);
         Some(pages)
-    }
-
-    #[cfg(test)]
-    pub(in crate::audio) fn seeks(&self) -> usize {
-        self.seeks.get()
     }
 }
 
@@ -223,12 +179,7 @@ pub(in crate::audio) struct OggVorbisReader {
     channels: u16,
     /// Whether the demuxer knows the stream's length, which its seek needs.
     seekable: bool,
-    /// Frames emitted so far: the frame of the sound the next one is.
-    emitted: u64,
-    /// After a seek: the next packet with frames is placed by its timestamp.
-    place_by_timestamp: bool,
-    /// Whether this reader has decoded from the start, with no seek.
-    from_start: bool,
+    positions: FrameCounter,
     consecutive_errors: usize,
 }
 
@@ -275,9 +226,7 @@ impl OggVorbisReader {
             sample_rate,
             channels,
             seekable,
-            emitted: 0,
-            place_by_timestamp: false,
-            from_start: true,
+            positions: FrameCounter::new(),
             consecutive_errors: 0,
         })
     }
@@ -322,32 +271,30 @@ impl OggVorbisReader {
     pub(in crate::audio) fn seek_before(
         &mut self,
         start: u64,
-        facts: &OggFacts,
+        facts: &StreamFacts,
         cancelled: &AtomicBool,
     ) -> anyhow::Result<()> {
         let Some(bytes) = self.seek_bytes.clone() else {
             anyhow::bail!("this OGG reader decodes from the start only");
         };
-        if start == 0 || !self.seekable || start >= facts.verified_frames.get() {
+        if start == 0 || !self.seekable {
             return Ok(());
         }
-        let Some(origin) = facts.origin.get() else {
-            return Ok(());
-        };
         // The target as a timestamp. The demuxer aims earlier by the longest
         // block, so the first packets it gives only prime the decoder.
-        let Ok(target) = u64::try_from(origin.saturating_add(start as i64)) else {
+        let Some(Ok(target)) = facts.timestamps.timestamp_of(start).map(u64::try_from) else {
             return Ok(());
         };
+        let facts_pages = &facts.ogg;
         // Decided before the long walk: a loop in the first audio page.
-        let Some(first_audio_page_end) = facts.first_audio_page_end(&bytes) else {
+        let Some(first_audio_page_end) = facts_pages.first_audio_page_end(&bytes) else {
             return Ok(());
         };
         if target < first_audio_page_end {
             return Ok(());
         }
         // A cancelled walk leaves the pass to see the cancellation.
-        let Some(Some(pages)) = facts.pages(&bytes, cancelled) else {
+        let Some(Some(pages)) = facts_pages.pages(&bytes, cancelled) else {
             return Ok(());
         };
         let target = target.min(pages.last_page_start.saturating_sub(1));
@@ -369,20 +316,18 @@ impl OggVorbisReader {
             *self = Self::open(bytes)?;
             return Ok(());
         }
-        #[cfg(test)]
-        facts.seeks.set(facts.seeks.get() + 1);
+        facts.timestamps.record_seek();
         self.decoder.reset();
-        self.place_by_timestamp = true;
-        self.from_start = false;
+        self.positions.seeked();
         Ok(())
     }
 
     /// The next decoded packet, or `None` at the end of what can be played.
-    /// A streamed pass passes its stream's `facts`, which a pass from the
-    /// start teaches; the resident decode passes none.
+    /// A streamed pass passes its stream's `timestamps`, which a pass from
+    /// the start teaches; the resident decode passes none.
     pub(in crate::audio) fn next_frames(
         &mut self,
-        facts: Option<&OggFacts>,
+        timestamps: Option<&TimestampAgreement>,
     ) -> anyhow::Result<Option<PlacedFrames<'_>>> {
         loop {
             let packet = match self.format.next_packet() {
@@ -412,20 +357,9 @@ impl OggVorbisReader {
                 Ok(_) => {
                     self.consecutive_errors = 0;
                     let frames = PlanarFrames::from_buffer(&self.decoder.last_decoded())?;
-                    let count = frames.frames() as u64;
-                    if count > 0 {
-                        if self.place_by_timestamp {
-                            // The seek checked the origin is known and the
-                            // stretch to the target agrees.
-                            let origin = facts.and_then(|facts| facts.origin.get()).unwrap_or(0);
-                            self.emitted = timestamp.saturating_sub(origin).max(0) as u64;
-                            self.place_by_timestamp = false;
-                        } else if let (true, Some(facts)) = (self.from_start, facts) {
-                            facts.observe(timestamp, self.emitted, count);
-                        }
-                    }
-                    let position = self.emitted;
-                    self.emitted += count;
+                    let position =
+                        self.positions
+                            .place(timestamp, frames.frames() as u64, timestamps);
                     return Ok(Some(PlacedFrames { position, frames }));
                 }
                 Err(SymphoniaError::DecodeError(error)) => {
