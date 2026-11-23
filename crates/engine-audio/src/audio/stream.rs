@@ -96,6 +96,9 @@ pub(super) struct StreamedPlayback {
     consumer_state: StreamConsumerState,
     /// Whether the voice has begun to sound (`holds_start`).
     sounding: bool,
+    /// Whether the worker's first pass is all in the ring or played: a
+    /// looping stream's `FirstPassEnded`.
+    first_pass_ended: bool,
     #[cfg(test)]
     messages_drained_last_mix: usize,
     #[cfg(test)]
@@ -141,6 +144,7 @@ impl StreamedPlayback {
             requested_generation: 0,
             consumer_state: StreamConsumerState::Receiving,
             sounding: false,
+            first_pass_ended: false,
             #[cfg(test)]
             messages_drained_last_mix: 0,
             #[cfg(test)]
@@ -324,32 +328,48 @@ impl StreamedPlayback {
     /// frames, an MP3 stream's 47) and the next one may come a buffer later,
     /// so a voice that started on the first chunk would play it and then
     /// fall silent for the rest of the buffer. Until it begins, the voice
-    /// waits for the source frames this buffer reads (its last frame and
-    /// the one after it), and begins anyway when the ring cannot take
-    /// another chunk (a buffer larger than the ring) or the stream has
-    /// ended (a stream shorter than the buffer). Once begun, it never holds
-    /// again: later chunks follow while the ring still holds audio, and an
-    /// empty ring later is an underrun, which mixes what there is as before.
-    /// The frames a buffer reads are counted with the step of that buffer,
-    /// so a pitch change while waiting moves the threshold with it. The wait
-    /// drains messages as a mix does and consumes nothing, so it costs the
-    /// buffers until the decoder has produced one buffer's worth: one buffer
-    /// for the measured starts, a few for a run of short blocks, which a mix
-    /// drains at most `MAX_STREAM_MESSAGES_PER_MIX` of.
+    /// waits for the source frames this buffer reads: up to its last output
+    /// frame's source frame, and the one after it when that frame lies
+    /// between two (it blends toward the next). It begins anyway when:
+    /// - the ring cannot take another chunk (a buffer larger than the ring);
+    /// - the stream has ended (a stream shorter than the buffer);
+    /// - a looping stream's first pass is all queued (`FirstPassEnded`): a
+    ///   short loop sends a message a pass and a mix drains at most
+    ///   `MAX_STREAM_MESSAGES_PER_MIX`, so its passes might never add up to
+    ///   a buffer's worth.
+    ///
+    /// The frames are counted with the step of that buffer, so a pitch
+    /// change while waiting moves the threshold. An empty buffer never
+    /// begins the voice. The wait drains messages as a mix does and consumes
+    /// nothing; it lasts until the decoder has produced one buffer's worth:
+    /// one buffer for the measured starts, a few for a run of short blocks.
+    ///
+    /// What it guarantees: the first buffer the voice sounds in is whole,
+    /// unless one of the three releases above let it start short. What it
+    /// does not: once begun, the voice never waits again, so a decoder that
+    /// falls behind later still leaves the end of a buffer silent, as
+    /// before (the hand-off model over the measured chunk sequences, with
+    /// the decoder ahead, gives no such buffer after the start rule). And a
+    /// withheld start moves every later sample by the buffers withheld, so a
+    /// stream reports that it finished on the buffer that plays its last
+    /// sample, which is that many buffers later than without the wait.
     fn holds_start(&mut self, output_frames: usize, source_step: f64) -> bool {
         // A buffer of no frames mixes nothing, so it cannot begin the voice.
         if self.sounding || output_frames == 0 {
             return false;
         }
-        let frames_read = ((self.position_frames + (output_frames - 1) as f64 * source_step)
-            as usize)
-            .saturating_add(2);
+        let last = self.position_frames + (output_frames - 1) as f64 * source_step;
+        let last_frame = last as usize;
+        let blends_toward_the_next = last_frame as f64 != last;
+        let frames_read = last_frame
+            .saturating_add(1)
+            .saturating_add(blends_toward_the_next as usize);
         let ended = matches!(
             self.consumer_state,
             StreamConsumerState::Ended | StreamConsumerState::AwaitingRestart
         );
         let ring_full = self.source_samples.remaining() < MAX_STREAM_CHUNK_SAMPLES;
-        if self.available_frames() < frames_read && !ended && !ring_full {
+        if self.available_frames() < frames_read && !ended && !ring_full && !self.first_pass_ended {
             return true;
         }
         self.sounding = true;
@@ -429,6 +449,11 @@ impl StreamedPlayback {
                         self.consumer_state = StreamConsumerState::AwaitingRestart;
                     } else {
                         self.consumer_state = StreamConsumerState::Ended;
+                    }
+                }
+                StreamMessage::FirstPassEnded { generation } => {
+                    if generation >= self.accepted_generation {
+                        self.first_pass_ended = true;
                     }
                 }
                 StreamMessage::Error(error) => {

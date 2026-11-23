@@ -307,7 +307,8 @@ fn an_exact_fit_plays_at_once_and_a_fractional_end_waits_for_its_neighbour() {
 
     // Pitch 2 at equal rates: the last of 800 frames is at 1,598 exactly.
     let (mut playback, transport) = synthetic(PlayParams::default().pitch(2.0));
-    transport.chunk(FORMAT.sample_rate, 2, audible(1_598, 0));
+    transport.chunk(FORMAT.sample_rate, 2, audible(1_152, 0));
+    transport.chunk(FORMAT.sample_rate, 2, audible(446, 1_152));
     assert_eq!(mix(&mut playback, FILL_FRAMES), (false, 0));
     transport.chunk(FORMAT.sample_rate, 2, audible(1, 1_598));
     assert_eq!(mix(&mut playback, FILL_FRAMES).1, FILL_FRAMES);
@@ -373,4 +374,58 @@ fn a_loop_of_a_few_frames_sounds_within_a_few_fills() {
             "{frames_per_pass}-frame passes first sounded on fill {first:?}"
         );
     }
+}
+
+#[test]
+fn a_looping_streams_first_pass_begins_it_once_queued() {
+    let (mut playback, transport) = synthetic(PlayParams::default().looped());
+    transport.chunk(FORMAT.sample_rate, 2, audible(1, 0));
+    assert_eq!(mix(&mut playback, FILL_FRAMES), (false, 0));
+    transport.first_pass_ended();
+    transport.chunk(FORMAT.sample_rate, 2, audible(1, 1));
+    let (finished, audible_frames) = mix(&mut playback, FILL_FRAMES);
+    assert!(!finished);
+    // Both frames play and the rest of the buffer is silent: passes this
+    // short arrive at four messages a mix, a throughput this rule does not
+    // change.
+    assert_eq!(audible_frames, 2);
+}
+
+#[test]
+fn a_withheld_start_moves_the_finished_event_to_the_fill_with_the_last_sample() {
+    // Equal rates: 704 frames by fill 1, 256 and the end by fill 2. Without
+    // the wait the voice played 704 then 256 and finished on fill 2; with
+    // it, fill 1 waits, fill 2 plays 800, fill 3 plays the last 160 and
+    // finishes there.
+    let mut backend = SoftwareAudioBackend::new(AudioConfig {
+        sample_rate: FORMAT.sample_rate,
+        channels: FORMAT.channels,
+    })
+    .expect("test backend");
+    backend.sounds.insert(
+        BackendSoundId::new(1),
+        SoftwareSound::Streamed(StreamedSound::mp3(
+            Arc::from([]),
+            StreamDiagnosticsRecorder::default(),
+        )),
+    );
+    let playback_id = BackendPlaybackId::new(7);
+    let (playback, transport) = synthetic(PlayParams::default());
+    backend.reserve_playback_scratch();
+    backend
+        .playbacks
+        .insert(playback_id, SoftwarePlayback::Streamed(playback));
+    let audible_in = |left: Vec<i16>| left.iter().filter(|sample| **sample != 0).count();
+
+    transport.chunk(FORMAT.sample_rate, 2, audible(704, 0));
+    assert_eq!(audible_in(fill(&mut backend)), 0);
+    transport.chunk(FORMAT.sample_rate, 2, audible(256, 704));
+    transport.end();
+    assert_eq!(audible_in(fill(&mut backend)), FILL_FRAMES);
+    assert!(backend.playback_events.is_empty());
+    assert_eq!(audible_in(fill(&mut backend)), 160);
+    assert_eq!(
+        backend.playback_events.iter().collect::<Vec<_>>(),
+        [&(playback_id, BackendPlaybackEvent::Finished)]
+    );
 }
