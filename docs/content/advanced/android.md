@@ -11,9 +11,10 @@ desktop. Only the packaging differs.
 ## Requirements
 
 - Android 5.1 (API 22) or newer. Audio output uses OpenSL ES.
-- 32-bit (`armeabi-v7a`) ARM with NEON, or 64-bit (`arm64-v8a`) ARM. Every
-  Android device that shipped with Android 5.0 or later has NEON, so the
-  32-bit build assumes it.
+- 32-bit (`armeabi-v7a`) ARM with NEON, or 64-bit (`arm64-v8a`) ARM. The
+  32-bit build requires NEON. Every Android device that shipped with
+  Android 5.0 or later has it; a device that shipped with an older version
+  and was updated to 5.1 is not covered by that, and has not been checked.
 - On the build machine: the Android SDK (a platform jar and build-tools), an
   NDK, a Java runtime for `apksigner`, `zip`, and the Rust targets:
 
@@ -57,9 +58,11 @@ For a 32-bit build that does not assume NEON, ask for
 `rustup target add armv7-linux-androideabi`). Both 32-bit targets go into the
 APK's `lib/armeabi-v7a/` folder, so an APK holds one or the other. The
 NEON-free build is there to measure what NEON changes: loops the compiler
-would have turned into NEON code stay scalar. It does not reach the rare old
-chips without NEON, because the Rust compiler and its standard library still
-use 32 double registers with it, and those chips have 16.
+would have turned into NEON code stay scalar. It is not known to reach the
+rare old chips without NEON: they have 16 double registers, and both the code
+Rust builds for this target and its prebuilt standard library use 32. Only
+its Rust code is NEON-free; C that a dependency builds with the NDK's
+compiler can still use NEON.
 
 Packaging compresses most assets, which keeps the APK small and is what you
 want for files you load whole. A file you read in small parts with
