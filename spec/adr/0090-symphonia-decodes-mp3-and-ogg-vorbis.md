@@ -40,17 +40,23 @@ q4 OGG took 3.67 / 3.39 / 3.05 % of one core with `lewton` and 2.00 / 1.27 /
 
 - `symphonia` 0.6.0 (`mpa`, `ogg` and `vorbis` features, no others, no
   `opt-simd`) decodes MP3 and OGG Vorbis on the native, Android and libretro
-  hosts, resident and streamed. `puremp3` and `bitstream-io` leave;
-  `lewton` (with `ogg`) stays for one case only: a resident OGG with more
-  than two channels, which `symphonia-codec-vorbis` 0.6.0 decodes wrongly
-  (every channel past the first of a test file with a tone per channel came
-  out as another tone or silence, for 3 to 8 channels; FFmpeg and `lewton`
-  gave each its tone). `lewton` decodes it as `main` did, in Vorbis channel
-  order, and the resident mixer plays it as before; streamed OGG takes one
-  or two channels, as before. Reversing the order in which `symphonia`
-  applies a mapping's coupling steps, as the Vorbis specification's section
-  4.3.5 says, fixed the six-channel file in a scratch copy and not the
-  others. The browser still decodes on the web.
+  hosts, resident and streamed. `lewton`, `ogg`, `puremp3` and
+  `bitstream-io` leave. The browser still decodes on the web.
+- The software backend plays OGG Vorbis in mono and stereo. It reads an
+  OGG's identification header (on a first page whose checksum holds) and
+  refuses more channels at install, before any demuxer or decoder is made,
+  with "OGG Vorbis with N channels: the engine plays mono and stereo", for a
+  resident payload and a streamed one alike; a chained link with more
+  channels ends the sound at the join, as a link of another format does.
+  This is a regression from `main` for a short multichannel OGG: `main`
+  decoded it with `lewton` and its mixer played source channels 0 and 1
+  (in Vorbis order front left and centre) and dropped the others; a
+  streamed one was refused there too. `symphonia-codec-vorbis` 0.6.0
+  decodes more than two channels wrongly (below), and proper support needs
+  a correct decoder and a real downmix. A path that decoded them with
+  `lewton` again is kept on the local branch
+  `experiment/multichannel-ogg-through-lewton` (919e962); it drew three
+  review findings and kept a second Vorbis decoder for what `main` did.
 - `engine-core` carries no compressed-audio decoder. It routes an OGG by
   the rule of the decoder that will play it: on the web host, unchanged, by
   the first stream's last page near the end of the file (streamed when it
@@ -156,17 +162,45 @@ q4 OGG took 3.67 / 3.39 / 3.05 % of one core with `lewton` and 2.00 / 1.27 /
   streamed MP3 unchanged (43–55 ms, the same decoder). The devices were not
   run on this branch; the bench figures above are the evidence for them.
 - Size: the stripped ARMv7 bench binary grew by 260,232 bytes with
-  `symphonia`'s Ogg and Vorbis crates, against 26,520 bytes of `puremp3`
-  symbols removed (inferred from symbol sizes; `lewton`'s 64,296 and
-  `ogg`'s 13,460 left too, before they came back for multichannel OGG).
-  Measured on the libretro example core (`clear-color`, release, x86-64,
-  stripped), which links the whole software backend: 4,088,200 bytes
-  before, 4,101,112 after (+12,912), with `puremp3`, `bitstream-io` and
-  `symphonia`'s ID3v2 reader gone and `lewton` kept; it was 3,979,384
-  (−108,816) without `lewton` and before the fallback and frame counting.
+  `symphonia`'s Ogg and Vorbis crates, against 64,296 + 13,460 bytes of
+  `lewton` and `ogg` symbols and 26,520 of `puremp3` removed (inferred from
+  symbol sizes). Measured on the libretro example core (`clear-color`,
+  release, x86-64, stripped), which links the whole software backend:
+  4,088,200 bytes on `main`, 3,946,680 with this decision
+  (−141,520), with `lewton`, `ogg`, `puremp3`, `bitstream-io`,
+  `byteorder` and `symphonia`'s ID3v2 reader gone.
 - `opt-simd` stays off: it swaps `symphonia-core`'s FFT for `rustfft`, whose
   NEON code is AArch64-only; on the ARMv7 devices it bought 1.2 to 2.3 % on
   a stream, cost up to 5.3 % on a short sound, and added 192,216 bytes.
+- Known wrong in `symphonia-codec-vorbis` 0.6.0, and how far it reaches:
+  - The inverse coupling (`lib.rs`, the loop after residue decode) runs a
+    mapping's coupling steps first to last; the Vorbis I specification
+    (section 4.3.5) runs them last to first. With no step or one, the order
+    can't matter. A stereo mapping with two steps, (0, 1) then (1, 0),
+    decodes to the wrong samples, resident and streamed, without an error.
+    No encoder we could find writes it: the coupling steps of every file we
+    have, dumped from a scratch copy of the decoder, were none for mono and
+    the single step (0, 1) for stereo, in the engine's 13 mono fixtures, 8
+    bench files (6 stereo), fresh encodes by libvorbis 1.3.7 through FFmpeg
+    7.1.2 (mono and stereo, `-q:a` −1, 0, 3, 6 and 10, 64 and 160 kbit/s,
+    22,050 Hz at `-q:a` 2), FFmpeg's own `vorbis` encoder (stereo; it
+    encodes no other channel count), and 153 files of community content
+    (151 stereo). The engine can't detect the shape cheaply: the mapping
+    comes after the codebooks, floors and residues in the setup header.
+    Backlog: Vorbis Coupling Order In `symphonia`.
+  - Channels past the first of a 3- to 8-channel stream decode wrongly (the
+    reason the engine refuses them). Reversing the coupling order fixed a
+    six-channel file in a scratch copy, not the others. A second defect,
+    in the type-2 residue deinterleave of a submap holding two channels
+    (`residue.rs`, which indexes the second channel from a slice that
+    already starts at the first), only touches a pair that doesn't start
+    at channel 0: stereo's pair is channels 0 and 1, which it gets right.
+  - `symphonia` 0.6.1 (August 2026) fixes neither: its coupling loop and
+    residue indexing are unchanged. It does bound codebook sizes (16 MiB
+    for a vector codebook) and removes the `lookup1_values` assertion that
+    the fuzz test hits; moving to it is its own change (835 lines of
+    `symphonia-core` change too) and is noted under Bounded Decoder
+    Allocations.
 - `symphonia` has no limit on what a header makes it allocate. Its Vorbis
   setup reserves each codebook's code values up front from the declared
   entry count (up to 2^24 entries, 64 MiB) and a lookup table of entries ×
@@ -237,9 +271,14 @@ q4 OGG took 3.67 / 3.39 / 3.05 % of one core with `lewton` and 2.00 / 1.27 /
 - **C decoders** (`minimp3`, `minimp3_fixed` and `rmp3`, which bundle
   minimp3's C, and `vorbis_rs`): a C toolchain for every target, including wasm and the
   Android NDK builds, and C parsing hostile files.
-- **Refusing OGG with more than two channels** until `symphonia` decodes
-  it: smaller (no `lewton`), but a short multichannel OGG that played on
-  `main` would fail to load. Backlog: Multichannel Vorbis In `symphonia`.
+- **Decoding OGG with more than two channels with `lewton`**, as `main`
+  did: kept a short multichannel OGG loading, but `main`'s mixer played
+  only its front left and centre channels, the path drew three findings in
+  one review (a nine-channel file failing before reaching it, a sound of
+  unknown length or over the budget becoming ready and unplayable, a chain
+  changing rate mid-sound), and it kept a second Vorbis decoder and 154,432
+  bytes of the stripped libretro core (4,101,112 with it) for that. On the local branch
+  `experiment/multichannel-ogg-through-lewton`.
 - **Keeping `lewton`** with a fix for trailing bytes: still 45–63 % slower on
   the devices and stopping at a damaged page.
 - **`rusty_mp3` 1.2.2 and `rusty_vorbis` 0.1.5**: `rusty_mp3` was 70–89 %
