@@ -53,8 +53,8 @@ jobs:
     needs: run-ci
     # Compile and link only; Android runtime evidence comes from device runs
     # (ADR 0024). The runner image ships an Android SDK and NDK. 32-bit builds
-    # use the NEON target (ADR 0089); the NEON-free triple is only checked, so
-    # that asking for it keeps working.
+    # use the NEON target (ADR 0089); one example is also linked for the
+    # NEON-free triple, so that asking for it keeps working.
     runs-on: ubuntu-latest
     env:
       CARGO_BUILD_JOBS: 2
@@ -65,7 +65,7 @@ jobs:
           targets: thumbv7neon-linux-androideabi,aarch64-linux-android,armv7-linux-androideabi
       - run: scripts/android/cargo.sh check --target thumbv7neon-linux-androideabi --workspace --exclude docs-generator
       - run: scripts/android/cargo.sh build --target thumbv7neon-linux-androideabi -p clear-color --features native --lib
-      - run: scripts/android/cargo.sh check --target armv7-linux-androideabi -p clear-color --features native --lib
+      - run: scripts/android/cargo.sh build --target armv7-linux-androideabi -p clear-color --features native --lib
       - run: scripts/android/cargo.sh build --target aarch64-linux-android -p clear-color --features native --lib
 
   apple-compile:
