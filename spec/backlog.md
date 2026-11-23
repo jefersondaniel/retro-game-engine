@@ -226,7 +226,7 @@ these come next.
 
 - Status: Open
 - Source: [ADR 0090](adr/0090-symphonia-decodes-mp3-and-ogg-vorbis.md)
-- Deferred because: the software backend refuses OGG Vorbis with more than two channels at install. `symphonia-codec-vorbis` 0.6.0 decodes such streams wrongly (channels past the first come out as other tones or silence), and the mixer has no downmix: it plays a source's first two channels, which for Vorbis 5.1 are front left and centre.
+- Deferred because: the software backend refuses OGG Vorbis with more than two channels (at install when the file begins with its identification page, otherwise where the demuxer opens it). `symphonia-codec-vorbis` 0.6.0 decodes such streams wrongly (channels past the first come out as other tones or silence), and the mixer has no downmix: it plays a source's first two channels, which for Vorbis 5.1 are front left and centre.
 - Revisit when: a game needs multichannel sound.
 - Notes: Proper support needs a correct decoder (a `symphonia` release that decodes the six-channel fixture and 3 to 8 channel tone files to their tones) and a real downmix to the output's channels in the mixer. A path through `lewton` is on the local branch `experiment/multichannel-ogg-through-lewton`.
 

@@ -115,11 +115,13 @@ These apply on desktop, Android, iOS and RetroArch, where the engine decodes
 OGG and MP3 itself; in a browser, the browser decodes them.
 
 - **OGG Vorbis plays in mono and stereo only.** A file with more channels
-  fails to load with the error "OGG Vorbis with N channels: the engine plays
-  mono and stereo". Earlier versions loaded a short one and played only its
-  first two channels (front left and centre), and refused a long one.
-  Re-encode it to stereo: `ffmpeg -i in.ogg -ac 2 -c:a libvorbis out.ogg`.
-  A file with no Vorbis stream the engine can open fails to load too.
+  is refused with the error "OGG Vorbis with N channels: the engine plays
+  mono and stereo": when it loads, if the file begins with its Vorbis
+  header, as ordinary files do; otherwise when the engine opens it, so a
+  short sound ends failed and a long, streamed one fails when it plays.
+  Earlier versions loaded a short one and played only its first two
+  channels (front left and centre), and refused a long one. Re-encode it to
+  stereo: `ffmpeg -i in.ogg -ac 2 -c:a libvorbis out.ogg`.
 - **One rare stereo OGG layout decodes wrongly, without an error.** The
   decoder undoes a stereo file's channel coupling in the wrong order when
   the file declares two coupling steps. No encoder tested writes that

@@ -42,19 +42,29 @@ q4 OGG took 3.67 / 3.39 / 3.05 % of one core with `lewton` and 2.00 / 1.27 /
   `opt-simd`) decodes MP3 and OGG Vorbis on the native, Android and libretro
   hosts, resident and streamed. `lewton`, `ogg`, `puremp3` and
   `bitstream-io` leave. The browser still decodes on the web.
-- The software backend plays OGG Vorbis in mono and stereo. At install,
-  before any demuxer or decoder is made, it reads the page `symphonia`'s
-  Ogg reader opens with (the first `OggS` in the file, after any tag or
-  junk, whose checksum holds and which begins a stream) and the
-  identification header on it, and refuses more channels with "OGG Vorbis
-  with N channels: the engine plays mono and stereo", for a resident
-  payload and a streamed one alike. A file where it finds no such page or
-  header is refused at install too: the demuxer would fail it when played
-  (on `main`, `lewton` failed it at decode). When a reader opens, the
-  channel count the demuxer found is checked again before the decoder is
-  made. The route probes from that first page, so a short OGG after a tag
-  stays resident, as on `main`. A chained link with more channels ends the
-  sound at the join, as a link of another format does.
+- The software backend plays OGG Vorbis in mono and stereo, and the
+  demuxer is the only judge of what a file holds. Where it opens a file
+  (`OggVorbisReader::open`: on the decode worker for a resident sound,
+  at a streamed sound's first pass), a track of more than two channels is
+  refused with "OGG Vorbis with N channels: the engine plays mono and
+  stereo" before any decoder is made, on every path; a resident sound then
+  ends `Failed`, and a streamed one fails when played, as on `main`. One
+  check runs earlier, at install, because it cannot disagree with the
+  demuxer: when the first bytes are a valid first page whose first packet
+  is a complete identification header passing every check of the
+  demuxer's own (type, signature, version 0, channels and rate not zero,
+  block sizes, framing bit), the demuxer must make that stream a track,
+  and a file whose track has more channels, or which has more than one
+  track, never plays; such a file is refused at install. Anything else
+  (bytes before the first page, an empty first page, another stream
+  first, a header that check does not vouch for) is not judged at install.
+  The check reads the first page only, and only once the decode worker
+  has room, so a sound waiting for a place is not read again. A chained
+  link with more channels ends the sound at the join, as a link of another
+  format does. The route probes from the first `OggS` in the file, once at
+  load, so a short OGG after a tag stays resident, as on `main`; a file
+  with no Vorbis header there stays resident as on `main`, and the decode
+  worker fails it or streams it once it decodes past the budget.
   This is a regression from `main` for a short multichannel OGG: `main`
   decoded it with `lewton` and its mixer played source channels 0 and 1
   (in Vorbis order front left and centre) and dropped the others; a
