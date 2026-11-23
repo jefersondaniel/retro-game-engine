@@ -277,6 +277,11 @@ fn with_granule_offset(bytes: &[u8], offset: u64) -> Vec<u8> {
 /// `bytes` with `change` applied to the granule position of every page on
 /// which an audio packet ends, page checksums recomputed, packets untouched.
 fn with_granules(bytes: &[u8], change: impl Fn(u64) -> u64) -> Vec<u8> {
+    with_granules_at(bytes, |_, granule| change(granule))
+}
+
+/// As [`with_granules`], `change` also given where the page starts.
+fn with_granules_at(bytes: &[u8], change: impl Fn(usize, u64) -> u64) -> Vec<u8> {
     let mut bytes = bytes.to_vec();
     let mut at = 0;
     while at + 27 <= bytes.len() {
@@ -289,7 +294,7 @@ fn with_granules(bytes: &[u8], change: impl Fn(u64) -> u64) -> Vec<u8> {
         let granule = u64::from_le_bytes(bytes[at + 6..at + 14].try_into().unwrap());
         // Header pages say 0, pages on which no packet ends say all ones.
         if granule != 0 && granule != u64::MAX {
-            bytes[at + 6..at + 14].copy_from_slice(&change(granule).to_le_bytes());
+            bytes[at + 6..at + 14].copy_from_slice(&change(at, granule).to_le_bytes());
             bytes[at + 22..at + 26].fill(0);
             let checksum = page_checksum(&bytes[at..at + length]);
             bytes[at + 22..at + 26].copy_from_slice(&checksum.to_le_bytes());
@@ -404,4 +409,77 @@ fn a_loop_seeks_only_where_the_file_shows_a_seek_is_exact() {
     let (looped, seeked) = loop_pass_seeks(&chained, 9_000..9_064);
     assert!(!seeked, "a chain does not seek into its second link");
     assert_same(&looped, &continuous[9_000..9_064], "chained");
+}
+
+/// One link holding `bytes`' audio pages twice: the second copy's granule
+/// positions are the first's plus `offset`, so with an offset smaller than
+/// the first copy's length, the second copy's pages say they hold frames
+/// the first copy's later pages hold, with other audio. Pages renumbered,
+/// checksums recomputed.
+fn audio_twice(bytes: &[u8], offset: u64) -> Vec<u8> {
+    let mut pages = Vec::new();
+    let mut at = 0;
+    while at + 27 <= bytes.len() {
+        let segments = usize::from(bytes[at + 26]);
+        let body: usize = bytes[at + 27..at + 27 + segments]
+            .iter()
+            .map(|size| usize::from(*size))
+            .sum();
+        pages.push(at..at + 27 + segments + body);
+        at += 27 + segments + body;
+    }
+    // The identification, comment and setup headers end on the second page.
+    let (headers, audio) = pages.split_at(2);
+    let mut output = Vec::new();
+    let copies = [(0, false), (offset, true)];
+    let mut sequence = 0_u32;
+    for range in headers {
+        output.extend_from_slice(&bytes[range.clone()]);
+        sequence += 1;
+    }
+    for (offset, last_copy) in copies {
+        for (index, range) in audio.iter().enumerate() {
+            let start = output.len();
+            output.extend_from_slice(&bytes[range.clone()]);
+            let page = &mut output[start..];
+            let granule = u64::from_le_bytes(page[6..14].try_into().unwrap());
+            if granule != u64::MAX {
+                page[6..14].copy_from_slice(&(granule + offset).to_le_bytes());
+            }
+            let last_page = last_copy && index == audio.len() - 1;
+            page[5] = if last_page {
+                page[5] | 0x04
+            } else {
+                page[5] & !0x04
+            };
+            page[18..22].copy_from_slice(&sequence.to_le_bytes());
+            sequence += 1;
+            page[22..26].fill(0);
+            let checksum = page_checksum(page);
+            page[22..26].copy_from_slice(&checksum.to_le_bytes());
+        }
+    }
+    output
+}
+
+#[test]
+fn a_seek_never_lands_on_a_later_page_that_repeats_a_timestamp() {
+    const LONG_OGG: &[u8] = include_bytes!(
+        "../../../../../../../examples/assets/audio-formats/komiku-adventure-31s-8000-mono.ogg"
+    );
+    // The 31 s file's audio twice in one 61 s link (large enough for the
+    // demuxer to bisect), the second copy's pages saying they hold frames
+    // from 150,000 on: frame 200,000 of the first copy, and the second
+    // copy's frame 50,000, both claim timestamp 200,000.
+    const OFFSET: usize = 150_000;
+    let repeated = audio_twice(LONG_OGG, OFFSET as u64);
+    let continuous = whole(&repeated);
+    let window = 200_000..200_064;
+    assert_ne!(
+        continuous[window.clone()],
+        continuous[window.start - OFFSET..window.end - OFFSET],
+        "the two stretches hold different audio"
+    );
+    let (looped, _) = loop_pass_seeks(&repeated, window.clone());
+    assert_same(&looped, &continuous[window], "repeated timestamps");
 }
