@@ -170,7 +170,7 @@ fn an_mp3_without_a_gapless_header_decodes_every_frame_as_the_reference_does() {
 }
 
 #[test]
-fn a_gapless_header_that_understates_the_frames_does_not_cut_the_sound() {
+fn a_gapless_header_with_a_wrong_frame_count_plays_every_frame() {
     // The excerpt's Info frame says 17 audio frames, as many as it holds; say
     // 14 instead, with the LAME tag's checksum cleared (0 means unchecked)
     // so the decoder still reads its delay and padding.
@@ -179,28 +179,32 @@ fn a_gapless_header_that_understates_the_frames_does_not_cut_the_sound() {
     /// "Info", flags, then the count; the LAME tag at 156).
     const FRAME_COUNT: std::ops::Range<usize> = 44..48;
     const LAME_CHECKSUM: std::ops::Range<usize> = 190..192;
-    let mut understated = JOINT_STEREO_MP3.to_vec();
-    assert_eq!(&understated[36..40], b"Info");
-    assert_eq!(understated[FRAME_COUNT], 17_u32.to_be_bytes());
-    understated[FRAME_COUNT].copy_from_slice(&14_u32.to_be_bytes());
-    understated[LAME_CHECKSUM].fill(0);
+    // Overstated (20) the same: the sound ends at its last frame either way.
+    for stated in [14_u32, 20] {
+        let mut understated = JOINT_STEREO_MP3.to_vec();
+        assert_eq!(&understated[36..40], b"Info");
+        assert_eq!(understated[FRAME_COUNT], 17_u32.to_be_bytes());
+        understated[FRAME_COUNT].copy_from_slice(&stated.to_be_bytes());
+        understated[LAME_CHECKSUM].fill(0);
 
-    let sound = decode_sound_data("understated.mp3", understated).unwrap();
-    let SoundPayload::Encoded { bytes, .. } = sound.payload else {
-        panic!("the excerpt stays resident");
-    };
-    let decoded = decode_mp3(bytes, &AtomicBool::new(false)).unwrap();
+        let sound = decode_sound_data("understated.mp3", understated).unwrap();
+        let SoundPayload::Encoded { bytes, .. } = sound.payload else {
+            panic!("the excerpt stays resident");
+        };
+        let decoded = decode_mp3(bytes, &AtomicBool::new(false)).unwrap();
 
-    // Every frame after the encoder's 576-frame delay: the padding the tag
-    // states can't be trusted either once its count is wrong.
-    let expected = read_reference(JOINT_STEREO_REFERENCE);
-    let frames = decoded.samples.len() / 2;
-    assert_eq!(frames, 17 * 1_152 - 576, "frames decoded");
-    let common = expected.samples.len();
-    assert_matches_reference(
-        "understated",
-        &decoded.samples[..common],
-        decoded.channels,
-        &expected,
-    );
+        // Every frame after the start delay (the tag's 576 plus the decoder's
+        // 529): the end padding the tag states can't be trusted once its count
+        // is wrong, so the sound plays to the end of its last frame.
+        let expected = read_reference(JOINT_STEREO_REFERENCE);
+        let frames = decoded.samples.len() / 2;
+        assert_eq!(frames, 17 * 1_152 - (576 + 529), "frames decoded");
+        let common = expected.samples.len();
+        assert_matches_reference(
+            "understated",
+            &decoded.samples[..common],
+            decoded.channels,
+            &expected,
+        );
+    }
 }

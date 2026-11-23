@@ -187,6 +187,70 @@ impl FrameHeader {
         frame[self.side_info_offset()..self.main_data_offset()].fill(0);
     }
 
+    /// Makes the frame count a Xing, Info or VBRI frame states agree with
+    /// the `frames` the scan found: a decoder ends the sound at the stated
+    /// count, so a count written short would cut audio the file holds, and
+    /// one written long would keep the encoder's end padding. When the count
+    /// was wrong, the LAME tag's end padding (counted from it) is dropped and
+    /// its start delay kept, and the tag's checksum, which covers the count,
+    /// is cleared (0 means unchecked).
+    fn correct_frame_count(&self, frame: &mut [u8], frames: usize) {
+        /// Xing flags: which optional fields follow, each in this order.
+        const FRAME_COUNT_FLAG: u32 = 0x1;
+        const BYTE_COUNT_FLAG: u32 = 0x2;
+        const TABLE_OF_CONTENTS_FLAG: u32 = 0x4;
+        const QUALITY_FLAG: u32 = 0x8;
+        const TABLE_OF_CONTENTS_LEN: usize = 100;
+        /// In the LAME tag: the 12-bit delay and 12-bit padding, and its
+        /// checksum (the LAME tag specification, "Info Tag rev 1").
+        const LAME_DELAY_AND_PADDING: Range<usize> = 21..24;
+        const LAME_CHECKSUM: Range<usize> = 34..36;
+        /// In a VBRI frame, 36 bytes in: the id, version, delay, quality and
+        /// byte count come before the frame count.
+        const VBRI_FRAME_COUNT: Range<usize> = 50..54;
+        let Ok(frames) = u32::try_from(frames) else {
+            return;
+        };
+        let read_u32 = |frame: &[u8], at: usize| {
+            frame
+                .get(at..at + 4)
+                .map(|bytes| u32::from_be_bytes(bytes.try_into().unwrap()))
+        };
+        if frame.get(36..40) == Some(b"VBRI") {
+            if read_u32(frame, VBRI_FRAME_COUNT.start).is_some_and(|count| count != frames) {
+                frame[VBRI_FRAME_COUNT].copy_from_slice(&frames.to_be_bytes());
+            }
+            return;
+        }
+        let tag = self.main_data_offset();
+        let Some(flags) = read_u32(frame, tag + 4) else {
+            return;
+        };
+        if flags & FRAME_COUNT_FLAG == 0 {
+            return;
+        }
+        let count_at = tag + 8;
+        if read_u32(frame, count_at).is_none_or(|count| count == frames) {
+            return;
+        }
+        frame[count_at..count_at + 4].copy_from_slice(&frames.to_be_bytes());
+        let mut lame = count_at + 4;
+        for (flag, length) in [
+            (BYTE_COUNT_FLAG, 4),
+            (TABLE_OF_CONTENTS_FLAG, TABLE_OF_CONTENTS_LEN),
+            (QUALITY_FLAG, 4),
+        ] {
+            if flags & flag != 0 {
+                lame += length;
+            }
+        }
+        if let Some(tag) = frame.get_mut(lame..lame + LAME_CHECKSUM.end) {
+            tag[LAME_DELAY_AND_PADDING.start + 1] &= 0xf0;
+            tag[LAME_DELAY_AND_PADDING.start + 2] = 0;
+            tag[LAME_CHECKSUM].fill(0);
+        }
+    }
+
     /// Rewrites the side info so every granule is empty and the main data
     /// starts in this frame: no scalefactor bits, no Huffman bits.
     fn mute(&self, frame: &mut [u8]) {
@@ -275,8 +339,8 @@ impl Mp3Frames {
         self.frames.len()
     }
 
-    /// The VBR header frame and the frames back to back, muted ones
-    /// rewritten.
+    /// The VBR header frame, its frame count made to agree with the scan,
+    /// and the frames back to back, muted ones rewritten.
     pub(super) fn decoder_input(&self, audio: &[u8]) -> Vec<u8> {
         let vbr_header = self.vbr_header.as_ref();
         let vbr_header_bytes = vbr_header.map_or(0..0, |frame| frame.bytes.clone());
@@ -290,6 +354,9 @@ impl Mp3Frames {
         input.extend_from_slice(&audio[vbr_header_bytes]);
         if let Some(frame) = vbr_header {
             frame.header.clear_side_info(&mut input);
+            frame
+                .header
+                .correct_frame_count(&mut input, self.frames.len());
         }
         for frame in &self.frames {
             let start = input.len();
