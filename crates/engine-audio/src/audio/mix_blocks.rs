@@ -27,19 +27,35 @@ const BLOCK_SAMPLES: usize = 1024;
 /// The most channels a block takes; layouts with more mix in one pass.
 pub(super) const MAX_BLOCK_CHANNELS: usize = 8;
 
-/// Whether resampling at other steps also goes through a block
-/// (`mix_resampled`). It wins where the equal-rate pass vectorises: on
-/// 32-bit ARM with NEON (37.5 against 45 instructions per output frame for
-/// mono into mono, 41 against 55 for mono into stereo, 56 against 71 for
-/// stereo) and on x86-64. Without NEON the gather and the block's stores
-/// and loads cost what they save (49 against 46 for mono into mono, 57
-/// against 57 for mono into stereo, 77 against 74 for stereo), so the
-/// one-pass loop stays there; AArch64 has not been measured and keeps it.
-pub(super) const RESAMPLE_IN_TWO_PASSES: bool = cfg!(any(
-    mix_on_arm_neon,
-    target_arch = "x86_64",
-    target_arch = "x86"
-));
+/// Whether resampling a source of `source_channels` channels at other steps
+/// also goes through a block (`mix_resampled`), in a layout whose block
+/// takes `block_channels` channels.
+///
+/// - 32-bit ARM with NEON: mono sources only. Measured on devices, 16
+///   voices, microseconds per buffer against the one-pass loop: 22,050 Hz
+///   mono into 48 kHz 932 against 1,009 on a Cortex-A7 and 513 against 638
+///   on a Cortex-A53; but 44.1 kHz stereo into 48 kHz 1,342 against 1,251
+///   on the Cortex-A7 (7% slower) and 781 against 802 on the Cortex-A53.
+///   Instruction counts favoured stereo too (56 against 71 per frame), so
+///   the loss is in the core, not the count. Stereo into mono was not
+///   measured and keeps the one-pass loop with the other stereo sources.
+/// - x86-64: every layout a block takes; callgrind counts 1,518 against
+///   1,668 instructions per frame for 16 stereo voices into 48 kHz and
+///   1,260 against 1,300 for mono.
+/// - 32-bit ARM without NEON: never. The gather and the block's stores and
+///   loads cost what they save (49 against 46 instructions per output frame
+///   for mono into mono, 57 against 57 for mono into stereo, 77 against 74
+///   for stereo). AArch64 has not been measured and keeps one pass too.
+#[inline(always)]
+pub(super) fn resample_in_two_passes(source_channels: usize, block_channels: usize) -> bool {
+    if cfg!(mix_on_arm_neon) {
+        source_channels == 1
+    } else if cfg!(any(target_arch = "x86_64", target_arch = "x86")) {
+        block_channels <= MAX_BLOCK_CHANNELS
+    } else {
+        false
+    }
+}
 
 /// The largest power-of-two step handled: 1/8 source frame per output frame.
 const LARGEST_STEP_SHIFT: u32 = 3;
