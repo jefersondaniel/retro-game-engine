@@ -40,8 +40,17 @@ q4 OGG took 3.67 / 3.39 / 3.05 % of one core with `lewton` and 2.00 / 1.27 /
 
 - `symphonia` 0.6.0 (`mpa`, `ogg` and `vorbis` features, no others, no
   `opt-simd`) decodes MP3 and OGG Vorbis on the native, Android and libretro
-  hosts, resident and streamed. `lewton`, `ogg`, `puremp3` and
-  `bitstream-io` leave. The browser still decodes on the web.
+  hosts, resident and streamed. `puremp3` and `bitstream-io` leave;
+  `lewton` (with `ogg`) stays for one case only: a resident OGG with more
+  than two channels, which `symphonia-codec-vorbis` 0.6.0 decodes wrongly
+  (every channel past the first of a test file with a tone per channel came
+  out as another tone or silence, for 3 to 8 channels; FFmpeg and `lewton`
+  gave each its tone). `lewton` decodes it as `main` did, in Vorbis channel
+  order, and the resident mixer plays it as before; streamed OGG takes one
+  or two channels, as before. Reversing the order in which `symphonia`
+  applies a mapping's coupling steps, as the Vorbis specification's section
+  4.3.5 says, fixed the six-channel file in a scratch copy and not the
+  others. The browser still decodes on the web.
 - `engine-core` carries no compressed-audio decoder. It routes an OGG by
   the rule of the decoder that will play it: on the web host, unchanged, by
   the first stream's last page near the end of the file (streamed when it
@@ -62,7 +71,10 @@ q4 OGG took 3.67 / 3.39 / 3.05 % of one core with `lewton` and 2.00 / 1.27 /
   that reaches the budget anyway (granule positions are not an exact
   length) hands its payload, shared and not copied, to a streamed sound
   instead of failing; it has held at most the budget's samples, then
-  dropped them.
+  dropped them, and the payload stays charged to the worker's 16 MiB until
+  the backend takes it. When a sound becomes ready, `Audio` drops the
+  encoded bytes it kept (the backend holds its own decoded or streamed
+  copy); `main` kept them for as long as the sound lived.
 - Both decoders are opened directly (`OggReader` with `VorbisDecoder`,
   `MpaReader` with `MpaDecoder`), not through `symphonia`'s probe, in
   `engine-audio/src/audio/decoder/{ogg_vorbis,mp3}.rs`, which the resident
@@ -144,12 +156,14 @@ q4 OGG took 3.67 / 3.39 / 3.05 % of one core with `lewton` and 2.00 / 1.27 /
   streamed MP3 unchanged (43–55 ms, the same decoder). The devices were not
   run on this branch; the bench figures above are the evidence for them.
 - Size: the stripped ARMv7 bench binary grew by 260,232 bytes with
-  `symphonia`'s Ogg and Vorbis crates, against 64,296 + 13,460 bytes of
-  `lewton` and `ogg` symbols and 26,520 of `puremp3` removed (inferred from
-  symbol sizes). Measured on the libretro example core (`clear-color`,
-  release, x86-64, stripped), which links the whole software backend: 4,088,200
-  bytes before, 3,979,384 after (−108,816), with `lewton`, `ogg`, `puremp3`,
-  `bitstream-io`, `byteorder` and `symphonia`'s ID3v2 reader gone.
+  `symphonia`'s Ogg and Vorbis crates, against 26,520 bytes of `puremp3`
+  symbols removed (inferred from symbol sizes; `lewton`'s 64,296 and
+  `ogg`'s 13,460 left too, before they came back for multichannel OGG).
+  Measured on the libretro example core (`clear-color`, release, x86-64,
+  stripped), which links the whole software backend: 4,088,200 bytes
+  before, 4,101,112 after (+12,912), with `puremp3`, `bitstream-io` and
+  `symphonia`'s ID3v2 reader gone and `lewton` kept; it was 3,979,384
+  (−108,816) without `lewton` and before the fallback and frame counting.
 - `opt-simd` stays off: it swaps `symphonia-core`'s FFT for `rustfft`, whose
   NEON code is AArch64-only; on the ARMv7 devices it bought 1.2 to 2.3 % on
   a stream, cost up to 5.3 % on a short sound, and added 192,216 bytes.
@@ -183,6 +197,16 @@ q4 OGG took 3.67 / 3.39 / 3.05 % of one core with `lewton` and 2.00 / 1.27 /
 - A streamed MP3 still trusts a gapless header's frame count: a file the
   loader estimates long is never scanned, so a count written short still
   cuts it.
+- A sound that falls back to streaming plays as a stream in one more way
+  than a resident sound: a loop end past the sound's end is rejected for a
+  resident sound and wraps at the end of the stream (both before this
+  decision). Only an OGG whose pages say it fits the budget and whose
+  decode passes it (within about a packet of 30 s, or of 8 MiB of samples)
+  falls back; an MP3's scanned frame count is never below what it decodes.
+- Left as found (before this decision): a second `create_sound` install
+  on a handle that is already live in the software backend reuses its
+  backend ID, and the facade then drops that ID as the previous sound,
+  leaving a ready handle with no backend sound.
 - Layer I and II files still fail to load as resident sounds, as before;
   the `mpa` feature keeps their decoders, which a stream of them would use.
 
@@ -213,6 +237,9 @@ q4 OGG took 3.67 / 3.39 / 3.05 % of one core with `lewton` and 2.00 / 1.27 /
 - **C decoders** (`minimp3`, `minimp3_fixed` and `rmp3`, which bundle
   minimp3's C, and `vorbis_rs`): a C toolchain for every target, including wasm and the
   Android NDK builds, and C parsing hostile files.
+- **Refusing OGG with more than two channels** until `symphonia` decodes
+  it: smaller (no `lewton`), but a short multichannel OGG that played on
+  `main` would fail to load. Backlog: Multichannel Vorbis In `symphonia`.
 - **Keeping `lewton`** with a fix for trailing bytes: still 45–63 % slower on
   the devices and stopping at a damaged page.
 - **`rusty_mp3` 1.2.2 and `rusty_vorbis` 0.1.5**: `rusty_mp3` was 70–89 %

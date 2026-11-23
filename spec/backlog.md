@@ -222,6 +222,14 @@ these come next.
 - Revisit when: a game loads OGG files it does not ship (user content, downloads), or `symphonia` offers a limit.
 - Notes: The engine could read the setup header's codebook counts before opening the decoder and refuse a file whose tables exceed a budget; `stream/codecs/tests/fuzz.rs` is the place to pin it.
 
+### Multichannel Vorbis In `symphonia`
+
+- Status: Open
+- Source: [ADR 0090](adr/0090-symphonia-decodes-mp3-and-ogg-vorbis.md)
+- Deferred because: `symphonia-codec-vorbis` 0.6.0 decodes Vorbis with more than two channels wrongly (channels past the first come out as other tones or silence), so a resident OGG with more than two channels is still decoded with `lewton` (`decoder/multichannel_ogg.rs`). One cause found: it applies a mapping's coupling steps in order, where the Vorbis specification's section 4.3.5 applies them in reverse; reversing them fixed a six-channel file and not 3-, 4-, 5-, 7- or 8-channel ones.
+- Revisit when: a `symphonia` release decodes the test's six-channel fixture and FFmpeg-made 3 to 8 channel tone files to their tones.
+- Notes: The test `a_short_six_channel_ogg_installs_in_the_channel_order_main_gave` (`decoder/install_tests.rs`) pins the order `main` gave (Vorbis order); `symphonia` places channels in its own order (`map_vorbis_channel`), which a switch would have to map back.
+
 ### `nanomp3` For MP3
 
 - Status: Open
