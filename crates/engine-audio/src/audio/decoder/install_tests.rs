@@ -295,3 +295,43 @@ fn a_decode_past_the_budget_hands_on_its_bytes_holding_no_more_than_the_budget()
     // The budget at 8 kHz mono: 240,000 `i16` samples.
     assert!(largest <= 240_000 * 2, "largest allocation {largest} bytes");
 }
+
+/// The tone of each channel of interleaved `samples`, to the nearest
+/// 100 Hz, from its zero crossings.
+fn channel_tones(samples: &[i16], channels: usize, sample_rate: u32) -> Vec<u32> {
+    let frames = samples.len() / channels;
+    (0..channels)
+        .map(|channel| {
+            let crossings = (1..frames)
+                .filter(|frame| {
+                    let before = samples[(frame - 1) * channels + channel];
+                    let after = samples[frame * channels + channel];
+                    (before < 0) != (after < 0)
+                })
+                .count();
+            let hertz = crossings as f64 / 2.0 * f64::from(sample_rate) / frames as f64;
+            (hertz / 100.0).round() as u32 * 100
+        })
+        .collect()
+}
+
+#[test]
+fn a_short_six_channel_ogg_installs_in_the_channel_order_main_gave() {
+    const SIX_CHANNELS: &[u8] = include_bytes!(
+        "../../../../../examples/assets/audio-formats/six-channel-tones-48000.ogg"
+    );
+    let pcm = super::decode_ogg(SIX_CHANNELS, &std::sync::atomic::AtomicBool::new(false))
+        .expect("a short six-channel OGG decodes resident");
+    assert_eq!(pcm.channels, 6);
+    // `main`'s resident decode (`lewton`, run on this file at 074368c) gave
+    // the channels in Vorbis order: 100, 300, 200, 500, 600 Hz and the
+    // low-frequency channel, whose 400 Hz tone the encoder low-passes.
+    assert_eq!(
+        channel_tones(&pcm.samples, 6, pcm.sample_rate),
+        [100, 300, 200, 500, 600, 200]
+    );
+    assert!(
+        !load_and_install("six-channels.ogg", SIX_CHANNELS.to_vec()),
+        "it stays resident"
+    );
+}
