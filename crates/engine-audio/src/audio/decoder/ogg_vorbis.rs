@@ -47,6 +47,7 @@
 
 use std::cell::{Cell, OnceCell};
 use std::io::ErrorKind;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 use symphonia::core::codecs::audio::{AudioDecoder, AudioDecoderOptions};
@@ -71,9 +72,14 @@ pub(in crate::audio) const MAX_CONSECUTIVE_DECODE_ERRORS: usize = 38;
 /// loop wrap.
 #[derive(Default)]
 pub(in crate::audio) struct OggFacts {
-    /// The first link's page bounds, from one walk over the pages; `None`
-    /// inside when the walk found something odd (a damaged page, a link that
-    /// does not end).
+    /// Where the first audio page ends, as a granule position, from a walk
+    /// over the header pages and that page only; `None` inside when they
+    /// are damaged.
+    first_audio_page_end: OnceCell<Option<u64>>,
+    /// The first link's page bounds, from one walk over its pages; `None`
+    /// inside when the walk found something odd (a damaged page, a granule
+    /// position that goes back, a link that does not end). Left unset when
+    /// the walk was cancelled.
     pages: OnceCell<Option<FirstLinkPages>>,
     /// The timestamp of the first frame continuous decoding emits.
     origin: Cell<Option<i64>>,
@@ -111,9 +117,21 @@ impl OggFacts {
         }
     }
 
-    /// The first link's page bounds, walking the pages the first time.
-    fn pages(&self, bytes: &[u8]) -> Option<FirstLinkPages> {
-        *self.pages.get_or_init(|| FirstLinkPages::walk(bytes))
+    fn first_audio_page_end(&self, bytes: &[u8]) -> Option<u64> {
+        *self
+            .first_audio_page_end
+            .get_or_init(|| first_audio_page_end(bytes))
+    }
+
+    /// The first link's page bounds, walking the pages the first time; the
+    /// outer `None` when `cancelled` stopped the walk.
+    fn pages(&self, bytes: &[u8], cancelled: &AtomicBool) -> Option<Option<FirstLinkPages>> {
+        if let Some(pages) = self.pages.get() {
+            return Some(*pages);
+        }
+        let pages = FirstLinkPages::walk(bytes, cancelled)?;
+        let _ = self.pages.set(pages);
+        Some(pages)
     }
 
     #[cfg(test)]
@@ -122,11 +140,28 @@ impl OggFacts {
     }
 }
 
-/// Where the first link's first audio page ends and its last page starts,
-/// as granule positions.
+/// The granule position at which the first audio page ends: the first
+/// page with one, past the header pages. Checks those pages only.
+fn first_audio_page_end(bytes: &[u8]) -> Option<u64> {
+    let serial = valid_page(bytes)?.serial;
+    let mut at = 0;
+    loop {
+        let page = valid_page(bytes.get(at..)?)?;
+        #[cfg(test)]
+        page_walks::record_checked(bytes, page.length);
+        if page.serial != serial {
+            return None;
+        }
+        if page.granule > 0 {
+            return Some(page.granule as u64);
+        }
+        at += page.length;
+    }
+}
+
+/// Where the first link's last page starts, as a granule position.
 #[derive(Clone, Copy)]
 struct FirstLinkPages {
-    first_audio_page_end: u64,
     last_page_start: u64,
 }
 
@@ -135,36 +170,40 @@ impl FirstLinkPages {
     /// link's last-of-stream page. `None` when a page is damaged or of
     /// another stream, a granule position goes back, or the link does not
     /// end.
-    fn walk(bytes: &[u8]) -> Option<Self> {
+    /// The outer `None` when `cancelled` is set, checked before each page.
+    fn walk(bytes: &[u8], cancelled: &AtomicBool) -> Option<Option<Self>> {
         /// The header flag of a stream's last page.
         const LAST_PAGE_FLAG: u8 = 0x04;
         #[cfg(test)]
         page_walks::record(bytes);
-        let serial = valid_page(bytes)?.serial;
-        let mut first_audio_page_end = None;
+        let Some(serial) = valid_page(bytes).map(|page| page.serial) else {
+            return Some(None);
+        };
         let mut previous_granule = 0_u64;
         let mut at = 0;
         loop {
-            let page = valid_page(bytes.get(at..)?)?;
+            if cancelled.load(Ordering::Acquire) {
+                return None;
+            }
+            let Some(page) = bytes.get(at..).and_then(valid_page) else {
+                return Some(None);
+            };
             #[cfg(test)]
             page_walks::record_checked(bytes, page.length);
             if page.serial != serial {
-                return None;
+                return Some(None);
             }
             // A granule position that goes back means pages that claim
             // frames earlier pages hold: a seek could land on either.
             if page.granule > 0 && (page.granule as u64) < previous_granule {
-                return None;
+                return Some(None);
             }
             if page.flags & LAST_PAGE_FLAG != 0 {
-                return Some(Self {
-                    first_audio_page_end: first_audio_page_end
-                        .unwrap_or(page.granule.max(0) as u64),
+                return Some(Some(Self {
                     last_page_start: previous_granule,
-                });
+                }));
             }
             if page.granule > 0 {
-                first_audio_page_end.get_or_insert(page.granule as u64);
                 previous_granule = page.granule as u64;
             }
             at += page.length;
@@ -284,6 +323,7 @@ impl OggVorbisReader {
         &mut self,
         start: u64,
         facts: &OggFacts,
+        cancelled: &AtomicBool,
     ) -> anyhow::Result<()> {
         let Some(bytes) = self.seek_bytes.clone() else {
             anyhow::bail!("this OGG reader decodes from the start only");
@@ -294,16 +334,24 @@ impl OggVorbisReader {
         let Some(origin) = facts.origin.get() else {
             return Ok(());
         };
-        let Some(pages) = facts.pages(&bytes) else {
-            return Ok(());
-        };
         // The target as a timestamp. The demuxer aims earlier by the longest
         // block, so the first packets it gives only prime the decoder.
         let Ok(target) = u64::try_from(origin.saturating_add(start as i64)) else {
             return Ok(());
         };
+        // Decided before the long walk: a loop in the first audio page.
+        let Some(first_audio_page_end) = facts.first_audio_page_end(&bytes) else {
+            return Ok(());
+        };
+        if target < first_audio_page_end {
+            return Ok(());
+        }
+        // A cancelled walk leaves the pass to see the cancellation.
+        let Some(Some(pages)) = facts.pages(&bytes, cancelled) else {
+            return Ok(());
+        };
         let target = target.min(pages.last_page_start.saturating_sub(1));
-        if target < pages.first_audio_page_end {
+        if target < first_audio_page_end {
             return Ok(());
         }
         let ts = Timestamp::try_from(target)

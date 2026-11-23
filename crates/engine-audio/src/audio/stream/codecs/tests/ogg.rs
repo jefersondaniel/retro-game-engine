@@ -483,3 +483,38 @@ fn a_seek_never_lands_on_a_later_page_that_repeats_a_timestamp() {
     let (looped, _) = loop_pass_seeks(&repeated, window.clone());
     assert_same(&looped, &continuous[window], "repeated timestamps");
 }
+
+#[test]
+fn a_cancelled_page_walk_stops_and_is_walked_again_later() {
+    use crate::audio::decoder::ogg_vorbis::{page_walks, OggVorbisReader};
+    use std::sync::atomic::AtomicBool;
+    const LONG_OGG: &[u8] = include_bytes!(
+        "../../../../../../../examples/assets/audio-formats/komiku-adventure-31s-8000-mono.ogg"
+    );
+    let bytes: std::sync::Arc<[u8]> = LONG_OGG.into();
+    page_walks::reset(&bytes);
+    let facts = OggFacts::default();
+    let region = LoopRegion::frames(100_000..100_064).unwrap();
+    // A first pass learns the facts; it seeks nowhere, so walks nothing.
+    let (_, outcome) = try_run_pass_with(stream_ogg_pass, &bytes, false, Some(region), &facts);
+    outcome.unwrap();
+    let before = page_walks::bytes_checked(&bytes);
+
+    let mut reader = OggVorbisReader::open(std::sync::Arc::clone(&bytes)).unwrap();
+    reader
+        .seek_before(100_000, &facts, &AtomicBool::new(true))
+        .unwrap();
+    let header_pages = page_walks::bytes_checked(&bytes) - before;
+    assert!(
+        header_pages < 8 * 1024,
+        "a cancelled seek checked {header_pages} bytes"
+    );
+    assert_eq!(facts.seeks(), 0, "a cancelled walk does not seek");
+
+    // Not remembered as odd: the next seek walks and seeks.
+    reader
+        .seek_before(100_000, &facts, &AtomicBool::new(false))
+        .unwrap();
+    assert_eq!(facts.seeks(), 1);
+    assert!(page_walks::bytes_checked(&bytes) - before > LONG_OGG.len() / 2);
+}

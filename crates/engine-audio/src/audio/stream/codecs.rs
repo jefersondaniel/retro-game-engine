@@ -145,7 +145,7 @@ pub(super) fn stream_ogg_pass(pass: &DecodePass<'_>) -> anyhow::Result<DecodePas
         .map_err(|error| anyhow::anyhow!("failed to open streamed OGG: {error:#}"))?;
     check_stream_channels("OGG", reader.channels())?;
     let mut output = PassOutput::new(pass, reader.sample_rate(), reader.channels());
-    reader.seek_before(output.start, pass.ogg_facts)?;
+    reader.seek_before(output.start, pass.ogg_facts, pass.cancelled)?;
     loop {
         if pass.cancelled.load(Ordering::Acquire) {
             return Ok(DecodePassOutcome::Cancelled);
