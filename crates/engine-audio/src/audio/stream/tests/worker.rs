@@ -473,7 +473,7 @@ fn streamed_ogg_plays_its_intro_then_repeats_the_loop_region() {
             .expect("stream worker should start");
         let deadline = Instant::now() + Duration::from_secs(10);
         let mut output = Vec::with_capacity(frames);
-        let mut block = [0_i64; 256];
+        let mut block = [0_i32; 256];
         while output.len() < frames {
             // Mix only blocks the ring already holds, so no underrun gap
             // lands in the output.

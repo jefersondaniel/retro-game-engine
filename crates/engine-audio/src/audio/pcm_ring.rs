@@ -41,14 +41,53 @@ impl PcmRing {
         self.len += incoming.len();
     }
 
+    /// The queued samples from the read position up to the end of the
+    /// storage or of the queue, whichever comes first: the first of the two
+    /// contiguous slices the queue occupies. The rest, if the queue wraps,
+    /// starts at index 0 and becomes the front once this part is consumed.
+    pub(super) fn front(&self) -> &[i16] {
+        let end = self.samples.len().min(self.read + self.len);
+        &self.samples[self.read..end]
+    }
+
     pub(super) fn consume(&mut self, count: usize) {
         let count = count.min(self.len);
         self.read = (self.read + count) % self.samples.len();
         self.len -= count;
     }
 
+    /// The read index and the queued length, for tests that compare rings.
+    #[cfg(test)]
+    pub(super) fn cursor(&self) -> (usize, usize) {
+        (self.read, self.len)
+    }
+
     pub(super) fn get(&self, logical_index: usize) -> i16 {
         debug_assert!(logical_index < self.len);
         self.samples[(self.read + logical_index) % self.samples.len()]
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The front slice is the queue's first contiguous part: what `get`
+    /// reads from index 0 until the storage wraps or the queue ends.
+    #[test]
+    fn front_is_the_queue_up_to_the_wrap() {
+        let mut ring = PcmRing::new(8);
+        assert!(ring.front().is_empty());
+        ring.push(&[1, 2, 3, 4, 5, 6]);
+        assert_eq!(ring.front(), [1, 2, 3, 4, 5, 6]);
+        ring.consume(5);
+        ring.push(&[7, 8, 9, 10]);
+        // Storage: [9, 10, _, _, _, 6, 7, 8]; the queue is 6, 7, 8, 9, 10.
+        assert_eq!(ring.front(), [6, 7, 8]);
+        ring.consume(3);
+        assert_eq!(ring.front(), [9, 10]);
+        for (index, sample) in ring.front().iter().enumerate() {
+            assert_eq!(ring.get(index), *sample);
+        }
     }
 }
