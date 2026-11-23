@@ -628,3 +628,68 @@ fn a_looping_ogg_walks_its_pages_once_however_often_it_wraps() {
         page_walks::of(&bytes)
     );
 }
+
+#[test]
+fn a_loop_inside_the_first_audio_page_checks_no_page_past_it() {
+    use crate::audio::decoder::ogg_vorbis::page_walks;
+    let bytes: Arc<[u8]> = Arc::from(
+        &include_bytes!(
+            "../../../../../../examples/assets/audio-formats/komiku-adventure-31s-8000-mono.ogg"
+        )[..],
+    );
+    page_walks::reset(&bytes);
+    // Where the first audio page (the first with a granule position) ends.
+    let mut first_audio_page_end = 0;
+    while first_audio_page_end + 27 <= bytes.len() {
+        let at = first_audio_page_end;
+        let segments = usize::from(bytes[at + 26]);
+        let body: usize = bytes[at + 27..at + 27 + segments]
+            .iter()
+            .map(|size| usize::from(*size))
+            .sum();
+        first_audio_page_end += 27 + segments + body;
+        if i64::from_le_bytes(bytes[at + 6..at + 14].try_into().unwrap()) > 0 {
+            break;
+        }
+    }
+    let sound = StreamedSound::new(
+        Arc::clone(&bytes),
+        StreamCodec::Ogg,
+        StreamDiagnosticsRecorder::default(),
+    );
+    let region = LoopRegion::frames(1..65).expect("valid region");
+    let mut playback = sound
+        .play(
+            BackendSoundId::new(1),
+            PlayParams::default().loop_region(region),
+            0,
+        )
+        .expect("stream worker should start");
+    let format = MixFormat {
+        sample_rate: 8_000,
+        channels: 1,
+    };
+    // Past the first wrap and many more.
+    let mut mixed = 0;
+    let mut block = [0_i64; 256];
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while mixed < 2_048 {
+        playback.mix_into(&mut [], format);
+        if playback.available_frames() > block.len() {
+            playback.mix_into(&mut block, format);
+            mixed += block.len();
+        }
+        assert!(playback.failure_message().is_none());
+        assert!(Instant::now() < deadline, "stream did not keep up");
+        thread::yield_now();
+    }
+    let mut reaper = StreamWorkerReaper::start().expect("stream reaper should start");
+    assert!(reaper.retire_blocking(retirement(playback)).is_ok());
+    reaper.shutdown();
+    let checked = page_walks::bytes_checked(&bytes);
+    assert!(
+        checked <= first_audio_page_end,
+        "{checked} bytes checked, the first audio page ends at {first_audio_page_end} of {}",
+        bytes.len()
+    );
+}

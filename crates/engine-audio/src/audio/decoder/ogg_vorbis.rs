@@ -146,6 +146,8 @@ impl FirstLinkPages {
         let mut at = 0;
         loop {
             let page = valid_page(bytes.get(at..)?)?;
+            #[cfg(test)]
+            page_walks::record_checked(bytes, page.length);
             if page.serial != serial {
                 return None;
             }
@@ -484,21 +486,47 @@ pub(in crate::audio) fn page_checksum(page: &[u8]) -> u32 {
     crc
 }
 
-/// How many times the pages of a sound's bytes were walked, for tests that
-/// bound the work of a loop wrap.
+/// How many times the pages of a sound's bytes were walked, and how many of
+/// its bytes the walks checked, for tests that bound the work of a loop
+/// wrap.
 #[cfg(test)]
 pub(in crate::audio) mod page_walks {
     use std::collections::HashMap;
     use std::sync::Mutex;
 
-    static WALKS: Mutex<Option<HashMap<usize, usize>>> = Mutex::new(None);
+    #[derive(Clone, Copy, Default)]
+    struct Walks {
+        walks: usize,
+        bytes: usize,
+    }
+
+    static WALKS: Mutex<Option<HashMap<usize, Walks>>> = Mutex::new(None);
+
+    fn update(bytes: &[u8], change: impl FnOnce(&mut Walks)) {
+        let mut walks = WALKS.lock().unwrap();
+        change(
+            walks
+                .get_or_insert_with(HashMap::new)
+                .entry(bytes.as_ptr() as usize)
+                .or_default(),
+        );
+    }
+
+    fn get(bytes: &[u8]) -> Walks {
+        WALKS
+            .lock()
+            .unwrap()
+            .as_ref()
+            .and_then(|walks| walks.get(&(bytes.as_ptr() as usize)).copied())
+            .unwrap_or_default()
+    }
 
     pub(in crate::audio) fn record(bytes: &[u8]) {
-        let mut walks = WALKS.lock().unwrap();
-        *walks
-            .get_or_insert_with(HashMap::new)
-            .entry(bytes.as_ptr() as usize)
-            .or_default() += 1;
+        update(bytes, |walks| walks.walks += 1);
+    }
+
+    pub(in crate::audio) fn record_checked(bytes: &[u8], length: usize) {
+        update(bytes, |walks| walks.bytes += length);
     }
 
     /// Forgets the walks counted at `bytes`' address, which bytes freed
@@ -511,11 +539,11 @@ pub(in crate::audio) mod page_walks {
 
     /// Walks over the bytes starting at `bytes` since its [`reset`].
     pub(in crate::audio) fn of(bytes: &[u8]) -> usize {
-        WALKS
-            .lock()
-            .unwrap()
-            .as_ref()
-            .and_then(|walks| walks.get(&(bytes.as_ptr() as usize)).copied())
-            .unwrap_or(0)
+        get(bytes).walks
+    }
+
+    /// Bytes those walks checked.
+    pub(in crate::audio) fn bytes_checked(bytes: &[u8]) -> usize {
+        get(bytes).bytes
     }
 }
