@@ -16,6 +16,28 @@ use std::{
     sync::atomic::{AtomicU64, Ordering},
     thread::{self, ThreadId},
 };
+/// The graphics contexts the core asks for, in order; the frontend's
+/// preferred type is tried first, then these until one is accepted.
+///
+/// Desktop OpenGL comes first: it is what desktop frontends' `gl` drivers
+/// offer. OpenGL ES 2 comes before OpenGL ES 3 because accepting a request
+/// does not mean the frontend can create it: RetroArch for Android accepts an
+/// ES 3 request, asks EGL for an ES 3 configuration only when it opens its
+/// video driver, and on a GPU with ES 2.0 alone it exits there, past the point
+/// where the core could ask again. Asking for ES 2 loses nothing: the renderer
+/// draws with ES 2 features and picks its optional ones (vertex arrays, sync
+/// fences, sampler objects) from the version of the context it is handed, and
+/// EGL drivers hand an ES 3 context to an ES 2 request where they can. The
+/// ES 3 request stays last for frontends that accept nothing else.
+fn context_requests() -> [HwRenderConfig; 4] {
+    [
+        HwRenderConfig::opengl().with_bottom_left_origin(true),
+        HwRenderConfig::opengles2().with_bottom_left_origin(true),
+        HwRenderConfig::opengles_version(2, 0).with_bottom_left_origin(true),
+        HwRenderConfig::opengles3().with_bottom_left_origin(true),
+    ]
+}
+
 thread_local! {static SESSION:RefCell<Option<(u64,Box<dyn Any>)>>=const{RefCell::new(None)};}
 static NEXT_SESSION: AtomicU64 = AtomicU64::new(1);
 
@@ -226,13 +248,7 @@ impl<G: Game> Core for EngineCore<G> {
                     .set_pixel_format(libretro::PixelFormat::Xrgb8888),
                 "frontend rejected 32-bit output format"
             );
-            let candidates = [
-                HwRenderConfig::opengl().with_bottom_left_origin(true),
-                HwRenderConfig::opengles3().with_bottom_left_origin(true),
-                HwRenderConfig::opengles2().with_bottom_left_origin(true),
-                HwRenderConfig::opengles_version(2, 0).with_bottom_left_origin(true),
-            ];
-            anyhow::ensure!(rt.environment().set_hw_render_from_candidates(&candidates).is_some(),"frontend rejected desktop compatibility GL/GLES2/GLES3; select its compatible GL video driver");
+            anyhow::ensure!(rt.environment().set_hw_render_from_candidates(&context_requests()).is_some(),"frontend rejected desktop compatibility GL/GLES2/GLES3; select its compatible GL video driver");
             Ok(())
         })();
         match result {
