@@ -9,6 +9,7 @@ mod consumer;
 mod corruption;
 mod differential;
 mod retirement;
+mod start;
 mod worker;
 
 use std::sync::atomic::AtomicBool;
