@@ -8,19 +8,20 @@
 //! frame after the decoder delay is trimmed); later chunks are 1,024 or
 //! 1,152 frames. Fills are a host frame of 800 frames at 48 kHz.
 
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use engine_core::{
     AudioBackend, AudioConfig, BackendPlaybackEvent, BackendPlaybackId, BackendSoundId, PlayParams,
 };
 
 use super::super::worker::{
-    DecodePass, StreamWorker, StreamWorkerReaper, MAX_STREAM_CHUNK_SAMPLES,
-    MAX_STREAM_MESSAGES_PER_MIX,
+    DecodePass, DecodePassOutcome, StreamWorker, StreamWorkerReaper, MAX_STREAM_CHUNK_SAMPLES,
+    MAX_STREAM_MESSAGES_PER_MIX, STREAM_MESSAGE_CAPACITY,
 };
-use super::super::{MixFormat, StreamedPlayback, StreamedSound};
+use super::super::{MixFormat, StreamedPlayback, StreamedSound, MAX_START_WAIT_FILLS};
 use super::{emit_driver_chunk, retirement, synthetic, MONO_FORMAT};
 use crate::audio::{SoftwareAudioBackend, SoftwarePlayback, SoftwareSound};
 use crate::diagnostics::StreamDiagnosticsRecorder;
@@ -33,6 +34,9 @@ const SOURCE_RATE: u32 = 44_100;
 const FILL_FRAMES: usize = 800;
 /// One second of fills at 60 a second.
 const FILLS_IN_A_SECOND: usize = 60;
+/// How long a test waits for a worker thread before it fails, far longer
+/// than any scheduler holds a runnable thread back.
+const WORKER_DEADLINE: Duration = Duration::from_secs(10);
 const LONG_CHUNK_FRAMES: usize = 1_024;
 
 /// Stereo frames that are never silent.
@@ -315,20 +319,32 @@ fn an_exact_fit_plays_at_once_and_a_fractional_end_waits_for_its_neighbour() {
     assert_eq!(mix(&mut playback, FILL_FRAMES).1, FILL_FRAMES);
 }
 
-/// The fill on which a looping stream whose passes are `frames_per_pass`
-/// frames long first sounds, with a real worker thread that is never
-/// behind: each pass sends one chunk and the worker restarts it at once,
-/// with no end message (a loop region of that many frames).
-fn first_audible_fill_of_short_passes(frames_per_pass: usize) -> Option<usize> {
-    let samples = vec![1_000_i16; frames_per_pass];
+/// A looping stream on a real worker thread whose every pass sends
+/// `chunks_per_pass` chunks of `samples` (mono) and restarts at once, with
+/// no end message (a loop region of that many frames), and the number of
+/// chunks the worker has sent so far.
+fn looping_worker_stream(
+    samples: Vec<i16>,
+    chunks_per_pass: usize,
+) -> (StreamedPlayback, Arc<AtomicUsize>) {
+    let sent = Arc::new(AtomicUsize::new(0));
+    let sent_by_the_driver = Arc::clone(&sent);
     let driver = Arc::new(move |pass: &DecodePass<'_>| {
-        emit_driver_chunk(
-            pass.generation,
-            pass.cancelled,
-            pass.messages,
-            pass.recycle,
-            &samples,
-        )
+        let mut outcome = Ok(DecodePassOutcome::Cancelled);
+        for _ in 0..chunks_per_pass {
+            outcome = emit_driver_chunk(
+                pass.generation,
+                pass.cancelled,
+                pass.messages,
+                pass.recycle,
+                &samples,
+            );
+            if !matches!(outcome, Ok(DecodePassOutcome::EndOfFile { .. })) {
+                return outcome;
+            }
+            sent_by_the_driver.fetch_add(1, Ordering::Release);
+        }
+        outcome
     });
     let worker = StreamWorker::start_with_driver(
         Arc::from([]),
@@ -338,36 +354,75 @@ fn first_audible_fill_of_short_passes(frames_per_pass: usize) -> Option<usize> {
         driver,
     )
     .expect("injected stream worker should start");
-    let mut playback = StreamedPlayback::with_worker(
+    let playback = StreamedPlayback::with_worker(
         BackendSoundId::new(1),
         PlayParams::default().looped(),
         0,
         worker,
     );
-    let mut first_audible = None;
-    for fill in 0..FILLS_IN_A_SECOND {
-        // Time for the worker to fill its queue between fills.
-        thread::sleep(Duration::from_millis(2));
-        let mut output = [0_i32; FILL_FRAMES];
+    (playback, sent)
+}
+
+/// Waits until the worker has filled its channel: `drained` messages taken
+/// so far and `STREAM_MESSAGE_CAPACITY` more queued, so that each fill sees
+/// a worker that is never behind whatever the scheduler did.
+fn wait_for_a_full_channel(sent: &AtomicUsize, drained: usize) {
+    let deadline = Instant::now() + WORKER_DEADLINE;
+    while sent.load(Ordering::Acquire) < drained + STREAM_MESSAGE_CAPACITY {
+        assert!(
+            Instant::now() < deadline,
+            "the worker sent nothing for 10 s"
+        );
+        thread::yield_now();
+    }
+}
+
+/// Mono fills of `fill_frames` frames from a stream made by
+/// `looping_worker_stream`, each mixed once the worker's channel is full,
+/// concatenated; stops after the first audible fill when `until_audible`.
+fn fills_of_a_looping_worker_stream(
+    samples: Vec<i16>,
+    chunks_per_pass: usize,
+    fill_frames: usize,
+    until_audible: bool,
+) -> Vec<Vec<i32>> {
+    let (mut playback, sent) = looping_worker_stream(samples, chunks_per_pass);
+    let mut drained = 0;
+    let mut fills = Vec::new();
+    for _ in 0..FILLS_IN_A_SECOND {
+        wait_for_a_full_channel(&sent, drained);
+        let mut output = vec![0_i32; fill_frames];
         playback.mix_into(&mut output, MONO_FORMAT);
-        if output.iter().any(|sample| *sample != 0) {
-            first_audible = Some(fill);
+        drained += playback.messages_drained_last_mix;
+        let audible = output.iter().any(|sample| *sample != 0);
+        fills.push(output);
+        if until_audible && audible {
             break;
         }
     }
     let mut reaper = StreamWorkerReaper::start().expect("stream reaper should start");
     assert!(reaper.retire_blocking(retirement(playback)).is_ok());
     reaper.shutdown();
-    first_audible
+    fills
+}
+
+/// The fill on which a looping stream whose passes are one chunk of
+/// `frames_per_pass` frames first sounds, with a worker never behind.
+fn first_audible_fill_of_short_passes(frames_per_pass: usize) -> Option<usize> {
+    let fills =
+        fills_of_a_looping_worker_stream(vec![1_000_i16; frames_per_pass], 1, FILL_FRAMES, true);
+    fills
+        .iter()
+        .position(|output| output.iter().any(|sample| *sample != 0))
 }
 
 #[test]
 fn a_loop_of_a_few_frames_sounds_within_a_few_fills() {
     // A fill drains at most four messages: one-frame passes never fill the
     // ring with a fill's worth (800 frames: 200 fills), so the voice must
-    // stop waiting for one after a couple of fills. The worker starts on
-    // its own thread; a fill (about 2 ms of sleep) leaves it ample time.
-    const MOST_FILLS_BEFORE_THE_FIRST_SOUND: usize = 3;
+    // stop waiting for one after a couple of fills (each fill is mixed
+    // once the worker has filled its channel).
+    const MOST_FILLS_BEFORE_THE_FIRST_SOUND: usize = MAX_START_WAIT_FILLS;
     for frames_per_pass in [1, 16] {
         let first = first_audible_fill_of_short_passes(frames_per_pass);
         assert!(
@@ -417,9 +472,9 @@ fn a_withheld_start_moves_the_finished_event_to_the_fill_with_the_last_sample() 
 }
 
 /// A looping stream whose passes are four 128-frame chunks, from a real
-/// worker that is never behind, mixed in 480-frame fills: each mix drains
-/// four messages, 512 frames, so no fill may fall short, at the first
-/// loop boundary or later.
+/// worker that is never behind (each fill waits for a full channel), mixed
+/// in 480-frame fills: each mix drains four messages, 512 frames, so no
+/// fill may fall short, at the first loop boundary or later.
 #[test]
 fn a_looping_stream_keeps_four_chunks_a_mix_across_its_first_loop() {
     const CHUNKS_PER_PASS: usize = 4;
@@ -428,50 +483,8 @@ fn a_looping_stream_keeps_four_chunks_a_mix_across_its_first_loop() {
     let samples: Vec<i16> = (0..PASS_CHUNK_FRAMES)
         .map(|index| 1_000 + index as i16)
         .collect();
-    let driver = Arc::new(move |pass: &DecodePass<'_>| {
-        let mut outcome = Ok(super::super::worker::DecodePassOutcome::Cancelled);
-        for _ in 0..CHUNKS_PER_PASS {
-            outcome = emit_driver_chunk(
-                pass.generation,
-                pass.cancelled,
-                pass.messages,
-                pass.recycle,
-                &samples,
-            );
-            if !matches!(
-                outcome,
-                Ok(super::super::worker::DecodePassOutcome::EndOfFile { .. })
-            ) {
-                return outcome;
-            }
-        }
-        outcome
-    });
-    let worker = StreamWorker::start_with_driver(
-        Arc::from([]),
-        true,
-        None,
-        StreamDiagnosticsRecorder::default(),
-        driver,
-    )
-    .expect("injected stream worker should start");
-    let mut playback = StreamedPlayback::with_worker(
-        BackendSoundId::new(1),
-        PlayParams::default().looped(),
-        0,
-        worker,
-    );
-    let mut left = Vec::new();
-    for _ in 0..FILLS_IN_A_SECOND {
-        thread::sleep(Duration::from_millis(2));
-        let mut output = [0_i32; LOOP_FILL_FRAMES];
-        playback.mix_into(&mut output, MONO_FORMAT);
-        left.extend_from_slice(&output);
-    }
-    let mut reaper = StreamWorkerReaper::start().expect("stream reaper should start");
-    assert!(reaper.retire_blocking(retirement(playback)).is_ok());
-    reaper.shutdown();
-    assert_eq!(gaps_after_the_first_sound(&left), []);
+    let fills = fills_of_a_looping_worker_stream(samples, CHUNKS_PER_PASS, LOOP_FILL_FRAMES, false);
+    assert_eq!(gaps_after_the_first_sound(&fills.concat()), []);
 }
 
 #[test]
@@ -672,4 +685,129 @@ fn a_stream_whose_end_comes_after_its_last_frame_finishes_on_the_next_fill() {
     assert_eq!(mix(&mut playback, FILL_FRAMES), (false, FILL_FRAMES));
     transport.end();
     assert_eq!(mix(&mut playback, FILL_FRAMES), (true, 0));
+}
+
+/// Stereo frames from `offset`, each its own magnitude and alternately
+/// positive and negative: a frame off by one changes every later sample.
+fn alternating_audible(frames: usize, offset: usize) -> Vec<i16> {
+    (offset..offset + frames)
+        .flat_map(|frame| {
+            let magnitude = 1_000 + (frame % 997) as i16;
+            let sample = if frame % 2 == 0 {
+                magnitude
+            } else {
+                -magnitude
+            };
+            [sample, sample]
+        })
+        .collect()
+}
+
+/// Queues `samples` (stereo at `rate`) as chunks of at most the chunk bound.
+fn deliver(transport: &super::super::worker::SyntheticStreamTransport, rate: u32, samples: &[i16]) {
+    for chunk in samples.chunks(MAX_STREAM_CHUNK_SAMPLES) {
+        transport.chunk(rate, 2, chunk.to_vec());
+    }
+}
+
+/// One fill's left samples.
+fn left_of_a_fill(playback: &mut StreamedPlayback) -> Vec<i32> {
+    let mut output = vec![0_i32; FILL_FRAMES * 2];
+    playback.mix_into(&mut output, FORMAT);
+    output.iter().step_by(2).copied().collect()
+}
+
+#[test]
+fn a_start_forced_at_pitch_two_keeps_the_frame_it_steps_over() {
+    // 1,599 frames for a fill at pitch 2 that reads 0, 2, ... 1,598 and
+    // steps to 1,600; nothing more arrives until the voice has begun. Then
+    // the next fill must start on frame 1,600, not on 1,599.
+    let (mut playback, transport) = synthetic(PlayParams::default().pitch(2.0));
+    deliver(
+        &transport,
+        FORMAT.sample_rate,
+        &alternating_audible(1_599, 0),
+    );
+    let begun = (0..=MAX_START_WAIT_FILLS)
+        .map(|_| left_of_a_fill(&mut playback))
+        .find(|left| left[0] != 0)
+        .expect("the voice begins within the wait");
+    assert_eq!(
+        begun[FILL_FRAMES - 1],
+        alternating_audible(1, 1_598)[0] as i32
+    );
+    deliver(
+        &transport,
+        FORMAT.sample_rate,
+        &alternating_audible(1_602, 1_599),
+    );
+    let next = left_of_a_fill(&mut playback);
+    assert_eq!(
+        next[0],
+        alternating_audible(1, 1_600)[0] as i32,
+        "first sample after the refill"
+    );
+    assert_eq!(next[1], alternating_audible(1, 1_602)[0] as i32);
+}
+
+/// The left samples a voice at `pitch` from a `rate` source plays in four
+/// fills when its first `first_frames` frames run out during the second
+/// fill and the rest arrive before the third, with the silence left out;
+/// and those an uninterrupted voice plays.
+fn played_around_an_underrun(rate: u32, pitch: f32, first_frames: usize) -> (Vec<i32>, Vec<i32>) {
+    const FILLS: usize = 4;
+    const TOTAL_FRAMES: usize = 7_000;
+    let source = audible(TOTAL_FRAMES, 0);
+    let played = |schedule: &[&[i16]]| {
+        let (mut playback, transport) = synthetic(PlayParams::default().pitch(pitch));
+        let mut left = Vec::new();
+        for fill in 0..FILLS {
+            if let Some(samples) = schedule.get(fill) {
+                deliver(&transport, rate, samples);
+            }
+            left.extend(
+                left_of_a_fill(&mut playback)
+                    .into_iter()
+                    .filter(|sample| *sample != 0),
+            );
+            while transport.recycled.try_recv().is_ok() {}
+        }
+        left
+    };
+    let (first, rest) = source.split_at(first_frames * 2);
+    let uninterrupted = played(&[first, rest]);
+    let interrupted = played(&[first, &[], rest]);
+    (interrupted, uninterrupted)
+}
+
+#[test]
+fn a_voice_that_runs_dry_at_a_step_above_one_resumes_where_it_would_have_been() {
+    // At pitch 2, and at 44.1 kHz at pitch 1.5 (a step of 1.378...), the
+    // first frames run out within the second fill; the last frame before
+    // the silence holds its missing neighbour, and every later sample must
+    // be the one an uninterrupted voice plays.
+    let mut resumed_elsewhere = Vec::new();
+    for (rate, pitch, first_frames) in [
+        (FORMAT.sample_rate, 2.0, 2_001..2_011),
+        (SOURCE_RATE, 1.5, 1_701..1_721),
+    ] {
+        for first_frames in first_frames {
+            let (interrupted, uninterrupted) = played_around_an_underrun(rate, pitch, first_frames);
+            let last_before_the_silence = interrupted
+                .len()
+                .checked_sub(2 * FILL_FRAMES + 1)
+                .expect("plays two fills after the refill");
+            let first_wrong = interrupted.iter().zip(&uninterrupted).enumerate().position(
+                |(index, (sample, expected))| {
+                    index != last_before_the_silence && sample != expected
+                },
+            );
+            if let Some(index) = first_wrong {
+                resumed_elsewhere.push(format!(
+                    "{rate} Hz at pitch {pitch} from {first_frames} frames: played frame {index}"
+                ));
+            }
+        }
+    }
+    assert_eq!(resumed_elsewhere, Vec::<String>::new());
 }
