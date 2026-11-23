@@ -450,7 +450,7 @@ run_source_check \
     '
 set -euo pipefail
 for manifest in crates/engine-core/Cargo.toml crates/engine-gl/Cargo.toml crates/engine/Cargo.toml; do
-    if rg -n "^(cpal|gilrs|winit|glutin|glutin-winit|raw-window-handle|lewton|symphonia|ringbuf)\\b" "$manifest"; then
+    if rg -n "^(cpal|gilrs|winit|glutin|glutin-winit|raw-window-handle|lewton|puremp3|symphonia|ringbuf)\\b" "$manifest"; then
         echo "desktop-only dependency found in $manifest" >&2
         exit 1
     fi
