@@ -287,10 +287,13 @@ pub(crate) fn route_ogg(bytes: Vec<u8>) -> Result<SoundData> {
 ///   browser decodes what it is given). This is the rule the web host has
 ///   always had: a resident sound loops in the audio graph, sample-exact,
 ///   where a streamed one is a media element.
-/// - Software: resident only when the pages, from the first one wherever
-///   it is, show that the whole sound, every chained link, fits the
-///   resident budget; streamed otherwise, including when they don't show
-///   its length (the backend's decoder plays every link and past damage).
+/// - Software: probed from the first page wherever it is. Resident when
+///   the pages show that the whole sound, every chained link, fits the
+///   resident budget; streamed when they show it doesn't, or don't show its
+///   length (the backend's decoder plays every link and past damage).
+///   Resident, as on `main`, when that page holds no Vorbis header: the
+///   decode worker then judges the file, and streams it if it decodes past
+///   the budget.
 pub(crate) fn route_ogg_for(bytes: Vec<u8>, decoder: OggDecoder) -> Result<SoundData> {
     use crate::audio_probe::{ogg_last_granule, ogg_sound_frames, ogg_vorbis_header};
     let header = || ogg_vorbis_header(&bytes);
@@ -303,15 +306,20 @@ pub(crate) fn route_ogg_for(bytes: Vec<u8>, decoder: OggDecoder) -> Result<Sound
             ogg_last_granule(&bytes).is_some_and(|frames| over_budget(frames, header))
         }),
         // The software decoder synchronises to the first page wherever it
-        // is (a tag or junk may come first), so the probes start there.
+        // is (a tag or junk may come first), so the probes start there,
+        // once, when the sound loads.
         OggDecoder::Software => {
             let first_page = bytes
                 .windows(4)
                 .position(|window| window == b"OggS")
                 .unwrap_or(bytes.len());
             let audio = &bytes[first_page..];
-            !ogg_vorbis_header(audio).is_some_and(|header| {
-                ogg_sound_frames(audio).is_some_and(|frames| !over_budget(frames, header))
+            // No header there (an empty first page, another stream first,
+            // or no Ogg at all): resident as on `main`, and the decode
+            // worker, which opens the file with the demuxer, fails it or
+            // streams it once it decodes past the budget.
+            ogg_vorbis_header(audio).is_some_and(|header| {
+                ogg_sound_frames(audio).is_none_or(|frames| over_budget(frames, header))
             })
         }
     };

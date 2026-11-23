@@ -535,3 +535,16 @@ fn a_cancelled_page_walk_stops_and_is_walked_again_later() {
     assert_eq!(facts.seeks(), 1);
     assert!(page_walks::bytes_checked(&bytes) - before > LONG_OGG.len() / 2);
 }
+
+#[test]
+fn an_empty_first_page_of_another_stream_before_a_stereo_file_streams_it() {
+    use crate::audio::decoder::install_tests::empty_first_page;
+    const STEREO_OGG: &[u8] = include_bytes!(
+        "../../../../../../../examples/assets/audio-formats/two-channel-tones-48000.ogg"
+    );
+    let bytes = [&empty_first_page(0x0bad_cafe)[..], STEREO_OGG].concat();
+    let (pcm, outcome) = run_pass(stream_ogg_pass, &bytes, false, None);
+    assert_eq!(outcome, DecodePassOutcome::EndOfFile { produced_pcm: true });
+    let (clean, _) = run_pass(stream_ogg_pass, STEREO_OGG, false, None);
+    assert_same(&pcm, &clean, "streamed after an empty first page");
+}

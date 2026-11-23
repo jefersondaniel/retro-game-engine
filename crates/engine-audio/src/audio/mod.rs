@@ -257,13 +257,14 @@ impl AudioBackend for SoftwareAudioBackend {
             SoundPayload::Encoded { bytes, mime }
                 if matches!(*mime, "audio/ogg" | "audio/mpeg") =>
             {
-                if *mime == "audio/ogg" {
-                    decoder::ogg_vorbis::check_ogg_install(bytes)?;
-                }
                 // A full queue means later: the facade keeps the payload and
-                // offers it again, so nothing is copied while it waits.
+                // offers it again, so nothing is copied or read while it
+                // waits.
                 if !self.worker.has_room(bytes.len())? {
                     return Ok(BackendInstall::Deferred);
+                }
+                if *mime == "audio/ogg" {
+                    decoder::ogg_vorbis::refuse_leading_multichannel_header(bytes)?;
                 }
                 let payload = if *mime == "audio/ogg" {
                     DecodePayload::Ogg(Arc::from(bytes.as_slice()))
@@ -278,7 +279,7 @@ impl AudioBackend for SoftwareAudioBackend {
                 mime,
             } if matches!(*mime, "audio/mpeg" | "audio/ogg") => {
                 if *mime == "audio/ogg" {
-                    decoder::ogg_vorbis::check_ogg_install(bytes)?;
+                    decoder::ogg_vorbis::refuse_leading_multichannel_header(bytes)?;
                 }
                 let codec = if *mime == "audio/ogg" {
                     StreamCodec::Ogg

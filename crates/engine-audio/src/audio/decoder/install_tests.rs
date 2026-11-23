@@ -302,6 +302,20 @@ const SIX_CHANNEL_OGG: &[u8] =
 /// `bytes` with its identification header saying `channels` channels, the
 /// first page's checksum recomputed: what the refusal reads, nothing else.
 pub(in crate::audio) fn with_channels(bytes: &[u8], channels: u8) -> Vec<u8> {
+    with_identification(bytes, |packet| packet[11] = channels)
+}
+
+/// `bytes`, an OGG whose first page holds its identification header, with
+/// that header's sample rate (bytes 12 to 15) set to `rate`.
+pub(in crate::audio) fn with_sample_rate(bytes: &[u8], rate: u32) -> Vec<u8> {
+    with_identification(bytes, |packet| {
+        packet[12..16].copy_from_slice(&rate.to_le_bytes())
+    })
+}
+
+/// `bytes` with `change` made to the identification header on the first
+/// page, and that page's checksum made again.
+fn with_identification(bytes: &[u8], change: impl FnOnce(&mut [u8])) -> Vec<u8> {
     let mut bytes = bytes.to_vec();
     let segments = usize::from(bytes[26]);
     let body: usize = bytes[27..27 + segments]
@@ -309,38 +323,66 @@ pub(in crate::audio) fn with_channels(bytes: &[u8], channels: u8) -> Vec<u8> {
         .map(|size| usize::from(*size))
         .sum();
     let packet = 27 + segments;
+    // Type, "vorbis", a 4-byte version, the channel count, the rate.
     assert_eq!(&bytes[packet..packet + 7], b"\x01vorbis");
-    // Type, "vorbis", a 4-byte version, then the channel count.
-    bytes[packet + 11] = channels;
+    change(&mut bytes[packet..packet + body]);
     bytes[22..26].fill(0);
     let checksum = page_checksum(&bytes[..packet + body]);
     bytes[22..26].copy_from_slice(&checksum.to_le_bytes());
     bytes
 }
 
+/// A first page of the stream `serial` that holds no packet, with a valid
+/// checksum: what an encoder may write for a stream it never fills.
+pub(in crate::audio) fn empty_first_page(serial: u32) -> Vec<u8> {
+    const FIRST_PAGE_FLAG: u8 = 0x02;
+    let mut page = b"OggS".to_vec();
+    page.extend_from_slice(&[0, FIRST_PAGE_FLAG]);
+    page.extend_from_slice(&0_i64.to_le_bytes());
+    page.extend_from_slice(&serial.to_le_bytes());
+    page.extend_from_slice(&0_u32.to_le_bytes());
+    page.extend_from_slice(&[0; 4]);
+    page.push(0);
+    let checksum = page_checksum(&page);
+    page[22..26].copy_from_slice(&checksum.to_le_bytes());
+    page
+}
+
+/// Where a sound loaded as a game loads it ended up.
+#[derive(Debug, PartialEq)]
+enum Installed {
+    /// The backend refused it at install: `create_sound`'s error here; the
+    /// asset loader turns the same error into the sound's `Failed` status
+    /// (`engine-core`'s `assets.rs`).
+    Refused(String),
+    /// It failed later, on the decode worker.
+    Failed(String),
+    Ready,
+}
+
 /// Loads and installs `bytes` as a game does, preparing until the sound is
-/// no longer loading: its error, or `None` when it became ready. An install
-/// the backend refuses at once is `create_sound`'s error here; the asset
-/// loader turns the same error into the sound's `Failed` status
-/// (`engine-core`'s `assets.rs`).
-fn install_error(name: &str, bytes: Vec<u8>) -> Option<String> {
+/// no longer loading.
+fn install(name: &str, bytes: Vec<u8>) -> Installed {
     let sound_data = engine_core::decode_sound_data(name, bytes)
         .unwrap_or_else(|error| panic!("{name} should route: {error:#}"));
     let mut audio = audio();
     let sound = match audio.create_sound(sound_data.payload) {
         Ok(sound) => sound,
-        Err(error) => return Some(format!("{error:#}")),
+        Err(error) => return Installed::Refused(format!("{error:#}")),
     };
     let deadline = Instant::now() + BATCH_DEADLINE;
     loop {
         audio.prepare().unwrap();
         match audio.sound_status(sound).unwrap() {
-            ResourceStatus::Ready => return None,
+            ResourceStatus::Ready => return Installed::Ready,
             ResourceStatus::Failed => {
-                return audio
-                    .sound_error(sound)
-                    .unwrap()
-                    .map(|error| error.to_string())
+                return Installed::Failed(
+                    audio
+                        .sound_error(sound)
+                        .unwrap()
+                        .map(|error| error.to_string())
+                        .unwrap_or_default(),
+                )
             }
             _ => {}
         }
@@ -349,8 +391,28 @@ fn install_error(name: &str, bytes: Vec<u8>) -> Option<String> {
     }
 }
 
+/// The error a sound loaded as a game loads it ended with, at install or
+/// later; `None` when it became ready.
+fn install_error(name: &str, bytes: Vec<u8>) -> Option<String> {
+    match install(name, bytes) {
+        Installed::Refused(error) | Installed::Failed(error) => Some(error),
+        Installed::Ready => None,
+    }
+}
+
+/// Whether `outcome` is the channel error for `channels`, given at install
+/// (`refused`) or by the decode worker.
+fn is_channel_error(outcome: &Installed, channels: u8, refused: bool) -> bool {
+    let expected = format!("OGG Vorbis with {channels} channels: the engine plays mono and stereo");
+    match outcome {
+        Installed::Refused(error) => refused && error.contains(&expected),
+        Installed::Failed(error) => !refused && error.contains(&expected),
+        Installed::Ready => false,
+    }
+}
+
 #[test]
-fn an_ogg_with_more_than_two_channels_fails_to_install_whatever_its_route() {
+fn an_ogg_that_begins_with_a_multichannel_identification_page_is_refused_at_install() {
     let mut long = JUMP_OGG.to_vec();
     let last_page = long
         .windows(4)
@@ -367,14 +429,10 @@ fn an_ogg_with_more_than_two_channels_fails_to_install_whatever_its_route() {
     ];
     for channels in [3_u8, 6, 9, 255] {
         for (shape, bytes) in &shapes {
-            let error = install_error("many.ogg", with_channels(bytes, channels));
-            let expected =
-                format!("OGG Vorbis with {channels} channels: the engine plays mono and stereo");
+            let outcome = install("many.ogg", with_channels(bytes, channels));
             assert!(
-                error
-                    .as_deref()
-                    .is_some_and(|error| error.contains(&expected)),
-                "{channels} channels, {shape}: {error:?}"
+                is_channel_error(&outcome, channels, true),
+                "{channels} channels, {shape}: {outcome:?}"
             );
         }
     }
@@ -383,13 +441,8 @@ fn an_ogg_with_more_than_two_channels_fails_to_install_whatever_its_route() {
         SIX_CHANNEL_OGG,
         &SIX_CHANNEL_OGG[..SIX_CHANNEL_OGG.len() - 10],
     ] {
-        let error = install_error("six.ogg", bytes.to_vec());
-        assert!(
-            error
-                .as_deref()
-                .is_some_and(|error| error.contains("with 6 channels")),
-            "{error:?}"
-        );
+        let outcome = install("six.ogg", bytes.to_vec());
+        assert!(is_channel_error(&outcome, 6, true), "{outcome:?}");
     }
     // Mono and stereo still install.
     assert_eq!(install_error("jump.ogg", JUMP_OGG.to_vec()), None);
@@ -406,18 +459,77 @@ fn prefixes() -> [Vec<u8>; 2] {
     [tag, vec![0; 3_000]]
 }
 
+/// `bytes`, an OGG, with its last page's granule position set to `frames`
+/// and that page's checksum made again.
+fn ending_at_frames(bytes: &[u8], frames: u64) -> Vec<u8> {
+    let mut bytes = bytes.to_vec();
+    let last_page = bytes
+        .windows(4)
+        .rposition(|window| window == b"OggS")
+        .unwrap();
+    bytes[last_page + 6..last_page + 14].copy_from_slice(&frames.to_le_bytes());
+    bytes[last_page + 22..last_page + 26].fill(0);
+    let checksum = page_checksum(&bytes[last_page..]);
+    bytes[last_page + 22..last_page + 26].copy_from_slice(&checksum.to_le_bytes());
+    bytes
+}
+
+/// `bytes`, an OGG, with its last page no longer marked last (so the
+/// loader's page walk can't show its length) and that page's checksum made
+/// again.
+fn without_last_page_flag(bytes: &[u8]) -> Vec<u8> {
+    const LAST_PAGE_FLAG: u8 = 0x04;
+    let mut bytes = bytes.to_vec();
+    let last_page = bytes
+        .windows(4)
+        .rposition(|window| window == b"OggS")
+        .unwrap();
+    bytes[last_page + 5] &= !LAST_PAGE_FLAG;
+    bytes[last_page + 22..last_page + 26].fill(0);
+    let checksum = page_checksum(&bytes[last_page..]);
+    bytes[last_page + 22..last_page + 26].copy_from_slice(&checksum.to_le_bytes());
+    bytes
+}
+
 #[test]
-fn an_ogg_with_bytes_before_its_first_page_is_judged_by_the_page_the_demuxer_finds() {
+fn an_ogg_with_bytes_before_its_first_page_is_judged_by_the_demuxer_that_opens_it() {
+    use std::sync::atomic::AtomicBool;
+    use std::sync::Arc;
+    /// The six-channel fixture's rate.
+    const SIX_CHANNEL_RATE: u64 = 48_000;
+    let flag = AtomicBool::new(false);
     for prefix in prefixes() {
+        let label = format!("{} bytes before", prefix.len());
+        // Short: resident, and the decode worker's demuxer refuses it.
         let six = [&prefix[..], SIX_CHANNEL_OGG].concat();
-        let error = install_error("prefixed-six.ogg", six);
+        let outcome = install("prefixed-six.ogg", six);
         assert!(
-            error
-                .as_deref()
-                .is_some_and(|error| error.contains("with 6 channels")),
-            "{} bytes before a six-channel file: {error:?}",
-            prefix.len()
+            is_channel_error(&outcome, 6, false),
+            "{label} a six-channel file: {outcome:?}"
         );
+
+        // Over the budget, or of unknown length: streamed, ready, and
+        // refused by the demuxer when its first pass opens it.
+        let long = ending_at_frames(SIX_CHANNEL_OGG, SIX_CHANNEL_RATE * 31);
+        let unended = without_last_page_flag(SIX_CHANNEL_OGG);
+        for (shape, file) in [("31 s", &long[..]), ("of unknown length", &unended[..])] {
+            let bytes = [&prefix[..], file].concat();
+            let routed = engine_core::decode_sound_data("prefixed-six.ogg", bytes.clone()).unwrap();
+            assert!(
+                matches!(routed.payload, SoundPayload::Streamed { .. }),
+                "{label} a six-channel file, {shape}: not streamed"
+            );
+            assert_eq!(install("prefixed-six.ogg", bytes.clone()), Installed::Ready);
+            let error = super::ogg_vorbis::OggVorbisReader::open(Arc::from(bytes))
+                .err()
+                .map(|error| format!("{error:#}"));
+            assert!(
+                error
+                    .as_deref()
+                    .is_some_and(|error| error.contains("with 6 channels")),
+                "{label} a six-channel file, {shape}, played: {error:?}"
+            );
+        }
 
         // `main` decoded a prefixed OGG resident, as the same file without
         // the prefix; so does this branch.
@@ -425,14 +537,80 @@ fn an_ogg_with_bytes_before_its_first_page_is_judged_by_the_page_the_demuxer_fin
         let routed = engine_core::decode_sound_data("prefixed-stereo.ogg", stereo.clone()).unwrap();
         assert!(
             matches!(routed.payload, SoundPayload::Encoded { .. }),
-            "{} bytes before a short stereo file: routed to streaming",
-            prefix.len()
+            "{label} a short stereo file: routed to streaming"
         );
-        assert_eq!(install_error("prefixed-stereo.ogg", stereo.clone()), None);
-        let flag = std::sync::atomic::AtomicBool::new(false);
+        assert_eq!(
+            install("prefixed-stereo.ogg", stereo.clone()),
+            Installed::Ready
+        );
         let decoded = super::decode_ogg(stereo, &flag).unwrap();
         let clean = super::decode_ogg(STEREO_OGG, &flag).unwrap();
         assert_eq!(decoded.channels, 2);
         assert_eq!(decoded.samples, clean.samples);
     }
+}
+
+#[test]
+fn an_empty_first_page_of_another_stream_before_a_stereo_file_plays_it() {
+    let flag = std::sync::atomic::AtomicBool::new(false);
+    let bytes = [&empty_first_page(0x0bad_cafe)[..], STEREO_OGG].concat();
+    let routed = engine_core::decode_sound_data("empty-first.ogg", bytes.clone()).unwrap();
+    assert!(
+        matches!(routed.payload, SoundPayload::Encoded { .. }),
+        "resident, as on `main`"
+    );
+    assert_eq!(install("empty-first.ogg", bytes.clone()), Installed::Ready);
+    let decoded = super::decode_ogg(bytes, &flag).unwrap();
+    let clean = super::decode_ogg(STEREO_OGG, &flag).unwrap();
+    assert_eq!(decoded.channels, 2);
+    assert_eq!(decoded.samples, clean.samples);
+
+    // A six-channel file after the same page is not judged at install,
+    // since the page at byte 0 is not its header: the worker's demuxer
+    // refuses it.
+    let six = [&empty_first_page(0x0bad_cafe)[..], SIX_CHANNEL_OGG].concat();
+    let outcome = install("empty-first-six.ogg", six);
+    assert!(is_channel_error(&outcome, 6, false), "{outcome:?}");
+}
+
+#[test]
+fn a_stereo_header_with_a_zero_sample_rate_fails_on_the_decode_worker() {
+    // `main` routed it resident too (its probe reads no header with a zero
+    // rate) and failed it when `lewton` read the header.
+    let bytes = with_sample_rate(STEREO_OGG, 0);
+    let routed = engine_core::decode_sound_data("zero-rate.ogg", bytes.clone()).unwrap();
+    assert!(matches!(routed.payload, SoundPayload::Encoded { .. }));
+    let outcome = install("zero-rate.ogg", bytes);
+    assert!(matches!(outcome, Installed::Failed(_)), "{outcome:?}");
+}
+
+#[test]
+fn a_sound_waiting_for_the_decode_worker_is_not_read_again() {
+    use super::ogg_vorbis::leading_page_reads;
+    use engine_core::{AudioBackend, BackendInstall};
+    let mut backend = SoftwareAudioBackend::new(CONFIG).unwrap();
+    // Undrained, the completions keep the worker's places taken.
+    for index in 0..MAX_PENDING_DECODE_JOBS as u64 {
+        assert!(matches!(
+            backend.install_sound(index, &payload(true, 0)).unwrap(),
+            BackendInstall::Pending
+        ));
+    }
+    let tagged = SoundPayload::Encoded {
+        bytes: [&vec![0; 1 << 20][..], STEREO_OGG].concat(),
+        mime: "audio/ogg",
+    };
+    let before = leading_page_reads::count();
+    // What the facade does on every `prepare` while the sound waits.
+    for _ in 0..10 {
+        assert!(matches!(
+            backend.install_sound(99, &tagged).unwrap(),
+            BackendInstall::Deferred
+        ));
+    }
+    assert_eq!(
+        leading_page_reads::count(),
+        before,
+        "a deferred sound was read"
+    );
 }
