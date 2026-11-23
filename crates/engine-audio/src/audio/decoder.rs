@@ -391,7 +391,7 @@ pub(in crate::audio) fn decode_ogg(
             anyhow::bail!("software audio decode was cancelled");
         }
         let Some(packet) = reader
-            .next_frames()
+            .next_frames(None)
             .map_err(|error| anyhow::anyhow!("failed to read OGG audio packet: {error:#}"))?
         else {
             break;

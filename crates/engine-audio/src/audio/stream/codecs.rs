@@ -145,13 +145,13 @@ pub(super) fn stream_ogg_pass(pass: &DecodePass<'_>) -> anyhow::Result<DecodePas
         .map_err(|error| anyhow::anyhow!("failed to open streamed OGG: {error:#}"))?;
     check_stream_channels("OGG", reader.channels())?;
     let mut output = PassOutput::new(pass, reader.sample_rate(), reader.channels());
-    reader.seek_before(output.start)?;
+    reader.seek_before(output.start, pass.ogg_facts)?;
     loop {
         if pass.cancelled.load(Ordering::Acquire) {
             return Ok(DecodePassOutcome::Cancelled);
         }
         let Some(packet) = reader
-            .next_frames()
+            .next_frames(Some(pass.ogg_facts))
             .map_err(|error| anyhow::anyhow!("failed to decode streamed OGG: {error:#}"))?
         else {
             break;
@@ -168,6 +168,7 @@ pub(super) fn stream_ogg_pass(pass: &DecodePass<'_>) -> anyhow::Result<DecodePas
 
 #[cfg(test)]
 mod tests {
+    use crate::audio::decoder::ogg_vorbis::OggFacts;
     mod fuzz;
     mod ogg;
 
@@ -196,6 +197,9 @@ mod tests {
 
     /// As [`run_pass`], with the pass's error, under the guard the stream
     /// worker runs every pass with, and the PCM sent before it.
+    /// As the stream worker runs passes: a loop pass (`from_loop_start`)
+    /// follows a first pass from the start over the same region, sharing
+    /// what that pass learnt about the file, so the loop pass may seek.
     pub(super) fn try_run_pass(
         driver: PassDriver,
         bytes: &[u8],
@@ -203,6 +207,21 @@ mod tests {
         loop_region: Option<LoopRegion>,
     ) -> (Vec<i16>, anyhow::Result<DecodePassOutcome>) {
         let bytes: Arc<[u8]> = Arc::from(bytes);
+        let facts = OggFacts::default();
+        if from_loop_start {
+            let _ = try_run_pass_with(driver, &bytes, false, loop_region, &facts);
+        }
+        try_run_pass_with(driver, &bytes, from_loop_start, loop_region, &facts)
+    }
+
+    /// One pass over `bytes` with the stream's `facts`.
+    pub(super) fn try_run_pass_with(
+        driver: PassDriver,
+        bytes: &Arc<[u8]>,
+        from_loop_start: bool,
+        loop_region: Option<LoopRegion>,
+        facts: &OggFacts,
+    ) -> (Vec<i16>, anyhow::Result<DecodePassOutcome>) {
         let (messages, received) = mpsc::sync_channel(1);
         let (recycle_tx, recycle) = mpsc::sync_channel(STREAM_CHUNK_BUFFER_COUNT);
         for _ in 0..STREAM_CHUNK_BUFFER_COUNT {
@@ -222,13 +241,14 @@ mod tests {
                 pcm
             });
             let pass = DecodePass {
-                bytes: &bytes,
+                bytes,
                 generation: 0,
                 from_loop_start,
                 loop_region,
                 cancelled: &cancelled,
                 messages: &messages,
                 recycle: &recycle,
+                ogg_facts: facts,
             };
             let outcome = catch_decoder_panic(|| driver(&pass));
             drop(messages);

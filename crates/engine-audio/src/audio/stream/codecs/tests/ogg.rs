@@ -10,8 +10,9 @@ use std::sync::atomic::AtomicBool;
 
 use engine_core::LoopRegion;
 
-use super::{run_pass, try_run_pass, EXCERPT_OGG, JUMP_OGG};
+use super::{run_pass, try_run_pass, try_run_pass_with, EXCERPT_OGG, JUMP_OGG};
 use crate::audio::decoder::decode_ogg;
+use crate::audio::decoder::ogg_vorbis::OggFacts;
 use crate::audio::decoder::ogg_vorbis::{page_checksum, OggVorbisReader};
 use crate::audio::stream::codecs::stream_ogg_pass;
 use crate::audio::stream::worker::DecodePassOutcome;
@@ -64,7 +65,7 @@ fn the_excerpt_has_short_and_long_blocks() {
     // Loop starts below fall inside both kinds of packet.
     let mut reader = OggVorbisReader::open(EXCERPT_OGG.into()).unwrap();
     let mut sizes = std::collections::BTreeSet::new();
-    while let Some(packet) = reader.next_frames().unwrap() {
+    while let Some(packet) = reader.next_frames(None).unwrap() {
         sizes.insert(packet.frames.frames());
     }
     assert!(sizes.len() > 1, "{sizes:?}");
@@ -361,4 +362,46 @@ fn a_link_ending_in_padding_is_followed_at_once_by_the_next() {
     let join = whole(&padded).len();
     assert_window(&chained, join - 50..join + 50, "across the join");
     assert_window(&chained, join + 10..join + 74, "after the join");
+}
+
+/// A first pass from the start, then a loop pass over `range`, sharing the
+/// stream's facts as the worker does: the loop pass's frames, and whether it
+/// seeked.
+fn loop_pass_seeks(bytes: &[u8], range: std::ops::Range<usize>) -> (Vec<i16>, bool) {
+    let bytes: std::sync::Arc<[u8]> = bytes.into();
+    let facts = OggFacts::default();
+    let region = LoopRegion::frames(range.start as u64..range.end as u64).unwrap();
+    let (_, first) = try_run_pass_with(stream_ogg_pass, &bytes, false, Some(region), &facts);
+    first.unwrap();
+    let (looped, outcome) = try_run_pass_with(stream_ogg_pass, &bytes, true, Some(region), &facts);
+    outcome.unwrap();
+    (looped, facts.seeks() > 0)
+}
+
+#[test]
+fn a_loop_seeks_only_where_the_file_shows_a_seek_is_exact() {
+    let excerpt = whole(EXCERPT_OGG);
+    // One plain link: the loop seeks, and lands exactly.
+    let (looped, seeked) = loop_pass_seeks(EXCERPT_OGG, 30_001..30_065);
+    assert!(seeked, "a plain file seeks");
+    assert_same(&looped, &excerpt[30_001..30_065], "plain");
+
+    // A damaged second page: the frames after it no longer match their
+    // timestamps, so a loop after it decodes from the start.
+    let mut damaged = EXCERPT_OGG.to_vec();
+    for byte in &mut damaged[8_000..8_200] {
+        *byte ^= 0x5a;
+    }
+    let recovered = whole(&damaged);
+    let (looped, seeked) = loop_pass_seeks(&damaged, 30_001..30_065);
+    assert!(!seeked, "a damaged file does not seek past the damage");
+    assert_same(&looped, &recovered[30_001..30_065], "damaged");
+
+    // A chain: the second link's timestamps start again.
+    let mut chained = JUMP_OGG.to_vec();
+    chained.extend_from_slice(COIN_OGG);
+    let continuous = whole(&chained);
+    let (looped, seeked) = loop_pass_seeks(&chained, 9_000..9_064);
+    assert!(!seeked, "a chain does not seek into its second link");
+    assert_same(&looped, &continuous[9_000..9_064], "chained");
 }
