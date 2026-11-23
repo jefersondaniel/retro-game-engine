@@ -234,6 +234,7 @@ impl Audio {
         data: SoundData,
         backend_id: BackendSoundId,
     ) -> bool {
+        let data = data.without_encoded_bytes();
         let installed = self.owner.with_store_mut(|stores| {
             if let Some(state) = stores.sound_mut(sound) {
                 *state = SoundState::Ready(data);
@@ -266,6 +267,21 @@ impl SoundData {
         Ok(Self {
             payload: SoundPayload::Encoded { bytes, mime },
         })
+    }
+
+    /// The data a ready sound keeps: encoded bytes go, since the backend
+    /// installed its own decoded or streamed copy and nothing reads them
+    /// again; the MIME stays. Other payloads are kept as they are.
+    fn without_encoded_bytes(self) -> Self {
+        match self.payload {
+            SoundPayload::Encoded { mime, .. } => Self {
+                payload: SoundPayload::Encoded {
+                    bytes: Vec::new(),
+                    mime,
+                },
+            },
+            payload => Self { payload },
+        }
     }
 
     pub fn pcm(pcm: DecodedPcm) -> Self {
