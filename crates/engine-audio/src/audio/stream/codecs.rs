@@ -336,6 +336,33 @@ mod tests {
     }
 
     #[test]
+    fn mp3_loop_windows_count_the_frames_continuous_decoding_emits() {
+        use crate::audio::decoder::decode_mp3;
+        use crate::audio::decoder::mp3_tests::LOW_BITRATE_FRAME;
+        use std::sync::atomic::AtomicBool;
+        // The 576-sample frame repeated, the first one's side info all ones
+        // past `main_data_begin`: the decoder rejects it and goes on.
+        let mut damaged = LOW_BITRATE_FRAME.repeat(32);
+        damaged[5..13].fill(0xff);
+        let continuous = decode_mp3(damaged.clone(), &AtomicBool::new(false))
+            .unwrap()
+            .samples;
+        assert_eq!(continuous.len(), 31 * 576, "every other frame plays");
+        let (whole, _) = run_pass(stream_mp3_pass, &damaged, false, None);
+        assert_eq!(whole, continuous, "a pass from the start");
+        for range in [1..65, 4_608..5_184] {
+            let region = LoopRegion::frames(range.start as u64..range.end as u64).unwrap();
+            let (looped, _) = run_pass(stream_mp3_pass, &damaged, true, Some(region));
+            assert!(
+                looped[..] == continuous[range.clone()],
+                "{range:?}: {} samples against {}",
+                looped.len(),
+                range.len()
+            );
+        }
+    }
+
+    #[test]
     fn mp3_loop_passes_match_continuous_decoding() {
         use crate::audio::decoder::mp3_reference_tests::JOINT_STEREO_MP3;
         use crate::audio::decoder::mp3_tests::LOW_BITRATE_FRAME;
