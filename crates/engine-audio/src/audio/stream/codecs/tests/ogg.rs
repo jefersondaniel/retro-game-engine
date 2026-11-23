@@ -169,6 +169,25 @@ fn a_file_cut_short_plays_to_where_it_was_cut() {
 }
 
 #[test]
+fn a_long_text_after_the_last_page_still_plays_the_whole_file() {
+    // 70 KiB: more than the demuxer searches back from the end for the last
+    // page (65,307 bytes), so it finds none there.
+    let line = b"<b>Warning</b>: text appended by a download<br />\n";
+    let mut texted = EXCERPT_OGG.to_vec();
+    texted.extend(line.iter().cycle().take(70 * 1024));
+    let clean = whole(EXCERPT_OGG);
+
+    let (pcm, outcome) = try_run_pass(stream_ogg_pass, &texted, false, None);
+
+    assert!(outcome.is_ok(), "streamed: {outcome:?}");
+    assert_same(&pcm, &clean, "streamed");
+    assert_same(&resident(&texted).unwrap(), &clean, "resident");
+    // Without the length, a loop pass decodes from the start.
+    let region = LoopRegion::frames(30_000..).unwrap();
+    assert_same(&from_loop_start(&texted, region), &clean[30_000..], "loop");
+}
+
+#[test]
 fn a_damaged_page_is_skipped_and_play_goes_on() {
     let excerpt = whole(EXCERPT_OGG);
     // Bytes in the middle of the second audio page: its checksum fails.
