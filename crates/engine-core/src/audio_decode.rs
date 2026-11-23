@@ -258,18 +258,19 @@ fn strip_fixed_end_tags(
     Ok((end != original_end).then_some(end))
 }
 
-/// OGG Vorbis is decoded by the audio backend: resident when its header says
-/// it fits the resident budget, streamed when longer. A stream whose length
-/// the header does not give stays resident, and its decoder enforces the
-/// budget.
+/// OGG Vorbis is decoded by the audio backend: resident only when its pages
+/// show that the whole sound, every chained link, fits the resident budget;
+/// streamed otherwise, including when they don't show its length (the
+/// backend's decoder plays every link and past damage, so a resident sound
+/// of unknown length could reach the budget and fail).
 pub(crate) fn route_ogg(bytes: Vec<u8>) -> Result<SoundData> {
-    let streams = crate::audio_probe::ogg_vorbis_info(&bytes).is_some_and(|info| {
+    let fits = crate::audio_probe::ogg_vorbis_info(&bytes).is_some_and(|info| {
         info.frames.is_some_and(|frames| {
             frames.saturating_mul(info.channels as u64)
-                > resident_sample_limit(info.sample_rate, info.channels) as u64
+                <= resident_sample_limit(info.sample_rate, info.channels) as u64
         })
     });
-    if streams {
+    if !fits {
         SoundData::streamed_bytes(bytes, "audio/ogg")
     } else {
         SoundData::encoded(bytes, "audio/ogg")
