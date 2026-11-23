@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 use engine_core::host::RuntimeBuilder;
 use engine_core::{Audio, AudioConfig, ResourceStatus, Sound, SoundPayload};
 
-use super::mp3_tests::valid_mp3_with_frame_count;
+use super::mp3_tests::{undecodable_mp3, valid_mp3_with_frame_count};
 use super::{MAX_PENDING_DECODE_BYTES, MAX_PENDING_DECODE_JOBS};
 use crate::SoftwareAudioBackend;
 
@@ -121,4 +121,28 @@ fn sounds_that_wait_hold_no_place_or_bytes_in_the_worker() {
         assert!(bytes <= MAX_PENDING_DECODE_BYTES, "{bytes} bytes");
     }
     assert_eq!(waiting, 40 - MAX_PENDING_DECODE_JOBS);
+}
+
+#[test]
+fn a_resident_mp3_of_which_no_packet_decodes_fails() {
+    let mut audio = audio();
+    let sound = audio
+        .create_sound(SoundPayload::Encoded {
+            bytes: undecodable_mp3(),
+            mime: "audio/mpeg",
+        })
+        .unwrap();
+    let deadline = Instant::now() + BATCH_DEADLINE;
+    while matches!(
+        audio.sound_status(sound).unwrap(),
+        ResourceStatus::Loading | ResourceStatus::Installing
+    ) {
+        assert!(Instant::now() < deadline, "the install never settled");
+        audio.prepare().unwrap();
+        std::thread::sleep(Duration::from_millis(1));
+    }
+
+    assert_eq!(audio.sound_status(sound).unwrap(), ResourceStatus::Failed);
+    let error = audio.sound_error(sound).unwrap().unwrap_or_default();
+    assert!(error.contains("decoded no audio"), "{error}");
 }

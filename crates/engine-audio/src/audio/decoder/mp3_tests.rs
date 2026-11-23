@@ -36,6 +36,20 @@ pub(in crate::audio) fn valid_mp3_with_frame_count(frame_count: usize) -> Vec<u8
     bytes
 }
 
+/// Five frames whose side info is all ones past `main_data_begin`: the
+/// loader finds every frame, and the decoder rejects every one.
+pub(in crate::audio) fn undecodable_mp3() -> Vec<u8> {
+    let mut bytes = valid_mp3_with_frame_count(5);
+    let starts = std::iter::once(0)
+        .chain((0..4).map(|frame| HIGH_BITRATE_FRAME_BYTES + frame * LOW_BITRATE_FRAME.len()));
+    for start in starts {
+        // MPEG-2.5 mono: 4 header bytes, then 9 of side info, the first of
+        // which is main_data_begin.
+        bytes[start + 5..start + 13].fill(0xff);
+    }
+    bytes
+}
+
 /// Loads `bytes` as the built-in loader does and decodes the resident
 /// payload as the backend's decode worker does.
 fn load(name: &str, bytes: Vec<u8>) -> DecodedPcm {
