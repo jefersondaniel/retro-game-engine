@@ -10,6 +10,9 @@
 //! one as the file itself. What the engine makes of damage, each pinned by a
 //! test:
 //!
+//! - Only a Xing, Info or VBRI header says where the sound ends; a file
+//!   without one plays to its last whole frame (the reader is not told the
+//!   length, see `audio_bytes.rs`).
 //! - Text after the last frame and a final frame cut short end the sound
 //!   cleanly with every whole frame.
 //! - A packet the decoder rejects (damaged main data, a missing bit

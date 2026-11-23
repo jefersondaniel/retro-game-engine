@@ -1,6 +1,6 @@
 # 0034. Direct-call audio: loop regions in frames, group volume, and unlock queueing
 
-- Status: Accepted
+- Status: Accepted; the software mixer seeks OGG with `symphonia` as [0090](0090-symphonia-decodes-mp3-and-ogg-vorbis.md) says
 - Date: 2026-10-31
 - Supersedes: [0014](0014-direct-call-audio.md)
 
@@ -32,7 +32,8 @@ no way to start title music before the player's first gesture.
   time; `set_params` never changes it.
 - Loop regions apply to resident and streamed sounds:
   - software mixer: the stream worker ends each decode pass at the loop end
-    and seeks to the loop start (symphonia for MP3, lewton page seeks for OGG),
+    and seeks to the loop start (symphonia for MP3, lewton page seeks for OGG;
+    `symphonia` for both since [0090](0090-symphonia-decodes-mp3-and-ogg-vorbis.md)),
     so the seam is sample-exact;
   - wasm: resident buffers loop in the audio graph; media elements loop only
     whole files, so the backend seeks a streamed voice back once per frame,

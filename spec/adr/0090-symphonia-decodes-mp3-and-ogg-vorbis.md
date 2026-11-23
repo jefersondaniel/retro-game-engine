@@ -54,20 +54,41 @@ q4 OGG took 3.67 / 3.39 / 3.05 % of one core with `lewton` and 2.00 / 1.27 /
   `MpaReader` with `MpaDecoder`), not through `symphonia`'s probe, in
   `engine-audio/src/audio/decoder/{ogg_vorbis,mp3}.rs`, which the resident
   decode and the streamed passes share. Leading ID3v2 tags are skipped by
-  the engine, so the `id3v2` feature is off.
+  the engine, so the `id3v2` feature is off. The MPEG audio reader is
+  never told the file's length: given it and no Xing, Info or VBRI header,
+  `symphonia` estimates the frame count from the first frames and trims
+  every packet after the estimate (20 of 36 frames of an untagged VBR
+  excerpt, streamed as well before this decision). Only a gapless header
+  trims an MP3; an untagged one plays to its last whole frame, as FFmpeg
+  decodes it.
 - What the engine does with a damaged file, pinned by tests in
   `stream/codecs/tests/ogg.rs`, `decoder/mp3_tests.rs` and `stream/codecs.rs`:
-  text after the end, a file cut short and a damaged OGG page play every
-  whole frame and end cleanly; a chained OGG plays its first link; an OGG
-  with more than one logical stream is refused (the seek would loop on the
-  other stream's packets); more than 38 undecodable packets in a row fail
-  the sound.
+  text after the end (an OGG the demuxer can't open for want of a last page
+  near its end is opened again without its length), a file cut short and a
+  damaged OGG page play every whole frame and end cleanly; a chained OGG
+  plays its links in turn while they keep the first link's rate and
+  channels, and ends cleanly at a link of another format (`lewton` played
+  such a link at the wrong rate); an OGG with more than one logical stream
+  is refused (the seek would loop on the other stream's packets); more
+  than 38 undecodable packets in a row fail the sound, and a resident sound
+  that decodes to nothing fails its install.
 - Seeking: each decoded buffer is placed at its packet's timestamp plus its
-  trimmed start. An OGG seeks only when its length is known, never into its
-  last page, and decodes from the start for a loop start inside its first
-  audio page, where `symphonia` placed a seeked page 12 frames short.
+  trimmed start, counted from the stream's first audible frame (an OGG cut
+  from a longer stream starts at a later granule position). An OGG seeks
+  only when its length is known and it is not chained, never into its last
+  page, and decodes from the start for a loop start inside its first audio
+  page, where `symphonia` placed a seeked page 12 frames short.
+- A full decode worker defers an install (`BackendInstall::Deferred`):
+  `Audio` keeps the sound `Loading` with the data it holds and offers it
+  again each `prepare`, so a burst of short sounds all become ready; the
+  worker's 8 jobs and 16 MiB stay its bound. Resident OGG failed the ninth
+  sound of a burst before this decision.
 - Every decode runs under `catch_decoder_panic`: a panic fails that sound,
-  resident or streamed, and the worker goes on.
+  resident or streamed, and the worker goes on. That needs unwinding: no
+  profile in the workspace sets `panic = "abort"`, so the desktop, Android,
+  iOS and libretro builds of the engine unwind today, and a game or host
+  built with `panic = "abort"` still ends the process on a decoder panic.
+  The web does not decode with `symphonia`.
 - Dependency set, by crate (as in 0072, with the audio rows changed):
   - `engine-core`: `anyhow`, `thiserror`, `glam` (public, with its `serde`
     feature), `thunderdome`, `skrifa` and `ab_glyph_rasterizer`, `hound`,
@@ -116,7 +137,12 @@ q4 OGG took 3.67 / 3.39 / 3.05 % of one core with `lewton` and 2.00 / 1.27 /
   a failed sound. Backlog: Bounded Decoder Allocations.
 - Resident MP3 decoding moved from the loader thread to the decode worker,
   like OGG: it no longer blocks a load, and it waits behind other resident
-  decodes (8 jobs, 16 MiB queued).
+  decodes (8 jobs, 16 MiB in the worker, the rest deferred).
+- The resident-or-streamed choice errs toward streaming: the first frame's
+  bitrate can overstate a VBR file's length, and the frame count includes
+  the encoder delay and padding that decoding trims. A sound over the
+  budget is never made resident, and the decode checks the budget again
+  before the vector grows.
 - Layer I and II files still fail to load as resident sounds, as before;
   the `mpa` feature keeps their decoders, which a stream of them would use.
 
