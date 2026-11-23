@@ -43,6 +43,12 @@ impl StreamedPlayback {
         if source_step == 0.0 {
             return false;
         }
+        // Not in the mixer as it was: the start rule (`holds_start` in
+        // `stream.rs`), so that the differential tests compare the mix after
+        // the same start. It is the only change to this copy.
+        if self.holds_start(output.len().div_ceil(output_channels), source_step) {
+            return self.is_complete();
+        }
         let (left_gain, right_gain) = stereo_gains(self.params);
 
         for frame in output.chunks_mut(output_channels) {

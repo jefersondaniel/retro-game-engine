@@ -94,6 +94,8 @@ pub(super) struct StreamedPlayback {
     accepted_generation: u64,
     requested_generation: u64,
     consumer_state: StreamConsumerState,
+    /// Whether the voice has begun to sound (`holds_start`).
+    sounding: bool,
     #[cfg(test)]
     messages_drained_last_mix: usize,
     #[cfg(test)]
@@ -138,6 +140,7 @@ impl StreamedPlayback {
             accepted_generation: 0,
             requested_generation: 0,
             consumer_state: StreamConsumerState::Receiving,
+            sounding: false,
             #[cfg(test)]
             messages_drained_last_mix: 0,
             #[cfg(test)]
@@ -196,6 +199,9 @@ impl StreamedPlayback {
             * self.params.pitch.max(0.0) as f64;
         if source_step == 0.0 {
             return false;
+        }
+        if self.holds_start(output.len().div_ceil(output_channels), source_step) {
+            return self.is_complete();
         }
         let gains = VoiceGains::new(self.params, output_channels);
         let shape = AnyShape {
@@ -308,6 +314,46 @@ impl StreamedPlayback {
             self.position_frames -= consumed_frames as f64;
         }
         BoundaryFrame::Mixed
+    }
+
+    /// Whether the voice stays silent for this buffer of `output_frames`
+    /// frames because it has not begun to sound and could not sound through
+    /// the buffer.
+    ///
+    /// A worker's first chunks are short (an OGG stream's 128 and 576
+    /// frames, an MP3 stream's 47) and the next one may come a buffer later,
+    /// so a voice that started on the first chunk would play it and then
+    /// fall silent for the rest of the buffer. Until it begins, the voice
+    /// waits for the source frames this buffer reads (its last frame and
+    /// the one after it), and begins anyway when the ring cannot take
+    /// another chunk (a buffer larger than the ring) or the stream has
+    /// ended (a stream shorter than the buffer). Once begun, it never holds
+    /// again: later chunks follow while the ring still holds audio, and an
+    /// empty ring later is an underrun, which mixes what there is as before.
+    /// The frames a buffer reads are counted with the step of that buffer,
+    /// so a pitch change while waiting moves the threshold with it. The wait
+    /// drains messages as a mix does and consumes nothing, so it costs the
+    /// buffers until the decoder has produced one buffer's worth: one buffer
+    /// for the measured starts, a few for a run of short blocks, which a mix
+    /// drains at most `MAX_STREAM_MESSAGES_PER_MIX` of.
+    fn holds_start(&mut self, output_frames: usize, source_step: f64) -> bool {
+        // A buffer of no frames mixes nothing, so it cannot begin the voice.
+        if self.sounding || output_frames == 0 {
+            return false;
+        }
+        let frames_read = ((self.position_frames + (output_frames - 1) as f64 * source_step)
+            as usize)
+            .saturating_add(2);
+        let ended = matches!(
+            self.consumer_state,
+            StreamConsumerState::Ended | StreamConsumerState::AwaitingRestart
+        );
+        let ring_full = self.source_samples.remaining() < MAX_STREAM_CHUNK_SAMPLES;
+        if self.available_frames() < frames_read && !ended && !ring_full {
+            return true;
+        }
+        self.sounding = true;
+        false
     }
 
     pub(super) fn begin_retire(mut self) -> Option<(usize, RetiredStreamWorker)> {
