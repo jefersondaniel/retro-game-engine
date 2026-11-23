@@ -317,6 +317,8 @@ fn first_audible_timestamp(track: &Track) -> i64 {
 fn is_chained(bytes: &[u8]) -> bool {
     /// The header flag of a stream's first page.
     const FIRST_PAGE_FLAG: u8 = 0x02;
+    #[cfg(test)]
+    page_walks::record(bytes);
     let mut at = 0;
     let mut audio_seen = false;
     while let Some(header) = bytes.get(at..at + PAGE_HEADER_LEN) {
@@ -439,4 +441,32 @@ pub(in crate::audio) fn page_checksum(page: &[u8]) -> u32 {
         }
     }
     crc
+}
+
+/// How many times the pages of a sound's bytes were walked, for tests that
+/// bound the work of a loop wrap.
+#[cfg(test)]
+pub(in crate::audio) mod page_walks {
+    use std::collections::HashMap;
+    use std::sync::Mutex;
+
+    static WALKS: Mutex<Option<HashMap<usize, usize>>> = Mutex::new(None);
+
+    pub(in crate::audio) fn record(bytes: &[u8]) {
+        let mut walks = WALKS.lock().unwrap();
+        *walks
+            .get_or_insert_with(HashMap::new)
+            .entry(bytes.as_ptr() as usize)
+            .or_default() += 1;
+    }
+
+    /// Walks over the bytes starting at `bytes`.
+    pub(in crate::audio) fn of(bytes: &[u8]) -> usize {
+        WALKS
+            .lock()
+            .unwrap()
+            .as_ref()
+            .and_then(|walks| walks.get(&(bytes.as_ptr() as usize)).copied())
+            .unwrap_or(0)
+    }
 }

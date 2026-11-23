@@ -578,3 +578,52 @@ fn a_decoder_panic_fails_the_stream_with_its_message() {
     assert!(reaper.retire_blocking(retirement(playback)).is_ok());
     reaper.shutdown();
 }
+
+#[test]
+fn a_looping_ogg_walks_its_pages_once_however_often_it_wraps() {
+    use crate::audio::decoder::ogg_vorbis::page_walks;
+    let bytes: Arc<[u8]> = Arc::from(
+        &include_bytes!(
+            "../../../../../../examples/assets/audio-formats/komiku-adventure-31s-8000-mono.ogg"
+        )[..],
+    );
+    let sound = StreamedSound::new(
+        Arc::clone(&bytes),
+        StreamCodec::Ogg,
+        StreamDiagnosticsRecorder::default(),
+    );
+    // A one-second loop near the start of a 31 s file, eight wraps.
+    let region = LoopRegion::frames(1_000..9_000).expect("valid region");
+    let mut playback = sound
+        .play(
+            BackendSoundId::new(1),
+            PlayParams::default().loop_region(region),
+            0,
+        )
+        .expect("stream worker should start");
+    let format = MixFormat {
+        sample_rate: 8_000,
+        channels: 1,
+    };
+    let mut mixed = 0;
+    let mut block = [0_i64; 256];
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while mixed < 9_000 + 8 * 8_000 {
+        playback.mix_into(&mut [], format);
+        if playback.available_frames() > block.len() {
+            playback.mix_into(&mut block, format);
+            mixed += block.len();
+        }
+        assert!(playback.failure_message().is_none());
+        assert!(Instant::now() < deadline, "stream did not keep up");
+        thread::yield_now();
+    }
+    let mut reaper = StreamWorkerReaper::start().expect("stream reaper should start");
+    assert!(reaper.retire_blocking(retirement(playback)).is_ok());
+    reaper.shutdown();
+    assert!(
+        page_walks::of(&bytes) <= 1,
+        "{} walks over the pages",
+        page_walks::of(&bytes)
+    );
+}

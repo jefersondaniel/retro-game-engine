@@ -270,6 +270,12 @@ fn a_file_with_two_logical_streams_is_refused() {
 /// a stream whose first audio frame is not timestamp 0, as some encoders
 /// and FFmpeg's stream copies write.
 fn with_granule_offset(bytes: &[u8], offset: u64) -> Vec<u8> {
+    with_granules(bytes, |granule| granule + offset)
+}
+
+/// `bytes` with `change` applied to the granule position of every page on
+/// which an audio packet ends, page checksums recomputed, packets untouched.
+fn with_granules(bytes: &[u8], change: impl Fn(u64) -> u64) -> Vec<u8> {
     let mut bytes = bytes.to_vec();
     let mut at = 0;
     while at + 27 <= bytes.len() {
@@ -282,7 +288,7 @@ fn with_granule_offset(bytes: &[u8], offset: u64) -> Vec<u8> {
         let granule = u64::from_le_bytes(bytes[at + 6..at + 14].try_into().unwrap());
         // Header pages say 0, pages on which no packet ends say all ones.
         if granule != 0 && granule != u64::MAX {
-            bytes[at + 6..at + 14].copy_from_slice(&(granule + offset).to_le_bytes());
+            bytes[at + 6..at + 14].copy_from_slice(&change(granule).to_le_bytes());
             bytes[at + 22..at + 26].fill(0);
             let checksum = page_checksum(&bytes[at..at + length]);
             bytes[at + 22..at + 26].copy_from_slice(&checksum.to_le_bytes());
@@ -312,4 +318,47 @@ fn loops_count_frames_from_the_first_audible_frame_whatever_its_timestamp() {
         );
     }
     assert_same(&resident(&shifted).unwrap(), &whole, "resident");
+}
+
+/// Asserts the loop pass over `range` gives the same frames as continuous
+/// decoding, streamed and resident.
+#[track_caller]
+fn assert_window(bytes: &[u8], range: std::ops::Range<usize>, label: &str) {
+    let continuous = whole(bytes);
+    assert_same(
+        &resident(bytes).unwrap(),
+        &continuous,
+        &format!("{label}: resident"),
+    );
+    let region = LoopRegion::frames(range.start as u64..range.end as u64).unwrap();
+    let (looped, _) = run_pass(stream_ogg_pass, bytes, true, Some(region));
+    assert_same(
+        &looped,
+        &continuous[range.clone()],
+        &format!("{label} {range:?}"),
+    );
+}
+
+#[test]
+fn frame_zero_is_the_first_frame_continuous_decoding_gives() {
+    // A single audio page whose granule position says it ends 4,096 frames
+    // later than its packets do.
+    assert_window(&with_granule_offset(JUMP_OGG, 4_096), 1..65, "jump +4,096");
+    // Audio pages 64 frames earlier: the first packet starts before 0.
+    let earlier = with_granules(EXCERPT_OGG, |granule| granule - 64);
+    for range in [512..576, 30_001..30_065, 50_000..50_064] {
+        assert_window(&earlier, range, "excerpt -64");
+    }
+}
+
+#[test]
+fn a_link_ending_in_padding_is_followed_at_once_by_the_next() {
+    // The jump sound's last granule moved back so its final packets are all
+    // padding, then the coin sound.
+    let padded = with_granules(JUMP_OGG, |granule| granule - 1_500);
+    let mut chained = padded.clone();
+    chained.extend_from_slice(COIN_OGG);
+    let join = whole(&padded).len();
+    assert_window(&chained, join - 50..join + 50, "across the join");
+    assert_window(&chained, join + 10..join + 74, "after the join");
 }
