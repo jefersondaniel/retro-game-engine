@@ -20,6 +20,7 @@ what to check when a core does not start.
 | Frame rate | Exactly 60 calls per second, constant `dt`; `ctx.time.pacing()` is `Fixed { hz: 60 }`. Fast-forward and slow motion call the game more or less often. |
 | Controls | The RetroPad only; no keyboard (`ctx.input.capabilities().has_keyboard()` is false). The frontend maps the player's real devices onto it, so hide your own controls screen. |
 | Window and scaling | The frontend's. Your game renders at its game resolution and the frontend scales it; fullscreen, cursor, and keep-screen-on requests do nothing. |
+| Screen orientation | The frontend's. A core cannot turn a phone's screen, so a phone shows the game the way the player holds it. See [Phones and screen orientation](#phones-and-screen-orientation). |
 | Saves | `ctx.storage` writes to the frontend's save folder. |
 | Save states and rewind | Not supported by the core. |
 
@@ -68,6 +69,37 @@ The core hands the frontend a picture at your game resolution. RetroArch
 scales it to the screen and adds its own borders; your
 [projection setting](/concepts/viewport-projection/) does not apply. If the
 game changes its resolution, the frontend is told.
+
+## Phones And Screen Orientation
+
+An Android app built from your game stays in landscape (see
+[Android](/advanced/android/)). A core cannot do the same: libretro gives a
+core no way to ask for a screen orientation, and its rotation request turns
+only the picture, not the screen. RetroArch for Android follows the way the
+phone is held. Held upright, a phone shows a landscape game at the top of the
+screen with black below, where RetroArch leaves room for its touch controls;
+turned sideways, with the phone's auto-rotate on, the game fills the screen.
+
+A player who wants RetroArch to stay in landscape whenever your core runs:
+
+1. Loads the game.
+2. Sets Settings > Video > Output > Screen Orientation to `90 deg`.
+3. Saves it for this core only with Quick Menu > Overrides > Save Core
+   Overrides. RetroArch writes the setting to
+   `RetroArch/config/<core name>/<core name>.cfg` on the device's storage,
+   where `<core name>` is the `title` in your `GameConfig`.
+4. Closes the game and loads it again. On Android, RetroArch applies this
+   setting when it starts a game, not when it is changed in the menu.
+
+From then on the game opens in landscape even with the phone held upright.
+Two things to tell players:
+
+- `90 deg` counts from the device's natural orientation. On a phone that means
+  landscape, but on a tablet or TV that is landscape when upright it means
+  portrait: leave those at `Normal`.
+- After the game is closed, RetroArch's menu stays in portrait, even with the
+  phone turned sideways, until RetroArch is restarted or the game is loaded
+  again.
 
 ## Resets And Shutdown
 
