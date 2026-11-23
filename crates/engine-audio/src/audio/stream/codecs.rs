@@ -1,18 +1,19 @@
-//! Codec decode passes for streamed software audio: MP3 through `symphonia`
-//! and OGG Vorbis through `lewton`.
+//! Codec decode passes for streamed software audio: MP3 and OGG Vorbis, both
+//! through `symphonia`.
 //!
 //! A pass decodes from the start of the sound, or from its loop start, up to
 //! the end of the sound or the loop end. Each codec reports where its decoded
 //! PCM sits in the sound, in sample frames, and `PassOutput` trims it to the
-//! pass's window and splits it into recycled chunks of at most
-//! `MAX_STREAM_CHUNK_SAMPLES`. Worker ownership, restart, and transport live in
-//! [`super::worker`]; nothing here runs on the game or audio thread.
+//! pass's window and converts it straight into recycled chunks of at most
+//! `MAX_STREAM_CHUNK_SAMPLES`. The OGG reader, shared with resident decoding,
+//! is `audio/decoder/ogg_vorbis.rs`. Worker ownership, restart, and transport
+//! live in [`super::worker`]; nothing here runs on the game or audio thread.
 
 use std::io::Cursor;
+use std::ops::Range;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
-use lewton::inside_ogg::OggStreamReader;
 use symphonia::core::codecs::audio::AudioDecoderOptions;
 use symphonia::core::errors::Error as SymphoniaError;
 use symphonia::core::formats::probe::Hint;
@@ -21,16 +22,13 @@ use symphonia::core::io::MediaSourceStream;
 use symphonia::core::meta::MetadataOptions;
 use symphonia::core::units::Timestamp;
 
+use crate::audio::decoder::ogg_vorbis::OggVorbisReader;
+use crate::audio::decoder::planar::PlanarFrames;
+
 use super::worker::{
     wait_for_recycled_buffer, DecodePass, DecodePassOutcome, StreamChunk, StreamMessage,
     MAX_STREAM_CHUNK_SAMPLES,
 };
-
-/// How far before a loop start an OGG seek aims. Vorbis spends the first
-/// packet after a seek priming its window (up to 4,096 frames of output), and
-/// a page seek lands on the page boundary before its target; aiming this far
-/// back keeps the loop start inside the decoded output.
-const OGG_SEEK_PREROLL_FRAMES: u64 = 8_192;
 
 /// Undecodable MP3 packets in a row a pass skips before failing. Players
 /// skip a packet that fails to decode (a frame whose bit reservoir is
@@ -78,34 +76,55 @@ impl<'p, 'a> PassOutput<'p, 'a> {
     /// Sends the part of `samples` (interleaved, first frame at `position`)
     /// that falls inside the pass, and stops the pass at the loop end.
     fn emit(&mut self, position: u64, samples: &[i16]) -> Emit {
-        let channels = self.channels as usize;
-        let frames = (samples.len() / channels) as u64;
+        let channels = usize::from(self.channels);
+        self.emit_with(position, samples.len() / channels, |chunk, frames| {
+            chunk.extend_from_slice(&samples[frames.start * channels..frames.end * channels]);
+        })
+    }
+
+    /// As [`Self::emit`], converting decoded planes straight into the chunks.
+    fn emit_planar(&mut self, position: u64, frames: &PlanarFrames<'_>) -> Emit {
+        self.emit_with(position, frames.frames(), |chunk, range| {
+            frames.extend_interleaved(chunk, range);
+        })
+    }
+
+    /// Sends the frames of `frames` (first at `position`) that fall inside the
+    /// pass, each chunk filled by `fill` with a range of them, and stops the
+    /// pass at the loop end.
+    fn emit_with(
+        &mut self,
+        position: u64,
+        frames: usize,
+        mut fill: impl FnMut(&mut Vec<i16>, Range<usize>),
+    ) -> Emit {
+        let frames = frames as u64;
         let first = self.start.saturating_sub(position).min(frames) as usize;
         let last = self
             .end
             .map_or(frames, |end| end.saturating_sub(position).min(frames))
             as usize;
-        if first < last {
-            for chunk in samples[first * channels..last * channels].chunks(MAX_STREAM_CHUNK_SAMPLES)
-            {
-                let Some(mut buffer) =
-                    wait_for_recycled_buffer(self.pass.recycle, self.pass.cancelled)
-                else {
-                    return Emit::Stop(DecodePassOutcome::Cancelled);
-                };
-                buffer.clear();
-                buffer.extend_from_slice(chunk);
-                let message = StreamMessage::Chunk(StreamChunk {
-                    generation: self.pass.generation,
-                    sample_rate: self.sample_rate,
-                    channels: self.channels,
-                    samples: buffer,
-                });
-                if self.pass.messages.send(message).is_err() {
-                    return Emit::Stop(DecodePassOutcome::OutputDisconnected);
-                }
-                self.produced_pcm = true;
+        let frames_per_chunk = MAX_STREAM_CHUNK_SAMPLES / usize::from(self.channels);
+        let mut chunk_start = first;
+        while chunk_start < last {
+            let chunk_end = (chunk_start + frames_per_chunk).min(last);
+            let Some(mut buffer) = wait_for_recycled_buffer(self.pass.recycle, self.pass.cancelled)
+            else {
+                return Emit::Stop(DecodePassOutcome::Cancelled);
+            };
+            buffer.clear();
+            fill(&mut buffer, chunk_start..chunk_end);
+            let message = StreamMessage::Chunk(StreamChunk {
+                generation: self.pass.generation,
+                sample_rate: self.sample_rate,
+                channels: self.channels,
+                samples: buffer,
+            });
+            if self.pass.messages.send(message).is_err() {
+                return Emit::Stop(DecodePassOutcome::OutputDisconnected);
             }
+            self.produced_pcm = true;
+            chunk_start = chunk_end;
         }
         if self.end.is_some_and(|end| position + frames >= end) {
             return Emit::Stop(self.end_of_pass());
@@ -232,110 +251,36 @@ pub(super) fn stream_mp3_pass(pass: &DecodePass<'_>) -> anyhow::Result<DecodePas
 }
 
 pub(super) fn stream_ogg_pass(pass: &DecodePass<'_>) -> anyhow::Result<DecodePassOutcome> {
-    let open = || {
-        OggStreamReader::new(Cursor::new(Arc::clone(pass.bytes)))
-            .map_err(|error| anyhow::anyhow!("failed to read streamed OGG headers: {error}"))
-    };
-    let reader = open()?;
-    let sample_rate = reader.ident_hdr.audio_sample_rate;
-    let channels = reader.ident_hdr.audio_channels as u16;
-    check_stream_channels("OGG", channels)?;
-    let mut output = PassOutput::new(pass, sample_rate, channels);
-    let (mut reader, mut position) = if output.start > OGG_SEEK_PREROLL_FRAMES {
-        let seeked = seek_ogg(open, output.start, channels)?;
-        let at = seeked.position;
-        if let Emit::Stop(outcome) = output.emit(at, &seeked.samples) {
-            return Ok(outcome);
-        }
-        (
-            seeked.reader,
-            at + (seeked.samples.len() / channels as usize) as u64,
-        )
-    } else {
-        (reader, 0)
-    };
-
+    let mut reader = OggVorbisReader::open(Arc::clone(pass.bytes))
+        .map_err(|error| anyhow::anyhow!("failed to open streamed OGG: {error:#}"))?;
+    check_stream_channels("OGG", reader.channels())?;
+    let mut output = PassOutput::new(pass, reader.sample_rate(), reader.channels());
+    reader.seek_before(output.start)?;
     loop {
         if pass.cancelled.load(Ordering::Acquire) {
             return Ok(DecodePassOutcome::Cancelled);
         }
-        let Some(packet) = read_ogg_packet(&mut reader)? else {
+        let Some(packet) = reader
+            .next_frames()
+            .map_err(|error| anyhow::anyhow!("failed to decode streamed OGG: {error:#}"))?
+        else {
             break;
         };
-        let at = position;
-        position += (packet.len() / channels as usize) as u64;
-        if let Emit::Stop(outcome) = output.emit(at, &packet) {
+        if packet.frames.channels() != output.channels {
+            anyhow::bail!("streamed OGG changed its channel count");
+        }
+        if let Emit::Stop(outcome) = output.emit_planar(packet.position, &packet.frames) {
             return Ok(outcome);
         }
     }
     Ok(output.end_of_pass())
 }
 
-type OggReader = OggStreamReader<Cursor<Arc<[u8]>>>;
-
-fn read_ogg_packet(reader: &mut OggReader) -> anyhow::Result<Option<Vec<i16>>> {
-    reader
-        .read_dec_packet_itl()
-        .map_err(|error| anyhow::anyhow!("failed to decode streamed OGG packet: {error}"))
-}
-
-/// A reader positioned after a seek, with the PCM decoded since the seek and
-/// the frame where that PCM starts.
-struct OggSeek {
-    reader: OggReader,
-    position: u64,
-    samples: Vec<i16>,
-}
-
-/// Seeks ahead of `start` and decodes until the output can be placed.
-///
-/// A page seek lands at an unknown frame. The first page that ends after it
-/// reports its granule position, the frame where that page's output ends,
-/// which places everything decoded since the seek. The stream's final page is
-/// the exception: lewton trims the final packet to the stream's length only
-/// when it knew the position before that page, so a placement there can be
-/// off by the encoder's padding. Then the seek retries from further back.
-fn seek_ogg(
-    open: impl Fn() -> anyhow::Result<OggReader>,
-    start: u64,
-    channels: u16,
-) -> anyhow::Result<OggSeek> {
-    let mut preroll = OGG_SEEK_PREROLL_FRAMES;
-    while preroll < start {
-        let mut reader = open()?;
-        reader
-            .seek_absgp_pg(start - preroll)
-            .map_err(|error| anyhow::anyhow!("failed to seek streamed OGG: {error}"))?;
-        let mut samples = Vec::new();
-        while let Some(packet) = read_ogg_packet(&mut reader)? {
-            samples.extend_from_slice(&packet);
-            let Some(page_end) = reader.get_last_absgp() else {
-                continue;
-            };
-            // Placed unless that was the final packet.
-            let Some(next) = read_ogg_packet(&mut reader)? else {
-                break;
-            };
-            let position = page_end.saturating_sub((samples.len() / channels as usize) as u64);
-            samples.extend_from_slice(&next);
-            return Ok(OggSeek {
-                reader,
-                position,
-                samples,
-            });
-        }
-        preroll = preroll.saturating_mul(4);
-    }
-    // Close to the start of the stream: decode from the top.
-    Ok(OggSeek {
-        reader: open()?,
-        position: 0,
-        samples: Vec::new(),
-    })
-}
-
 #[cfg(test)]
 mod tests {
+    mod fuzz;
+    mod ogg;
+
     use std::sync::atomic::AtomicBool;
     use std::sync::mpsc;
 
@@ -343,15 +288,30 @@ mod tests {
 
     use super::*;
     use crate::audio::stream::worker::STREAM_CHUNK_BUFFER_COUNT;
+    use crate::diagnostics::catch_decoder_panic;
+
+    pub(super) type PassDriver = fn(&DecodePass<'_>) -> anyhow::Result<DecodePassOutcome>;
 
     /// Runs one pass on this thread, recycling every chunk it sends, and
     /// returns the PCM it produced.
-    fn run_pass(
-        driver: fn(&DecodePass<'_>) -> anyhow::Result<DecodePassOutcome>,
+    pub(super) fn run_pass(
+        driver: PassDriver,
         bytes: &[u8],
         from_loop_start: bool,
         loop_region: Option<LoopRegion>,
     ) -> (Vec<i16>, DecodePassOutcome) {
+        let (pcm, outcome) = try_run_pass(driver, bytes, from_loop_start, loop_region);
+        (pcm, outcome.expect("pass decodes"))
+    }
+
+    /// As [`run_pass`], with the pass's error, under the guard the stream
+    /// worker runs every pass with, and the PCM sent before it.
+    pub(super) fn try_run_pass(
+        driver: PassDriver,
+        bytes: &[u8],
+        from_loop_start: bool,
+        loop_region: Option<LoopRegion>,
+    ) -> (Vec<i16>, anyhow::Result<DecodePassOutcome>) {
         let bytes: Arc<[u8]> = Arc::from(bytes);
         let (messages, received) = mpsc::sync_channel(1);
         let (recycle_tx, recycle) = mpsc::sync_channel(STREAM_CHUNK_BUFFER_COUNT);
@@ -380,16 +340,16 @@ mod tests {
                 messages: &messages,
                 recycle: &recycle,
             };
-            let outcome = driver(&pass).expect("pass decodes");
+            let outcome = catch_decoder_panic(|| driver(&pass));
             drop(messages);
             (collector.join().unwrap(), outcome)
         })
     }
 
-    const JUMP_OGG: &[u8] = include_bytes!(
+    pub(super) const JUMP_OGG: &[u8] = include_bytes!(
         "../../../../../examples/assets/kenney-new-platformer-pack/sounds/sfx_jump.ogg"
     );
-    const EXCERPT_OGG: &[u8] =
+    pub(super) const EXCERPT_OGG: &[u8] =
         include_bytes!("../../../../../examples/assets/audio-formats/komiku-adventure-excerpt.ogg");
     const ADVENTURE_MP3: &[u8] =
         include_bytes!("../../../../../examples/assets/komiku-poupi-adventures/adventure.mp3");

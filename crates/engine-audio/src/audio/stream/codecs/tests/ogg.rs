@@ -1,0 +1,212 @@
+//! What streamed and resident OGG Vorbis give for loop starts anywhere in a
+//! file, and for the ways an Ogg file goes wrong. The rules are in
+//! `audio/decoder/ogg_vorbis.rs`.
+//!
+//! Fixtures: the 3 s excerpt has three audio pages (ending at frames 22,016,
+//! 44,544 and 66,150) and blocks of two sizes; the jump sound has a single
+//! audio page, which is also its last.
+
+use std::sync::atomic::AtomicBool;
+
+use engine_core::LoopRegion;
+
+use super::{run_pass, try_run_pass, EXCERPT_OGG, JUMP_OGG};
+use crate::audio::decoder::decode_ogg;
+use crate::audio::decoder::ogg_vorbis::OggVorbisReader;
+use crate::audio::stream::codecs::stream_ogg_pass;
+use crate::audio::stream::worker::DecodePassOutcome;
+
+const EXCERPT_FRAMES: usize = 66_150;
+const EXCERPT_LAST_PAGE_START: u64 = 44_544;
+const JUMP_FRAMES: usize = 7_054;
+const TWO_STREAMS_OGG: &[u8] = include_bytes!(
+    "../../../../../../../examples/assets/audio-formats/komiku-adventure-two-streams.ogg"
+);
+
+/// Asserts two decodes are equal, saying where they first differ instead of
+/// printing both.
+#[track_caller]
+fn assert_same(decoded: &[i16], expected: &[i16], label: &str) {
+    let first = decoded.iter().zip(expected).position(|(a, b)| a != b);
+    assert!(
+        decoded.len() == expected.len() && first.is_none(),
+        "{label}: {} frames against {}, first difference at {first:?}",
+        decoded.len(),
+        expected.len()
+    );
+}
+
+fn whole(bytes: &[u8]) -> Vec<i16> {
+    run_pass(stream_ogg_pass, bytes, false, None).0
+}
+
+fn from_loop_start(bytes: &[u8], region: LoopRegion) -> Vec<i16> {
+    let (pcm, outcome) = run_pass(stream_ogg_pass, bytes, true, Some(region));
+    assert_eq!(outcome, DecodePassOutcome::EndOfFile { produced_pcm: true });
+    pcm
+}
+
+fn resident(bytes: &[u8]) -> anyhow::Result<Vec<i16>> {
+    decode_ogg(bytes.to_vec(), &AtomicBool::new(false)).map(|pcm| pcm.samples)
+}
+
+#[test]
+fn whole_passes_and_resident_decodes_give_the_length_the_last_page_states() {
+    for (bytes, frames) in [(EXCERPT_OGG, EXCERPT_FRAMES), (JUMP_OGG, JUMP_FRAMES)] {
+        let streamed = whole(bytes);
+        assert_eq!(streamed.len(), frames);
+        assert_same(&resident(bytes).unwrap(), &streamed, "resident");
+    }
+}
+
+#[test]
+fn the_excerpt_has_short_and_long_blocks() {
+    // Loop starts below fall inside both kinds of packet.
+    let mut reader = OggVorbisReader::open(EXCERPT_OGG.into()).unwrap();
+    let mut sizes = std::collections::BTreeSet::new();
+    while let Some(packet) = reader.next_frames().unwrap() {
+        sizes.insert(packet.frames.frames());
+    }
+    assert!(sizes.len() > 1, "{sizes:?}");
+}
+
+#[test]
+fn loop_passes_match_continuous_decoding_wherever_the_loop_starts() {
+    let excerpt = whole(EXCERPT_OGG);
+    // The first packets, a page boundary on each side, inside the last page
+    // (where a seek that lands on it would be early by the end padding), the
+    // last frame.
+    let last_page = EXCERPT_LAST_PAGE_START as usize;
+    for start in [
+        1,
+        127,
+        128,
+        700,
+        2_047,
+        22_015,
+        22_016,
+        22_017,
+        30_001,
+        last_page - 1,
+        last_page,
+        last_page + 1,
+        50_000,
+        60_001,
+        65_000,
+        EXCERPT_FRAMES - 1,
+    ] {
+        let open = LoopRegion::frames(start as u64..).unwrap();
+        assert_same(
+            &from_loop_start(EXCERPT_OGG, open),
+            &excerpt[start..],
+            &format!("excerpt from {start}"),
+        );
+        let end = (start + 3_000).min(EXCERPT_FRAMES);
+        let closed = LoopRegion::frames(start as u64..end as u64).unwrap();
+        assert_same(
+            &from_loop_start(EXCERPT_OGG, closed),
+            &excerpt[start..end],
+            &format!("excerpt {start}..{end}"),
+        );
+    }
+    // A single audio page, which is also the last.
+    let jump = whole(JUMP_OGG);
+    for start in [1, 128, 3_000, JUMP_FRAMES - 1] {
+        let open = LoopRegion::frames(start as u64..).unwrap();
+        assert_same(
+            &from_loop_start(JUMP_OGG, open),
+            &jump[start..],
+            &format!("jump from {start}"),
+        );
+    }
+}
+
+#[test]
+fn a_file_cut_short_plays_to_where_it_was_cut() {
+    let excerpt = whole(EXCERPT_OGG);
+    // Inside the header pages, inside each audio page, a few bytes short.
+    for cut in [
+        100,
+        3_500,
+        5_000,
+        8_000,
+        11_000,
+        14_000,
+        EXCERPT_OGG.len() - 3,
+    ] {
+        let bytes = &EXCERPT_OGG[..cut];
+        let (pcm, outcome) = try_run_pass(stream_ogg_pass, bytes, false, None);
+        match outcome {
+            // A pass whose pages are all cut away plays nothing; the worker
+            // fails such a stream rather than looping it.
+            Ok(DecodePassOutcome::EndOfFile { .. }) => {}
+            // Cut before the first audio page ends (byte 7,187): the reader
+            // does not open, as nothing in the file can be played.
+            Err(error) => {
+                assert!(cut < 7_187, "cut at {cut}: {error:#}");
+                assert!(resident(bytes).is_err());
+                continue;
+            }
+            Ok(other) => panic!("cut at {cut}: {other:?}"),
+        }
+        assert_same(&pcm, &excerpt[..pcm.len()], &format!("cut at {cut}"));
+        assert_same(
+            &resident(bytes).unwrap(),
+            &pcm,
+            &format!("resident cut at {cut}"),
+        );
+        // A loop pass seeks only when the length is known, and else decodes
+        // from the start; it never fails on the cut.
+        let region = LoopRegion::frames(30_000..).unwrap();
+        let (looped, outcome) = try_run_pass(stream_ogg_pass, bytes, true, Some(region));
+        assert!(outcome.is_ok(), "cut at {cut}: {outcome:?}");
+        assert_eq!(
+            looped,
+            excerpt[30_000.min(pcm.len())..pcm.len()],
+            "cut at {cut}"
+        );
+    }
+}
+
+#[test]
+fn a_damaged_page_is_skipped_and_play_goes_on() {
+    let excerpt = whole(EXCERPT_OGG);
+    // Bytes in the middle of the second audio page: its checksum fails.
+    let mut damaged = EXCERPT_OGG.to_vec();
+    for byte in &mut damaged[8_000..8_200] {
+        *byte ^= 0x5a;
+    }
+
+    let (pcm, outcome) = run_pass(stream_ogg_pass, &damaged, false, None);
+
+    assert_eq!(outcome, DecodePassOutcome::EndOfFile { produced_pcm: true });
+    // The page's 22,528 frames are gone, the third page's follow on.
+    assert!(pcm.len() < EXCERPT_FRAMES - 20_000, "{} frames", pcm.len());
+    assert_same(&pcm[..20_000], &excerpt[..20_000], "before the damage");
+    assert_same(&resident(&damaged).unwrap(), &pcm, "resident");
+}
+
+#[test]
+fn a_chained_file_plays_its_first_link() {
+    let mut chained = JUMP_OGG.to_vec();
+    chained.extend_from_slice(EXCERPT_OGG);
+
+    let (pcm, outcome) = run_pass(stream_ogg_pass, &chained, false, None);
+
+    assert_eq!(outcome, DecodePassOutcome::EndOfFile { produced_pcm: true });
+    assert_same(&pcm, &whole(JUMP_OGG), "first link");
+    assert_same(&resident(&chained).unwrap(), &pcm, "resident");
+}
+
+#[test]
+fn a_file_with_two_logical_streams_is_refused() {
+    // `symphonia`'s seek would loop forever on the other stream's packets,
+    // so the file is refused before any seek, streamed or resident.
+    let region = LoopRegion::frames(1_000..).unwrap();
+    let (pcm, outcome) = try_run_pass(stream_ogg_pass, TWO_STREAMS_OGG, true, Some(region));
+    let error = format!("{:#}", outcome.unwrap_err());
+    assert!(error.contains("2 logical streams"), "{error}");
+    assert!(pcm.is_empty());
+    let error = format!("{:#}", resident(TWO_STREAMS_OGG).unwrap_err());
+    assert!(error.contains("2 logical streams"), "{error}");
+}

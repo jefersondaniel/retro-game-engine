@@ -130,7 +130,7 @@ mod tests {
         let info = ogg_vorbis_info(JUMP_OGG).expect("committed OGG fixture probes");
         assert_eq!(info.sample_rate, 44_100);
         assert_eq!(info.channels, 1);
-        // The frame count lewton decodes from the fixture (engine-audio's
+        // The frame count the OGG decoder gives for the fixture (engine-audio's
         // decoder tests decode the same file).
         assert_eq!(info.frames, Some(JUMP_OGG_FRAMES));
     }

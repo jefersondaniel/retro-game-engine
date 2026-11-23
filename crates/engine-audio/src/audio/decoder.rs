@@ -4,15 +4,22 @@
 //! resident decoding off the game thread. A bounded shared queue owns queued,
 //! active, and completed jobs; the backend polls completed `DecodedPcm` payloads
 //! during `Audio::prepare`. Cancellation never waits for decoder work.
+//!
+//! The decoders themselves (`symphonia`'s) are opened in the child modules,
+//! which the streamed passes in `stream/codecs.rs` share: [`ogg_vorbis`] for
+//! OGG Vorbis, and [`planar`] for the conversion of decoded buffers to `i16`.
+
+pub(in crate::audio) mod ogg_vorbis;
+pub(in crate::audio) mod planar;
 
 use std::collections::VecDeque;
+#[cfg(test)]
 use std::io::Cursor;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::thread::{Builder as ThreadBuilder, JoinHandle};
 
 use engine_core::DecodedPcm;
-use lewton::inside_ogg::OggStreamReader;
 #[cfg(test)]
 use symphonia::core::audio::GenericAudioBufferRef;
 #[cfg(test)]
@@ -31,6 +38,7 @@ use symphonia::core::io::MediaSourceStream;
 use symphonia::core::meta::MetadataOptions;
 
 use crate::diagnostics::{catch_decoder_panic, join_worker_with_warning};
+use ogg_vorbis::OggVorbisReader;
 
 pub(super) const MAX_PENDING_DECODE_JOBS: usize = 8;
 pub(super) const MAX_PENDING_DECODE_BYTES: usize = 16 * 1024 * 1024;
@@ -331,14 +339,17 @@ fn run_worker(shared: Arc<(Mutex<DecodeQueueState>, Condvar)>, decoder: Arc<Deco
     }
 }
 
-fn decode_ogg(bytes: Vec<u8>, cancelled: &AtomicBool) -> anyhow::Result<DecodedPcm> {
+pub(in crate::audio) fn decode_ogg(
+    bytes: Vec<u8>,
+    cancelled: &AtomicBool,
+) -> anyhow::Result<DecodedPcm> {
     if cancelled.load(Ordering::Acquire) {
         anyhow::bail!("software audio decode was cancelled");
     }
-    let mut reader = OggStreamReader::new(Cursor::new(bytes))
-        .map_err(|error| anyhow::anyhow!("failed to decode OGG audio: {error}"))?;
-    let sample_rate = reader.ident_hdr.audio_sample_rate;
-    let channels = reader.ident_hdr.audio_channels as u16;
+    let mut reader = OggVorbisReader::open_owned(bytes)
+        .map_err(|error| anyhow::anyhow!("failed to decode OGG audio: {error:#}"))?;
+    let sample_rate = reader.sample_rate();
+    let channels = reader.channels();
     let mut samples = Vec::new();
     let sample_limit =
         (sample_rate as u64 * channels as u64 * 30).min(8 * 1024 * 1024 / 2) as usize;
@@ -347,26 +358,32 @@ fn decode_ogg(bytes: Vec<u8>, cancelled: &AtomicBool) -> anyhow::Result<DecodedP
             anyhow::bail!("software audio decode was cancelled");
         }
         let Some(packet) = reader
-            .read_dec_packet_itl()
-            .map_err(|error| anyhow::anyhow!("failed to read OGG audio packet: {error}"))?
+            .next_frames()
+            .map_err(|error| anyhow::anyhow!("failed to read OGG audio packet: {error:#}"))?
         else {
             break;
         };
-        append_resident_packet(&mut samples, &packet, sample_limit)?;
+        let frames = &packet.frames;
+        reserve_resident_samples(
+            &mut samples,
+            frames.frames() * usize::from(frames.channels()),
+            sample_limit,
+        )?;
+        frames.extend_interleaved(&mut samples, 0..frames.frames());
     }
     DecodedPcm::new(sample_rate, channels, samples)
 }
 
 // Reject before allocation so compressed OGG cannot escape the resident policy.
-fn append_resident_packet(
+fn reserve_resident_samples(
     samples: &mut Vec<i16>,
-    packet: &[i16],
+    additional: usize,
     limit: usize,
 ) -> anyhow::Result<()> {
-    if packet.len() > limit.saturating_sub(samples.len()) {
+    if additional > limit.saturating_sub(samples.len()) {
         anyhow::bail!("OGG exceeds resident sound budget of 30s or 8388608 bytes; built-in loading streams OGG whose last page reports a longer length");
     }
-    let required = samples.len() + packet.len();
+    let required = samples.len() + additional;
     if required > samples.capacity() {
         let capacity = samples
             .capacity()
@@ -375,7 +392,6 @@ fn append_resident_packet(
             .min(limit);
         samples.reserve_exact(capacity - samples.len());
     }
-    samples.extend_from_slice(packet);
     Ok(())
 }
 
@@ -703,7 +719,17 @@ mod tests {
 
 #[cfg(test)]
 mod resident_budget_regressions {
-    use super::append_resident_packet;
+    use super::reserve_resident_samples;
+
+    fn append_resident_packet(
+        samples: &mut Vec<i16>,
+        packet: &[i16],
+        limit: usize,
+    ) -> anyhow::Result<()> {
+        reserve_resident_samples(samples, packet.len(), limit)?;
+        samples.extend_from_slice(packet);
+        Ok(())
+    }
 
     #[test]
     fn ogg_packet_crossing_budget_is_rejected_before_growth() {
