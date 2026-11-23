@@ -31,21 +31,32 @@ toolchain="$(find "$ndk/toolchains/llvm/prebuilt" -mindepth 1 -maxdepth 1 -type 
 
 export ANDROID_NDK_HOME="$ndk"
 # Each triple gets the NDK's C and C++ compilers, archiver and linker by name,
-# unless the caller set its own. Without CXX_<triple> the `cc` crate looks for
-# `<triple prefix>-clang++`, which the NDK does not ship, so a dependency that
-# builds C++ would fail.
+# unless the caller set its own. Without a C++ compiler the `cc` crate looks
+# for `<triple prefix>-clang++`, which the NDK does not ship, so a dependency
+# that builds C++ would fail.
+# The NDK's C++ compiler is the default only when the caller chose none in any
+# of the places `cc` looks, in its order: CXX_<triple> with hyphens, with
+# underscores, TARGET_CXX, CXX. Setting CXX_<triple> ourselves when one of the
+# later ones is set would put the NDK's compiler ahead of the caller's.
+default_cxx() {
+  local underscores="CXX_$1" hyphens="CXX_$2" compiler="$3"
+  if [[ -z "${!underscores:-}" && -z "${TARGET_CXX:-}" && -z "${CXX:-}" ]] &&
+    ! printenv "$hyphens" >/dev/null; then
+    export "$underscores=$compiler"
+  fi
+}
 armv7_clang="$toolchain/armv7a-linux-androideabi${ANDROID_API}-clang"
 aarch64_clang="$toolchain/aarch64-linux-android${ANDROID_API}-clang"
 export CC_thumbv7neon_linux_androideabi="${CC_thumbv7neon_linux_androideabi:-$armv7_clang}"
-export CXX_thumbv7neon_linux_androideabi="${CXX_thumbv7neon_linux_androideabi:-$armv7_clang++}"
+default_cxx thumbv7neon_linux_androideabi thumbv7neon-linux-androideabi "$armv7_clang++"
 export AR_thumbv7neon_linux_androideabi="${AR_thumbv7neon_linux_androideabi:-$toolchain/llvm-ar}"
 export CARGO_TARGET_THUMBV7NEON_LINUX_ANDROIDEABI_LINKER="${CARGO_TARGET_THUMBV7NEON_LINUX_ANDROIDEABI_LINKER:-$armv7_clang}"
 export CC_armv7_linux_androideabi="${CC_armv7_linux_androideabi:-$armv7_clang}"
-export CXX_armv7_linux_androideabi="${CXX_armv7_linux_androideabi:-$armv7_clang++}"
+default_cxx armv7_linux_androideabi armv7-linux-androideabi "$armv7_clang++"
 export AR_armv7_linux_androideabi="${AR_armv7_linux_androideabi:-$toolchain/llvm-ar}"
 export CARGO_TARGET_ARMV7_LINUX_ANDROIDEABI_LINKER="${CARGO_TARGET_ARMV7_LINUX_ANDROIDEABI_LINKER:-$armv7_clang}"
 export CC_aarch64_linux_android="${CC_aarch64_linux_android:-$aarch64_clang}"
-export CXX_aarch64_linux_android="${CXX_aarch64_linux_android:-$aarch64_clang++}"
+default_cxx aarch64_linux_android aarch64-linux-android "$aarch64_clang++"
 export AR_aarch64_linux_android="${AR_aarch64_linux_android:-$toolchain/llvm-ar}"
 export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="${CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER:-$aarch64_clang}"
 
