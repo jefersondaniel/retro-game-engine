@@ -103,15 +103,19 @@ impl Audio {
         None
     }
 
-    /// Offers the deferred installs again, oldest first, until the backend
-    /// has no room for one. A sound stays `Loading` while it waits.
+    /// Offers every deferred install again, oldest first; those the backend
+    /// defers again keep waiting, in order. Each is offered once per
+    /// `prepare`, so one the backend can't take yet (a large payload) does
+    /// not hold back one it can. A sound stays `Loading` while it waits.
     pub(crate) fn retry_deferred_installs(&mut self) {
-        while let Some((sound, data)) = self.deferred_installs.pop_front() {
+        for _ in 0..self.deferred_installs.len() {
+            let Some((sound, data)) = self.deferred_installs.pop_front() else {
+                return;
+            };
             match self.backend.install_sound(sound.debug_id(), &data.payload) {
                 Ok(install) => {
                     if let Some(deferred) = self.place_install(sound, data, install) {
-                        self.deferred_installs.push_front(deferred);
-                        return;
+                        self.deferred_installs.push_back(deferred);
                     }
                 }
                 Err(error) => self.fail_sound(sound, error.to_string()),

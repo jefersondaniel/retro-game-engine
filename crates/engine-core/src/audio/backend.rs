@@ -16,7 +16,9 @@ pub enum BackendInstall {
     Pending,
     /// The backend has no room for this install now (a bounded decode
     /// queue is full). Nothing was kept; `Audio` offers the payload again on
-    /// a later `prepare`, after the backend's completed installs are polled.
+    /// each later `prepare`, after the backend's completed installs are
+    /// polled, offering every waiting sound in the order they came, so a
+    /// payload the backend can take is not held back by one it can't yet.
     Deferred,
 }
 
