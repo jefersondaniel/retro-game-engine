@@ -17,7 +17,7 @@
 //!   in a row fail the sound: that many (about a second) means the bytes are
 //!   not MP3 audio any more.
 
-use std::io::{ErrorKind, Read, Seek, SeekFrom};
+use std::io::ErrorKind;
 use std::sync::Arc;
 
 use symphonia::core::codecs::audio::{AudioDecoder, AudioDecoderOptions};
@@ -28,6 +28,7 @@ use symphonia::core::units::Timestamp;
 use symphonia::default::codecs::MpaDecoder;
 use symphonia::default::formats::MpaReader;
 
+use super::audio_bytes::AudioBytes;
 use super::planar::{PlacedFrames, PlanarFrames};
 
 /// An ID3v2 tag's header: "ID3", version, flags, synchsafe size.
@@ -59,7 +60,7 @@ impl Mp3Reader {
         label: &'static str,
     ) -> anyhow::Result<Self> {
         let start = leading_id3v2_length(&bytes);
-        Self::open(Box::new(AudioBytes::new(bytes, start)), label)
+        Self::open(Box::new(AudioBytes::shared(bytes, start)), label)
     }
 
     /// Opens a resident MP3's payload, decoded once from the start, without
@@ -68,7 +69,7 @@ impl Mp3Reader {
         bytes: Vec<u8>,
         label: &'static str,
     ) -> anyhow::Result<Self> {
-        Self::open(Box::new(AudioBytes::new(bytes, 0)), label)
+        Self::open(Box::new(AudioBytes::owned(bytes)), label)
     }
 
     /// Opens MPEG audio frames with `symphonia`'s reader and decoder
@@ -214,78 +215,4 @@ fn leading_id3v2_length(bytes: &[u8]) -> usize {
         length = (length + ID3V2_HEADER_LENGTH + size + footer).min(bytes.len());
     }
     length
-}
-
-/// A file's bytes from `start` on (after its leading tags), as a seekable
-/// source that does not say how long it is: streamed passes read the bytes
-/// the sound shares, and the resident decode the payload it owns, neither
-/// copied.
-///
-/// Hiding the length is deliberate. Given it and no Xing, Info or VBRI
-/// header, `symphonia`'s reader estimates the number of frames from the
-/// average size of the first 16 and trims every packet after the estimate,
-/// which cut the ending of any untagged file whose opening frames are larger
-/// than its average (20 of 36 frames of a VBR excerpt). Without it, the
-/// sound ends with its last whole frame, as FFmpeg decodes it, and a header
-/// that states the length still trims it. Accurate seeks only need the
-/// source to seek.
-struct AudioBytes<B> {
-    bytes: B,
-    start: usize,
-    /// Where the next read starts, from `start`.
-    position: u64,
-}
-
-impl<B: AsRef<[u8]>> AudioBytes<B> {
-    fn new(bytes: B, start: usize) -> Self {
-        Self {
-            bytes,
-            start,
-            position: 0,
-        }
-    }
-
-    fn audio(&self) -> &[u8] {
-        &self.bytes.as_ref()[self.start..]
-    }
-}
-
-impl<B: AsRef<[u8]>> Read for AudioBytes<B> {
-    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
-        let audio = self.audio();
-        let at = (self.position as usize).min(audio.len());
-        let count = buffer.len().min(audio.len() - at);
-        buffer[..count].copy_from_slice(&audio[at..at + count]);
-        self.position += count as u64;
-        Ok(count)
-    }
-}
-
-impl<B: AsRef<[u8]>> Seek for AudioBytes<B> {
-    fn seek(&mut self, to: SeekFrom) -> std::io::Result<u64> {
-        let length = self.audio().len() as i64;
-        let position = match to {
-            SeekFrom::Start(offset) => offset as i64,
-            SeekFrom::End(offset) => length + offset,
-            SeekFrom::Current(offset) => self.position as i64 + offset,
-        };
-        if position < 0 {
-            return Err(std::io::Error::new(
-                ErrorKind::InvalidInput,
-                "seek before the start of the audio",
-            ));
-        }
-        self.position = position as u64;
-        Ok(self.position)
-    }
-}
-
-impl<B: AsRef<[u8]> + Send + Sync> MediaSource for AudioBytes<B> {
-    fn is_seekable(&self) -> bool {
-        true
-    }
-
-    fn byte_len(&self) -> Option<u64> {
-        None
-    }
 }

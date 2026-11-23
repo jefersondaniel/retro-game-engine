@@ -10,6 +10,7 @@
 //! OGG Vorbis, [`mp3`] for MP3, and [`planar`] for the conversion of decoded
 //! buffers to `i16`.
 
+mod audio_bytes;
 #[cfg(test)]
 mod install_tests;
 pub(in crate::audio) mod mp3;
