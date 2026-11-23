@@ -129,6 +129,11 @@ OGG and MP3 itself; in a browser, the browser decodes them.
 - **Streamed MP3 trusts its length header.** A long MP3 whose Xing or Info
   header states fewer frames than it holds ends early. Rewrite the header
   with `ffmpeg -i in.mp3 -c copy out.mp3`, or re-encode it.
+- **A streamed sound with a loop region of a few frames is mostly
+  silence.** Each loop reaches the mixer as a separate piece of a few
+  frames, and only a few pieces arrive each time the mixer fills its buffer.
+  Keep such a sound short enough to be loaded whole, or play its samples
+  through a [PCM stream](/concepts/audio/#game-fed-pcm-streams).
 - **Some OGG loops read the file from the start on each loop.** That happens
   when the loop starts in a later stream of a file made of several joined
   streams, or anywhere in a file whose first stream has a damaged page, or

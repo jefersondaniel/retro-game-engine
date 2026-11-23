@@ -219,7 +219,7 @@ these come next.
 - Status: Open
 - Source: [ADR 0090](adr/0090-symphonia-decodes-mp3-and-ogg-vorbis.md)
 - Deferred because: `symphonia` 0.6 has no allocation limit, and its Vorbis setup reserves codebook tables from the counts a header declares (up to 64 MiB of code values, and entries × dimensions floats for a lookup table), so a crafted OGG can abort the process on a failed allocation; the fuzz test bounds what damaged copies of real files ask for, not what a crafted file can.
-- Revisit when: a game loads OGG files it does not ship (user content, downloads), or `symphonia` offers a limit. `symphonia` 0.6.1 does: it caps a vector codebook at 16 MiB and a scalar one at 512 KiB, and removes the `lookup1_values` assertion the fuzz test reaches; moving to it is a change of its own (its `symphonia-core` changed by 835 lines).
+- Revisit when: a game loads OGG files from players or the network, or with the move to `symphonia` 0.6.1, which caps codebook sizes (see `symphonia` 0.6.1).
 - Notes: The engine could read the setup header's codebook counts before opening the decoder and refuse a file whose tables exceed a budget; `stream/codecs/tests/fuzz.rs` is the place to pin it.
 
 ### Multichannel OGG Vorbis
@@ -237,6 +237,30 @@ these come next.
 - Deferred because: `symphonia-codec-vorbis` 0.6.0 and 0.6.1 undo a mapping's coupling steps first to last, where the Vorbis I specification (section 4.3.5) undoes them last to first, so a stereo mapping with two steps decodes wrongly, without an error. No encoder found writes that shape, and fixing a dependency in place is not done here.
 - Revisit when: the owner reports it upstream, or a `symphonia` release reverses the loop; then drop the note in ADR 0090 and the docs' known limits.
 - Notes: The report's evidence is in ADR 0090: the shape, the loop, and the files surveyed. A fixture with steps (0, 1) and (1, 0) would need an encoder that writes them; none was found.
+
+### `symphonia` 0.6.1
+
+- Status: Open
+- Source: [ADR 0090](adr/0090-symphonia-decodes-mp3-and-ogg-vorbis.md)
+- Deferred because: the pull request that brought in `symphonia` 0.6.0 stays on it; 0.6.1 (August 2026) is a follow-up pull request of its own, since its `symphonia-core` changed by 835 lines and every decoder test and device measurement would be rerun on it.
+- Revisit when: the pull request of ADR 0090 is merged.
+- Notes: 0.6.1 caps a vector codebook at 16 MiB and a scalar one at 512 KiB, and removes the `lookup1_values` assertion the fuzz test reaches (Bounded Decoder Allocations); it fixes neither the coupling order nor multichannel decoding (ADR 0090). This is the one place that tracks the move.
+
+### Fixed-Point Mixing At Arbitrary Rate Ratios
+
+- Status: Open
+- Source: PR #99 (the mixer in integer runs)
+- Deferred because: a fixed-point path for voices whose source rate is not a whole ratio of the mix rate would mix them about twice as fast again, at the price of some samples differing by one unit; the merged mixer keeps every sample as its reference gives it, and its differential tests depend on that.
+- Revisit when: whole-frame profiling on a Cortex-A7 shows more than 2 to 3 ms a frame in arbitrary-ratio mixing.
+- Notes: The differential tests would need a stated tolerance of one unit for such voices.
+
+### Streamed Sounds With Very Short Loop Regions
+
+- Status: Open
+- Source: PR #101 (the start of streamed sounds)
+- Deferred because: the stream worker sends one chunk per decode pass, and a mix drains a few messages, so a streamed sound whose loop region is a few frames long reaches the mixer a few frames per fill and is mostly silence. No real file with such a loop is known.
+- Revisit when: a game streams a sound with a loop region of a few frames.
+- Notes: Packing consecutive short passes into one chunk would fix it; that changes the worker's chunking. Until then, such a sound should be short enough to be resident, or be pushed as PCM.
 
 ### `nanomp3` For MP3
 
