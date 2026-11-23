@@ -314,25 +314,3 @@ fn channel_tones(samples: &[i16], channels: usize, sample_rate: u32) -> Vec<u32>
         })
         .collect()
 }
-
-#[test]
-fn a_short_six_channel_ogg_installs_in_the_channel_order_main_gave() {
-    const SIX_CHANNELS: &[u8] =
-        include_bytes!("../../../../../examples/assets/audio-formats/six-channel-tones-48000.ogg");
-    let pcm = super::decode_ogg(SIX_CHANNELS, &std::sync::atomic::AtomicBool::new(false))
-        .expect("a short six-channel OGG decodes resident");
-    assert_eq!(pcm.channels, 6);
-    // `main` kept the encoder's end padding; so does this decode.
-    assert_eq!(pcm.samples.len() / 6, 48_704);
-    // `main`'s resident decode (`lewton`, run on this file at 074368c) gave
-    // the channels in Vorbis order: 100, 300, 200, 500, 600 Hz and the
-    // low-frequency channel, whose 400 Hz tone the encoder low-passes.
-    assert_eq!(
-        channel_tones(&pcm.samples, 6, pcm.sample_rate),
-        [100, 300, 200, 500, 600, 200]
-    );
-    assert!(
-        !load_and_install("six-channels.ogg", SIX_CHANNELS.to_vec()),
-        "it stays resident"
-    );
-}

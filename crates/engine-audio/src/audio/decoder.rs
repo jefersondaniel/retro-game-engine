@@ -19,7 +19,6 @@ pub(in crate::audio) mod mp3;
 pub(in crate::audio) mod mp3_reference_tests;
 #[cfg(test)]
 pub(in crate::audio) mod mp3_tests;
-mod multichannel_ogg;
 pub(in crate::audio) mod ogg_vorbis;
 pub(in crate::audio) mod planar;
 
@@ -448,14 +447,9 @@ pub(in crate::audio) fn decode_ogg(
     if cancelled.load(Ordering::Acquire) {
         anyhow::bail!("software audio decode was cancelled");
     }
-    let bytes = bytes.into();
-    let mut reader = OggVorbisReader::open(std::sync::Arc::clone(&bytes))
+    let mut reader = OggVorbisReader::open(bytes.into())
         .map_err(|error| anyhow::anyhow!("failed to decode OGG audio: {error:#}"))?;
     let (sample_rate, channels) = (reader.sample_rate(), reader.channels());
-    if channels > 2 {
-        drop(reader);
-        return multichannel_ogg::decode_ogg_with_lewton(&bytes, cancelled);
-    }
     let limit = resident_sample_limit(sample_rate, channels);
     let mut samples = Vec::new();
     loop {
