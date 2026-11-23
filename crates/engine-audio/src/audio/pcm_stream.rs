@@ -4,12 +4,18 @@
 //! Its one voice drains the ring at the stream's rate, resampled by linear
 //! interpolation like every voice, and plays silence while the ring is empty,
 //! keeping its place until more samples arrive. Nothing here allocates after
-//! the stream is created.
+//! the stream is created. The mix reads the ring's front slice in runs, like
+//! the resident mixer (see `mixer.rs`), and equals the reference in
+//! `pcm_stream/reference.rs`.
 
 use engine_core::{BackendSoundId, PcmStreamConfig, PlayParams};
 
-use super::mix_arithmetic::{interpolate, VoiceGains};
-use super::mixer::{remix_sample, MixFormat};
+use super::mix_arithmetic::{ChannelGains, Gain, VoiceGains};
+use super::mix_frames::{
+    dispatch, mix_aligned_frame, mix_boundary_frame, mix_interpolated_frame, AnyShape, FrameShape,
+    VoiceLoop,
+};
+use super::mixer::MixFormat;
 use super::pcm_ring::PcmRing;
 
 #[cfg(test)]
@@ -79,6 +85,11 @@ impl PcmStreamPlayback {
 
     /// Mixes what the ring holds into `output`; the rest stays silent. A
     /// stream voice never finishes on its own, so this never reports done.
+    ///
+    /// Frames whose source pair lies in the ring's contiguous front slice
+    /// are mixed in runs (`PcmStreamRun`); the frames that hold the last
+    /// pushed frame, that straddle the ring's wrap, or a partial frame at the
+    /// end of the buffer take the reference's per-frame steps.
     pub(super) fn mix_into(
         &mut self,
         output: &mut [i64],
@@ -86,49 +97,160 @@ impl PcmStreamPlayback {
         mix_format: MixFormat,
     ) -> bool {
         let output_channels = mix_format.channels as usize;
-        let source_channels = sound.channels as usize;
         let source_step = (sound.sample_rate as f64 / mix_format.sample_rate as f64)
             * self.params.pitch.max(0.0) as f64;
         if source_step == 0.0 || output_channels == 0 {
             return false;
         }
         let gains = VoiceGains::new(self.params, output_channels);
+        let shape = AnyShape {
+            source_channels: sound.channels as usize,
+            output_channels,
+        };
+        let whole_frames_length = output.len() - output.len() % output_channels;
+        let (whole_frames, partial_frame) = output.split_at_mut(whole_frames_length);
 
-        for frame in output.chunks_mut(output_channels) {
-            let available = sound.available_frames();
-            if available == 0 {
+        let mut mixed = 0;
+        while mixed < whole_frames.len() {
+            let run = PcmStreamRun {
+                position_frames: &mut self.position_frames,
+                ring: &mut sound.ring,
+                output: &mut whole_frames[mixed..],
+                source_step,
+            };
+            mixed +=
+                dispatch(run, shape.source_channels, output_channels, &gains) * output_channels;
+            if mixed == whole_frames.len() {
                 break;
             }
-            // Interpolate toward the next frame; hold the last one until the
-            // game pushes more.
-            let current = sound.read_frame(0);
-            let next = sound.read_frame(if available > 1 { 1 } else { 0 });
-            let fraction = self.position_frames as f32;
-            for (channel, sample_out) in frame.iter_mut().enumerate() {
-                let remix = |samples: &[i16; 2]| {
-                    remix_sample(
-                        &samples[..source_channels],
-                        0,
-                        source_channels,
-                        channel,
-                        output_channels,
-                    )
-                };
-                let sample = interpolate(remix(&current), remix(&next), fraction);
-                *sample_out = sample_out.saturating_add(gains.apply(channel, sample));
+            let frame = &mut whole_frames[mixed..mixed + output_channels];
+            if !self.mix_boundary_frame(frame, sound, source_step, &gains, shape) {
+                return false;
             }
-
-            self.position_frames += source_step;
-            // Equal to `floor() as usize` for every f64 (see the resident mixer).
-            let consumed = (self.position_frames as usize).min(available);
-            sound.ring.consume(consumed * source_channels);
-            self.position_frames -= consumed as f64;
-            if consumed == available {
-                // Ran dry mid-step: start the next push at its first frame.
-                self.position_frames = 0.0;
-            }
+            mixed += output_channels;
+        }
+        if !partial_frame.is_empty() {
+            self.mix_boundary_frame(partial_frame, sound, source_step, &gains, shape);
         }
         false
+    }
+
+    /// One output frame exactly as the reference mixed it; returns false when
+    /// the ring is empty and the rest of the buffer stays silent.
+    fn mix_boundary_frame(
+        &mut self,
+        frame: &mut [i64],
+        sound: &mut PcmStreamSound,
+        source_step: f64,
+        gains: &VoiceGains,
+        shape: AnyShape,
+    ) -> bool {
+        let available = sound.available_frames();
+        if available == 0 {
+            return false;
+        }
+        // Interpolate toward the next frame; hold the last one until the
+        // game pushes more.
+        let current = sound.read_frame(0);
+        let next = sound.read_frame(if available > 1 { 1 } else { 0 });
+        let channels = shape.source_channels;
+        let fraction = self.position_frames as f32;
+        mix_boundary_frame(
+            gains,
+            shape,
+            frame,
+            &current[..channels],
+            &next[..channels],
+            fraction,
+        );
+
+        self.position_frames += source_step;
+        // `as usize` equals `floor() as usize` for every f64 (see the
+        // resident mixer).
+        let consumed = (self.position_frames as usize).min(available);
+        sound.ring.consume(consumed * channels);
+        self.position_frames -= consumed as f64;
+        if consumed == available {
+            // Ran dry mid-step: start the next push at its first frame.
+            self.position_frames = 0.0;
+        }
+        true
+    }
+}
+
+/// The runs of a pushed-PCM voice in one buffer, over the ring's front slice;
+/// returns the number of output frames mixed.
+///
+/// The position stays in `0.0..1.0` between frames (each frame consumes the
+/// whole frames it passed), so a frame interpolates between the first two
+/// queued frames. The run keeps the reference's per-frame bookkeeping in
+/// local variables (`base` counts the frames consumed) and consumes the ring
+/// once at the end, which leaves it as the per-frame consumes did.
+struct PcmStreamRun<'a> {
+    position_frames: &'a mut f64,
+    ring: &'a mut PcmRing,
+    output: &'a mut [i64],
+    source_step: f64,
+}
+
+impl VoiceLoop for PcmStreamRun<'_> {
+    type Output = usize;
+
+    fn run<S: FrameShape, G: Gain>(self, shape: S, gains: &ChannelGains<G>) -> usize {
+        let source_channels = shape.source_channels();
+        let output_channels = shape.output_channels();
+        let front = self.ring.front();
+        let front_frames = front.len() / source_channels;
+        let available = self.ring.len() / source_channels;
+        let mut position = *self.position_frames;
+        let mut base = 0;
+        let mut mixed = 0;
+
+        if self.source_step == 1.0 && position == 0.0 {
+            // Equal rates at pitch 1 from the start of a frame: the reference
+            // mixed the first queued frame with fraction 0 (that frame
+            // itself), stepped to 1.0 and consumed exactly that frame, back
+            // at 0.0, for as long as frames were queued.
+            let frames = (self.output.len() / output_channels).min(front_frames);
+            for (frame, current) in self
+                .output
+                .chunks_exact_mut(output_channels)
+                .zip(front.chunks_exact(source_channels))
+                .take(frames)
+            {
+                mix_aligned_frame(shape, frame, current, gains);
+            }
+            if frames > 0 {
+                base = frames;
+                mixed = frames;
+                position = 0.0;
+            }
+        } else {
+            for frame in self.output.chunks_exact_mut(output_channels) {
+                // Both frames of the pair in the front slice (so at least two
+                // are queued, and the reference read frames 0 and 1).
+                if base + 1 >= front_frames {
+                    break;
+                }
+                let pair = &front[base * source_channels..(base + 2) * source_channels];
+                let (current, next) = pair.split_at(source_channels);
+                mix_interpolated_frame(shape, frame, current, next, position as f32, gains);
+                position += self.source_step;
+                let remaining = available - base;
+                let consumed = (position as usize).min(remaining);
+                base += consumed;
+                position -= consumed as f64;
+                if consumed == remaining {
+                    position = 0.0;
+                }
+                mixed += 1;
+            }
+        }
+        if base > 0 {
+            self.ring.consume(base * source_channels);
+        }
+        *self.position_frames = position;
+        mixed
     }
 }
 

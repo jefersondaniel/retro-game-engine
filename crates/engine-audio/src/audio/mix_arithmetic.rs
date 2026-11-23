@@ -244,15 +244,6 @@ impl VoiceGains {
             }),
         }
     }
-
-    /// The contribution of `sample` to output channel `channel`.
-    #[inline(always)]
-    pub(super) fn apply(&self, channel: usize, sample: i16) -> i64 {
-        match self {
-            Self::Exact(gains) => gains.channel(channel).apply(sample),
-            Self::Float(gains) => gains.channel(channel).apply(sample),
-        }
-    }
 }
 
 #[cfg(test)]

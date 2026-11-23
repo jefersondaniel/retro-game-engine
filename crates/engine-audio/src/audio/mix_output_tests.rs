@@ -150,3 +150,75 @@ fn pcm_streams_play_what_the_game_pushes() -> anyhow::Result<()> {
     assert!(backend.push_pcm(BackendSoundId::new(99), &[0]).is_err());
     Ok(())
 }
+
+/// Every inner loop (each fixed layout and the run-time one, exact and
+/// general gains, equal rates and resampled, resident and pushed voices)
+/// mixes without allocating once the voices play.
+#[test]
+fn every_mix_path_runs_without_allocating() -> anyhow::Result<()> {
+    use engine_core::PcmStreamConfig;
+
+    for channels in [1, 2, 6] {
+        let mut backend = SoftwareAudioBackend::new(AudioConfig {
+            sample_rate: 48_000,
+            channels,
+        })?;
+        let mut streams = Vec::new();
+        for (sound_id, (rate, source_channels)) in [
+            (48_000, 1),
+            (48_000, 2),
+            (22_050, 1),
+            (44_100, 2),
+            (48_000, 3),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let samples = (0..4_800 * source_channels as usize)
+                .map(|index| (index * 37 % 2_000) as i16 - 1_000)
+                .collect();
+            let BackendInstall::Ready(sound) = backend.install_sound(
+                sound_id as u64,
+                &SoundPayload::Pcm(DecodedPcm::new(rate, source_channels, samples)?),
+            )?
+            else {
+                panic!("PCM should install immediately");
+            };
+            for params in [
+                PlayParams::default().looped(),
+                PlayParams::default().looped().volume(0.5).pan(-0.25),
+                PlayParams::default().looped().volume(1e10).pitch(1.37),
+            ] {
+                backend.play(sound, &params)?;
+            }
+        }
+        for (stream_id, (rate, stream_channels)) in
+            [(48_000, 1), (22_050, 2)].into_iter().enumerate()
+        {
+            let config = PcmStreamConfig::new(rate, stream_channels).buffer_frames(4_096);
+            let BackendInstall::Ready(stream) =
+                backend.install_sound(100 + stream_id as u64, &SoundPayload::PcmStream(config))?
+            else {
+                panic!("PCM streams install immediately");
+            };
+            backend.play(stream, &PlayParams::default().volume(0.7))?;
+            streams.push((stream, stream_channels));
+        }
+        let pushed = vec![300_i16; 1_600];
+        let mut output = vec![0; 800 * channels as usize];
+        backend.fill(&mut output);
+        let allocations = count_allocations(|| {
+            for _ in 0..8 {
+                for (stream, stream_channels) in &streams {
+                    backend
+                        .push_pcm(*stream, &pushed[..800 * *stream_channels as usize])
+                        .expect("stream exists");
+                }
+                backend.fill(&mut output);
+            }
+        });
+        assert_eq!(allocations, 0, "{channels} output channels");
+        assert!(output.iter().any(|sample| *sample != 0));
+    }
+    Ok(())
+}

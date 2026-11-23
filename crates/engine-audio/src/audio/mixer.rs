@@ -8,6 +8,13 @@
 //! next one (the loop start at a loop's end), which keeps low-rate sounds from
 //! the harsh aliasing of nearest-neighbor picks; at equal rates and pitch 1 the
 //! output is the source, sample for sample.
+//!
+//! The mixer's output is a contract: every sample equals what the first,
+//! frame-by-frame mixer gave, which is kept in `mixer/reference.rs` and
+//! compared with this one by `mixer/differential_tests.rs`. Speed comes from
+//! mixing in runs between boundaries with a loop chosen per voice per buffer
+//! (`mix_frames.rs`) and from call-free arithmetic (`mix_arithmetic.rs`);
+//! `stream.rs` and `pcm_stream.rs` do the same over their rings.
 
 use engine_core::{BackendSoundId, DecodedPcm, LoopRegion, PlayParams};
 
@@ -17,7 +24,7 @@ use super::mix_frames::{
     VoiceLoop,
 };
 #[cfg(test)]
-use reference::mix_sample;
+use reference::{mix_sample, remix_sample};
 
 #[cfg(test)]
 mod differential_tests;
@@ -319,24 +326,6 @@ pub(super) fn stereo_gains(params: PlayParams) -> (f32, f32) {
     let left = if pan > 0.0 { 1.0 - pan } else { 1.0 };
     let right = if pan < 0.0 { 1.0 + pan } else { 1.0 };
     (params.volume * left, params.volume * right)
-}
-
-pub(super) fn remix_sample(
-    samples: &[i16],
-    source_frame: usize,
-    source_channels: usize,
-    output_channel: usize,
-    output_channels: usize,
-) -> i16 {
-    let frame_start = source_frame * source_channels;
-    if source_channels == 2 && output_channels == 1 {
-        let left = samples[frame_start];
-        let right = samples[frame_start + 1];
-        return ((left as i32 + right as i32) / 2) as i16;
-    }
-
-    let source_channel = output_channel.min(source_channels - 1);
-    samples[frame_start + source_channel]
 }
 
 pub(super) fn output_sample(sample: i64) -> i16 {

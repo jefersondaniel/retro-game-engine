@@ -8,6 +8,8 @@
 //! and ends. After every buffer the buses, the returned flags, the positions,
 //! the rings and the consumer states must be identical.
 
+use engine_core::PlayParams;
+
 use super::super::super::mix_test_support::{assert_same_bus, same_position, TestRandom};
 use super::super::worker::{MAX_STREAM_CHUNK_SAMPLES, STREAM_MESSAGE_CAPACITY};
 use super::super::{MixFormat, StreamConsumerState, StreamedPlayback};
@@ -146,5 +148,28 @@ fn production_matches_reference_for_random_streams() {
                 break;
             }
         }
+    }
+}
+
+#[test]
+fn streamed_runs_do_not_allocate() {
+    let format = MixFormat {
+        sample_rate: 48_000,
+        channels: 2,
+    };
+    for (sample_rate, channels, pitch) in [(48_000, 2, 1.0), (44_100, 2, 1.0), (22_050, 1, 1.37)] {
+        let (mut playback, transport) = synthetic(PlayParams::default().volume(0.5).pitch(pitch));
+        for _ in 0..4 {
+            transport.chunk(sample_rate, channels, vec![1_000; MAX_STREAM_CHUNK_SAMPLES]);
+        }
+        let mut output = vec![0_i64; 1_600];
+        let allocations = crate::allocation_counter::count_allocations(|| {
+            for _ in 0..4 {
+                playback.mix_into(&mut output, format);
+            }
+        });
+        assert_eq!(allocations, 0);
+        assert!(output.iter().any(|sample| *sample != 0));
+        while transport.recycled.try_recv().is_ok() {}
     }
 }

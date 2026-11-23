@@ -6,7 +6,8 @@
 //! passes in [`codecs`]; codec work never runs from `mix_into` or the cpal
 //! callback. Loop regions are applied by the worker: it ends each pass at the
 //! loop end and starts the next at the loop start, so the ring holds the PCM in
-//! playback order.
+//! playback order. The mix reads the ring's front slice in runs, like the
+//! resident mixer (see `mixer.rs`), and equals the reference in `stream/reference.rs`.
 
 mod codecs;
 pub(super) mod worker;
@@ -22,8 +23,12 @@ use std::sync::Arc;
 
 use engine_core::{BackendSoundId, PlayParams};
 
-use super::mix_arithmetic::{interpolate, VoiceGains};
-use super::mixer::{remix_sample, MixFormat};
+use super::mix_arithmetic::{ChannelGains, Gain, VoiceGains};
+use super::mix_frames::{
+    dispatch, mix_aligned_frame, mix_boundary_frame, mix_interpolated_frame, AnyShape, FrameShape,
+    VoiceLoop,
+};
+use super::mixer::MixFormat;
 use super::pcm_ring::PcmRing;
 use crate::diagnostics::StreamDiagnosticsRecorder;
 pub(super) use worker::StreamCodec;
@@ -194,71 +199,116 @@ impl StreamedPlayback {
             return false;
         }
         let gains = VoiceGains::new(self.params, output_channels);
+        let shape = AnyShape {
+            source_channels: source_channels as usize,
+            output_channels,
+        };
+        let whole_frames_length = output.len() - output.len() % output_channels;
+        let (whole_frames, partial_frame) = output.split_at_mut(whole_frames_length);
 
-        for frame in output.chunks_mut(output_channels) {
-            if self.available_frames() == 0 {
-                self.drain_available_messages(&mut message_budget);
-                if self.has_failed() {
-                    return true;
-                }
-                if self.available_frames() == 0 {
-                    break;
-                }
-            }
-
-            // Equal to `floor() as usize` for every f64 (see the resident mixer).
-            let source_frame = self.position_frames as usize;
-            if source_frame >= self.available_frames() {
+        // Frames whose source pair lies in the ring's contiguous front slice
+        // are mixed in runs (`StreamedRun`); the frames that find the ring
+        // empty (and drain more messages), hold the last decoded frame,
+        // straddle the ring's wrap, or end the buffer inside a frame take the
+        // reference's per-frame steps.
+        let mut mixed = 0;
+        while mixed < whole_frames.len() {
+            let run = StreamedRun {
+                position_frames: &mut self.position_frames,
+                ring: &mut self.source_samples,
+                output: &mut whole_frames[mixed..],
+                source_step,
+            };
+            mixed +=
+                dispatch(run, shape.source_channels, output_channels, &gains) * output_channels;
+            if mixed == whole_frames.len() {
                 break;
             }
-            // Interpolate toward the next decoded frame; hold the last one
-            // until more arrives (or at the end of the stream).
-            let next_frame = if source_frame + 1 < self.available_frames() {
-                source_frame + 1
-            } else {
-                source_frame
-            };
-            let fraction = (self.position_frames - source_frame as f64) as f32;
-            let read_frame = |frame: usize| {
-                let mut samples = [0_i16; 2];
-                for (source_channel, sample) in samples
-                    .iter_mut()
-                    .enumerate()
-                    .take(source_channels as usize)
-                {
-                    *sample = self
-                        .source_samples
-                        .get(frame * source_channels as usize + source_channel);
-                }
-                samples
-            };
-            let (current, next) = (read_frame(source_frame), read_frame(next_frame));
-            for (channel, sample_out) in frame.iter_mut().enumerate() {
-                let remix = |samples: &[i16; 2]| {
-                    remix_sample(
-                        &samples[..source_channels as usize],
-                        0,
-                        source_channels as usize,
-                        channel,
-                        output_channels,
-                    )
-                };
-                let sample = interpolate(remix(&current), remix(&next), fraction);
-                *sample_out = sample_out.saturating_add(gains.apply(channel, sample));
+            let frame = &mut whole_frames[mixed..mixed + output_channels];
+            match self.mix_boundary_frame(frame, source_step, &gains, shape, &mut message_budget) {
+                BoundaryFrame::Mixed => mixed += output_channels,
+                BoundaryFrame::Stopped => return self.is_complete(),
+                BoundaryFrame::Failed => return true,
             }
+        }
+        if !partial_frame.is_empty()
+            && matches!(
+                self.mix_boundary_frame(
+                    partial_frame,
+                    source_step,
+                    &gains,
+                    shape,
+                    &mut message_budget
+                ),
+                BoundaryFrame::Failed
+            )
+        {
+            return true;
+        }
+        self.is_complete()
+    }
 
-            self.position_frames += source_step;
-            let consumed_frames = self.position_frames as usize;
-            if consumed_frames > 0 {
-                let consumed_samples = consumed_frames
-                    .saturating_mul(source_channels as usize)
-                    .min(self.source_samples.len());
-                self.source_samples.consume(consumed_samples);
-                self.position_frames -= consumed_frames as f64;
+    /// One output frame exactly as the reference mixed it.
+    fn mix_boundary_frame(
+        &mut self,
+        frame: &mut [i64],
+        source_step: f64,
+        gains: &VoiceGains,
+        shape: AnyShape,
+        message_budget: &mut usize,
+    ) -> BoundaryFrame {
+        if self.available_frames() == 0 {
+            self.drain_available_messages(message_budget);
+            if self.has_failed() {
+                return BoundaryFrame::Failed;
+            }
+            if self.available_frames() == 0 {
+                return BoundaryFrame::Stopped;
             }
         }
 
-        self.is_complete()
+        // `as usize` equals `floor() as usize` for every f64 (see the
+        // resident mixer).
+        let source_frame = self.position_frames as usize;
+        if source_frame >= self.available_frames() {
+            return BoundaryFrame::Stopped;
+        }
+        // Interpolate toward the next decoded frame; hold the last one
+        // until more arrives (or at the end of the stream).
+        let next_frame = if source_frame + 1 < self.available_frames() {
+            source_frame + 1
+        } else {
+            source_frame
+        };
+        let fraction = (self.position_frames - source_frame as f64) as f32;
+        let channels = shape.source_channels;
+        let read_frame = |frame: usize| {
+            let mut samples = [0_i16; 2];
+            for (source_channel, sample) in samples.iter_mut().enumerate().take(channels) {
+                *sample = self.source_samples.get(frame * channels + source_channel);
+            }
+            samples
+        };
+        let (current, next) = (read_frame(source_frame), read_frame(next_frame));
+        mix_boundary_frame(
+            gains,
+            shape,
+            frame,
+            &current[..channels],
+            &next[..channels],
+            fraction,
+        );
+
+        self.position_frames += source_step;
+        let consumed_frames = self.position_frames as usize;
+        if consumed_frames > 0 {
+            let consumed_samples = consumed_frames
+                .saturating_mul(channels)
+                .min(self.source_samples.len());
+            self.source_samples.consume(consumed_samples);
+            self.position_frames -= consumed_frames as f64;
+        }
+        BoundaryFrame::Mixed
     }
 
     pub(super) fn begin_retire(mut self) -> Option<(usize, RetiredStreamWorker)> {
@@ -396,6 +446,99 @@ impl StreamedPlayback {
     #[cfg(test)]
     fn worker_counts_handle(&self) -> worker::WorkerCountsHandle {
         self.worker.worker_counts_handle()
+    }
+}
+
+/// What a per-frame step at a boundary did.
+enum BoundaryFrame {
+    Mixed,
+    /// The ring has nothing for this frame: the rest of the buffer stays
+    /// silent.
+    Stopped,
+    /// The stream failed while draining messages.
+    Failed,
+}
+
+/// The runs of a streamed voice in one buffer, over the ring's front slice;
+/// returns the number of output frames mixed.
+///
+/// Within a run the ring is not empty, so the reference drained no messages;
+/// the frame and the next one are both queued, so it interpolated between
+/// them. The run keeps the reference's per-frame bookkeeping in local
+/// variables (`base` counts the frames consumed, clamped to what is queued as
+/// the reference's consume clamped) and consumes the ring once at the end,
+/// which leaves it as the per-frame consumes did.
+struct StreamedRun<'a> {
+    position_frames: &'a mut f64,
+    ring: &'a mut PcmRing,
+    output: &'a mut [i64],
+    source_step: f64,
+}
+
+impl VoiceLoop for StreamedRun<'_> {
+    type Output = usize;
+
+    fn run<S: FrameShape, G: Gain>(self, shape: S, gains: &ChannelGains<G>) -> usize {
+        let source_channels = shape.source_channels();
+        let output_channels = shape.output_channels();
+        let front = self.ring.front();
+        let front_frames = front.len() / source_channels;
+        let available = self.ring.len() / source_channels;
+        let mut position = *self.position_frames;
+        let mut base = 0;
+        let mut mixed = 0;
+
+        if self.source_step == 1.0 && position == 0.0 {
+            // Equal rates at pitch 1 from the start of a frame: the reference
+            // mixed queued frame 0 with fraction 0 (that frame itself),
+            // stepped to 1.0 and consumed exactly that frame, back at 0.0,
+            // for as long as frames were queued.
+            let frames = (self.output.len() / output_channels).min(front_frames);
+            for (frame, current) in self
+                .output
+                .chunks_exact_mut(output_channels)
+                .zip(front.chunks_exact(source_channels))
+                .take(frames)
+            {
+                mix_aligned_frame(shape, frame, current, gains);
+            }
+            if frames > 0 {
+                base = frames;
+                mixed = frames;
+                position = 0.0;
+            }
+        } else {
+            for frame in self.output.chunks_exact_mut(output_channels) {
+                // The source frame and the next one in the front slice: then
+                // both are queued, and the reference interpolated between
+                // them. A position too large for `usize` saturates and stops
+                // the run, as the reference stopped.
+                let source_frame = position as usize;
+                let front_remaining = front_frames.saturating_sub(base);
+                if source_frame >= front_remaining.saturating_sub(1) {
+                    break;
+                }
+                let first = (base + source_frame) * source_channels;
+                let pair = &front[first..first + 2 * source_channels];
+                let (current, next) = pair.split_at(source_channels);
+                let fraction = (position - source_frame as f64) as f32;
+                mix_interpolated_frame(shape, frame, current, next, fraction, gains);
+                position += self.source_step;
+                let consumed = position as usize;
+                if consumed > 0 {
+                    // The reference consumed `consumed` frames, or every
+                    // queued one when fewer were left.
+                    base += consumed.min(available - base);
+                    position -= consumed as f64;
+                }
+                mixed += 1;
+            }
+        }
+        if base > 0 {
+            self.ring.consume(base * source_channels);
+        }
+        *self.position_frames = position;
+        mixed
     }
 }
 
