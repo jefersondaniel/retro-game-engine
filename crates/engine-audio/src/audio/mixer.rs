@@ -286,11 +286,13 @@ impl VoiceLoop for ResidentRun<'_> {
         // Any other step: a frame whose position is below `limit - 1` has
         // its source frame and the next one below `limit`, so the reference's
         // boundary tests all pass and its next frame is the following one.
-        // NaN positions fail the comparison and go to the boundary path.
+        // NaN positions fail the comparison and go to the boundary path: one
+        // compare, where `is_nan() || >=` costs a second one per frame.
         let interior_end = (limit - 1) as f64;
         let mut position = position;
         let mut mixed = 0;
         for frame in output.chunks_exact_mut(output_channels) {
+            #[allow(clippy::neg_cmp_op_on_partial_ord)]
             if !(position < interior_end) {
                 break;
             }

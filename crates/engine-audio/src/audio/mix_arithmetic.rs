@@ -36,10 +36,9 @@ use super::mixer::stereo_gains;
 /// just under a half: with exactly a half, `0.49999997 + 0.5` rounds up to
 /// `1.0` and would truncate to 1 instead of 0. With it, a value whose fraction
 /// is below a half stays below the next integer once the offset is added,
-/// and a value whose fraction is a half or more reaches the next integer
-/// because the sum rounds to the nearest `f32` (the one case on the edge,
-/// `n + 0.5 + 0.49999997`, is a tie that rounds to the even neighbour,
-/// which is the integer).
+/// and a value whose fraction is a half or more comes within `2^-25` of the
+/// next integer, and the sum rounds to it (for 0.5 the sum is a tie between
+/// `1 - 2^-24` and 1, which rounds to the even one, 1).
 const ROUNDING_OFFSET: f32 = 0.5 - 0.25 * f32::EPSILON;
 
 /// Blends `from` toward `to` by `fraction`, exactly as the reference

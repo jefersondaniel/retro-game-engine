@@ -15,6 +15,8 @@ use engine_core::PlayParams;
 use super::{MixFormat, Playback, ResidentSound};
 
 impl Playback {
+    // Kept as it was, nested `if` included.
+    #[allow(clippy::collapsible_if)]
     pub(in crate::audio) fn mix_into_reference(
         &mut self,
         output: &mut [i64],
