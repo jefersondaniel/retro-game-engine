@@ -47,6 +47,12 @@ impl PcmRing {
         self.len -= count;
     }
 
+    /// The read index and the queued length, for tests that compare rings.
+    #[cfg(test)]
+    pub(super) fn cursor(&self) -> (usize, usize) {
+        (self.read, self.len)
+    }
+
     pub(super) fn get(&self, logical_index: usize) -> i16 {
         debug_assert!(logical_index < self.len);
         self.samples[(self.read + logical_index) % self.samples.len()]

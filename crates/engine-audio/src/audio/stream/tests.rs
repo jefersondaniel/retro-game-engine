@@ -7,6 +7,7 @@
 mod backend;
 mod consumer;
 mod corruption;
+mod differential;
 mod retirement;
 mod worker;
 

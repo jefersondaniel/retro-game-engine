@@ -11,6 +11,11 @@ use engine_core::{BackendSoundId, PcmStreamConfig, PlayParams};
 use super::mixer::{lerp_sample, mix_sample, remix_sample, stereo_gains, MixFormat};
 use super::pcm_ring::PcmRing;
 
+#[cfg(test)]
+mod differential_tests;
+#[cfg(test)]
+mod reference;
+
 pub(super) struct PcmStreamSound {
     sample_rate: u32,
     channels: u16,

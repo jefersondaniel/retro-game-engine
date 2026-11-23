@@ -14,6 +14,8 @@ use engine_core::{
 };
 
 mod decoder;
+#[cfg(test)]
+mod mix_test_support;
 mod mixer;
 mod pcm_ring;
 mod pcm_stream;

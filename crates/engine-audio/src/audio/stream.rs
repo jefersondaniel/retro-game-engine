@@ -14,6 +14,8 @@ pub(super) mod worker;
 pub(super) use worker::StreamWorkerReaper;
 
 #[cfg(test)]
+mod reference;
+#[cfg(test)]
 mod tests;
 
 use std::sync::Arc;

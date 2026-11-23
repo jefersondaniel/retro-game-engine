@@ -11,6 +11,11 @@
 
 use engine_core::{BackendSoundId, DecodedPcm, LoopRegion, PlayParams};
 
+#[cfg(test)]
+mod differential_tests;
+#[cfg(test)]
+pub(super) mod reference;
+
 #[derive(Debug, Clone, Copy)]
 pub(super) struct MixFormat {
     pub(super) sample_rate: u32,
