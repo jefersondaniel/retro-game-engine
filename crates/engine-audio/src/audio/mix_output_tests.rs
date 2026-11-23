@@ -170,6 +170,13 @@ fn every_mix_path_runs_without_allocating() -> anyhow::Result<()> {
             (22_050, 1),
             (44_100, 2),
             (48_000, 3),
+            // Steps of 1/2, 1/4 and 1/8: the upsampling block.
+            (24_000, 1),
+            (12_000, 2),
+            (6_000, 1),
+            // More channels than a block takes: the one-pass loops.
+            (24_000, 9),
+            (22_050, 9),
         ]
         .into_iter()
         .enumerate()
@@ -187,6 +194,8 @@ fn every_mix_path_runs_without_allocating() -> anyhow::Result<()> {
             for params in [
                 PlayParams::default().looped(),
                 PlayParams::default().looped().volume(0.5).pan(-0.25),
+                // Outside the near-unity range: `VoiceGains::Exact`.
+                PlayParams::default().looped().volume(3.0).pan(0.5),
                 PlayParams::default().looped().volume(1e10).pitch(1.37),
             ] {
                 backend.play(sound, &params)?;

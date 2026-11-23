@@ -72,7 +72,9 @@ impl Voices {
 }
 
 fn random_sound(random: &mut TestRandom) -> ResidentSound {
-    let channels = random.pick(&[1, 1, 2, 2, 3]);
+    // Nine channels is more than a block takes (`MAX_BLOCK_CHANNELS`): the
+    // one-pass loops, which x86-64 and NEON builds use only there.
+    let channels = random.pick(&[1, 1, 2, 2, 3, 9]);
     let frames = match random.below(6) {
         0 => random.pick(&[0, 1, 2, 3]),
         1 => 4 + random.below(8),
@@ -230,7 +232,7 @@ fn power_of_two_steps_match_the_reference() {
     ];
     for case in 0..1_500 {
         let (source_rate, mix_rate, pitch) = random.pick(rates);
-        let source_channels = random.pick(&[1, 1, 2, 2, 3]);
+        let source_channels = random.pick(&[1, 1, 2, 2, 3, 9]);
         let frames = match random.below(4) {
             0 => 1 + random.below(4),
             1 => 4 + random.below(40),

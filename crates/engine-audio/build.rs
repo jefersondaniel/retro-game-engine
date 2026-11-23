@@ -9,14 +9,18 @@
 //! the `thumbv7neon` targets, or `+neon` in `-C target-feature`. A build
 //! that enables NEON another way (`-C target-cpu`) gets the 64-bit form:
 //! slower there, not different.
+//!
+//! The `thumbv7neon` target is the supported route (rustc calls `neon` an
+//! unstable feature in `-C target-feature`), but the flag is kept: builds
+//! for `armv7-linux-androideabi` with `+neon` are one of the variants the
+//! mixer is measured in, and without it they would run a mix of forms no
+//! other build uses. The parsing is in `build/neon_flags.rs`, tested from
+//! `src/build_script_tests.rs`.
 
 use std::env;
 
 /// The `cfg` the mixer reads.
 const NEON_CFG: &str = "mix_on_arm_neon";
-
-/// What separates the flags in `CARGO_ENCODED_RUSTFLAGS`.
-const FLAG_SEPARATOR: char = '\u{1f}';
 
 fn main() {
     println!("cargo::rustc-check-cfg=cfg({NEON_CFG})");
@@ -29,30 +33,4 @@ fn main() {
     }
 }
 
-/// Whether the target has NEON, or the last `neon` in `-C target-feature`
-/// turns it on.
-fn neon_enabled(target: &str, flags: &str) -> bool {
-    let mut enabled = target.starts_with("thumbv7neon");
-    let mut flags = flags.split(FLAG_SEPARATOR);
-    while let Some(flag) = flags.next() {
-        let features = match flag {
-            "-C" | "--codegen" => flags
-                .next()
-                .and_then(|value| value.strip_prefix("target-feature=")),
-            _ => flag
-                .strip_prefix("-Ctarget-feature=")
-                .or_else(|| flag.strip_prefix("--codegen=target-feature=")),
-        };
-        for feature in features
-            .into_iter()
-            .flat_map(|features| features.split(','))
-        {
-            match feature {
-                "+neon" => enabled = true,
-                "-neon" => enabled = false,
-                _ => {}
-            }
-        }
-    }
-    enabled
-}
+include!("build/neon_flags.rs");
