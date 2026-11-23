@@ -34,6 +34,66 @@ use symphonia::default::formats::MpaReader;
 use super::audio_bytes::AudioBytes;
 use super::planar::{PlacedFrames, PlanarFrames};
 
+/// Frames of a granule's history: the frame before the one a loop starts in
+/// carries the overlap of its transform into it, and the one before that the
+/// overlap into its own output, which the synthesis filter's 512-sample
+/// history reads (one granule is 576 samples).
+const HISTORY_FRAMES: u64 = 2;
+/// The most bytes `main_data_begin` can reach back: 9 bits in MPEG-1, 8 in
+/// MPEG-2 and 2.5 (ISO/IEC 11172-3 2.4.1.7, 13818-3 2.4.1.7).
+const MPEG1_MAX_RESERVOIR_BYTES: u64 = 511;
+const MPEG2_MAX_RESERVOIR_BYTES: u64 = 255;
+/// The lowest bitrates of each version, in kbit/s, which make the smallest
+/// frames and so the longest reach in frames.
+const MPEG1_LOWEST_BITRATE: u64 = 32;
+const MPEG2_LOWEST_BITRATE: u64 = 8;
+/// Frame header with its optional checksum.
+const FRAME_HEADER_BYTES: u64 = 4 + 2;
+/// Past this preroll a seek saves little; such a stream (low bitrates at a
+/// high rate) decodes loops from the start.
+const MAX_SEEK_PREROLL_FRAMES: u64 = 32;
+
+/// Samples per channel of one Layer III frame at `sample_rate`.
+fn samples_per_frame(sample_rate: u32) -> u64 {
+    if sample_rate >= 32_000 {
+        1_152
+    } else {
+        576
+    }
+}
+
+/// How many frames before the one a loop starts in a seek lands, so that
+/// the loop's first frame decodes as in continuous play: the
+/// [`HISTORY_FRAMES`] whose output it overlaps, plus every frame whose main
+/// data the first of those may borrow through the bit reservoir, counted
+/// for the smallest frames the format allows (a VBR stream can use them
+/// anywhere). 10 for 44.1 kHz stereo, 7 for 8 kHz mono. `None` past
+/// [`MAX_SEEK_PREROLL_FRAMES`]: decode from the start.
+fn seek_preroll_frames(sample_rate: u32, channels: u16) -> Option<u64> {
+    let mpeg1 = sample_rate >= 32_000;
+    let mono = channels == 1;
+    let (reservoir, bitrate, bytes_per_kbit, side_info) = if mpeg1 {
+        (
+            MPEG1_MAX_RESERVOIR_BYTES,
+            MPEG1_LOWEST_BITRATE,
+            144_000,
+            if mono { 17 } else { 32 },
+        )
+    } else {
+        (
+            MPEG2_MAX_RESERVOIR_BYTES,
+            MPEG2_LOWEST_BITRATE,
+            72_000,
+            if mono { 9 } else { 17 },
+        )
+    };
+    // Frame bytes: 144 (MPEG-1) or 72 × bitrate / rate, without padding.
+    let frame = bytes_per_kbit * bitrate / u64::from(sample_rate);
+    let main_data = frame.checked_sub(FRAME_HEADER_BYTES + side_info)?.max(1);
+    let preroll = HISTORY_FRAMES + reservoir.div_ceil(main_data);
+    (preroll <= MAX_SEEK_PREROLL_FRAMES).then_some(preroll)
+}
+
 /// An ID3v2 tag's header: "ID3", version, flags, synchsafe size.
 const ID3V2_HEADER_LENGTH: usize = 10;
 /// The flag of an ID3v2 tag followed by a 10-byte footer.
@@ -127,14 +187,23 @@ impl Mp3Reader {
         self.skipped_packets
     }
 
-    /// Positions the reader on the packet holding `start`, or a few before
-    /// it; the caller drops the frames ahead of `start`.
+    /// Positions the reader early enough before `start` that the frames
+    /// from `start` on decode as continuous decoding gives them; the caller
+    /// drops the frames ahead of `start`. See [`seek_preroll_frames`].
     pub(in crate::audio) fn seek_before(&mut self, start: u64) -> anyhow::Result<()> {
-        if start == 0 {
+        let Some(preroll) = seek_preroll_frames(self.sample_rate, self.channels) else {
+            return Ok(());
+        };
+        let samples_per_frame = samples_per_frame(self.sample_rate);
+        let Some(target) = start.checked_sub(preroll * samples_per_frame) else {
+            // Too near the start for a seek to save anything.
+            return Ok(());
+        };
+        if target == 0 {
             return Ok(());
         }
         let label = self.label;
-        let ts = Timestamp::try_from(start)
+        let ts = Timestamp::try_from(target)
             .map_err(|_| anyhow::anyhow!("{label} loop start is out of range"))?;
         self.format
             .seek(
@@ -218,4 +287,18 @@ fn leading_id3v2_length(bytes: &[u8]) -> usize {
         length = (length + ID3V2_HEADER_LENGTH + size + footer).min(bytes.len());
     }
     length
+}
+
+#[cfg(test)]
+mod tests {
+    use super::seek_preroll_frames;
+
+    #[test]
+    fn a_seek_lands_far_enough_back_for_the_reservoir_and_the_history() {
+        assert_eq!(seek_preroll_frames(44_100, 2), Some(10));
+        assert_eq!(seek_preroll_frames(8_000, 1), Some(7));
+        // 8 kbit/s stereo at 24 kHz: frames of 24 bytes; loops decode from
+        // the start.
+        assert_eq!(seek_preroll_frames(24_000, 2), None);
+    }
 }
