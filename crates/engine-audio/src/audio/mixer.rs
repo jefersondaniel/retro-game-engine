@@ -19,6 +19,7 @@
 use engine_core::{BackendSoundId, DecodedPcm, LoopRegion, PlayParams};
 
 use super::mix_arithmetic::{ChannelGains, Gain, VoiceGains};
+use super::mix_blocks::{mix_upsampled, PowerOfTwoStep, MAX_BLOCK_CHANNELS};
 use super::mix_frames::{
     dispatch, mix_boundary_frame, mix_interpolated_frame, AnyShape, FrameShape, VoiceLoop,
 };
@@ -277,12 +278,43 @@ impl VoiceLoop for ResidentRun<'_> {
             return frames;
         }
 
+        // Power-of-two upsampling (`mix_blocks.rs`) from a position on its
+        // grid, `first + phase * step`: every position the reference reaches
+        // in the run is a multiple of the step below 2^32, so each of its
+        // additions is exact, and `n` of them give `position + n * step`.
+        // The run ends where the interpolated loop below would, at the first
+        // position that is not below `limit - 1`.
+        let interior_end = (limit - 1) as f64;
+        if let Some(step) = PowerOfTwoStep::new(source_step) {
+            let steps = step.frames_per_source_frame();
+            let phase_position = (position - first as f64) * steps as f64;
+            let phase = phase_position as usize;
+            if position < interior_end
+                && phase as f64 == phase_position
+                && shape.block_channels() <= MAX_BLOCK_CHANNELS
+            {
+                let frames = ((limit - 1 - first).saturating_mul(steps) - phase)
+                    .min(output.len() / output_channels);
+                mix_upsampled(
+                    shape,
+                    gains,
+                    step,
+                    &sound.samples,
+                    first,
+                    phase,
+                    frames,
+                    &mut output[..frames * output_channels],
+                );
+                playback.position_frames = position + frames as f64 * source_step;
+                return frames;
+            }
+        }
+
         // Any other step: a frame whose position is below `limit - 1` has
         // its source frame and the next one below `limit`, so the reference's
         // boundary tests all pass and its next frame is the following one.
         // NaN positions fail the comparison and go to the boundary path: one
         // compare, where `is_nan() || >=` costs a second one per frame.
-        let interior_end = (limit - 1) as f64;
         let mut position = position;
         let mut mixed = 0;
         for frame in output.chunks_exact_mut(output_channels) {

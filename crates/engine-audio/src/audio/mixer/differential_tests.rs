@@ -208,3 +208,73 @@ fn long_plays_keep_identical_positions() {
         }
     }
 }
+
+/// Power-of-two upsampling (steps of 1/2, 1/4 and 1/8 source frame, at the
+/// rates games mix effects at or through the pitch) runs through its own
+/// two-pass loop from positions on its grid. Voices start on the grid and
+/// leave it when their pitch changes; buffers split a source frame's
+/// output frames anywhere; loop regions, looping and one-shot ends and
+/// every layout are covered.
+#[test]
+fn power_of_two_steps_match_the_reference() {
+    let mut random = TestRandom::new(0x5eed_0003);
+    let rates: &[(u32, u32, f32)] = &[
+        (22_050, 44_100, 1.0),
+        (11_025, 44_100, 1.0),
+        (24_000, 48_000, 1.0),
+        (6_000, 48_000, 1.0),
+        (44_100, 44_100, 0.5),
+        (44_100, 44_100, 0.25),
+        (48_000, 48_000, 0.125),
+        (22_050, 44_100, 0.5),
+    ];
+    for case in 0..1_500 {
+        let (source_rate, mix_rate, pitch) = random.pick(rates);
+        let source_channels = random.pick(&[1, 1, 2, 2, 3]);
+        let frames = match random.below(4) {
+            0 => 1 + random.below(4),
+            1 => 4 + random.below(40),
+            _ => 40 + random.below(2_000),
+        };
+        let samples = random.samples(frames * source_channels as usize);
+        let sound = ResidentSound::from_pcm(
+            DecodedPcm::new(source_rate, source_channels, samples).expect("valid PCM"),
+        );
+        let format = MixFormat {
+            sample_rate: mix_rate,
+            channels: random.pick(&[1, 2, 2, 2, 6]),
+        };
+        let mut params = PlayParams::default()
+            .pitch(pitch)
+            .volume(random.volume())
+            .pan(random.pan());
+        params.looping = random.one_in(2);
+        if random.one_in(3) {
+            params = params.loop_region(random_region(&mut random, frames));
+        }
+        let mut voices = Voices::new(&sound, params);
+        for buffer in 0..40 {
+            // Off the grid for a buffer, then back to the power-of-two step.
+            if random.one_in(10) {
+                voices.set_params(params.pitch(pitch * random.pick(&[1.37, 0.77, 3.0])));
+            } else {
+                voices.set_params(params);
+            }
+            let length = match random.below(3) {
+                0 => random.buffer_samples(format.channels as usize),
+                1 => format.channels as usize * random.pick(&[1, 2, 3, 5, 7, 9]),
+                _ => format.channels as usize * random.pick(&[512, 735, 800, 1_024, 1_500]),
+            };
+            let bus = random.bus(length);
+            let context = format!(
+                "case {case} buffer {buffer}: {source_rate} Hz {source_channels} ch {frames} frames into {format:?}, {params:?}, regions {:?}..{:?}, position {}",
+                voices.reference.loop_start_frame,
+                voices.reference.loop_end_frame,
+                voices.reference.position_frames,
+            );
+            if voices.mix(bus, &sound, format, &|| context.clone()) {
+                break;
+            }
+        }
+    }
+}

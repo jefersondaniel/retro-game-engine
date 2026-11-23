@@ -37,6 +37,40 @@ pub(super) trait FrameShape: Copy {
         source: &[i16],
         gains: &ChannelGains<G>,
     );
+
+    /// Whether the remix takes the mean of a stereo source for a mono
+    /// output, which the reference did before interpolating.
+    #[inline(always)]
+    fn averages_stereo(self) -> bool {
+        self.source_channels() == 2 && self.output_channels() == 1
+    }
+
+    /// Channels of an interpolated block (`mix_blocks.rs`): the samples the
+    /// reference interpolated, one for stereo into mono, the source's
+    /// channels otherwise.
+    #[inline(always)]
+    fn block_channels(self) -> usize {
+        if self.averages_stereo() {
+            1
+        } else {
+            self.source_channels()
+        }
+    }
+
+    /// Channel `channel` of a source frame as an interpolated block holds
+    /// it.
+    #[inline(always)]
+    fn block_sample(self, frame: &[i16], channel: usize) -> i16 {
+        if self.averages_stereo() {
+            channel_sample(self, frame, 0)
+        } else {
+            frame[channel]
+        }
+    }
+
+    /// Adds a block of interpolated frames (`block_channels` each) to
+    /// `output` with the gains: the equal-rate loop over the block.
+    fn accumulate_block<G: Gain>(self, output: &mut [i32], block: &[i16], gains: &ChannelGains<G>);
 }
 
 /// A layout known when the mixer is compiled.
@@ -70,6 +104,15 @@ impl<const SOURCE_CHANNELS: usize, const OUTPUT_CHANNELS: usize> FrameShape
         let (sources, _) = source.as_chunks::<SOURCE_CHANNELS>();
         for (frame, current) in frames.iter_mut().zip(sources) {
             mix_aligned_frame(self, frame, current, gains);
+        }
+    }
+
+    #[inline(always)]
+    fn accumulate_block<G: Gain>(self, output: &mut [i32], block: &[i16], gains: &ChannelGains<G>) {
+        if self.averages_stereo() {
+            FixedShape::<1, OUTPUT_CHANNELS>.accumulate_aligned(output, block, gains);
+        } else {
+            self.accumulate_aligned(output, block, gains);
         }
     }
 }
@@ -106,6 +149,15 @@ impl FrameShape for AnyShape {
             mix_aligned_frame(self, frame, current, gains);
         }
     }
+
+    #[inline(always)]
+    fn accumulate_block<G: Gain>(self, output: &mut [i32], block: &[i16], gains: &ChannelGains<G>) {
+        let shape = AnyShape {
+            source_channels: self.block_channels(),
+            output_channels: self.output_channels,
+        };
+        shape.accumulate_aligned(output, block, gains);
+    }
 }
 
 /// The sample output channel `channel` takes from a source frame, as the
@@ -115,7 +167,7 @@ impl FrameShape for AnyShape {
 /// does not have.
 #[inline(always)]
 fn channel_sample<S: FrameShape>(shape: S, frame: &[i16], channel: usize) -> i16 {
-    if shape.source_channels() == 2 && shape.output_channels() == 1 {
+    if shape.averages_stereo() {
         return ((frame[0] as i32 + frame[1] as i32) / 2) as i16;
     }
     frame[channel.min(shape.source_channels() - 1)]

@@ -15,6 +15,7 @@ use engine_core::{
 
 mod decoder;
 mod mix_arithmetic;
+mod mix_blocks;
 mod mix_frames;
 #[cfg(test)]
 mod mix_test_support;
