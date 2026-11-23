@@ -314,3 +314,97 @@ fn channel_tones(samples: &[i16], channels: usize, sample_rate: u32) -> Vec<u32>
         })
         .collect()
 }
+
+const SIX_CHANNEL_OGG: &[u8] =
+    include_bytes!("../../../../../examples/assets/audio-formats/six-channel-tones-48000.ogg");
+
+/// `bytes` with its identification header saying `channels` channels, the
+/// first page's checksum recomputed: what the refusal reads, nothing else.
+pub(in crate::audio) fn with_channels(bytes: &[u8], channels: u8) -> Vec<u8> {
+    let mut bytes = bytes.to_vec();
+    let segments = usize::from(bytes[26]);
+    let body: usize = bytes[27..27 + segments]
+        .iter()
+        .map(|size| usize::from(*size))
+        .sum();
+    let packet = 27 + segments;
+    assert_eq!(&bytes[packet..packet + 7], b"\x01vorbis");
+    // Type, "vorbis", a 4-byte version, then the channel count.
+    bytes[packet + 11] = channels;
+    bytes[22..26].fill(0);
+    let checksum = page_checksum(&bytes[..packet + body]);
+    bytes[22..26].copy_from_slice(&checksum.to_le_bytes());
+    bytes
+}
+
+/// Loads and installs `bytes` as a game does, preparing until the sound is
+/// no longer loading: its error, or `None` when it became ready.
+fn install_error(name: &str, bytes: Vec<u8>) -> Option<String> {
+    let sound_data = engine_core::decode_sound_data(name, bytes)
+        .unwrap_or_else(|error| panic!("{name} should route: {error:#}"));
+    let mut audio = audio();
+    let sound = audio.create_sound(sound_data.payload).unwrap();
+    let deadline = Instant::now() + BATCH_DEADLINE;
+    loop {
+        audio.prepare().unwrap();
+        match audio.sound_status(sound).unwrap() {
+            ResourceStatus::Ready => return None,
+            ResourceStatus::Failed => {
+                return audio
+                    .sound_error(sound)
+                    .unwrap()
+                    .map(|error| error.to_string())
+            }
+            _ => {}
+        }
+        assert!(Instant::now() < deadline, "{name} still loading");
+        std::thread::sleep(Duration::from_millis(1));
+    }
+}
+
+#[test]
+fn an_ogg_with_more_than_two_channels_fails_to_install_whatever_its_route() {
+    let mut long = JUMP_OGG.to_vec();
+    let last_page = long
+        .windows(4)
+        .rposition(|window| window == b"OggS")
+        .unwrap();
+    long[last_page + 6..last_page + 14].copy_from_slice(&(44_100_u64 * 31).to_le_bytes());
+    let shapes = [
+        ("short", JUMP_OGG.to_vec()),
+        (
+            "cut short (length unknown)",
+            JUMP_OGG[..JUMP_OGG.len() - 10].to_vec(),
+        ),
+        ("saying 31 s (over the budget)", long),
+    ];
+    for channels in [3_u8, 6, 9, 255] {
+        for (shape, bytes) in &shapes {
+            let error = install_error("many.ogg", with_channels(bytes, channels));
+            let expected =
+                format!("OGG Vorbis with {channels} channels: the engine plays mono and stereo");
+            assert!(
+                error
+                    .as_deref()
+                    .is_some_and(|error| error.contains(&expected)),
+                "{channels} channels, {shape}: {error:?}"
+            );
+        }
+    }
+    // A real six-channel file, resident and cut short.
+    for bytes in [
+        SIX_CHANNEL_OGG,
+        &SIX_CHANNEL_OGG[..SIX_CHANNEL_OGG.len() - 10],
+    ] {
+        let error = install_error("six.ogg", bytes.to_vec());
+        assert!(
+            error
+                .as_deref()
+                .is_some_and(|error| error.contains("with 6 channels")),
+            "{error:?}"
+        );
+    }
+    // Mono and stereo still install.
+    assert_eq!(install_error("jump.ogg", JUMP_OGG.to_vec()), None);
+    assert_eq!(install_error("coin.ogg", COIN_OGG.to_vec()), None);
+}

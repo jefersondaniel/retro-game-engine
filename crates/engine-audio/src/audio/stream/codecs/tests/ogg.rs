@@ -254,6 +254,23 @@ fn a_chained_link_of_another_format_ends_the_sound() {
 }
 
 #[test]
+fn a_chained_link_of_more_than_two_channels_ends_the_sound() {
+    use crate::audio::decoder::install_tests::with_channels;
+    const SIX_CHANNEL_OGG: &[u8] = include_bytes!(
+        "../../../../../../../examples/assets/audio-formats/six-channel-tones-48000.ogg"
+    );
+    // A real six-channel link, and one whose header says nine channels.
+    for second in [SIX_CHANNEL_OGG.to_vec(), with_channels(SIX_CHANNEL_OGG, 9)] {
+        let mut chained = JUMP_OGG.to_vec();
+        chained.extend_from_slice(&second);
+        let (pcm, outcome) = run_pass(stream_ogg_pass, &chained, false, None);
+        assert_eq!(outcome, DecodePassOutcome::EndOfFile { produced_pcm: true });
+        assert_same(&pcm, &whole(JUMP_OGG), "first link");
+        assert_same(&resident(&chained).unwrap(), &pcm, "resident");
+    }
+}
+
+#[test]
 fn a_file_with_two_logical_streams_is_refused() {
     // `symphonia`'s seek would loop forever on the other stream's packets,
     // so the file is refused before any seek, streamed or resident.

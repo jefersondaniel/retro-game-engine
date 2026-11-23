@@ -13,7 +13,7 @@
 mod audio_bytes;
 pub(in crate::audio) mod frame_positions;
 #[cfg(test)]
-mod install_tests;
+pub(in crate::audio) mod install_tests;
 pub(in crate::audio) mod mp3;
 #[cfg(test)]
 pub(in crate::audio) mod mp3_reference_tests;
