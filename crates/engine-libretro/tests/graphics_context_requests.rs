@@ -148,7 +148,8 @@ fn negotiate(frontend: ScriptedFrontend) -> Negotiation {
     }
 }
 
-/// Every OpenGL ES request form; RetroArch built for OpenGL ES accepts each.
+/// Every OpenGL ES request form. RetroArch built for OpenGL ES 3 accepts
+/// each; a build for OpenGL ES 2 alone compiles the versioned form out.
 const EVERY_OPENGL_ES_CONTEXT: &[HwContextType] = &[
     HwContextType::OpenGlEs2,
     HwContextType::OpenGlEs3,
@@ -230,22 +231,46 @@ fn a_frontend_that_prefers_opengl_es_3_gets_it_first() {
 }
 
 #[test]
-fn every_rejected_request_falls_through_to_the_next_down_to_opengl_es_3() {
+fn a_frontend_that_refuses_plain_opengl_es_2_is_asked_for_opengl_es_3_before_version_2_0() {
     assert_eq!(
         negotiate(ScriptedFrontend {
             preferred: None,
             allows_other_contexts: false,
-            accepted: &[HwContextType::OpenGlEs3],
+            accepted: &[HwContextType::OpenGlEs3, HwContextType::OpenGlEsVersion],
         }),
         Negotiation {
             loaded: true,
             requests: vec![
                 ContextRequest::of(HwContextType::OpenGl),
                 ContextRequest::of(HwContextType::OpenGlEs2),
-                ContextRequest::version(HwContextType::OpenGlEsVersion, 2, 0),
                 ContextRequest::of(HwContextType::OpenGlEs3),
             ],
             accepted: Some(ContextRequest::of(HwContextType::OpenGlEs3)),
+        }
+    );
+}
+
+#[test]
+fn every_rejected_request_falls_through_to_the_next_down_to_opengl_es_2_0_by_version() {
+    assert_eq!(
+        negotiate(ScriptedFrontend {
+            preferred: None,
+            allows_other_contexts: false,
+            accepted: &[HwContextType::OpenGlEsVersion],
+        }),
+        Negotiation {
+            loaded: true,
+            requests: vec![
+                ContextRequest::of(HwContextType::OpenGl),
+                ContextRequest::of(HwContextType::OpenGlEs2),
+                ContextRequest::of(HwContextType::OpenGlEs3),
+                ContextRequest::version(HwContextType::OpenGlEsVersion, 2, 0),
+            ],
+            accepted: Some(ContextRequest::version(
+                HwContextType::OpenGlEsVersion,
+                2,
+                0
+            )),
         }
     );
 }

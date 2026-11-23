@@ -24,17 +24,26 @@ use std::{
 /// does not mean the frontend can create it: RetroArch for Android accepts an
 /// ES 3 request, asks EGL for an ES 3 configuration only when it opens its
 /// video driver, and on a GPU with ES 2.0 alone it exits there, past the point
-/// where the core could ask again. Asking for ES 2 loses nothing: the renderer
-/// draws with ES 2 features and picks its optional ones (vertex arrays, sync
-/// fences, sampler objects) from the version of the context it is handed, and
-/// EGL drivers hand an ES 3 context to an ES 2 request where they can. The
-/// ES 3 request stays last for frontends that accept nothing else.
+/// where the core could ask again. libretro gives a core no way to learn
+/// beforehand which version the frontend can create.
+///
+/// What the order costs: the renderer draws with ES 2 features and picks its
+/// optional ones (vertex arrays, sync fences, sampler objects) from the
+/// version of the context it is handed. EGL lets a driver answer an ES 2
+/// request with a later version, and the drivers measured do (Mali-T720 and
+/// Adreno 308 hand back the same ES 3 context for either request), but it
+/// does not require it: on a driver that hands back exactly ES 2.0, the
+/// renderer runs without sync fences and sampler objects where an ES 3
+/// request would have given them.
+///
+/// ES 3 comes before ES 2.0 by version: a frontend that refuses plain ES 2
+/// is not the case above, so it is asked for the better context first.
 fn context_requests() -> [HwRenderConfig; 4] {
     [
         HwRenderConfig::opengl().with_bottom_left_origin(true),
         HwRenderConfig::opengles2().with_bottom_left_origin(true),
-        HwRenderConfig::opengles_version(2, 0).with_bottom_left_origin(true),
         HwRenderConfig::opengles3().with_bottom_left_origin(true),
+        HwRenderConfig::opengles_version(2, 0).with_bottom_left_origin(true),
     ]
 }
 
