@@ -158,16 +158,16 @@ impl TestRandom {
     }
 
     /// The bus a voice is mixed into: silence, other voices' moderate sums,
-    /// or values next to the `i64` limits so that saturation is exercised.
-    pub(super) fn bus(&mut self, samples: usize) -> Vec<i64> {
+    /// or values next to the `i32` limits so that saturation is exercised.
+    pub(super) fn bus(&mut self, samples: usize) -> Vec<i32> {
         let kind = self.below(6);
         (0..samples)
             .map(|_| match kind {
                 0 | 1 => 0,
-                2 => self.next_u64() as i32 as i64,
-                3 => i64::MAX - self.below(1 << 20) as i64,
-                4 => i64::MIN + self.below(1 << 20) as i64,
-                _ => self.next_u64() as i64,
+                2 => self.next_u64() as i16 as i32 * 3,
+                3 => i32::MAX - self.below(1 << 16) as i32,
+                4 => i32::MIN + self.below(1 << 16) as i32,
+                _ => self.next_u64() as i32,
             })
             .collect()
     }
@@ -238,19 +238,40 @@ pub(super) fn same_position(left: f64, right: f64) -> bool {
     left.to_bits() == right.to_bits() || (left.is_nan() && right.is_nan())
 }
 
-/// Panics with the first differing sample of two mixed buses.
-pub(super) fn assert_same_bus(production: &[i64], reference: &[i64], context: &dyn Fn() -> String) {
-    if let Some(index) = production
+/// Checks one voice mixed into the `i32` bus `initial` (giving `production`)
+/// against the reference's `i64` mix of the same voice into a silent bus
+/// (`contributions`, what the reference added to each sample).
+///
+/// Inside the `i32` bus's bound (the contribution and the sum fit `i32`, see
+/// `mix_scratch` in `mod.rs`) the sample must be the reference's wide sum;
+/// outside it, the saturating sum of the contribution clamped to `i32`.
+pub(super) fn assert_bus_matches_reference(
+    initial: &[i32],
+    production: &[i32],
+    contributions: &[i64],
+    context: &dyn Fn() -> String,
+) {
+    assert_eq!(production.len(), initial.len(), "{}", context());
+    assert_eq!(contributions.len(), initial.len(), "{}", context());
+    for (index, ((&initial, &production), &contribution)) in initial
         .iter()
-        .zip(reference)
-        .position(|(production, reference)| production != reference)
+        .zip(production)
+        .zip(contributions)
+        .enumerate()
     {
-        panic!(
-            "sample {index} differs: production {} reference {}; {}",
-            production[index],
-            reference[index],
-            context()
-        );
+        let wide = (initial as i64).saturating_add(contribution);
+        let expected = match (i32::try_from(contribution), i32::try_from(wide)) {
+            (Ok(_), Ok(wide)) => wide,
+            _ => {
+                initial.saturating_add(contribution.clamp(i32::MIN as i64, i32::MAX as i64) as i32)
+            }
+        };
+        if production != expected {
+            panic!(
+                "sample {index} differs: production {production}, expected {expected} \
+                 (bus {initial} + reference contribution {contribution}); {}",
+                context()
+            );
+        }
     }
-    assert_eq!(production.len(), reference.len(), "{}", context());
 }

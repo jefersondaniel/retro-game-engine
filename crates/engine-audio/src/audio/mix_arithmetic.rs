@@ -69,10 +69,11 @@ pub(super) fn round_sample(value: f32) -> i16 {
     (value + ROUNDING_OFFSET.copysign(value)) as i32 as i16
 }
 
-/// How a gain is applied to one sample, giving what the reference
-/// `(sample as f64 * gain as f64).round() as i64` gives.
+/// How a gain is applied to one sample: the reference's contribution
+/// `(sample as f64 * gain as f64).round() as i64`, clamped to `i32` for the
+/// `i32` mix bus (see the bus's bound in `mod.rs`).
 pub(super) trait Gain {
-    fn apply(&self, sample: i16) -> i64;
+    fn apply(&self, sample: i16) -> i32;
 }
 
 /// Bits of an `f32`'s stored mantissa.
@@ -159,10 +160,11 @@ impl ExactGain {
 
 impl Gain for ExactGain {
     #[inline(always)]
-    fn apply(&self, sample: i16) -> i64 {
+    fn apply(&self, sample: i16) -> i32 {
         let product = sample as i64 * self.multiplier as i64;
         // `product >> 63` is -1 for a negative product and 0 otherwise.
-        (product + self.rounding + (product >> 63)) >> self.shift
+        let rounded = (product + self.rounding + (product >> 63)) >> self.shift;
+        rounded.clamp(i32::MIN as i64, i32::MAX as i64) as i32
     }
 }
 
@@ -202,10 +204,11 @@ impl NearUnityGain {
 
 impl Gain for NearUnityGain {
     #[inline(always)]
-    fn apply(&self, sample: i16) -> i64 {
+    fn apply(&self, sample: i16) -> i32 {
         const ROUNDING: i64 = 1 << (NEAR_UNITY_SHIFT - 1);
         let product = sample as i64 * self.multiplier as i64;
-        (product + ROUNDING + (product >> 63)) >> NEAR_UNITY_SHIFT
+        // Below 2 in gain, the result is at most 2^16 in magnitude: no clamp.
+        ((product + ROUNDING + (product >> 63)) >> NEAR_UNITY_SHIFT) as i32
     }
 }
 
@@ -226,8 +229,11 @@ impl FloatGain {
 
 impl Gain for FloatGain {
     #[inline(always)]
-    fn apply(&self, sample: i16) -> i64 {
-        (sample as f64 * self.gain).round() as i64
+    fn apply(&self, sample: i16) -> i32 {
+        // `as i32` saturates at the `i32` limits (NaN gives 0), which is the
+        // reference's saturating `as i64` clamped to `i32`, without the call
+        // `as i64` is on 32-bit ARM.
+        (sample as f64 * self.gain).round() as i32
     }
 }
 

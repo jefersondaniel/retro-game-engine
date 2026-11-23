@@ -9,7 +9,7 @@
 
 use engine_core::{BackendSoundId, PcmStreamConfig};
 
-use super::super::mix_test_support::{assert_same_bus, same_position, TestRandom};
+use super::super::mix_test_support::{assert_bus_matches_reference, same_position, TestRandom};
 use super::{MixFormat, PcmStreamPlayback, PcmStreamSound};
 
 const RANDOM_CASES: usize = 3_000;
@@ -56,7 +56,7 @@ fn production_matches_reference_for_random_streams() {
             let length = random.buffer_samples(format.channels as usize);
             let bus = random.bus(length);
             let mut production_bus = bus.clone();
-            let mut reference_bus = bus;
+            let mut reference_bus = vec![0_i64; bus.len()];
             let context = || {
                 format!(
                     "case {case} step {step}: {sample_rate} Hz {channels} ch, ring {buffer_frames} frames, into {format:?}, {params:?}"
@@ -68,7 +68,7 @@ fn production_matches_reference_for_random_streams() {
                 &mut reference_sound,
                 format
             ));
-            assert_same_bus(&production_bus, &reference_bus, &context);
+            assert_bus_matches_reference(&bus, &production_bus, &reference_bus, &context);
             assert!(
                 same_position(production.position_frames, reference.position_frames),
                 "position: production {} reference {}; {}",

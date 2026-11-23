@@ -10,7 +10,7 @@
 
 use engine_core::{BackendSoundId, DecodedPcm, LoopRegion, PlayParams};
 
-use super::super::mix_test_support::{assert_same_bus, same_position, TestRandom};
+use super::super::mix_test_support::{assert_bus_matches_reference, same_position, TestRandom};
 use super::{MixFormat, Playback, ResidentSound};
 
 const RANDOM_CASES: usize = 6_000;
@@ -39,18 +39,18 @@ impl Voices {
     /// finished.
     fn mix(
         &mut self,
-        bus: Vec<i64>,
+        bus: Vec<i32>,
         sound: &ResidentSound,
         format: MixFormat,
         context: &dyn Fn() -> String,
     ) -> bool {
         let mut production_bus = bus.clone();
-        let mut reference_bus = bus;
+        let mut reference_bus = vec![0_i64; bus.len()];
         let production_finished = self.production.mix_into(&mut production_bus, sound, format);
         let reference_finished =
             self.reference
                 .mix_into_reference(&mut reference_bus, sound, format);
-        assert_same_bus(&production_bus, &reference_bus, context);
+        assert_bus_matches_reference(&bus, &production_bus, &reference_bus, context);
         assert_eq!(
             production_finished,
             reference_finished,

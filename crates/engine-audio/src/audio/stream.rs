@@ -172,7 +172,7 @@ impl StreamedPlayback {
         }
     }
 
-    pub(super) fn mix_into(&mut self, output: &mut [i64], mix_format: MixFormat) -> bool {
+    pub(super) fn mix_into(&mut self, output: &mut [i32], mix_format: MixFormat) -> bool {
         let mut message_budget = worker::MAX_STREAM_MESSAGES_PER_MIX;
         #[cfg(test)]
         {
@@ -251,7 +251,7 @@ impl StreamedPlayback {
     /// One output frame exactly as the reference mixed it.
     fn mix_boundary_frame(
         &mut self,
-        frame: &mut [i64],
+        frame: &mut [i32],
         source_step: f64,
         gains: &VoiceGains,
         shape: AnyShape,
@@ -471,7 +471,7 @@ enum BoundaryFrame {
 struct StreamedRun<'a> {
     position_frames: &'a mut f64,
     ring: &'a mut PcmRing,
-    output: &'a mut [i64],
+    output: &'a mut [i32],
     source_step: f64,
 }
 

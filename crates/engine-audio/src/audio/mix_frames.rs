@@ -85,7 +85,7 @@ fn channel_sample<S: FrameShape>(shape: S, frame: &[i16], channel: usize) -> i16
 #[inline(always)]
 pub(super) fn mix_interpolated_frame<S: FrameShape, G: Gain>(
     shape: S,
-    output: &mut [i64],
+    output: &mut [i32],
     current: &[i16],
     next: &[i16],
     fraction: f32,
@@ -107,7 +107,7 @@ pub(super) fn mix_interpolated_frame<S: FrameShape, G: Gain>(
 #[inline(always)]
 pub(super) fn mix_aligned_frame<S: FrameShape, G: Gain>(
     shape: S,
-    output: &mut [i64],
+    output: &mut [i32],
     current: &[i16],
     gains: &ChannelGains<G>,
 ) {
@@ -122,7 +122,7 @@ pub(super) fn mix_aligned_frame<S: FrameShape, G: Gain>(
 pub(super) fn mix_boundary_frame(
     gains: &VoiceGains,
     shape: AnyShape,
-    output: &mut [i64],
+    output: &mut [i32],
     current: &[i16],
     next: &[i16],
     fraction: f32,

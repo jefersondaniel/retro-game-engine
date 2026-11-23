@@ -10,7 +10,9 @@
 
 use engine_core::PlayParams;
 
-use super::super::super::mix_test_support::{assert_same_bus, same_position, TestRandom};
+use super::super::super::mix_test_support::{
+    assert_bus_matches_reference, same_position, TestRandom,
+};
 use super::super::worker::{MAX_STREAM_CHUNK_SAMPLES, STREAM_MESSAGE_CAPACITY};
 use super::super::{MixFormat, StreamConsumerState, StreamedPlayback};
 use super::synthetic;
@@ -106,7 +108,7 @@ fn production_matches_reference_for_random_streams() {
             let length = random.buffer_samples(format.channels as usize);
             let bus = random.bus(length);
             let mut production_bus = bus.clone();
-            let mut reference_bus = bus;
+            let mut reference_bus = vec![0_i64; bus.len()];
             let context = || {
                 format!(
                     "case {case} step {step}: {sample_rate} Hz {channels} ch into {format:?}, {params:?}"
@@ -114,7 +116,7 @@ fn production_matches_reference_for_random_streams() {
             };
             let production_done = production.mix_into(&mut production_bus, format);
             let reference_done = reference.mix_into_reference(&mut reference_bus, format);
-            assert_same_bus(&production_bus, &reference_bus, &context);
+            assert_bus_matches_reference(&bus, &production_bus, &reference_bus, &context);
             assert_eq!(production_done, reference_done, "done; {}", context());
             assert!(
                 same_position(production.position_frames, reference.position_frames),
@@ -162,7 +164,7 @@ fn streamed_runs_do_not_allocate() {
         for _ in 0..4 {
             transport.chunk(sample_rate, channels, vec![1_000; MAX_STREAM_CHUNK_SAMPLES]);
         }
-        let mut output = vec![0_i64; 1_600];
+        let mut output = vec![0_i32; 1_600];
         let allocations = crate::allocation_counter::count_allocations(|| {
             for _ in 0..4 {
                 playback.mix_into(&mut output, format);

@@ -190,7 +190,7 @@ fn stream_state_producer_faster_than_consumer_stays_bounded_without_stale_output
             assert!(playback.source_samples.len() <= MAX_STREAM_CHUNK_SAMPLES * STREAM_RING_CHUNKS);
             assert!(output
                 .iter()
-                .all(|sample| *sample == 0 || *sample == generation as i64));
+                .all(|sample| *sample == 0 || *sample == generation as i32));
             if finished {
                 break;
             }

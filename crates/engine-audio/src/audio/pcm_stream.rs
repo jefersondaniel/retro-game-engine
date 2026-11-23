@@ -92,7 +92,7 @@ impl PcmStreamPlayback {
     /// end of the buffer take the reference's per-frame steps.
     pub(super) fn mix_into(
         &mut self,
-        output: &mut [i64],
+        output: &mut [i32],
         sound: &mut PcmStreamSound,
         mix_format: MixFormat,
     ) -> bool {
@@ -139,7 +139,7 @@ impl PcmStreamPlayback {
     /// the ring is empty and the rest of the buffer stays silent.
     fn mix_boundary_frame(
         &mut self,
-        frame: &mut [i64],
+        frame: &mut [i32],
         sound: &mut PcmStreamSound,
         source_step: f64,
         gains: &VoiceGains,
@@ -189,7 +189,7 @@ impl PcmStreamPlayback {
 struct PcmStreamRun<'a> {
     position_frames: &'a mut f64,
     ring: &'a mut PcmRing,
-    output: &'a mut [i64],
+    output: &'a mut [i32],
     source_step: f64,
 }
 
@@ -269,7 +269,7 @@ mod tests {
         playback: &mut PcmStreamPlayback,
         sound: &mut PcmStreamSound,
         frames: usize,
-    ) -> Vec<i64> {
+    ) -> Vec<i32> {
         let mut output = vec![0; frames];
         assert!(!playback.mix_into(&mut output, sound, mono(4)));
         output
@@ -310,7 +310,7 @@ mod tests {
         let mut sound = PcmStreamSound::new(PcmStreamConfig::new(4, 2).buffer_frames(64));
         let mut playback = PcmStreamPlayback::new(BackendSoundId::new(1), PlayParams::default());
         let samples = [7_i16; 64];
-        let mut output = vec![0_i64; 32];
+        let mut output = vec![0_i32; 32];
         let format = MixFormat {
             sample_rate: 4,
             channels: 2,

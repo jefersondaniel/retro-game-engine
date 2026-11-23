@@ -46,8 +46,22 @@ pub struct SoftwareAudioBackend {
     playback_events: VecDeque<(BackendPlaybackId, BackendPlaybackEvent)>,
     playback_scratch: Vec<BackendPlaybackId>,
     mix_format: MixFormat,
-    // One maximum 250 ms host tick plus rounding headroom; larger fills use chunks.
-    mix_scratch: Vec<i64>,
+    /// The mix bus: one maximum 250 ms host tick plus rounding headroom;
+    /// larger fills use chunks.
+    ///
+    /// Voices add their contributions to it with saturating `i32` additions,
+    /// each contribution clamped to `i32` first, and `output_sample` clamps
+    /// the sum to `i16`. The bound on this bus: as long as every voice's
+    /// contribution and every partial sum stays inside `i32`, the result is
+    /// what an exact (wider) sum gives, independent of the order of the
+    /// voices, and so equal to the earlier `i64` bus. A full-scale sample at
+    /// gain 1 is at most 2^15 in magnitude, so that takes more than 65,536
+    /// full-scale voices at gain 1, or gains of 2^16 and above. Beyond the
+    /// bound a sample is still defined: each addition saturates at the `i32`
+    /// limits, so the output clips at the `i16` limits on the side the sum
+    /// left by, but the value can depend on the order the voices were mixed
+    /// in. `mixer/differential_tests.rs` tests both sides.
+    mix_scratch: Vec<i32>,
 }
 
 impl SoftwareAudioBackend {
@@ -477,7 +491,7 @@ impl SoftwarePlayback {
 
     fn mix_into(
         &mut self,
-        buffer: &mut [i64],
+        buffer: &mut [i32],
         sound: &mut SoftwareSound,
         mix_format: MixFormat,
     ) -> bool {

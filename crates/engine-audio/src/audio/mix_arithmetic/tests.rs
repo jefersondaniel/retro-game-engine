@@ -8,6 +8,12 @@ use engine_core::PlayParams;
 
 use super::super::mix_test_support::TestRandom;
 use super::super::mixer::reference::{lerp_sample, mix_sample, stereo_gains};
+
+/// The reference's contribution of `sample` at `gain`, clamped to the `i32`
+/// bus.
+fn reference_contribution(sample: i16, gain: f32) -> i32 {
+    mix_sample(0, sample, gain).clamp(i32::MIN as i64, i32::MAX as i64) as i32
+}
 use super::*;
 
 /// Every `f32` from `-32768.0` to `32767.0`: what an interpolation between
@@ -232,7 +238,7 @@ fn assert_gain_matches_reference(gain: f32, samples: impl Iterator<Item = i16>) 
         }
         assert_eq!(
             applied,
-            mix_sample(0, sample, gain),
+            reference_contribution(sample, gain),
             "sample {sample} gain {gain:?} ({:#x})",
             gain.to_bits()
         );
@@ -268,19 +274,38 @@ fn gains_match_the_reference_for_every_sample() {
     }
 }
 
+/// On the `i32` bus: inside its bound (the sum fits `i32`) the result is the
+/// reference's `i64` sum; outside, the addition saturates at the `i32` limits.
 #[test]
-fn mixing_with_exact_gains_saturates_as_the_reference() {
+fn mixing_with_exact_gains_matches_the_wide_sum_inside_the_bound_and_saturates_outside() {
     let mut random = TestRandom::new(0x5eed_0103);
     for gain in gains(&mut random, 200) {
         let Some(exact) = ExactGain::new(gain) else {
             continue;
         };
-        for current in [i64::MAX, i64::MAX - 1, i64::MIN, i64::MIN + 1, 0] {
+        for current in [
+            i32::MAX,
+            i32::MAX - 1,
+            i32::MIN,
+            i32::MIN + 1,
+            0,
+            1 << 20,
+            -(1 << 20),
+        ] {
             for sample in [i16::MIN, -1, 1, i16::MAX] {
-                assert_eq!(
-                    current.saturating_add(exact.apply(sample)),
-                    mix_sample(current, sample, gain)
-                );
+                let mixed = current.saturating_add(exact.apply(sample));
+                let wide = mix_sample(current as i64, sample, gain);
+                let contribution = mix_sample(0, sample, gain);
+                if i32::try_from(wide).is_ok() && i32::try_from(contribution).is_ok() {
+                    assert_eq!(mixed as i64, wide, "{current} {sample} {gain:?}");
+                } else {
+                    let clamped = contribution.clamp(i32::MIN as i64, i32::MAX as i64) as i32;
+                    assert_eq!(
+                        mixed,
+                        current.saturating_add(clamped),
+                        "{current} {sample} {gain:?}"
+                    );
+                }
             }
         }
     }
@@ -314,7 +339,7 @@ fn voice_gains_give_each_channel_the_reference_gain() {
                     };
                     assert_eq!(
                         applied,
-                        mix_sample(0, sample, reference_gain),
+                        reference_contribution(sample, reference_gain),
                         "{params:?} channel {channel} of {output_channels}"
                     );
                 }

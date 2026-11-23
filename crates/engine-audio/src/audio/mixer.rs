@@ -24,7 +24,7 @@ use super::mix_frames::{
     VoiceLoop,
 };
 #[cfg(test)]
-use reference::{mix_sample, remix_sample};
+use reference::remix_sample;
 
 #[cfg(test)]
 mod differential_tests;
@@ -97,7 +97,7 @@ impl Playback {
     /// buffers.
     pub(super) fn mix_into(
         &mut self,
-        output: &mut [i64],
+        output: &mut [i32],
         sound: &ResidentSound,
         mix_format: MixFormat,
     ) -> bool {
@@ -145,7 +145,7 @@ impl Playback {
     /// next to a boundary; returns whether the voice finished there.
     fn mix_boundary_frame(
         &mut self,
-        frame: &mut [i64],
+        frame: &mut [i32],
         sound: &ResidentSound,
         source_step: f64,
         gains: &VoiceGains,
@@ -243,7 +243,7 @@ impl Playback {
 struct ResidentRun<'a> {
     playback: &'a mut Playback,
     sound: &'a ResidentSound,
-    output: &'a mut [i64],
+    output: &'a mut [i32],
     source_step: f64,
 }
 
@@ -330,8 +330,8 @@ pub(super) fn stereo_gains(params: PlayParams) -> (f32, f32) {
     (params.volume * left, params.volume * right)
 }
 
-pub(super) fn output_sample(sample: i64) -> i16 {
-    sample.clamp(i16::MIN as i64, i16::MAX as i64) as i16
+pub(super) fn output_sample(sample: i32) -> i16 {
+    sample.clamp(i16::MIN as i32, i16::MAX as i32) as i16
 }
 
 #[cfg(test)]
@@ -396,6 +396,46 @@ mod tests {
 
         assert!(!playback.mix_into(&mut output, &sound, format));
         assert_eq!(output, vec![1, 2, 3, 2, 3, 2]);
+        Ok(())
+    }
+
+    /// The i32 bus's bound (see `mix_scratch` in `mod.rs`): sums that stay
+    /// inside `i32` are exact and independent of voice order; a sum that
+    /// leaves it saturates, and then the order of the voices shows.
+    #[test]
+    fn the_i32_bus_is_exact_inside_its_bound_and_saturates_outside() -> anyhow::Result<()> {
+        let format = MixFormat {
+            sample_rate: 10,
+            channels: 1,
+        };
+        let sound = ResidentSound::from_pcm(DecodedPcm::new(10, 1, vec![30_000])?);
+        let mix = |volumes: &[f32]| -> anyhow::Result<i32> {
+            let mut bus = [0];
+            for &volume in volumes {
+                let params = PlayParams::default().volume(volume);
+                Playback::new(BackendSoundId::new(1), &sound, params)?
+                    .mix_into(&mut bus, &sound, format);
+            }
+            Ok(bus[0])
+        };
+        // Inside: 30,000 at volume 30,000 is 9e8; two of them fit in i32.
+        for order in [
+            [30_000.0, 30_000.0, -30_000.0],
+            [-30_000.0, 30_000.0, 30_000.0],
+        ] {
+            assert_eq!(mix(&order)?, 900_000_000);
+        }
+        // Outside: 30,000 at volume 40,000 is 1.2e9; two of them leave i32.
+        assert_eq!(mix(&[40_000.0, 40_000.0])?, i32::MAX);
+        assert_eq!(mix(&[-40_000.0, -40_000.0])?, i32::MIN);
+        // Their exact sum is 0 in either order; saturating, it depends on it.
+        assert_eq!(mix(&[-40_000.0, 40_000.0, 40_000.0, -40_000.0])?, 0);
+        assert_eq!(
+            mix(&[40_000.0, 40_000.0, -40_000.0, -40_000.0])?,
+            (i32::MAX as i64 - 2_400_000_000) as i32
+        );
+        // A single contribution beyond i32 is clamped to it.
+        assert_eq!(mix(&[1e10])?, i32::MAX);
         Ok(())
     }
 
@@ -466,6 +506,12 @@ mod regressions {
 
     #[test]
     fn wide_mix_cancels_before_clipping_independent_of_voice_order() {
+        // One voice's contribution at gain 1, added to the i32 bus as the
+        // mixer adds it.
+        let mix_sample = |sum: i32, sample: i16, gain: f32| {
+            let gain = super::super::mix_arithmetic::ExactGain::new(gain).expect("exact");
+            sum.saturating_add(super::super::mix_arithmetic::Gain::apply(&gain, sample))
+        };
         for voices in [
             [30_000, 30_000, -30_000],
             [30_000, -30_000, 30_000],
