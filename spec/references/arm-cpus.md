@@ -46,7 +46,8 @@ read a device benchmark. The short version:
 - **The Rust target `armv7-linux-androideabi` does not assume NEON, but `memcpy`
   uses it anyway**, because `memcpy` is the device's libc.
 - **Every device with API 21 or later has NEON**, per Android's docs, so with our
-  API 22 floor the NEON-free baseline buys no reach.
+  API 22 floor the NEON-free baseline buys no reach. 32-bit builds now use
+  `thumbv7neon-linux-androideabi` ([ADR 0089][adr-neon]).
 - **A thread's CPU time depends on the clock.** A cheap frame can run at a lower
   frequency than an expensive one, so comparing two configurations by CPU time
   understates or hides real differences unless clocks are checked.
@@ -573,13 +574,31 @@ devices would more likely mean low clocks, contention, or first-touch page fault
 
 | Target | Features | Assumes NEON? | Status |
 |---|---|---|---|
-| `armv7-linux-androideabi` | `+v7,+db,+dsp,+aclass,+perfmon,+thumb-mode,+thumb2,+vfp3d16` | **No**; 16 double registers | Tier 2, default here ([spec][rust-armv7]) |
-| `thumbv7neon-linux-androideabi` | `+v7,+thumb-mode,+thumb2,+vfp3,+neon` | Yes; 32 FPU registers | Tier 2 with std ([spec][rust-neon]) |
+| `armv7-linux-androideabi` | `+v7,+db,+dsp,+aclass,+perfmon,+thumb-mode,+thumb2,+vfp3d16` | **No**; 16 double registers in the spec, 32 in practice (below) | Tier 2; default here until [ADR 0089][adr-neon] ([spec][rust-armv7]) |
+| `thumbv7neon-linux-androideabi` | `+v7,+thumb-mode,+thumb2,+vfp3,+neon` | Yes; 32 FPU registers | Tier 2 with std; default here since [ADR 0089][adr-neon] ([spec][rust-neon]) |
 | `aarch64-linux-android` | `+v8a,+neon` | Yes | Tier 2 ([spec][rust-a64]) |
 
 All **source-verified**. Both 32-bit targets use the `softfp` calling convention
 (`llvm_floatabi: Soft`), so floats and doubles pass in integer registers across non-inlined
 calls, though arithmetic still uses the FPU ([Android ABIs][ndk-abi]).
+
+**The NEON-free triples use 32 double registers anyway.** Compiled here on 2026-11-23 with Rust 1.96.1:
+`armv7-linux-androideabi` and `armv7-unknown-linux-gnueabihf` pass `+vfp3d16,-neon` to LLVM, yet the
+assembly says `.fpu vfpv3`, `rustc --print cfg` lists `d32`, and the code uses D16 to D31 (156
+instructions in `engine-audio`, 581 in the `clear-color` library). The `core` that rustup ships for both
+uses them too (21 and 23 instructions). `-C target-feature=-d32`, an unstable flag, gives `.fpu
+vfpv3-d16` for our own code but not for the prebuilt `core`. Why LLVM ends with 32 registers was not
+traced. So those builds would fault on a chip with VFPv3-D16 and no NEON, which is what the known
+NEON-free ARMv7 chips have (**inferred**; not run on one): Tegra 2 and Marvell Dove ([Debian][debian-armhf]), Armada 370 ([OpenWrt][openwrt-370]), and a
+Cortex-A9 built without its NEON unit ([TRM][a9]). NEON is optional on the Cortex-A5, A7, A9 and A15
+([A5 TRM][a5], [A7 TRM][a7], [A9 TRM][a9], [A15 TRM][a15]) (**documented**).
+
+**C code.** With the NDK's `armv7a-linux-androideabi22-clang` wrapper as the compiler, the `cc` crate
+(1.2.65) adds no instruction-set flags for either 32-bit triple, and that clang alone builds ARM mode with
+NEON and VFPv3 (its predefined macros, NDK r27c). So C built for the NEON-free triple would use NEON
+anyway. `scripts/android/cargo.sh` sets `-mthumb -mfpu=neon` for `thumbv7neon-linux-androideabi`, and a
+probe built through `cc` then carries Thumb-2, VFPv3 and NEONv1 attributes. No crate in the workspace
+builds C for Android today: `android-activity` compiles C only with its `game-activity` feature.
 
 **NEON coverage.** "Almost all ARMv7-based Android devices support Neon, including all devices
 that shipped with API level 21 or later", and the NDK has enabled it by default for all API
@@ -634,7 +653,7 @@ Consequences (**inferred**):
 | | AArch32 (`armeabi-v7a`) | AArch64 (`arm64-v8a`) |
 |---|---|---|
 | Integer registers | 16, with few free | 31 |
-| FP/SIMD | `vfp3d16` 16 D regs on default target; 32 with NEON | 32 V regs |
+| FP/SIMD | 32 D regs with NEON on the default target (ADR 0089); the NEON-free triple says 16 but uses 32 (4.1) | 32 V regs |
 | Float vectorization | loop vectorizer refuses, see 4.1 | allowed |
 | Pointers and `usize` | 4 bytes, smaller structs | 8 bytes |
 | `u64` | pairs of registers, multi-instruction | native |
@@ -796,8 +815,8 @@ Recipe:
 - **Fill vertex arrays with `chunks_exact_mut` or iterators,** front to back, and keep the `Vec` allocated across frames.
 - **Ship both Android ABIs for real games,** since 64-bit-only devices exist ([4.4](#44-who-runs-what)). Build the
   `arm64-v8a` libraries with 16 KB ELF alignment: Play requires it for apps targeting API 35 and higher ([docs][ndk-16k]).
-- **Evaluate `thumbv7neon-linux-androideabi` for the 32-bit build,** because NEON is guaranteed at our API floor and integer loops
-  can benefit. It will not vectorize floats. Measure first; changing the default target needs an ADR.
+- **Build 32-bit code for `thumbv7neon-linux-androideabi`** ([ADR 0089][adr-neon]): NEON is guaranteed at our API floor and
+  integer loops can use it. It will not vectorize floats, so a hot loop that should vectorize works on integers.
 - **Label device numbers with clocks and duty.** Follow the recipe in [6.2](#62-measuring-fairly) for anything that decides a design.
 
 ### Avoid
@@ -837,6 +856,9 @@ Recipe:
 - **`vDSO` availability on 32-bit kernels on our devices.** Not checked.
 - **Which `memcpy` a closed GPU driver uses** when it does read mapped memory. The `vld1` rows assume stock bionic.
 - **Other ARM hosts.** libretro on glibc or musl, and browsers, have different `memcpy` routines. Not read.
+- **Thumb-2 against ARM mode on ARM Linux.** `thumbv7neon-unknown-linux-gnueabihf` is Thumb-2 and
+  `armv7-unknown-linux-gnueabihf` ARM mode; the difference for this engine was not measured. On Android both triples are Thumb-2.
+- **Why `+vfp3d16,-neon` gives 32 double registers** (4.1). Not traced in LLVM; worth an upstream report.
 
 ## Sources
 
@@ -845,7 +867,7 @@ Links marked "summary" are Wikipedia, used only for shipped SoC configuration wh
 **Arm manuals** (documentation-service.arm.com)
 
 - [Cortex-A7 TRM DDI 0464F][a7], [Cortex-A53 TRM DDI 0500E][a53], [Cortex-A55 TRM r2p0][a55], [Cortex-A55 SOG issue 4][a55sog]
-- [Cortex-A9 TRM r4p1][a9], [Cortex-A15 TRM DDI 0438H][a15], [Cortex-A17 TRM DDI 0535B][a17]
+- [Cortex-A5 TRM DDI 0433C][a5], [Cortex-A9 TRM r4p1][a9], [Cortex-A15 TRM DDI 0438H][a15], [Cortex-A17 TRM DDI 0535B][a17]
 - [Cortex-A72 TRM r0p3][a72], [Cortex-A72 SOG][a72sog], [Cortex-A73 TRM r1p0][a73], [Cortex-A75 TRM r3p1][a75], [Cortex-A76 TRM r3p1][a76], [Cortex-A76 SOG][a76sog]
 
 **Published measurements**
@@ -872,7 +894,7 @@ Links marked "summary" are Wikipedia, used only for shipped SoC configuration wh
 **Android and others**
 
 - [NDK ABIs][ndk-abi], [NDK Neon][ndk-neon], [64-bit only devices blog][blog-64], [Microbenchmark docs][microbench], [AOSP performance management][aosp-perf], [ADPF][adpf]
-- [clock_gettime(2)][clock], [Old New Thing, ARM atomics][oldnew], [arXiv 1903.01314][dos], [Esper on 64-bit][esper], [Khadas forum][khadas], [UBports forum][blobs], [Omnirom bpfloader commit][bpf], [Apple guide overview][apple], [Amazon device specs][amazon], [MediaTek MT8127][mtk8127], [Notebookcheck on MT8127][nbc-mt8127], [Notebookcheck on Moto E5 Play][e5], [NDK 16 KB page sizes][ndk-16k]
+- [clock_gettime(2)][clock], [Old New Thing, ARM atomics][oldnew], [arXiv 1903.01314][dos], [Esper on 64-bit][esper], [Khadas forum][khadas], [UBports forum][blobs], [Omnirom bpfloader commit][bpf], [Apple guide overview][apple], [Amazon device specs][amazon], [MediaTek MT8127][mtk8127], [Notebookcheck on MT8127][nbc-mt8127], [Notebookcheck on Moto E5 Play][e5], [NDK 16 KB page sizes][ndk-16k], [Debian armhf port][debian-armhf], [OpenWrt Armada 370 patch][openwrt-370]
 - Summaries: [MediaTek list][wp-mtk], [Snapdragon list][wp-sd], [Exynos][wp-exynos], [Amlogic][wp-amlogic], [Rockchip][wp-rockchip], [Kryo][wp-kryo], [Cortex-A7][wp-a7], [Cortex-A76][wp-a76], [Apple A11][wp-a11]
 
 <!-- Link definitions -->
@@ -985,6 +1007,10 @@ Links marked "summary" are Wikipedia, used only for shipped SoC configuration wh
 [bionic-dyn]: https://github.com/aosp-mirror/platform_bionic/blob/731631f30009/libc/arch-arm/dynamic_function_dispatch.cpp
 [bionic-a64dyn]: https://github.com/aosp-mirror/platform_bionic/blob/731631f30009/libc/arch-arm64/dynamic_function_dispatch.cpp
 [ndk-abi]: https://developer.android.com/ndk/guides/abis
+[adr-neon]: ../adr/0089-32-bit-arm-builds-assume-neon.md
+[a5]: https://documentation-service.arm.com/static/5e8e2aacfd977155116a6e48
+[debian-armhf]: https://wiki.debian.org/ArmHardFloatPort
+[openwrt-370]: https://desiato.infradead.org/pipermail/openwrt-devel/2020-March/027994.html
 [ndk-neon]: https://developer.android.com/ndk/guides/cpu-arm-neon
 [blog-64]: https://android-developers.googleblog.com/2022/10/64-bit-only-devices.html
 [microbench]: https://developer.android.com/topic/performance/benchmarking/microbenchmark-overview

@@ -1,0 +1,83 @@
+# 0089. 32-bit ARM builds assume NEON
+
+- Status: Accepted
+- Date: 2026-11-23
+
+## Context
+
+32-bit Android libraries were built for `armv7-linux-androideabi`, and the
+libretro docs named `armv7-unknown-linux-gnueabihf` for 32-bit ARM Linux.
+Both specs say `+vfp3d16,-neon`, so the compiler never emits NEON. Integer
+loops autovectorise with NEON on 32-bit ARM; float loops do not
+([`arm-cpus.md` 4.1](../references/arm-cpus.md#41-what-the-rust-targets-assume)).
+On stable Rust 1.96 the only supported way to assume NEON there is a
+`thumbv7neon-*` target: `-C target-feature=+neon` warns "unstable feature
+specified for `-Ctarget-feature`", `#[target_feature(enable = "neon")]` is
+an error, and `cfg(target_feature = "neon")` is not set on any target.
+Android says all devices that shipped with API 21 or later have NEON, and
+that `armeabi-v7a` "includes Thumb-2 and Neon" ([NDK Neon][ndk-neon],
+[NDK ABIs][ndk-abi]); apps here start at API 22
+([ADR 0031](0031-android-api-22-and-opensl-es.md)). Measured with the
+float mixer on three ARMv7 devices, the target alone moved the mixer by
+−2.8 to +2.0% and the decoders by −7 to +0.6%. An integer mixer (a
+separate change) takes 8.5 instructions per output frame with NEON against
+24 without, for a mono voice into a stereo bus.
+
+TODO(measurements): the integer mixer's device numbers, both targets
+alternated in one sitting on each of the three devices, rounds stated.
+
+## Decision
+
+- 32-bit Android code is built for `thumbv7neon-linux-androideabi`: the
+  default of `scripts/android/build_apk.sh`, the triple CI builds, and the
+  one the docs name. It still goes to the APK's `lib/armeabi-v7a/`.
+- `armv7-linux-androideabi` stays configured in `scripts/android/cargo.sh`
+  and accepted by `build_apk.sh` when named, to measure what NEON changes.
+  An APK holds one of the two.
+- C built through the `cc` crate for the NEON triple gets `-mthumb
+  -mfpu=neon` (Thumb-2, VFPv3, NEON, 32 double registers), as the Rust
+  code does; with the NDK clang, `cc` adds no such flags and C would be
+  ARM mode. No crate builds C for Android today.
+- libretro cores for 32-bit ARM Linux are documented with
+  `thumbv7neon-unknown-linux-gnueabihf`. Nothing builds or releases them.
+- Engine code gets NEON only through the compiler. No code selects on
+  NEON and no NEON intrinsics are used on 32-bit ARM, since both are
+  unstable there.
+
+## Consequences
+
+- **Left out:** ARMv7 chips without NEON, which is optional on the
+  Cortex-A5, A7, A9 and A15 ([A5][a5], [A7][a7], [A9][a9], [A15][a15]).
+  Tegra 2 and Marvell Dove ([Debian][debian]) and Armada 370
+  ([OpenWrt][openwrt]) are known ones, all with 16 double registers. Per
+  the NDK, no device that shipped with API 21 or later is among them.
+  Whether one was updated to 5.1 was not checked. They were already left
+  out in practice. Rust 1.96 compiles the old triples with `.fpu vfpv3`
+  and uses D16 to D31: 156 instructions in `engine-audio`, 581 in the
+  `clear-color` library, nearly all of them Rust code, and the `core`
+  rustup ships for them uses them too; 1.95 and 1.98 also report `d32`. That code would fault on these chips. This
+  was read from the compiled code; nothing ran on such a chip.
+- **Thumb-2 for all code:** no change on Android, where both specs set
+  `+thumb-mode` ([4.1](../references/arm-cpus.md#41-what-the-rust-targets-assume))
+  and the NDK's build systems default to Thumb-2. On ARM Linux the old triple was ARM
+  mode. That difference was not measured.
+- **32 double registers** are allowed (`+vfp3`), which the old triples
+  already used in practice.
+- **Refused:** `+neon` on the old triple (unstable flag, NEON-free `std`,
+  no `cfg`). `-C target-cpu=cortex-a7`, which allows VFPv4, which a
+  Cortex-A9 lacks, and `SDIV`/`UDIV`, which its manual does not list. Two
+  code paths chosen at run time,
+  which need unstable NEON intrinsics or attributes, and which have nothing
+  to choose between at API 22.
+- Contributors run `rustup target add thumbv7neon-linux-androideabi`. Old
+  32-bit numbers came from `armv7-linux-androideabi`, so compare them with
+  builds for that triple.
+
+[ndk-neon]: https://developer.android.com/ndk/guides/cpu-arm-neon
+[ndk-abi]: https://developer.android.com/ndk/guides/abis
+[a5]: https://documentation-service.arm.com/static/5e8e2aacfd977155116a6e48
+[a7]: https://documentation-service.arm.com/static/602cf701083323480d479d18
+[a9]: https://documentation-service.arm.com/static/5e7e23ffb471823cb9de5920
+[a15]: https://documentation-service.arm.com/static/5f042229dbdee951c1cd83d3
+[debian]: https://wiki.debian.org/ArmHardFloatPort
+[openwrt]: https://desiato.infradead.org/pipermail/openwrt-devel/2020-March/027994.html
