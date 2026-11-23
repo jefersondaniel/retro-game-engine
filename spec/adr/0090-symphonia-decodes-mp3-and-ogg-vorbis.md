@@ -42,12 +42,19 @@ q4 OGG took 3.67 / 3.39 / 3.05 % of one core with `lewton` and 2.00 / 1.27 /
   `opt-simd`) decodes MP3 and OGG Vorbis on the native, Android and libretro
   hosts, resident and streamed. `lewton`, `ogg`, `puremp3` and
   `bitstream-io` leave. The browser still decodes on the web.
-- The software backend plays OGG Vorbis in mono and stereo. It reads an
-  OGG's identification header (on a first page whose checksum holds) and
-  refuses more channels at install, before any demuxer or decoder is made,
-  with "OGG Vorbis with N channels: the engine plays mono and stereo", for a
-  resident payload and a streamed one alike; a chained link with more
-  channels ends the sound at the join, as a link of another format does.
+- The software backend plays OGG Vorbis in mono and stereo. At install,
+  before any demuxer or decoder is made, it reads the page `symphonia`'s
+  Ogg reader opens with (the first `OggS` in the file, after any tag or
+  junk, whose checksum holds and which begins a stream) and the
+  identification header on it, and refuses more channels with "OGG Vorbis
+  with N channels: the engine plays mono and stereo", for a resident
+  payload and a streamed one alike. A file where it finds no such page or
+  header is refused at install too: the demuxer would fail it when played
+  (on `main`, `lewton` failed it at decode). When a reader opens, the
+  channel count the demuxer found is checked again before the decoder is
+  made. The route probes from that first page, so a short OGG after a tag
+  stays resident, as on `main`. A chained link with more channels ends the
+  sound at the join, as a link of another format does.
   This is a regression from `main` for a short multichannel OGG: `main`
   decoded it with `lewton` and its mixer played source channels 0 and 1
   (in Vorbis order front left and centre) and dropped the others; a
@@ -220,10 +227,14 @@ q4 OGG took 3.67 / 3.39 / 3.05 % of one core with `lewton` and 2.00 / 1.27 /
   the page walk can't establish streams. A sound over the budget is never
   made resident, and the decode checks the budget again before the vector
   grows.
-- A loop in a chained or damaged OGG, in one whose granule positions
-  disagree with its packets or go back, or in an MP3 after a packet the
-  decoder rejected, decodes from the start on every wrap: slower, and
-  right. A plain file seeks as before; the page walk is made once per
+- A loop that starts where a seek can't be exact decodes from the start on
+  every wrap, slower and right: in an OGG, a start in a later chained link,
+  a start past a granule position that disagrees with its packets, or any
+  start when the first link has a damaged page or granule positions that go
+  back, or when bytes come before the first page (the page walk starts at
+  byte 0); in an MP3, a start after a
+  packet the decoder rejected. A loop that starts in an intact first link
+  seeks, even when other links follow. A plain file seeks as before; the page walk is made once per
   stream, not once per wrap, and not at all for a loop in the first audio
   page.
 - The web host is unchanged: it routes OGG as before, and decodes in the

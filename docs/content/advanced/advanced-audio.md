@@ -119,6 +119,7 @@ OGG and MP3 itself; in a browser, the browser decodes them.
   mono and stereo". Earlier versions loaded a short one and played only its
   first two channels (front left and centre), and refused a long one.
   Re-encode it to stereo: `ffmpeg -i in.ogg -ac 2 -c:a libvorbis out.ogg`.
+  A file with no Vorbis stream the engine can open fails to load too.
 - **One rare stereo OGG layout decodes wrongly, without an error.** The
   decoder undoes a stereo file's channel coupling in the wrong order when
   the file declares two coupling steps. No encoder tested writes that
@@ -128,14 +129,20 @@ OGG and MP3 itself; in a browser, the browser decodes them.
 - **Streamed MP3 trusts its length header.** A long MP3 whose Xing or Info
   header states fewer frames than it holds ends early. Rewrite the header
   with `ffmpeg -i in.mp3 -c copy out.mp3`, or re-encode it.
-- **Looping a chained or damaged OGG reads it from the start on every
-  loop.** A file made of several joined streams, or with a damaged page,
-  loops correctly but costs more on each loop the longer the track. Re-encode
-  it to one clean stream: `ffmpeg -i in.ogg -c:a libvorbis out.ogg`.
-- **A crafted OGG can make the decoder ask for a lot of memory.** Its header
-  can declare tables of up to tens of MiB, and a failed allocation ends the
-  program. Files you ship are safe; check or re-encode OGG files players
-  supply before loading them.
+- **Some OGG loops read the file from the start on each loop.** That happens
+  when the loop starts in a later stream of a file made of several joined
+  streams, or anywhere in a file whose first stream has a damaged page, or
+  that has bytes before its first page. The loop is correct but costs more
+  the further into the track it starts. A loop that starts in an intact
+  first stream still jumps straight there. Re-encode such a file to one
+  clean stream: `ffmpeg -i in.ogg -c:a libvorbis out.ogg`.
+- **The engine does not limit the memory the OGG decoder asks for when it
+  opens a file.** A crafted header can declare tables of tens of MiB, and a
+  failed allocation ends the program; the limit on decoded sound memory
+  does not cover this, and a bundled file is no safer than a downloaded one.
+  Ship OGG files made by a trusted encoder, or re-encode them before
+  shipping, and validate files that come from players or the network before
+  loading them.
 
 ## Not Available Yet
 
