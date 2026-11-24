@@ -31,8 +31,8 @@
 //!
 //! Environment: `ENGINE_SUNXI_STATS=<frames>` prints timings every that many
 //! frames; `ENGINE_SUNXI_FRAMES=<count>` stops after that many frames;
-//! `ENGINE_SUNXI_LOG_INPUT=1` prints gamepad events; `ENGINE_SUNXI_THREADS=2`
-//! draws with both cores.
+//! `ENGINE_SUNXI_LOG_INPUT=1` prints gamepad events; `ENGINE_SUNXI_THREADS=1`
+//! draws with one core instead of both.
 //!
 //! Everything here needs Linux and compiles to nothing elsewhere.
 

@@ -14,7 +14,8 @@
 //!
 //! Two buffers alternate. `present` points the layer at the one just drawn; the
 //! display engine switches at the next vsync, and `present` returns once that
-//! vsync has happened, when the other buffer is free to draw into.
+//! vsync has happened, when the other buffer is free to draw into. When the
+//! display is dropped it shows a black frame: the layer outlives the process.
 //!
 //! Vsync arrives as a kernel uevent (`VSYNC0=<nanoseconds>`, on the monotonic
 //! clock) on a netlink socket, once enabled. The ioctls and structures are
@@ -290,6 +291,15 @@ impl Display {
     /// vsync arrived in a tenth of a second (the television is off, say),
     /// so the caller can keep its own time.
     pub(crate) fn present(&mut self) -> Result<Option<Duration>> {
+        self.show_back_buffer()?;
+        let asked = monotonic_now();
+        self.back = 1 - self.back;
+        Ok(self.wait_for_vsync_after(asked))
+    }
+
+    /// Point the layer at the back buffer; the display engine switches to it
+    /// at the next vsync.
+    fn show_back_buffer(&mut self) -> Result<()> {
         let mut config = LayerConfig {
             enable: 1,
             channel: CHANNEL,
@@ -321,10 +331,7 @@ impl Display {
         let shown = disp_call(&self.disp, DISP_LAYER_SET_CONFIG2, [SCREEN, pointer, 1]);
         disp_call(&self.disp, DISP_SHADOW_PROTECT, [SCREEN, 0, 0])?;
         shown.context("the display rejected the frame")?;
-
-        let asked = monotonic_now();
-        self.back = 1 - self.back;
-        Ok(self.wait_for_vsync_after(asked))
+        Ok(())
     }
 
     /// The time of the first vsync after `after`, both on the monotonic
@@ -366,7 +373,12 @@ impl Display {
 
 impl Drop for Display {
     fn drop(&mut self) {
-        // Stop the events; the layer and the last frame stay on screen.
+        // Leave a black screen. The layer outlives the process, and the
+        // game's last frame left standing looks like a game that has hung.
+        self.back_buffer().fill(0);
+        if self.show_back_buffer().is_ok() {
+            self.wait_for_vsync_after(monotonic_now());
+        }
         let _ = disp_call(&self.disp, DISP_VSYNC_EVENT_EN, [SCREEN, 0, 0]);
     }
 }
