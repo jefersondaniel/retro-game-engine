@@ -22,8 +22,8 @@ use engine_core::host::{
 };
 use engine_core::{
     Assets, Audio, FileStorage, FrameContext, FramePacing, FrameTime, Game, GameConfig, HostEffect,
-    InputBindings, RenderStats, Renderer, RendererConfig, Rumble, SampledInputs, Storage,
-    ViewportConfig, Workers,
+    InputBindings, InputResolver, RenderStats, Renderer, RendererConfig, Rumble, SampledInputs,
+    Storage, ViewportConfig, Workers,
 };
 use engine_soft::{FrameBuffer, FrameReport, SoftRenderer};
 
@@ -51,6 +51,8 @@ pub(crate) struct Session<G: Game> {
     workers: Workers,
     output: Output,
     pads: Pads,
+    /// Turns the sampled buttons into the game's named actions.
+    resolver: InputResolver,
     input_bindings: InputBindings,
     input: SampledInputs,
     rumble: Rumble,
@@ -185,6 +187,7 @@ impl<G: Game> Session<G> {
             workers,
             output: Output::open(config.audio),
             pads: Pads::new(&input_config),
+            resolver: InputResolver::new(&input_config),
             input_bindings,
             input,
             rumble,
@@ -212,6 +215,8 @@ impl<G: Game> Session<G> {
         let clock = self.started.elapsed();
         self.pads
             .sample(clock, &self.input_bindings, &mut self.input);
+        // Without this the pads are read but no action ever fires.
+        self.resolver.resolve(&mut self.input);
         self.quit |= self.pads.wants_quit();
         self.assets.prepare()?;
         self.assets.prepare_renderer(&mut self.renderer)?;
