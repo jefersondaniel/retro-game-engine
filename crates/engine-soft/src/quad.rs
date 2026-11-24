@@ -146,6 +146,9 @@ struct Slanted {
     v_row: Fixed,
     /// Exact coverage, when the corners are small enough for it.
     edges: Option<Edges>,
+    /// Whether every texel coordinate over the quad fits fixed point; a span
+    /// of a quad where one does not is never `inside`.
+    bounded: bool,
 }
 
 /// A parallelogram's coverage in integers, in units of 1/256 pixel.
@@ -174,14 +177,23 @@ impl Edges {
     /// in pixels on the subpixel grid. `None` when they are too large for
     /// the products to fit; the `f64` solution then stands.
     fn new(origin: (f64, f64), a: (f64, f64), b: (f64, f64)) -> Option<Self> {
-        const LIMIT: f64 = 4_000_000.0;
-        let small = |(x, y): (f64, f64)| x.abs() < LIMIT && y.abs() < LIMIT;
-        if !(small(origin) && small(a) && small(b)) {
+        let small = |(x, y): (f64, f64)| x.abs() < SNAPPED_BELOW && y.abs() < SNAPPED_BELOW;
+        // Every corner must be one that `snap` put on the grid, or a side
+        // is not a whole number of subpixels and the cast below drops part.
+        let corners = [
+            origin,
+            (origin.0 + a.0, origin.1 + a.1),
+            (origin.0 + b.0, origin.1 + b.1),
+        ];
+        if !(corners.into_iter().all(small) && small(a) && small(b)) {
             return None;
         }
         let grid = |(x, y): (f64, f64)| ((x * SUBPIXELS) as i64, (y * SUBPIXELS) as i64);
         let (origin, a, b) = (grid(origin), grid(a), grid(b));
         let det = a.0 * b.1 - a.1 * b.0;
+        if det == 0 {
+            return None;
+        }
         // Walk the corners clockwise on the frame, whichever way the texture
         // runs, so that the inside is where both functions are positive.
         let sign = det.signum();
@@ -234,6 +246,47 @@ impl Edges {
         }
         while *end > *first && !covered(*end - 1) {
             *end -= 1;
+        }
+        if *first >= *end {
+            // The steps above start from the estimate, and find a run only
+            // if it touches the estimate. An estimate that came out empty
+            // may lie beside a run it missed (a sliver of a quad far from
+            // the frame's origin loses that much precision), so here the
+            // run is solved outright.
+            (*first, *end) = self.solve(rows, (low, high));
+        }
+    }
+
+    /// The pixels `first..end` of `low..high` that both functions hold in a
+    /// row, from their values `rows` at pixel 0: each bounds `x` from both
+    /// sides, by division. Exact, and only for the rows `settle` cannot step
+    /// to: four 64-bit divisions are a few hundred cycles on ARMv7.
+    fn solve(&self, rows: [i64; 2], (low, high): (i32, i32)) -> (i32, i32) {
+        let (mut first, mut last) = (low as i64, high as i64 - 1);
+        for (function, row) in self.functions.iter().zip(rows) {
+            // least <= row + along * x <= most
+            let (least, most) = (function.least - row, function.most - row);
+            match function.along {
+                0 if least > 0 || most < 0 => return (low, low),
+                0 => {}
+                along if along > 0 => {
+                    first =
+                        first.max(least.div_euclid(along) + (least.rem_euclid(along) != 0) as i64);
+                    last = last.min(most.div_euclid(along));
+                }
+                along => {
+                    // Dividing by a negative turns the bounds round.
+                    let (least, most, along) = (-most, -least, -along);
+                    first =
+                        first.max(least.div_euclid(along) + (least.rem_euclid(along) != 0) as i64);
+                    last = last.min(most.div_euclid(along));
+                }
+            }
+        }
+        if first > last {
+            (low, low)
+        } else {
+            (first as i32, last as i32 + 1)
         }
     }
 }
@@ -290,8 +343,8 @@ impl Quad {
         let at = |x: i32, y: i32| {
             let (cx, cy) = (x as f64 + 0.5 - x0, y as f64 + 0.5 - y0);
             (
-                to_fixed(source.x as f64 + cx * u_dx + cy * u_dy) - falls(u_dx, u_dy),
-                to_fixed(source.y as f64 + cx * v_dx + cy * v_dy) - falls(v_dx, v_dy),
+                to_fixed(source.x as f64 + cx * u_dx + cy * u_dy).saturating_sub(falls(u_dx, u_dy)),
+                to_fixed(source.y as f64 + cx * v_dx + cy * v_dy).saturating_sub(falls(v_dx, v_dy)),
             )
         };
         if boxed && (upright || turned) {
@@ -326,7 +379,21 @@ impl Quad {
             });
         }
         let inverse = |step: f64| if step == 0.0 { 0.0 } else { 1.0 / step };
-        let (u_origin, v_origin) = at(0, 0);
+        // Whether every texel coordinate over the quad's pixels fits the
+        // fixed-point form with room to step: true of any quad worth the
+        // name. One it is not true of is drawn a clamped texel at a time.
+        let fits = |origin: f64, dx: f64, dy: f64| {
+            let (wide, high) = ((area.x1 - area.x0) as f64, (area.y1 - area.y0) as f64);
+            let start =
+                origin + (area.x0 as f64 + 0.5 - x0) * dx + (area.y0 as f64 + 0.5 - y0) * dy;
+            let reach = start.abs() + (wide * dx).abs() + (high * dy).abs();
+            reach < (1u64 << 30) as f64
+        };
+        let bounded = fits(source.x as f64, u_dx, u_dy) && fits(source.y as f64, v_dx, v_dy);
+        // The mapping is anchored at the corner of the quad's own pixels,
+        // not of the frame: for a sliver of a quad with thousands of texels
+        // to the pixel, the coordinate at the frame's corner does not fit.
+        let (u_origin, v_origin) = at(area.x0, area.y0);
         Some(Self {
             area,
             source,
@@ -346,6 +413,7 @@ impl Quad {
                 u_row: step_to_fixed(u_dy),
                 v_row: step_to_fixed(v_dy),
                 edges: Edges::new((x0, y0), (ax, ay), (bx, by)),
+                bounded,
             }),
         })
     }
@@ -460,7 +528,9 @@ impl Quad {
             return None;
         }
         let count = (end - first) as usize;
-        let (x, y_wide, steps) = (first as Fixed, y as Fixed, count as Fixed - 1);
+        let steps = count as Fixed - 1;
+        // From the corner the origin is the coordinate of.
+        let (x, y_wide) = ((first - self.area.x0) as Fixed, (y - self.area.y0) as Fixed);
         let u = slanted
             .u_origin
             .wrapping_add(self.du.wrapping_mul(x))
@@ -469,7 +539,8 @@ impl Quad {
             .v_origin
             .wrapping_add(self.dv.wrapping_mul(x))
             .wrapping_add(slanted.v_row.wrapping_mul(y_wide));
-        let inside = self.source.holds(u, v)
+        let inside = slanted.bounded
+            && self.source.holds(u, v)
             && self.source.holds(
                 u.saturating_add(self.du.saturating_mul(steps)),
                 v.saturating_add(self.dv.saturating_mul(steps)),
@@ -531,7 +602,7 @@ fn step_to_fixed(texels: f64) -> Fixed {
 fn snap(pixels: f64) -> f64 {
     // Past what the cast holds the coordinate is left alone: such a quad is
     // clipped to nothing or to an edge that the last bits do not move.
-    if pixels.abs() < 4_000_000.0 {
+    if pixels.abs() < SNAPPED_BELOW {
         let scaled = pixels * SUBPIXELS + 0.5;
         let truncated = scaled as i32;
         (truncated - (truncated as f64 > scaled) as i32) as f64 / SUBPIXELS
@@ -542,6 +613,10 @@ fn snap(pixels: f64) -> f64 {
 
 const SUBPIXELS: f64 = 256.0;
 
+/// Coordinates below this are snapped, and are then whole subpixels that an
+/// `i32` holds; the exact edge arithmetic is for quads all inside it.
+const SNAPPED_BELOW: f64 = 4_000_000.0;
+
 /// The texel step of a boxed quad that shows `texels` texels along `pixels`
 /// frame pixels (negative when mirrored).
 ///
@@ -549,6 +624,13 @@ const SUBPIXELS: f64 = 256.0;
 /// Corners arrive as `f32` sums, so a sprite drawn at its own size at a
 /// fractional position can snap to 32 pixels and 1/256 as easily as to 32; it
 /// must still take the paths that read texture rows where they are.
+///
+/// What this costs: over the whole side the sampling point drifts by at most
+/// 1/256 of a texel from the true mapping, so a pixel can take the
+/// neighbouring texel only where the true coordinate is within 1/256 of the
+/// boundary between two. That is finer than the subpixel grid the corners
+/// are on, and than the grid a GPU snaps its vertices to, so no GL target
+/// can be relied on for those pixels either.
 fn boxed_step(texels: f64, pixels: f64) -> f64 {
     if (pixels.abs() - texels).abs() <= 1.0 / SUBPIXELS {
         1f64.copysign(pixels)
@@ -1037,5 +1119,87 @@ mod tests {
         .is_none());
         let nan = f64::NAN;
         assert!(Quad::new([(nan, 0.0), (4.0, 0.0), (0.0, 4.0)], source(4, 4), WHOLE).is_none());
+    }
+
+    /// A sliver of a quad with thousands of texels to the pixel has texel
+    /// coordinates that fixed point does not hold. It is drawn a clamped
+    /// texel at a time, and never read past its source.
+    #[test]
+    fn a_sliver_with_texels_beyond_fixed_point_draws_clamped() {
+        let clip = Area {
+            x0: 0,
+            y0: 0,
+            x1: 8,
+            y1: 3004,
+        };
+        let thin = 1.0 / 256.0;
+        let corners = [(4.5, 3000.5), (4.5, 3000.5 + thin), (6.5, 3001.5)];
+        let mut spans = Vec::new();
+        if let Some(quad) = Quad::new(corners, source(4096, 1), clip) {
+            quad.spans((0, 3004), |span| spans.push(span));
+        }
+        assert!(spans.iter().all(|span| !span.inside), "{spans:?}");
+    }
+
+    /// A corner too far out to be snapped leaves the exact edges unused: the
+    /// quad is solved in floating point, and is not lost.
+    #[test]
+    fn a_corner_beyond_the_snapped_range_is_solved_in_floating_point() {
+        let origin = (3_999_999.0, 0.0);
+        let (a, b) = ((1.5, 1e-4), (0.0, 2.0));
+        assert!(Edges::new(origin, a, b).is_none());
+        // Sides whose integer area is nothing have no inside to test.
+        assert!(Edges::new((0.0, 0.0), (4.0, 0.0), (8.0, 0.0)).is_none());
+    }
+
+    /// The run of a row solved outright is the pixels the edge functions
+    /// hold, for quads of every slant and either winding.
+    #[test]
+    fn solving_a_row_gives_the_pixels_its_edges_hold() {
+        let mut seed = 0x2545_f491u32;
+        let mut random = |range: u32| {
+            seed ^= seed << 13;
+            seed ^= seed >> 17;
+            seed ^= seed << 5;
+            (seed % range) as f64
+        };
+        let (low, high) = (0, 40);
+        let mut runs = 0;
+        for _ in 0..400 {
+            let grid = |value: f64| value / SUBPIXELS;
+            let origin = (grid(random(40 * 256)), grid(random(40 * 256)));
+            let a = (grid(random(5000) - 2500.0), grid(random(5000) - 2500.0));
+            let b = (grid(random(5000) - 2500.0), grid(random(5000) - 2500.0));
+            let Some(edges) = Edges::new(origin, a, b) else {
+                continue;
+            };
+            for y in 0..40 {
+                let rows = edges
+                    .functions
+                    .map(|function| function.base + function.down * y as i64);
+                let held: Vec<i32> = (low..high)
+                    .filter(|&x| {
+                        (0..2).all(|index| {
+                            let function = &edges.functions[index];
+                            let value = rows[index] + function.along * x as i64;
+                            value >= function.least && value <= function.most
+                        })
+                    })
+                    .collect();
+                let (first, end) = edges.solve(rows, (low, high));
+                assert_eq!(
+                    (first..end).collect::<Vec<_>>(),
+                    held,
+                    "{origin:?} {a:?} {b:?} row {y}"
+                );
+                runs += !held.is_empty() as u32;
+                // And `settle` reaches the same run from an estimate that
+                // is empty and nowhere near it.
+                let (mut first, mut end) = (high, high);
+                edges.settle(y, (low, high), &mut first, &mut end);
+                assert_eq!((first..end).collect::<Vec<_>>(), held);
+            }
+        }
+        assert!(runs > 1000);
     }
 }

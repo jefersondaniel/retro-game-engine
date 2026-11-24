@@ -152,7 +152,8 @@ pub struct FrameReport {
     pub shaded_quads: u32,
     /// Meshes, which are not drawn yet.
     pub skipped_meshes: u32,
-    /// Quads that had pixels to draw, of those the core handed over.
+    /// Quads that had pixels to draw in a band that was drawn, of those the
+    /// core handed over. `RenderStats::draw_calls` and `batches` are this.
     pub drawn_quads: u32,
     /// Bands left alone because the buffer already held their pixels, out of
     /// `bands`.
@@ -418,13 +419,23 @@ impl SoftRenderer {
         // from the clear colour can tell: one drawn over the last frame's
         // pixels depends on them.
         self.keep.clear();
+        let mut drawing = None;
         if let (Some(key), Some(pixel)) = (frame.kept_as, erase) {
             let mut seed = fingerprint::Fold::new(u32::from_le_bytes(pixel) as u64);
+            // Everything but the quads that decides a band's bytes: where
+            // its rows lie in the buffer, and where the viewport lands in
+            // the frame. Two fits can share a scale and an origin and differ
+            // in the content rectangle, which is what clips every quad.
             for value in [frame.width, frame.height, band_rows] {
                 seed.word(value as u64);
             }
+            seed.word(frame.stride as u64);
             for value in [map.scale.0, map.scale.1, map.origin.0, map.origin.1] {
                 seed.word(value.to_bits());
+            }
+            let content = map.content;
+            for value in [content.x0, content.y0, content.x1, content.y1] {
+                seed.word(value as u64);
             }
             self.bands
                 .signatures(&self.prepared, seed.value(), &mut self.signatures);
@@ -440,18 +451,28 @@ impl SoftRenderer {
                 let pairs = self.signatures.iter().zip(&kept.signatures);
                 self.keep.extend(pairs.map(|(new, old)| new == old));
             }
-            // The buffer will hold this frame once it is drawn.
+            // The buffer will hold this frame once it is drawn, and is
+            // remembered then: a draw that unwinds leaves it forgotten.
             std::mem::swap(&mut kept.signatures, &mut self.signatures);
-            if self.remembered.len() == REMEMBERED_BUFFERS {
-                self.remembered.remove(0);
-            }
-            self.remembered.push(kept);
+            drawing = Some(kept);
         } else if let Some(key) = frame.kept_as {
             // Drawn over its own pixels: what it holds is no longer known.
             self.remembered.retain(|kept| kept.key != key);
         }
         report.bands = band_count;
         report.kept_bands = self.keep.iter().filter(|&&keep| keep).count() as u32;
+        if report.kept_bands != 0 {
+            // A quad whose every band is kept is not drawn.
+            let keep = &self.keep;
+            let drawn = |quad: &&Prepared| {
+                let (first, end) = quad.rows();
+                let bands = first.max(0) as u32 / band_rows..=(end - 1).max(0) as u32 / band_rows;
+                bands
+                    .into_iter()
+                    .any(|band| keep.get(band as usize) != Some(&true))
+            };
+            report.drawn_quads = self.prepared.iter().filter(drawn).count() as u32;
+        }
         watch.lap(&mut report.phases.setup);
 
         let (row_bytes, stride) = (frame.row_bytes(), frame.stride);
@@ -472,6 +493,12 @@ impl SoftRenderer {
             None => job.run(&mut self.scratch),
         }
         let (drawn, phases) = job.finish();
+        if let Some(kept) = drawing {
+            if self.remembered.len() == REMEMBERED_BUFFERS {
+                self.remembered.remove(0);
+            }
+            self.remembered.push(kept);
+        }
         report.spans = drawn.spans;
         report.pixels = drawn.pixels;
         report.census = drawn.census;

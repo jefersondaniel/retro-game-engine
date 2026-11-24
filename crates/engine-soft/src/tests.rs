@@ -944,3 +944,63 @@ fn a_tint_of_a_premultiplied_image_matches_the_colour_stage() {
     assert_eq!(scene.draw().shaded_quads, 0);
     assert_eq!(scene.pixel(1, 1), [100, 100, 0, 255]);
 }
+
+/// What a named buffer is remembered to hold depends on where the viewport
+/// lands in it and on how its rows are laid out, not only on the quads: a
+/// change of either redraws, and a frame nothing changed in draws no quad.
+#[test]
+fn a_buffer_is_remembered_for_one_viewport_and_one_layout() {
+    use engine_core::Projection;
+    let mut scene = Scene::new();
+    let wide = scene.image(16, 8, [RED; 128].concat());
+    let layer = scene.renderer.create_layer(LayerConfig::default()).unwrap();
+    scene
+        .renderer
+        .create_sprite(wide, SpriteInit::new(layer))
+        .unwrap();
+    let mut kept = vec![0u8; (WIDTH * HEIGHT * 4) as usize + 64 * HEIGHT as usize];
+    let mut fresh = kept.clone();
+    let viewports = [
+        (uvec2(16, 8), Projection::Letterbox, 0),
+        (uvec2(15, 8), Projection::Letterbox, 0),
+        (uvec2(14, 8), Projection::Letterbox, 0),
+        (uvec2(16, 7), Projection::Letterbox, 0),
+        (uvec2(5, 4), Projection::IntegerScale, 0),
+        (uvec2(5, 4), Projection::Stretch, 0),
+        // The same viewport in rows further apart.
+        (uvec2(5, 4), Projection::Stretch, 8),
+    ];
+    for (size, projection, padding) in viewports {
+        scene
+            .renderer
+            .set_logical_viewport(ViewportConfig { size, projection })
+            .unwrap();
+        let stride = WIDTH as usize * 4 + padding;
+        let mut draw = |pixels: &mut [u8], key: Option<u64>| {
+            scene.renderer.prepare().unwrap();
+            let mut frame = FrameBuffer::new(pixels, WIDTH, HEIGHT, stride).unwrap();
+            if let Some(key) = key {
+                frame = frame.kept_as(key);
+            }
+            scene
+                .soft
+                .render(&mut scene.renderer, &mut frame, LastFrame::Gone)
+                .unwrap()
+        };
+        draw(&mut kept, Some(3));
+        fresh.fill(0);
+        draw(&mut fresh, None);
+        let rows = |pixels: &[u8]| -> Vec<Vec<u8>> {
+            let rows = pixels.chunks(stride).take(HEIGHT as usize);
+            rows.map(|row| row[..WIDTH as usize * 4].to_vec()).collect()
+        };
+        assert!(
+            rows(&kept) == rows(&fresh),
+            "{size} {projection:?} {padding}"
+        );
+        // Nothing changed: every band is kept, and no quad is a draw.
+        let again = draw(&mut kept, Some(3));
+        assert_eq!(again.kept_bands, again.bands);
+        assert_eq!((again.drawn_quads, again.stats.draw_calls), (0, 0));
+    }
+}
