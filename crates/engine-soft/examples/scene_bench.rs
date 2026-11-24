@@ -190,7 +190,8 @@ fn main() {
     bench.run("full-screen sprite, tinted", |_, _| {});
 
     // The colour stage and the other blends, a full screen of each.
-    let effects: [(&str, fn(SpriteInit) -> SpriteInit); 5] = [
+    type Effect = fn(SpriteInit) -> SpriteInit;
+    let effects: [(&str, Effect); 5] = [
         ("full-screen sprite, added", |init| {
             init.blend(BlendMode::Add)
         }),
