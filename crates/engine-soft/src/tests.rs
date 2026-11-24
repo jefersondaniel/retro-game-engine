@@ -1,0 +1,253 @@
+//! Whole frames drawn from a real `Renderer`: what a game asks for against
+//! the pixels that come out.
+
+use super::*;
+use engine_core::host::RuntimeBuilder;
+use engine_core::{
+    vec2, ImageData, LayerColor, LayerConfig, RendererConfig, SpriteInit, SpriteMutation,
+    SpriteSource, Transform2D, ViewportConfig,
+};
+
+const WIDTH: u32 = 16;
+const HEIGHT: u32 = 8;
+
+struct Scene {
+    renderer: Renderer,
+    soft: SoftRenderer,
+    pixels: Vec<u8>,
+}
+
+impl Scene {
+    fn new() -> Self {
+        let soft = SoftRenderer::new();
+        let mut builder = RuntimeBuilder::new().unwrap();
+        let renderer = builder
+            .take_renderer(RendererConfig {
+                viewport: ViewportConfig {
+                    size: uvec2(WIDTH, HEIGHT),
+                    ..ViewportConfig::default()
+                },
+                clear_color: Color::rgba(0.0, 0.0, 1.0, 1.0),
+                backend_caps: soft.backend_caps(),
+            })
+            .unwrap();
+        Self {
+            renderer,
+            soft,
+            pixels: vec![0x55; (WIDTH * HEIGHT * 4) as usize],
+        }
+    }
+
+    fn image(&mut self, width: u32, height: u32, pixels: Vec<u8>) -> SpriteSource {
+        let data = ImageData::rgba8(width, height, pixels).unwrap();
+        SpriteSource::Image(self.renderer.create_image(data).unwrap())
+    }
+
+    fn draw(&mut self) -> FrameReport {
+        self.draw_over(false)
+    }
+
+    fn draw_over(&mut self, holds_last_frame: bool) -> FrameReport {
+        self.renderer.prepare().unwrap();
+        let mut frame =
+            FrameBuffer::new(&mut self.pixels, WIDTH, HEIGHT, WIDTH as usize * 4).unwrap();
+        self.soft
+            .render(&mut self.renderer, &mut frame, holds_last_frame)
+            .unwrap()
+    }
+
+    fn pixel(&self, x: u32, y: u32) -> [u8; 4] {
+        let start = ((y * WIDTH + x) * 4) as usize;
+        self.pixels[start..start + 4].try_into().unwrap()
+    }
+}
+
+const BLUE: [u8; 4] = [0, 0, 255, 255];
+const RED: [u8; 4] = [255, 0, 0, 255];
+const GREEN: [u8; 4] = [0, 255, 0, 255];
+
+/// A 2x2 image: red, green on top; white, half-transparent white below.
+fn four_texels() -> Vec<u8> {
+    [RED, GREEN, [255, 255, 255, 255], [255, 255, 255, 128]].concat()
+}
+
+#[test]
+fn an_empty_scene_is_the_clear_colour() {
+    let mut scene = Scene::new();
+    let report = scene.draw();
+    assert!(report.drew);
+    assert_eq!(scene.pixel(0, 0), BLUE);
+    assert_eq!(scene.pixel(WIDTH - 1, HEIGHT - 1), BLUE);
+}
+
+#[test]
+fn a_sprite_lands_where_it_is_placed() {
+    let mut scene = Scene::new();
+    let image = scene.image(2, 2, four_texels());
+    let layer = scene.renderer.create_layer(LayerConfig::default()).unwrap();
+    scene
+        .renderer
+        .create_sprite(image, SpriteInit::new(layer).position(vec2(3.0, 2.0)))
+        .unwrap();
+    let report = scene.draw();
+    assert_eq!(report.stats.primitive_counts.quads, 1);
+    assert_eq!(
+        (report.spans, report.pixels, report.shaded_quads),
+        (2, 4, 0)
+    );
+    assert_eq!(scene.pixel(3, 2), RED);
+    assert_eq!(scene.pixel(4, 2), GREEN);
+    assert_eq!(scene.pixel(3, 3), [255, 255, 255, 255]);
+    // Half-transparent white over the blue clear colour.
+    assert_eq!(scene.pixel(4, 3), [128, 128, 255, 255]);
+    for (x, y) in [(2, 2), (5, 2), (3, 1), (3, 4)] {
+        assert_eq!(scene.pixel(x, y), BLUE, "({x}, {y}) is outside the sprite");
+    }
+}
+
+#[test]
+fn a_mirrored_sprite_swaps_its_columns() {
+    let mut scene = Scene::new();
+    let image = scene.image(2, 2, four_texels());
+    let layer = scene.renderer.create_layer(LayerConfig::default()).unwrap();
+    let sprite = scene
+        .renderer
+        .create_sprite(image, SpriteInit::new(layer).position(vec2(3.0, 2.0)))
+        .unwrap();
+    scene
+        .renderer
+        .update_sprite(sprite, SpriteMutation::new().flip_h(true))
+        .unwrap();
+    scene.draw();
+    // A flip mirrors about the origin, the top-left corner here.
+    assert_eq!(scene.pixel(2, 2), RED);
+    assert_eq!(scene.pixel(1, 2), GREEN);
+    assert_eq!(scene.pixel(3, 2), BLUE);
+}
+
+#[test]
+fn a_scaled_sprite_repeats_texels_and_the_layer_moves_it() {
+    let mut scene = Scene::new();
+    let image = scene.image(2, 2, four_texels());
+    let layer = scene.renderer.create_layer(LayerConfig::default()).unwrap();
+    scene
+        .renderer
+        .create_sprite(
+            image,
+            SpriteInit::new(layer)
+                .position(vec2(0.0, 0.0))
+                .scale(vec2(3.0, 2.0)),
+        )
+        .unwrap();
+    scene
+        .renderer
+        .set_layer_transform(layer, Transform2D::translation(vec2(4.0, 1.0)))
+        .unwrap();
+    scene.draw();
+    for x in 4..7 {
+        assert_eq!(scene.pixel(x, 1), RED);
+        assert_eq!(scene.pixel(x, 2), RED);
+    }
+    for x in 7..10 {
+        assert_eq!(scene.pixel(x, 1), GREEN);
+    }
+    assert_eq!(scene.pixel(3, 1), BLUE);
+    assert_eq!(scene.pixel(10, 1), BLUE);
+    assert_eq!(scene.pixel(4, 5), BLUE);
+}
+
+#[test]
+fn a_sprite_off_the_edge_is_cut_at_the_frame() {
+    let mut scene = Scene::new();
+    let image = scene.image(2, 2, four_texels());
+    let layer = scene.renderer.create_layer(LayerConfig::default()).unwrap();
+    scene
+        .renderer
+        .create_sprite(
+            image.clone(),
+            SpriteInit::new(layer).position(vec2(-1.0, -1.0)),
+        )
+        .unwrap();
+    scene
+        .renderer
+        .create_sprite(
+            image,
+            SpriteInit::new(layer).position(vec2(WIDTH as f32 - 1.0, HEIGHT as f32 - 1.0)),
+        )
+        .unwrap();
+    let report = scene.draw();
+    assert_eq!(report.pixels, 2);
+    // The bottom-right texel of the first, the top-left of the second.
+    assert_eq!(scene.pixel(0, 0), [128, 128, 255, 255]);
+    assert_eq!(scene.pixel(WIDTH - 1, HEIGHT - 1), RED);
+}
+
+#[test]
+fn later_sprites_draw_over_earlier_ones() {
+    let mut scene = Scene::new();
+    let red = scene.image(1, 1, RED.to_vec());
+    let green = scene.image(1, 1, GREEN.to_vec());
+    let back = scene
+        .renderer
+        .create_layer(LayerConfig { priority: 0 })
+        .unwrap();
+    let front = scene
+        .renderer
+        .create_layer(LayerConfig { priority: 10 })
+        .unwrap();
+    // Created front first: the layer priority decides, not creation order.
+    scene
+        .renderer
+        .create_sprite(green, SpriteInit::new(front).position(vec2(5.0, 5.0)))
+        .unwrap();
+    scene
+        .renderer
+        .create_sprite(red, SpriteInit::new(back).position(vec2(5.0, 5.0)))
+        .unwrap();
+    scene.draw();
+    assert_eq!(scene.pixel(5, 5), GREEN);
+}
+
+#[test]
+fn a_tinted_layer_takes_the_colour_stage() {
+    let mut scene = Scene::new();
+    let white = scene.image(1, 1, vec![255, 255, 255, 255]);
+    let layer = scene.renderer.create_layer(LayerConfig::default()).unwrap();
+    scene
+        .renderer
+        .create_sprite(white, SpriteInit::new(layer).position(vec2(1.0, 1.0)))
+        .unwrap();
+    scene
+        .renderer
+        .set_layer_color(layer, LayerColor::tint(Color::rgba(1.0, 0.0, 0.0, 0.5)))
+        .unwrap();
+    let report = scene.draw();
+    assert_eq!(report.shaded_quads, 1);
+    // Half-opaque red over blue.
+    assert_eq!(scene.pixel(1, 1), [128, 0, 127, 255]);
+}
+
+#[test]
+fn a_repeated_frame_writes_nothing_when_the_buffer_holds_the_last() {
+    let mut scene = Scene::new();
+    scene.draw();
+    scene.pixels[0] = 77;
+    scene.renderer.repeat_frame();
+    let report = scene.draw_over(true);
+    assert!(!report.drew);
+    assert_eq!(scene.pixels[0], 77);
+    // Without the last frame in the buffer, the request cannot be honoured.
+    scene.renderer.repeat_frame();
+    assert!(scene.draw_over(false).drew);
+    assert_eq!(scene.pixel(0, 0), BLUE);
+}
+
+#[test]
+fn a_frame_buffer_must_hold_its_pixels() {
+    let mut pixels = vec![0u8; 16 * 8 * 4 - 1];
+    assert!(FrameBuffer::new(&mut pixels, 16, 8, 64).is_err());
+    let mut pixels = vec![0u8; 16 * 8 * 4];
+    assert!(FrameBuffer::new(&mut pixels, 16, 8, 60).is_err());
+    assert!(FrameBuffer::new(&mut pixels, 0, 8, 64).is_err());
+    assert!(FrameBuffer::new(&mut pixels, 16, 8, 64).is_ok());
+}

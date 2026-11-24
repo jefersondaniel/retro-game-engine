@@ -593,6 +593,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "engine-soft"
+version = "0.6.0"
+dependencies = [
+ "anyhow",
+ "engine-core",
+]
+
+[[package]]
 name = "engine-wasm"
 version = "0.6.0"
 dependencies = [

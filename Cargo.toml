@@ -8,6 +8,7 @@ members = [
     "crates/engine-wasm",
     "crates/engine-native",
     "crates/engine-libretro",
+    "crates/engine-soft",
     "examples/background-worker",
     "examples/bouncing-sprite",
     "examples/blend-clip",
