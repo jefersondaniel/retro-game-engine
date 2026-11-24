@@ -115,6 +115,37 @@ your own code:
 - **Built in code:** generate the numbers, as the
   [Palette Sprite example](/examples/palette-sprite/) does.
 
+### Loading Many Indexed Images
+
+A loader that makes hundreds or thousands of indexed images in a row, such
+as every frame of a character, can save two costs per image:
+
+- **One buffer for every image.** `IndexedImageData` keeps the numbers it is
+  given, so each image needs a new buffer. An `IndexedImageView` lends the
+  renderer a buffer your code keeps: `create_indexed_image_from_view`,
+  `create_indexed_image_in_from_view` and
+  `try_create_indexed_image_in_from_view` copy the numbers before they
+  return, so the next image can be decoded into the same buffer.
+- **The largest number.** Each palette must have a color for the image's
+  largest number, so the renderer reads every pixel to find it. A decoder
+  that knows it already gives it with `with_largest_index`.
+
+```rust
+let mut indices = Vec::new();
+for frame in &frames {
+    // Your decoder fills `indices` and returns the largest number it wrote.
+    let largest = decode_frame(frame, &mut indices)?;
+    let view = IndexedImageView::new(frame.width, frame.height, &indices)?
+        .with_largest_index(largest);
+    images.push(ctx.renderer.create_indexed_image_in_from_view(atlas, view)?);
+}
+```
+
+Give the right number. Too high, and a palette that has every color the
+image uses may be refused. Too low, and a palette that is too short may be
+accepted: the pixels it has no color for are transparent. Debug builds check
+the number and stop with a panic when it is too low.
+
 ## Changing A Palette Later
 
 `ctx.renderer.update_palette_variant(variant, palette)` changes the colors of

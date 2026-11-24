@@ -64,7 +64,7 @@ pub fn leave_level(ctx: &mut FrameContext<'_>, pictures: LevelPictures) -> anyho
 struct Atlas
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/atlas.rs#L65)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/atlas.rs#L68)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -102,7 +102,7 @@ impl engine::Atlas
 
 Returns a diagnostic identifier for the current generational handle. It is not globally unique across owners and must not be persisted as an asset key.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/atlas.rs#L70)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/atlas.rs#L73)
 
 ### Engine trait implementations
 
@@ -128,7 +128,7 @@ Formats this value for diagnostics. Debug output may expose runtime IDs or metad
 
 [Trait documentation: `core::fmt::Debug`](https://doc.rust-lang.org/stable/core/fmt/trait.Debug.html)
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/atlas.rs#L80)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/atlas.rs#L83)
 
 ### Trait implementation inventory
 
@@ -263,7 +263,7 @@ impl<T> core::convert::From<T> for T
 struct AtlasConfig
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/atlas.rs#L100)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/atlas.rs#L103)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -294,7 +294,7 @@ impl engine::AtlasConfig
 The page side `create_atlas` uses, and the largest an atlas may ask
 for: 2048 texels.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/atlas.rs#L115)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/atlas.rs#L118)
 
 <a id="api-engine-3a-3aAtlasConfig-3a-3aSMALLEST-5fPAGE-5fSIZE"></a>
 
@@ -312,7 +312,7 @@ impl engine::AtlasConfig
 
 The smallest page side an atlas may ask for: 256 texels.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/atlas.rs#L117)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/atlas.rs#L120)
 
 <a id="api-engine-3a-3aAtlasConfig-3a-3afield-3a-3apage-5fsize"></a>
 
@@ -331,7 +331,7 @@ when a page must be copied. An atlas whose images come and go during
 play, pages freed whole to keep it within a budget, may want smaller
 pages (ADR 0071).
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/atlas.rs#L109)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/atlas.rs#L112)
 
 ### Engine trait implementations
 
@@ -357,7 +357,7 @@ impl core::default::Default for engine::AtlasConfig
 
 [Trait documentation: `core::default::Default`](https://doc.rust-lang.org/stable/core/default/trait.Default.html)
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/atlas.rs#L121)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/atlas.rs#L124)
 
 ### Trait implementation inventory
 
@@ -492,7 +492,7 @@ impl<T> core::convert::From<T> for T
 struct AtlasMemory
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/atlas.rs#L39)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/atlas.rs#L42)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -522,7 +522,7 @@ Bytes of the page cells its images take, each with its one-texel
 gutter and its shelf's spare rows. What `page_bytes` holds beyond this
 is free for more images.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/atlas.rs#L46)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/atlas.rs#L49)
 
 <a id="api-engine-3a-3aAtlasMemory-3a-3afield-3a-3aidle-5ffree-5fbytes"></a>
 
@@ -536,7 +536,7 @@ The free bytes of the pages no submitted frame may still be reading:
 room an image can take now without the GPU copying a page (ADR 0071).
 Busy pages' free bytes are in `page_bytes` but not here.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/atlas.rs#L52)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/atlas.rs#L55)
 
 <a id="api-engine-3a-3aAtlasMemory-3a-3afield-3a-3apage-5fbytes"></a>
 
@@ -549,7 +549,7 @@ page_bytes: u64
 Bytes of the atlas's pages: every row a page has, its free cells too.
 A full-color texel takes four bytes, an indexed one one.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/atlas.rs#L42)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/atlas.rs#L45)
 
 <a id="api-engine-3a-3aAtlasMemory-3a-3afield-3a-3astandalone-5fbytes"></a>
 
@@ -561,7 +561,7 @@ standalone_bytes: u64
 
 Bytes of its images too large for a page, each a texture of its own.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/atlas.rs#L48)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/atlas.rs#L51)
 
 <a id="api-engine-3a-3aAtlasMemory-3a-3atotal-5fbytes"></a>
 
@@ -579,7 +579,7 @@ impl engine::AtlasMemory
 
 Every byte the atlas takes: its pages and its standalone images.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/atlas.rs#L57)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/atlas.rs#L60)
 
 ### Trait implementation inventory
 
