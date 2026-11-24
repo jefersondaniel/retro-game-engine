@@ -130,6 +130,18 @@ these come next.
   - One item changing on a layer of 8,000 still costs 30 to 45 ms on our low-end devices, most of it extraction, not upload ([measurements](references/layer-rebuild-measurements.md)). [Issue #43](https://github.com/jefersondaniel/retro-game-engine/issues/43) tracks the next steps: primitives that share their texture, then splitting a large layer's run into pieces.
   - A per-frame budget on geometry looks unnecessary: uploading was at most 7% of those frames. Textures of unloaded images and destroyed atlases are deleted in the next frame ([ADR 0043](adr/0043-explicit-atlases.md)); the resident byte budget covers the rest ([ADR 0030](adr/0030-gpu-palettes-atlases-and-large-images.md)).
 
+### Software Renderer Vector Loops For Other Processors
+
+- Status: Open
+- Source: `crates/engine-soft/src/span/neon.rs`, `crates/engine-soft/build.rs`, [ADR 0089](adr/0089-32-bit-arm-builds-assume-neon.md)
+- Deferred because: The CPU renderer's hand-written vector loops (the straight-alpha blend, the tinted blend, the fixed-point colour stage, the premultiplied blend modes) are Thumb-2 NEON assembly, built for the `thumbv7neon-*` targets alone. That was the processor it was written and measured on.
+- Revisit when: The renderer is to run where frame time matters on another processor: 64-bit ARM, x86-64, RISC-V, or wasm.
+- Notes:
+  - Every other target, 64-bit ARM included, runs the portable Rust loops, which give the same bytes; the compiler may vectorise them, and how well has not been measured on any target. On 32-bit ARM the compiler's version of the blend measured three to five times slower than the assembly.
+  - 64-bit ARM has NEON but cannot assemble this file: the instruction syntax differs. Its NEON intrinsics are stable Rust, as are x86's SSE2/AVX2 and wasm's `simd128`, so those targets need no assembly; 32-bit ARM's intrinsics are not stable, which is why it has it.
+  - The tests compare each vector loop with its portable twin, and only a run on the processor exercises the vector one. A new set of loops needs the same comparison run on its processor.
+  - Tuned to the Cortex-A7 and not tied to it: the band size (a 32 KiB data cache) and the float-to-fixed conversions that avoid library calls on ARMv7.
+
 ## Text
 
 ### Advanced Text Rendering
