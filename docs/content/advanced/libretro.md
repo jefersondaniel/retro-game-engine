@@ -101,6 +101,27 @@ Two things to tell players:
   phone turned sideways, until RetroArch is restarted or the game is loaded
   again.
 
+## Loading The Game From The Frontend's Menu
+
+After Load Core, RetroArch's Load Content browser hides your `.rge` file.
+It shows only files whose extension appears in the description (`.info`)
+files of the installed cores, and your core has none; the extension your
+core declares itself counts only when "Filter by current core" is on.
+
+A player turns it on once: Load Content > File Browser > Filter by current
+core (also under Settings > User Interface > File Browser). RetroArch keeps
+the setting, and with your core loaded the browser lists the `.rge` file. If
+that does not help, turning off "Filter unknown extensions" on the same page
+shows every file. Once the game has been loaded, it also appears in
+RetroArch's history list, together with the core it ran with.
+
+On Android, core description files live inside RetroArch's own app folder,
+where a player cannot add one. On a desktop frontend whose info folder can be
+written, a file named `<name>_libretro.info` with the line
+`supported_extensions = "rge"` makes the browser list the file without the
+setting, if the core library is named to match (`<name>_libretro.so`, or
+`.dll` on Windows). This was not tried.
+
 ## Resets And Shutdown
 
 **Graphics resets.** A frontend can recreate its graphics (for example when
