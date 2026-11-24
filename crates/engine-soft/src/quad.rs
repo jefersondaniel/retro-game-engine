@@ -329,9 +329,21 @@ impl Quad {
         // Texels per pixel along and down the frame. Multiply before
         // dividing: an unscaled quad then steps exactly one texel.
         let (u_dx, u_dy, v_dx, v_dy) = if boxed && upright {
-            (boxed_step(w, ax), 0.0, 0.0, boxed_step(h, by))
+            let (columns, rows) = ((area.x0, area.x1), (area.y0, area.y1));
+            (
+                boxed_step(w, ax, x0, columns),
+                0.0,
+                0.0,
+                boxed_step(h, by, y0, rows),
+            )
         } else if boxed && turned {
-            (0.0, boxed_step(w, ay), boxed_step(h, bx), 0.0)
+            let (columns, rows) = ((area.x0, area.x1), (area.y0, area.y1));
+            (
+                0.0,
+                boxed_step(w, ay, y0, rows),
+                boxed_step(h, bx, x0, columns),
+                0.0,
+            )
         } else {
             (by * w / det, -bx * w / det, -ay * h / det, ax * h / det)
         };
@@ -539,6 +551,19 @@ impl Quad {
             .v_origin
             .wrapping_add(self.dv.wrapping_mul(x))
             .wrapping_add(slanted.v_row.wrapping_mul(y_wide));
+        // Where the fixed-point walk cannot be trusted, the first pixel's
+        // texel is worked out directly: such a span is a pixel or two of a
+        // sliver, and this is the texel under its centre.
+        let (u, v) = match slanted.bounded {
+            true => (u, v),
+            false => {
+                let centre_x = first as f64 + 0.5;
+                (
+                    to_fixed(u_line + centre_x * slanted.u_dx),
+                    to_fixed(v_line + centre_x * slanted.v_dx),
+                )
+            }
+        };
         let inside = slanted.bounded
             && self.source.holds(u, v)
             && self.source.holds(
@@ -618,24 +643,44 @@ const SUBPIXELS: f64 = 256.0;
 const SNAPPED_BELOW: f64 = 4_000_000.0;
 
 /// The texel step of a boxed quad that shows `texels` texels along `pixels`
-/// frame pixels (negative when mirrored).
+/// frame pixels (negative when mirrored), from the corner at `corner`, over
+/// the pixels `first..end` that are drawn.
 ///
-/// A side within one subpixel of the texel count steps exactly one texel.
-/// Corners arrive as `f32` sums, so a sprite drawn at its own size at a
-/// fractional position can snap to 32 pixels and 1/256 as easily as to 32; it
-/// must still take the paths that read texture rows where they are.
+/// A side within one subpixel of the texel count steps exactly one texel
+/// where that shows the same texels. Corners arrive as `f32` sums, so a
+/// sprite drawn at its own size at a fractional position can snap to 32
+/// pixels and 1/256 as easily as to 32; it must still take the paths that
+/// read texture rows where they are.
 ///
-/// What this costs: over the whole side the sampling point drifts by at most
-/// 1/256 of a texel from the true mapping, so a pixel can take the
-/// neighbouring texel only where the true coordinate is within 1/256 of the
-/// boundary between two. That is finer than the subpixel grid the corners
-/// are on, and than the grid a GPU snaps its vertices to, so no GL target
-/// can be relied on for those pixels either.
-fn boxed_step(texels: f64, pixels: f64) -> f64 {
-    if (pixels.abs() - texels).abs() <= 1.0 / SUBPIXELS {
-        1f64.copysign(pixels)
-    } else {
-        texels / pixels
+/// "Where that shows the same texels" is checked at the first and the last
+/// pixel: the difference between the true coordinate and the unit one grows
+/// steadily along the side, so if both ends pick the same texel either way,
+/// every pixel between does. It fails only for a sprite whose pixel centres
+/// fall on texel boundaries (one placed at a half pixel), where a whole row
+/// can turn on the last bit; that one keeps its true step and is fetched.
+fn boxed_step(texels: f64, pixels: f64, corner: f64, (first, end): (i32, i32)) -> f64 {
+    let unit = 1f64.copysign(pixels);
+    if pixels.abs() == texels {
+        return unit;
+    }
+    let exact = texels / pixels;
+    if (pixels.abs() - texels).abs() > 1.0 / SUBPIXELS {
+        return exact;
+    }
+    // The texel, from the source's first, that a pixel shows under a step:
+    // the coordinate rounded down, or by the tie rule of `falls` where it
+    // falls. Whole numbers of at most a few thousand, exact in `f64`.
+    let texel = |pixel: i32, step: f64| {
+        let at = (pixel as f64 + 0.5 - corner) * step;
+        match step < 0.0 {
+            true => at.ceil() - 1.0,
+            false => at.floor(),
+        }
+    };
+    let same = |pixel: i32| texel(pixel, exact) == texel(pixel, unit);
+    match same(first) && same(end - 1) {
+        true => unit,
+        false => exact,
     }
 }
 
@@ -1201,5 +1246,58 @@ mod tests {
             }
         }
         assert!(runs > 1000);
+    }
+
+    /// A sprite a subpixel wider than its texels keeps the unit step only
+    /// where that shows the same texels. At a half-pixel position every
+    /// pixel centre is on a texel boundary and the true mapping shows each
+    /// texel a pixel later; a quarter pixel along, nothing changes.
+    #[test]
+    fn a_near_unit_side_steps_one_texel_only_where_that_changes_nothing() {
+        let wider = 32.0 + 1.0 / 256.0;
+        let on_boundaries = [(0.5, 0.0), (0.5 + wider, 0.0), (0.5, 1.0)];
+        let quad = Quad::new(on_boundaries, source(32, 1), WHOLE).unwrap();
+        assert_ne!(quad.du, FIXED_ONE);
+        let (first, texels) = columns(Some(quad));
+        let expected: Vec<i64> = (0..33).map(|pixel: i64| (pixel - 1).max(0)).collect();
+        assert_eq!((first, texels), (0, expected));
+
+        let between = [(0.25, 0.0), (0.25 + wider, 0.0), (0.25, 1.0)];
+        let quad = Quad::new(between, source(32, 1), WHOLE).unwrap();
+        assert_eq!(quad.du, FIXED_ONE);
+        assert_eq!(columns(Some(quad)), (0, (0..32).collect()));
+        // Mirrored, the same.
+        let mirrored = [(0.25 + wider, 0.0), (0.25, 0.0), (0.25 + wider, 1.0)];
+        let quad = Quad::new(mirrored, source(32, 1), WHOLE).unwrap();
+        assert_eq!(quad.du, -FIXED_ONE);
+        assert_eq!(columns(Some(quad)), (0, (0..32).rev().collect()));
+    }
+
+    /// The pixel in the middle of a sliver far too steep for fixed point
+    /// shows the texel in the middle of its source, not one from an end.
+    #[test]
+    fn a_sliver_shows_the_texel_under_its_pixel() {
+        let clip = Area {
+            x0: 0,
+            y0: 0,
+            x1: 1026,
+            y1: 1026,
+        };
+        let origin = (0.0, 1025.0 - 1.0 / 256.0);
+        let corners = [
+            origin,
+            (origin.0 + 1.0, origin.1 - 1.0),
+            (origin.0 + 1024.0, origin.1 - 1024.0 + 1.0 / 128.0),
+        ];
+        let quad = Quad::new(corners, source(4095, 1), clip).unwrap();
+        let mut middle = None;
+        quad.spans((0, 1026), |span| {
+            if span.y == 512 && span.x <= 512 && span.x + span.count as i32 > 512 {
+                middle = Some(span);
+            }
+        });
+        let span = middle.expect("the centre pixel is covered");
+        assert_eq!((span.x, span.count, span.inside), (512, 1, false));
+        assert_eq!(span.u >> FIXED_SHIFT, 2047);
     }
 }

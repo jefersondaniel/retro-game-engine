@@ -251,28 +251,30 @@ fn over_indexed<const STRAIGHT: bool, const REVERSED: bool>(
     } else {
         indices.as_chunks::<4>()
     };
-    let at = |position: usize| {
-        if REVERSED {
-            index_fours.len() - 1 - position
-        } else {
-            position
-        }
-    };
-    for (position, four) in fours.iter_mut().enumerate() {
-        let from = index_fours[at(position)];
+    let draw = |four: &mut [[u8; 4]; 4], from: [u8; 4]| {
         let from = if REVERSED {
             [from[3], from[2], from[1], from[0]]
         } else {
             from
         };
-        let texels = from.map(|index| palette[index as usize]);
-        let words = texels.map(u32::from_le_bytes);
+        // Words, so that the four stay in registers through the tests and
+        // an opaque four is stored from them.
+        let words = from.map(|index| u32::from_le_bytes(palette[index as usize]));
         let all = words[0] & words[1] & words[2] & words[3];
         let any = words[0] | words[1] | words[2] | words[3];
         if all >> 24 == 255 {
-            *four = texels;
+            *four = words.map(u32::to_le_bytes);
         } else if (STRAIGHT && any >> 24 != 0) || (!STRAIGHT && any != 0) {
-            blend_four::<STRAIGHT>(four, texels);
+            blend_four::<STRAIGHT>(four, from, palette);
+        }
+    };
+    if REVERSED {
+        for (four, from) in fours.iter_mut().zip(index_fours.iter().rev()) {
+            draw(four, *from);
+        }
+    } else {
+        for (four, from) in fours.iter_mut().zip(index_fours) {
+            draw(four, *from);
         }
     }
     for (position, d) in rest.iter_mut().enumerate() {
@@ -288,9 +290,12 @@ fn over_indexed<const STRAIGHT: bool, const REVERSED: bool>(
 /// Four pixels of which some are neither opaque nor absent: an edge. Apart
 /// from the loop that calls it, which stays small without it.
 #[inline(never)]
-fn blend_four<const STRAIGHT: bool>(four: &mut [[u8; 4]; 4], texels: [[u8; 4]; 4]) {
-    for (d, texel) in four.iter_mut().zip(texels) {
-        over_texel::<STRAIGHT>(d, texel);
+fn blend_four<const STRAIGHT: bool>(four: &mut [[u8; 4]; 4], from: [u8; 4], palette: &Palette) {
+    // Looked up again from the indices, which are one word to pass: handing
+    // the four colours over would put them on the stack for every four,
+    // opaque ones included.
+    for (d, index) in four.iter_mut().zip(from) {
+        over_texel::<STRAIGHT>(d, palette[index as usize]);
     }
 }
 
@@ -529,7 +534,16 @@ pub(crate) fn indexed_over_premultiplied_stepped(
 #[inline(never)]
 pub(crate) fn look_up(dst: &mut [u8], indices: &[u8], palette: &Palette) {
     let (pixels, _) = dst.as_chunks_mut::<4>();
-    for (pixel, &index) in pixels.iter_mut().zip(indices) {
+    let count = pixels.len().min(indices.len());
+    // Four at a time: the four lookups do not wait for one another, where
+    // one a turn waits out two loads a pixel on an in-order processor.
+    let (fours, rest) = pixels[..count].as_chunks_mut::<4>();
+    let (index_fours, index_rest) = indices[..count].as_chunks::<4>();
+    for (four, from) in fours.iter_mut().zip(index_fours) {
+        let words = from.map(|index| u32::from_le_bytes(palette[index as usize]));
+        *four = words.map(u32::to_le_bytes);
+    }
+    for (pixel, &index) in rest.iter_mut().zip(index_rest) {
         *pixel = palette[index as usize];
     }
 }

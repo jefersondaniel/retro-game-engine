@@ -501,7 +501,7 @@ impl Prepared {
         } else {
             Read::Fetched
         };
-        let unit = setup.du.abs() == FIXED_ONE && setup.dv == 0;
+        let unit = setup.du.unsigned_abs() == FIXED_ONE as u64 && setup.dv == 0;
         let reads = match (texels, read) {
             (Texels::Indexed { .. }, _) if unit => 3,
             (Texels::Indexed { .. }, _) => 4,
@@ -612,7 +612,7 @@ impl Prepared {
         // The same with the span's first column, for a row drawn in runs:
         // every span of a boxed quad starts at one column and is as long, so
         // one table of runs serves them all.
-        let enlarged = setup.du.abs() < FIXED_ONE;
+        let enlarged = setup.du.unsigned_abs() < FIXED_ONE as u64;
         let run_row = |span: &Span| {
             let first = (span.u >> FIXED_SHIFT) as usize;
             (stepped_row(span), first, setup.du < 0)

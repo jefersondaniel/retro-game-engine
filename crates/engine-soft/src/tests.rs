@@ -788,7 +788,12 @@ fn indexed_draws_match_their_colours(backdrop: bool) {
         true => (SIZE.0, SIZE.1, vec2(0.0, 0.0)),
         false => (20, 16, vec2(2.0, 3.0)),
     };
-    let shapes = [(6u32, 5u32, vec2(40.0, 2.0)), large];
+    // A small one after it too, which shares the palette made for the large.
+    let shapes = [
+        (6u32, 5u32, vec2(40.0, 2.0)),
+        large,
+        (5, 6, vec2(41.0, 16.0)),
+    ];
     let mask = match backdrop {
         true => MaskPolicy::Opaque,
         false => MaskPolicy::Index0Transparent,
@@ -844,7 +849,11 @@ fn indexed_draws_match_their_colours(backdrop: bool) {
     };
     let tint = Color::rgba(0.5, 1.0, 0.25, 0.75);
     let flash = ColorTransform::identity().add(Color::rgb(0.3, 0.0, 0.1));
-    let draws: [(&str, &dyn Fn(SpriteInit) -> SpriteInit); 15] = [
+    let draws: [(&str, &dyn Fn(SpriteInit) -> SpriteInit); 16] = [
+        // Weights that leave colour with no coverage at all.
+        ("added by weights", &|init| {
+            init.blend(BlendMode::alpha_src_dst(1.0, 1.0).unwrap())
+        }),
         ("doubled and mirrored", &|init| {
             init.scale(vec2(2.0, 2.0))
                 .flip_h(true)
