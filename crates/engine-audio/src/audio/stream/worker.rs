@@ -21,8 +21,9 @@ use std::time::Duration;
 use engine_core::LoopRegion;
 
 use super::codecs::{stream_mp3_pass, stream_ogg_pass};
-use crate::diagnostics::join_worker_with_warning;
+use crate::audio::decoder::frame_positions::StreamFacts;
 use crate::diagnostics::StreamDiagnosticsRecorder;
+use crate::diagnostics::{catch_decoder_panic, join_worker_with_warning};
 
 pub(super) const STREAM_MESSAGE_CAPACITY: usize = 4;
 pub(super) const STREAM_CHUNK_BUFFER_COUNT: usize = 4;
@@ -260,6 +261,8 @@ fn run_stream_worker(
     driver: Arc<DecodePassDriver>,
 ) {
     let mut from_loop_start = false;
+    // Learnt once for this stream's bytes, kept across its passes.
+    let facts = StreamFacts::default();
     loop {
         if control.cancelled.load(Ordering::Acquire) {
             return;
@@ -272,9 +275,11 @@ fn run_stream_worker(
             cancelled: &control.cancelled,
             messages: &messages,
             recycle: &recycle,
+            facts: &facts,
         };
         let generation = pass.generation;
-        let outcome = driver(&pass);
+        // A panic inside the decoder fails this stream like a decode error.
+        let outcome = catch_decoder_panic(|| driver(&pass));
         // Every pass after the first replays the loop.
         from_loop_start = true;
         match outcome {
@@ -333,6 +338,8 @@ pub(super) struct DecodePass<'a> {
     pub(super) cancelled: &'a AtomicBool,
     pub(super) messages: &'a SyncSender<StreamMessage>,
     pub(super) recycle: &'a Receiver<Vec<i16>>,
+    /// What earlier passes of this stream learnt about its file.
+    pub(super) facts: &'a StreamFacts,
 }
 
 pub(super) type DecodePassDriver =

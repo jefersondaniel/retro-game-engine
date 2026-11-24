@@ -11,6 +11,7 @@ pub struct CountingAllocator;
 thread_local! {
     static ENABLED: Cell<bool> = const { Cell::new(false) };
     static ALLOCATIONS: Cell<usize> = const { Cell::new(0) };
+    static LARGEST: Cell<usize> = const { Cell::new(0) };
 }
 
 unsafe impl GlobalAlloc for CountingAllocator {
@@ -18,6 +19,7 @@ unsafe impl GlobalAlloc for CountingAllocator {
         ENABLED.with(|enabled| {
             if enabled.get() {
                 ALLOCATIONS.with(|allocations| allocations.set(allocations.get() + 1));
+                LARGEST.with(|largest| largest.set(largest.get().max(layout.size())));
             }
         });
         unsafe { System.alloc(layout) }
@@ -44,4 +46,16 @@ pub(crate) fn count_allocations<F: FnOnce()>(f: F) -> usize {
     f();
     drop(guard);
     ALLOCATIONS.with(Cell::get)
+}
+
+/// Runs `f` and returns its result with the largest single allocation it
+/// asked for on this thread, in bytes (growing a vector counts its new size).
+pub(crate) fn largest_allocation<T>(f: impl FnOnce() -> T) -> (T, usize) {
+    ENABLED.with(|enabled| enabled.set(false));
+    LARGEST.with(|largest| largest.set(0));
+    ENABLED.with(|enabled| enabled.set(true));
+    let guard = CountingGuard;
+    let result = f();
+    drop(guard);
+    (result, LARGEST.with(Cell::get))
 }

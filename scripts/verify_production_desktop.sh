@@ -450,11 +450,16 @@ run_source_check \
     '
 set -euo pipefail
 for manifest in crates/engine-core/Cargo.toml crates/engine-gl/Cargo.toml crates/engine/Cargo.toml; do
-    if rg -n "^(cpal|gilrs|winit|glutin|glutin-winit|raw-window-handle|lewton|symphonia|ringbuf)\\b" "$manifest"; then
+    if rg -n "^(cpal|gilrs|winit|glutin|glutin-winit|raw-window-handle|lewton|puremp3|symphonia|ringbuf)\\b" "$manifest"; then
         echo "desktop-only dependency found in $manifest" >&2
         exit 1
     fi
 done
+# One decoder for MP3 and OGG Vorbis in the software backend (ADR 0090).
+if rg -n "^(lewton|ogg|puremp3)\\b" crates/engine-audio/Cargo.toml; then
+    echo "a decoder ADR 0090 replaced is back in crates/engine-audio/Cargo.toml" >&2
+    exit 1
+fi
 target_line=$(rg -n -F "[target.'\''cfg(not(target_arch = \"wasm32\"))'\''.dependencies]" crates/engine-native/Cargo.toml | cut -d: -f1)
 while IFS=: read -r line _; do
     if (( line <= target_line )); then

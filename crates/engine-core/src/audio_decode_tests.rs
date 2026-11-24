@@ -4,7 +4,7 @@ use crate::{decode_sound_data, SoundPayload, StreamedAudioSource};
 
 #[cfg(not(target_arch = "wasm32"))]
 use crate::audio_decode::{
-    decode_or_stream_mp3_with_diagnostics, RESIDENT_MAX_I16_BYTES, RESIDENT_MAX_SECONDS,
+    route_mp3_with_diagnostics, RESIDENT_MAX_I16_BYTES, RESIDENT_MAX_SECONDS,
 };
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -65,26 +65,25 @@ fn ogg_routes_by_the_length_its_last_page_reports() {
 
 #[cfg(not(target_arch = "wasm32"))]
 #[test]
-fn first_frame_mp3_estimate_routes_early_without_allocating_resident_samples() {
+fn first_frame_mp3_estimate_routes_early_without_scanning() {
     let data = include_bytes!("../../../examples/assets/komiku-poupi-adventures/adventure.mp3");
-    let (_sound, diagnostics) =
-        decode_or_stream_mp3_with_diagnostics("adventure.mp3", data.to_vec())
-            .expect("long MP3 should route from the early hint");
+    let (sound, diagnostics) = route_mp3_with_diagnostics("adventure.mp3", data.to_vec())
+        .expect("long MP3 should route from the early hint");
 
-    assert_eq!(diagnostics.decoded_frames, 0);
-    assert_eq!(diagnostics.resident_samples_high_water, 0);
-    assert_eq!(diagnostics.resident_capacity_high_water, 0);
+    assert!(matches!(sound.payload, SoundPayload::Streamed { .. }));
+    assert_eq!(diagnostics.scanned_frames, 0);
 }
 
 #[cfg(not(target_arch = "wasm32"))]
 #[test]
-fn valid_low_first_estimate_mp3_routes_when_resident_budget_is_crossed() {
+fn valid_low_first_estimate_mp3_routes_by_its_frame_count() {
+    // The first frame's bitrate says about 2 s; the frames hold more than
+    // 40 s. Routing counts them and streams without decoding anything.
     let bytes = valid_vbr_equivalent_mp3();
     let original_len = bytes.len();
 
-    let (sound, diagnostics) =
-        decode_or_stream_mp3_with_diagnostics("low-first-estimate-vbr.mp3", bytes)
-            .expect("valid over-budget MP3 should route to streaming");
+    let (sound, diagnostics) = route_mp3_with_diagnostics("low-first-estimate-vbr.mp3", bytes)
+        .expect("valid over-budget MP3 should route to streaming");
     let SoundPayload::Streamed {
         source: StreamedAudioSource::Bytes(streamed_bytes),
         mime,
@@ -101,56 +100,64 @@ fn valid_low_first_estimate_mp3_routes_when_resident_budget_is_crossed() {
     assert_eq!(std::sync::Arc::strong_count(&streamed_bytes), 1);
     assert!(first_frame_estimated_seconds < RESIDENT_MAX_SECONDS as usize);
     assert!(VBR_EQUIVALENT_FRAME_COUNT * MP3_SAMPLES_PER_FRAME > sample_limit * 4 / 3);
-    assert!(diagnostics.resident_samples_high_water <= sample_limit);
-    assert!(diagnostics.resident_capacity_high_water <= sample_limit);
-    assert!(diagnostics.resident_samples_high_water <= diagnostics.resident_capacity_high_water);
-    assert!(
-        diagnostics.resident_samples_high_water * std::mem::size_of::<i16>()
-            <= RESIDENT_MAX_I16_BYTES
-    );
-    assert!(diagnostics.resident_samples_high_water > sample_limit * 9 / 10);
-    assert_eq!(
-        diagnostics.decoded_frames,
-        diagnostics.resident_samples_high_water / MP3_SAMPLES_PER_FRAME + 1
-    );
-    assert!(diagnostics.decoded_frames < VBR_EQUIVALENT_FRAME_COUNT);
+    assert_eq!(diagnostics.scanned_frames, VBR_EQUIVALENT_FRAME_COUNT);
 }
 
 #[cfg(not(target_arch = "wasm32"))]
 #[test]
-fn short_mp3_with_recognized_metadata_stays_resident_with_proportional_capacity() {
+fn an_mp3_at_the_resident_budget_stays_resident_and_one_frame_more_streams() {
+    // 8 kHz mono, 576 samples a frame: the budget is 240,000 samples.
+    let budget_frames = 8_000 * RESIDENT_MAX_SECONDS as usize / MP3_SAMPLES_PER_FRAME;
+    let (fits, _) =
+        route_mp3_with_diagnostics("fits.mp3", valid_mp3_with_frame_count(budget_frames))
+            .expect("MP3 at the budget routes");
+    assert!(matches!(
+        fits.payload,
+        SoundPayload::Encoded {
+            mime: "audio/mpeg",
+            ..
+        }
+    ));
+    let (over, _) =
+        route_mp3_with_diagnostics("over.mp3", valid_mp3_with_frame_count(budget_frames + 1))
+            .expect("MP3 over the budget routes");
+    assert!(matches!(
+        over.payload,
+        SoundPayload::Streamed {
+            mime: "audio/mpeg",
+            ..
+        }
+    ));
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn short_mp3_with_recognized_metadata_stays_resident_without_its_tags() {
     let frame_count = 8;
     let bytes = with_recognized_mp3_metadata(valid_mp3_with_frame_count(frame_count));
 
-    let (sound, diagnostics) = decode_or_stream_mp3_with_diagnostics("tagged-short.mp3", bytes)
+    let (sound, diagnostics) = route_mp3_with_diagnostics("tagged-short.mp3", bytes)
         .expect("recognized metadata must not make a short MP3 fail or stream");
-    let SoundPayload::Pcm(pcm) = sound.payload else {
+    let SoundPayload::Encoded { bytes, .. } = sound.payload else {
         panic!("short tagged MP3 should remain resident");
     };
-    let sample_limit = 8_000 * RESIDENT_MAX_SECONDS as usize;
 
-    assert_eq!(diagnostics.decoded_frames, frame_count);
-    assert_eq!(diagnostics.resident_samples_high_water, pcm.samples.len());
-    assert_eq!(pcm.samples.len(), frame_count * MP3_SAMPLES_PER_FRAME);
-    assert!(diagnostics.resident_capacity_high_water >= pcm.samples.len());
-    assert!(diagnostics.resident_capacity_high_water <= pcm.samples.len() * 2);
-    assert!(diagnostics.resident_capacity_high_water < sample_limit / 10);
+    assert_eq!(diagnostics.scanned_frames, frame_count);
+    assert_eq!(bytes, valid_mp3_with_frame_count(frame_count));
 }
 
 #[cfg(not(target_arch = "wasm32"))]
 #[test]
 fn one_frame_mp3_with_zero_ended_payload_stays_resident() {
-    let (sound, diagnostics) = decode_or_stream_mp3_with_diagnostics(
-        "zero-ended-frame.mp3",
-        valid_mp3_with_frame_count(1),
-    )
-    .expect("zeros inside the final frame must remain part of that frame");
-    let SoundPayload::Pcm(pcm) = sound.payload else {
+    let (sound, diagnostics) =
+        route_mp3_with_diagnostics("zero-ended-frame.mp3", valid_mp3_with_frame_count(1))
+            .expect("zeros inside the final frame must remain part of that frame");
+    let SoundPayload::Encoded { bytes, .. } = sound.payload else {
         panic!("one-frame MP3 should remain resident");
     };
 
-    assert_eq!(diagnostics.decoded_frames, 1);
-    assert_eq!(pcm.samples.len(), MP3_SAMPLES_PER_FRAME);
+    assert_eq!(diagnostics.scanned_frames, 1);
+    assert_eq!(bytes, valid_mp3_with_frame_count(1));
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -160,14 +167,14 @@ fn zero_only_mp3_padding_after_complete_frame_is_accepted() {
     let mut bytes = valid_mp3_with_frame_count(frame_count);
     bytes.extend_from_slice(&[0_u8; 64]);
 
-    let (sound, diagnostics) = decode_or_stream_mp3_with_diagnostics("zero-padded.mp3", bytes)
+    let (sound, diagnostics) = route_mp3_with_diagnostics("zero-padded.mp3", bytes)
         .expect("zero padding after a complete MP3 frame should be accepted");
-    let SoundPayload::Pcm(pcm) = sound.payload else {
+    let SoundPayload::Encoded { bytes, .. } = sound.payload else {
         panic!("short zero-padded MP3 should remain resident");
     };
 
-    assert_eq!(diagnostics.decoded_frames, frame_count);
-    assert_eq!(pcm.samples.len(), frame_count * MP3_SAMPLES_PER_FRAME);
+    assert_eq!(diagnostics.scanned_frames, frame_count);
+    assert_eq!(bytes, valid_mp3_with_frame_count(frame_count));
     assert!(diagnostics.damage.is_empty());
 }
 
@@ -305,5 +312,77 @@ fn integer_wav_widths_normalize_to_i16_full_scale() {
             panic!("expected PCM")
         };
         assert_eq!(pcm.samples, [-32768, 0, 32512], "{bits}-bit WAV");
+    }
+}
+
+/// OGG shapes the routing must tell apart, and whether `main` streamed each
+/// on the web host (checked by running `main`'s `route_ogg` on them).
+fn ogg_shapes() -> Vec<(&'static str, Vec<u8>, bool)> {
+    const JUMP: &[u8] =
+        include_bytes!("../../../examples/assets/kenney-new-platformer-pack/sounds/sfx_jump.ogg");
+    const EXCERPT: &[u8] =
+        include_bytes!("../../../examples/assets/audio-formats/komiku-adventure-excerpt.ogg");
+    const LONG: &[u8] =
+        include_bytes!("../../../examples/assets/audio-formats/komiku-adventure-31s-8000-mono.ogg");
+    let text = |bytes: &[u8]| [bytes, &[b'x'; 70 * 1024][..]].concat();
+    let mut long_granule = JUMP.to_vec();
+    let last_page = long_granule
+        .windows(4)
+        .rposition(|window| window == b"OggS")
+        .unwrap();
+    long_granule[last_page + 6..last_page + 14].copy_from_slice(&(44_100_u64 * 31).to_le_bytes());
+    let mut chain = Vec::new();
+    for link in 0..11_u32 {
+        let mut excerpt = EXCERPT.to_vec();
+        let mut at = 0;
+        while at + 27 <= excerpt.len() && &excerpt[at..at + 4] == b"OggS" {
+            excerpt[at + 14..at + 18].copy_from_slice(&(0x5eed_0000 + link).to_le_bytes());
+            let segments = usize::from(excerpt[at + 26]);
+            let body: usize = excerpt[at + 27..at + 27 + segments]
+                .iter()
+                .map(|size| usize::from(*size))
+                .sum();
+            at += 27 + segments + body;
+        }
+        // Checksums are left stale: routing reads headers only.
+        chain.extend_from_slice(&excerpt);
+    }
+    vec![
+        ("jump", JUMP.to_vec(), false),
+        ("jump cut short", JUMP[..JUMP.len() - 10].to_vec(), false),
+        ("jump with text", text(JUMP), false),
+        ("jump twice", [JUMP, JUMP].concat(), false),
+        ("jump saying 31 s", long_granule, true),
+        ("excerpt", EXCERPT.to_vec(), false),
+        ("31 s", LONG.to_vec(), true),
+        ("31 s with text", text(LONG), false),
+        ("33 s chain", chain, false),
+    ]
+}
+
+#[test]
+fn ogg_routes_on_the_web_host_as_on_main() {
+    use crate::audio_decode::{route_ogg_for, OggDecoder};
+    for (name, bytes, streamed_on_main) in ogg_shapes() {
+        let sound = route_ogg_for(bytes, OggDecoder::Browser).unwrap();
+        let streams = matches!(sound.payload, SoundPayload::Streamed { .. });
+        assert_eq!(streams, streamed_on_main, "{name}");
+    }
+}
+
+#[test]
+fn ogg_routes_for_the_software_backend_by_what_its_pages_establish() {
+    use crate::audio_decode::{route_ogg_for, OggDecoder};
+    // Streamed besides what main streamed: the shapes whose length the walk
+    // can't establish, and the chain whose links add up past the budget.
+    let newly_streamed = ["jump cut short", "31 s with text", "33 s chain"];
+    for (name, bytes, streamed_on_main) in ogg_shapes() {
+        let sound = route_ogg_for(bytes, OggDecoder::Software).unwrap();
+        let streams = matches!(sound.payload, SoundPayload::Streamed { .. });
+        assert_eq!(
+            streams,
+            streamed_on_main || newly_streamed.contains(&name),
+            "{name}"
+        );
     }
 }

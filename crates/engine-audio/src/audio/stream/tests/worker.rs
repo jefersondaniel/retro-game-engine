@@ -506,3 +506,194 @@ fn streamed_ogg_plays_its_intro_then_repeats_the_loop_region() {
     }
     assert_eq!(looped[43_000..], whole[40_000..40_500]);
 }
+
+#[test]
+fn a_looping_streamed_ogg_with_text_after_its_last_page_keeps_looping() {
+    // Text a download appended after the last page must not end a looping
+    // stream: the voice plays the sound, then its loop, without failing.
+    let mut bytes = include_bytes!(
+        "../../../../../../examples/assets/audio-formats/komiku-adventure-excerpt.ogg"
+    )
+    .to_vec();
+    bytes.extend_from_slice(b"<br />\n<b>Warning</b>: text appended by a download<br />\n");
+    let sound = StreamedSound::new(
+        Arc::from(bytes),
+        StreamCodec::Ogg,
+        StreamDiagnosticsRecorder::default(),
+    );
+    let mut playback = sound
+        .play(BackendSoundId::new(1), PlayParams::default().looped(), 0)
+        .expect("stream worker should start");
+    let format = MixFormat {
+        sample_rate: 22_050,
+        channels: 1,
+    };
+    // Twice the sound's 66,150 frames: the second half comes from the loop.
+    let mut mixed = 0;
+    let mut block = [0_i32; 1_024];
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while mixed < 2 * 66_150 {
+        playback.mix_into(&mut [], format);
+        if playback.available_frames() > block.len() {
+            assert!(!playback.mix_into(&mut block, format), "the stream ended");
+            mixed += block.len();
+        }
+        assert!(
+            playback.failure_message().is_none(),
+            "the stream failed: {:?}",
+            playback.failure_message()
+        );
+        assert!(Instant::now() < deadline, "stream did not keep up");
+        thread::yield_now();
+    }
+    let mut reaper = StreamWorkerReaper::start().expect("stream reaper should start");
+    assert!(reaper.retire_blocking(retirement(playback)).is_ok());
+    reaper.shutdown();
+}
+
+#[test]
+fn a_decoder_panic_fails_the_stream_with_its_message() {
+    let diagnostics = StreamDiagnosticsRecorder::default();
+    let reader = diagnostics.reader();
+    let driver: Arc<stream_worker::DecodePassDriver> = Arc::new(|_pass| panic!("decoder bug"));
+    let stream_worker =
+        StreamWorker::start_with_driver(Arc::from([]), true, None, diagnostics, driver)
+            .expect("injected stream worker should start");
+    let mut playback = StreamedPlayback::with_worker(
+        BackendSoundId::new(1),
+        PlayParams::default().looped(),
+        0,
+        stream_worker,
+    );
+    let deadline = Instant::now() + Duration::from_secs(2);
+    let mut output = [0; 8];
+    while !playback.mix_into(&mut output, MONO_FORMAT) {
+        assert!(Instant::now() < deadline, "the failure did not arrive");
+        thread::yield_now();
+    }
+
+    let message = playback.failure_message().expect("the stream failed");
+    assert!(
+        message.contains("panicked") && message.contains("decoder bug"),
+        "{message}"
+    );
+    assert_eq!(reader.snapshot().stream_errors, 1);
+    let mut reaper = StreamWorkerReaper::start().expect("stream reaper should start");
+    assert!(reaper.retire_blocking(retirement(playback)).is_ok());
+    reaper.shutdown();
+}
+
+#[test]
+fn a_looping_ogg_walks_its_pages_once_however_often_it_wraps() {
+    use crate::audio::decoder::ogg_vorbis::page_walks;
+    let bytes: Arc<[u8]> = Arc::from(
+        &include_bytes!(
+            "../../../../../../examples/assets/audio-formats/komiku-adventure-31s-8000-mono.ogg"
+        )[..],
+    );
+    page_walks::reset(&bytes);
+    let sound = StreamedSound::new(
+        Arc::clone(&bytes),
+        StreamCodec::Ogg,
+        StreamDiagnosticsRecorder::default(),
+    );
+    // A one-second loop near the start of a 31 s file, eight wraps.
+    let region = LoopRegion::frames(1_000..9_000).expect("valid region");
+    let mut playback = sound
+        .play(
+            BackendSoundId::new(1),
+            PlayParams::default().loop_region(region),
+            0,
+        )
+        .expect("stream worker should start");
+    let format = MixFormat {
+        sample_rate: 8_000,
+        channels: 1,
+    };
+    let mut mixed = 0;
+    let mut block = [0_i32; 256];
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while mixed < 9_000 + 8 * 8_000 {
+        playback.mix_into(&mut [], format);
+        if playback.available_frames() > block.len() {
+            playback.mix_into(&mut block, format);
+            mixed += block.len();
+        }
+        assert!(playback.failure_message().is_none());
+        assert!(Instant::now() < deadline, "stream did not keep up");
+        thread::yield_now();
+    }
+    let mut reaper = StreamWorkerReaper::start().expect("stream reaper should start");
+    assert!(reaper.retire_blocking(retirement(playback)).is_ok());
+    reaper.shutdown();
+    assert!(
+        page_walks::of(&bytes) <= 1,
+        "{} walks over the pages",
+        page_walks::of(&bytes)
+    );
+}
+
+#[test]
+fn a_loop_inside_the_first_audio_page_checks_no_page_past_it() {
+    use crate::audio::decoder::ogg_vorbis::page_walks;
+    let bytes: Arc<[u8]> = Arc::from(
+        &include_bytes!(
+            "../../../../../../examples/assets/audio-formats/komiku-adventure-31s-8000-mono.ogg"
+        )[..],
+    );
+    page_walks::reset(&bytes);
+    // Where the first audio page (the first with a granule position) ends.
+    let mut first_audio_page_end = 0;
+    while first_audio_page_end + 27 <= bytes.len() {
+        let at = first_audio_page_end;
+        let segments = usize::from(bytes[at + 26]);
+        let body: usize = bytes[at + 27..at + 27 + segments]
+            .iter()
+            .map(|size| usize::from(*size))
+            .sum();
+        first_audio_page_end += 27 + segments + body;
+        if i64::from_le_bytes(bytes[at + 6..at + 14].try_into().unwrap()) > 0 {
+            break;
+        }
+    }
+    let sound = StreamedSound::new(
+        Arc::clone(&bytes),
+        StreamCodec::Ogg,
+        StreamDiagnosticsRecorder::default(),
+    );
+    let region = LoopRegion::frames(1..65).expect("valid region");
+    let mut playback = sound
+        .play(
+            BackendSoundId::new(1),
+            PlayParams::default().loop_region(region),
+            0,
+        )
+        .expect("stream worker should start");
+    let format = MixFormat {
+        sample_rate: 8_000,
+        channels: 1,
+    };
+    // Past the first wrap and many more.
+    let mut mixed = 0;
+    let mut block = [0_i32; 256];
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while mixed < 2_048 {
+        playback.mix_into(&mut [], format);
+        if playback.available_frames() > block.len() {
+            playback.mix_into(&mut block, format);
+            mixed += block.len();
+        }
+        assert!(playback.failure_message().is_none());
+        assert!(Instant::now() < deadline, "stream did not keep up");
+        thread::yield_now();
+    }
+    let mut reaper = StreamWorkerReaper::start().expect("stream reaper should start");
+    assert!(reaper.retire_blocking(retirement(playback)).is_ok());
+    reaper.shutdown();
+    let checked = page_walks::bytes_checked(&bytes);
+    assert!(
+        checked <= first_audio_page_end,
+        "{checked} bytes checked, the first audio page ends at {first_audio_page_end} of {}",
+        bytes.len()
+    );
+}

@@ -214,6 +214,62 @@ these come next.
   - effects on groups (a mix bus beyond a volume multiplier).
 - Notes: Stay within the direct-call model. There is no event queue. An AudioWorklet stream on the web would make browser streamed loop seams sample-exact (media elements follow a loop region once per frame, ADR 0034) and remove the 0.15 s scheduling lookahead of web PCM streams (ADR 0035).
 
+### Bounded Decoder Allocations
+
+- Status: Open
+- Source: [ADR 0090](adr/0090-symphonia-decodes-mp3-and-ogg-vorbis.md)
+- Deferred because: `symphonia` 0.6 has no allocation limit, and its Vorbis setup reserves codebook tables from the counts a header declares (up to 64 MiB of code values, and entries × dimensions floats for a lookup table), so a crafted OGG can abort the process on a failed allocation; the fuzz test bounds what damaged copies of real files ask for, not what a crafted file can.
+- Revisit when: a game loads OGG files from players or the network, or with the move to `symphonia` 0.6.1, which caps codebook sizes (see `symphonia` 0.6.1).
+- Notes: The engine could read the setup header's codebook counts before opening the decoder and refuse a file whose tables exceed a budget; `stream/codecs/tests/fuzz.rs` is the place to pin it.
+
+### Multichannel OGG Vorbis
+
+- Status: Open
+- Source: [ADR 0090](adr/0090-symphonia-decodes-mp3-and-ogg-vorbis.md)
+- Deferred because: the software backend refuses OGG Vorbis with more than two channels (at install when the file begins with its identification page, otherwise where the demuxer opens it). `symphonia-codec-vorbis` 0.6.0 decodes such streams wrongly (channels past the first come out as other tones or silence), and the mixer has no downmix: it plays a source's first two channels, which for Vorbis 5.1 are front left and centre.
+- Revisit when: a game needs multichannel sound.
+- Notes: Proper support needs a correct decoder (a `symphonia` release that decodes the six-channel fixture and 3 to 8 channel tone files to their tones) and a real downmix to the output's channels in the mixer. A path through `lewton` is on the local branch `experiment/multichannel-ogg-through-lewton`.
+
+### Vorbis Coupling Order In `symphonia`
+
+- Status: Open
+- Source: [ADR 0090](adr/0090-symphonia-decodes-mp3-and-ogg-vorbis.md)
+- Deferred because: `symphonia-codec-vorbis` 0.6.0 and 0.6.1 undo a mapping's coupling steps first to last, where the Vorbis I specification (section 4.3.5) undoes them last to first, so a stereo mapping with two steps decodes wrongly, without an error. No encoder found writes that shape, and fixing a dependency in place is not done here.
+- Revisit when: the owner reports it upstream, or a `symphonia` release reverses the loop; then drop the note in ADR 0090 and the docs' known limits.
+- Notes: The report's evidence is in ADR 0090: the shape, the loop, and the files surveyed. A fixture with steps (0, 1) and (1, 0) would need an encoder that writes them; none was found.
+
+### `symphonia` 0.6.1
+
+- Status: Open
+- Source: [ADR 0090](adr/0090-symphonia-decodes-mp3-and-ogg-vorbis.md)
+- Deferred because: the pull request that brought in `symphonia` 0.6.0 stays on it; 0.6.1 (August 2026) is a follow-up pull request of its own, since its `symphonia-core` changed by 835 lines and every decoder test and device measurement would be rerun on it.
+- Revisit when: the pull request of ADR 0090 is merged.
+- Notes: 0.6.1 caps a vector codebook at 16 MiB and a scalar one at 512 KiB, and removes the `lookup1_values` assertion the fuzz test reaches (Bounded Decoder Allocations); it fixes neither the coupling order nor multichannel decoding (ADR 0090). This is the one place that tracks the move.
+
+### Fixed-Point Mixing At Arbitrary Rate Ratios
+
+- Status: Open
+- Source: PR #99 (the mixer in integer runs)
+- Deferred because: a fixed-point path for voices whose source rate is not a whole ratio of the mix rate would mix them about twice as fast again, at the price of some samples differing by one unit; the merged mixer keeps every sample as its reference gives it, and its differential tests depend on that.
+- Revisit when: whole-frame profiling on a Cortex-A7 shows more than 2 to 3 ms a frame in arbitrary-ratio mixing.
+- Notes: The differential tests would need a stated tolerance of one unit for such voices.
+
+### Streamed Sounds With Very Short Loop Regions
+
+- Status: Open
+- Source: PR #101 (the start of streamed sounds)
+- Deferred because: the stream worker sends one chunk per decode pass, and a mix drains a few messages, so a streamed sound whose loop region is a few frames long reaches the mixer a few frames per fill and is mostly silence. No real file with such a loop is known.
+- Revisit when: a game streams a sound with a loop region of a few frames.
+- Notes: Packing consecutive short passes into one chunk would fix it; that changes the worker's chunking. Until then, such a sound should be short enough to be resident, or be pushed as PCM.
+
+### `nanomp3` For MP3
+
+- Status: Open
+- Source: [ADR 0090](adr/0090-symphonia-decodes-mp3-and-ogg-vorbis.md)
+- Deferred because: `nanomp3` 0.2.0 halves streamed MP3 decoding on the ARMv7 devices (1.66 % of the Fire TV Stick's core against `symphonia`'s 3.19 % for a 128 kbit/s stream; a 25 s load in 415 against 800 ms), but panics in `l3_reorder` on an 8 kHz MPEG-2.5 frame with a mixed short block (reproduced), fails a file with text after its last frame (measured), and has unreviewed gaps (intensity-stereo test, no VBRI, silent skips of corrupt frames).
+- Revisit when: a `nanomp3` release fixes the `l3_reorder` bound and ends cleanly on trailing bytes, or streamed MP3 decoding shows up as a cost on a device.
+- Notes: Rerun the engine's MP3 tests (`decoder/mp3_reference_tests.rs`, `decoder/mp3_tests.rs`, the streamed MP3 tests in `stream/codecs.rs`) and the fuzz test against it, then measure streamed and resident decoding on the three ARMv7 devices, alternated with `symphonia` in one process.
+
 ### Browser Audio Automation Coverage
 
 - Status: Open

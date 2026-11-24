@@ -109,6 +109,48 @@ a gap, and pausing the stream drops what was already scheduled. If computing
 the samples is expensive, do it in a [background worker](/concepts/background-work/)
 and push the results from `frame`.
 
+## Known Limits
+
+These apply on desktop, Android, iOS and RetroArch, where the engine decodes
+OGG and MP3 itself; in a browser, the browser decodes them.
+
+- **OGG Vorbis plays in mono and stereo only.** A file with more channels
+  is refused with the error "OGG Vorbis with N channels: the engine plays
+  mono and stereo": when it loads, if the file begins with its Vorbis
+  header, as ordinary files do; otherwise when the engine opens it, so a
+  short sound ends failed and a long, streamed one fails when it plays.
+  Earlier versions loaded a short one and played only its first two
+  channels (front left and centre), and refused a long one. Re-encode it to
+  stereo: `ffmpeg -i in.ogg -ac 2 -c:a libvorbis out.ogg`.
+- **One rare stereo OGG layout decodes wrongly, without an error.** The
+  decoder undoes a stereo file's channel coupling in the wrong order when
+  the file declares two coupling steps. No encoder tested writes that
+  (libvorbis and FFmpeg's own encoder, at several settings; 167 stereo
+  files from varied sources all declare one step). If a stereo OGG sounds
+  wrong only in this engine, re-encode it with libvorbis.
+- **Streamed MP3 trusts its length header.** A long MP3 whose Xing or Info
+  header states fewer frames than it holds ends early. Rewrite the header
+  with `ffmpeg -i in.mp3 -c copy out.mp3`, or re-encode it.
+- **A streamed sound with a loop region of a few frames is mostly
+  silence.** Each loop reaches the mixer as a separate piece of a few
+  frames, and only a few pieces arrive each time the mixer fills its buffer.
+  Keep such a sound short enough to be loaded whole, or play its samples
+  through a [PCM stream](/concepts/audio/#game-fed-pcm-streams).
+- **Some OGG loops read the file from the start on each loop.** That happens
+  when the loop starts in a later stream of a file made of several joined
+  streams, or anywhere in a file whose first stream has a damaged page, or
+  that has bytes before its first page. The loop is correct but costs more
+  the further into the track it starts. A loop that starts in an intact
+  first stream still jumps straight there. Re-encode such a file to one
+  clean stream: `ffmpeg -i in.ogg -c:a libvorbis out.ogg`.
+- **The engine does not limit the memory the OGG decoder asks for when it
+  opens a file.** A crafted header can declare tables of tens of MiB, and a
+  failed allocation ends the program; the limit on decoded sound memory
+  does not cover this, and a bundled file is no safer than a downloaded one.
+  Ship OGG files made by a trusted encoder, or re-encode them before
+  shipping, and validate files that come from players or the network before
+  loading them.
+
 ## Not Available Yet
 
 There is no seeking within a sound, no fades or crossfades (lower the

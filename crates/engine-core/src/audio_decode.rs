@@ -2,13 +2,22 @@
 //!
 //! This module keeps file-format specifics out of `loading.rs`. Resident sounds
 //! are capped before or during decode. Long compressed music is routed as a
-//! streamed `Sound` payload so backends can avoid full PCM residency. On
-//! native targets, MP3 frames are found by [`mp3_frames`] before `puremp3`
-//! decodes them, so damage that players play through doesn't fail a load.
+//! streamed `Sound` payload so backends can avoid full PCM residency.
+//!
+//! WAV is decoded here. MP3 and OGG are decoded by the audio backend (on
+//! native and libretro hosts, `symphonia` in `engine-audio`; in the browser,
+//! the browser), so this crate carries no compressed-audio decoder. On native
+//! targets, MP3 frames are found by [`mp3_frames`] at load: their count
+//! chooses resident or streamed, and a resident MP3 goes to the backend as
+//! its frames alone, back to back, so damage that players play through
+//! doesn't reach the decoder (ADR 0090).
 
 use std::io::Cursor;
 
 use crate::{DecodedPcm, Result, SoundData};
+
+/// The MIME type of MP3 payloads.
+const MP3_MIME: &str = "audio/mpeg";
 
 #[cfg(not(target_arch = "wasm32"))]
 mod mp3_frames;
@@ -68,58 +77,32 @@ pub(crate) fn decode_wav(path: &str, bytes: &[u8]) -> Result<SoundData> {
 
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn decode_or_stream_mp3(path: &str, bytes: Vec<u8>) -> Result<SoundData> {
-    decode_or_stream_mp3_with_diagnostics(path, bytes).map(|(sound, _diagnostics)| sound)
+    route_mp3_with_diagnostics(path, bytes).map(|(sound, _diagnostics)| sound)
 }
 
+/// Chooses resident or streamed for an MP3 without decoding it.
+///
+/// A file whose first frame's bitrate says it is longer than the resident
+/// budget streams at once. Otherwise its frames are found, and their count
+/// gives its length exactly (every Layer III frame of a stream decodes to
+/// the same number of samples): within the budget, the sound is resident and
+/// its payload is its frames back to back, for the backend to decode;
+/// longer, it streams.
 #[cfg(not(target_arch = "wasm32"))]
-pub(crate) fn decode_or_stream_mp3_with_diagnostics(
+pub(crate) fn route_mp3_with_diagnostics(
     path: &str,
     bytes: Vec<u8>,
-) -> Result<(SoundData, Mp3DecodeDiagnostics)> {
-    let report = decode_resident_mp3(path, &bytes)?;
-    let sound = match report.outcome {
-        ResidentMp3DecodeOutcome::Decoded(pcm) => SoundData::pcm(pcm),
-        ResidentMp3DecodeOutcome::EarlyStreamHint | ResidentMp3DecodeOutcome::BudgetCrossed => {
-            SoundData::streamed_bytes(bytes, "audio/mpeg")?
-        }
-    };
-    Ok((sound, report.diagnostics))
-}
-
-#[cfg(not(target_arch = "wasm32"))]
-#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct Mp3DecodeDiagnostics {
-    pub(crate) decoded_frames: usize,
-    pub(crate) resident_samples_high_water: usize,
-    pub(crate) resident_capacity_high_water: usize,
-    pub(crate) damage: mp3_frames::Mp3Damage,
-}
-
-#[cfg(not(target_arch = "wasm32"))]
-struct ResidentMp3DecodeReport {
-    outcome: ResidentMp3DecodeOutcome,
-    diagnostics: Mp3DecodeDiagnostics,
-}
-
-#[cfg(not(target_arch = "wasm32"))]
-enum ResidentMp3DecodeOutcome {
-    Decoded(DecodedPcm),
-    EarlyStreamHint,
-    BudgetCrossed,
-}
-
-#[cfg(not(target_arch = "wasm32"))]
-fn decode_resident_mp3(path: &str, bytes: &[u8]) -> Result<ResidentMp3DecodeReport> {
-    let audio_bytes = mp3_audio_bytes(path, bytes)?;
+) -> Result<(SoundData, Mp3RouteDiagnostics)> {
+    let audio_bytes = mp3_audio_bytes(path, &bytes)?;
     let first = mp3_frames::first_frame(audio_bytes).ok_or_else(|| {
         anyhow::anyhow!("failed to decode MP3 {path:?}: no MP3 audio frame found")
     })?;
     let estimated_seconds = audio_bytes.len().saturating_mul(8) / first.bitrate_bps as usize;
     if estimated_seconds as u64 > RESIDENT_MAX_SECONDS {
-        return Ok(ResidentMp3DecodeReport {
-            outcome: ResidentMp3DecodeOutcome::EarlyStreamHint,
-            diagnostics: Mp3DecodeDiagnostics::default(),
-        });
+        return Ok((
+            SoundData::streamed_bytes(bytes, MP3_MIME)?,
+            Mp3RouteDiagnostics::default(),
+        ));
     }
 
     let frames = mp3_frames::scan(audio_bytes)
@@ -130,56 +113,29 @@ fn decode_resident_mp3(path: &str, bytes: &[u8]) -> Result<ResidentMp3DecodeRepo
             frames.damage
         );
     }
-    let sample_rate = frames.format.sample_rate;
-    let channels = frames.format.channels;
-    let max_samples = resident_sample_limit(sample_rate, channels);
-    let mut diagnostics = Mp3DecodeDiagnostics {
+    let diagnostics = Mp3RouteDiagnostics {
+        scanned_frames: frames.len(),
         damage: frames.damage,
-        ..Mp3DecodeDiagnostics::default()
     };
-    let mut samples = Vec::new();
-
-    // `puremp3` gets only the frames the scan accepted, back to back, so each
-    // call must consume exactly the next one.
-    let (input, frame_ends) = frames.decoder_input(audio_bytes);
-    let mut decoder = puremp3::Mp3Decoder::new(Cursor::new(input.as_slice()));
-    for frame_end in frame_ends {
-        let frame = decoder.next_frame().map_err(|error| {
-            anyhow::anyhow!(
-                "failed to decode MP3 {path:?} before resident/stream routing completed: {error}"
-            )
-        })?;
-        if decoder.get_ref().position() as usize != frame_end {
-            anyhow::bail!(
-                "failed to decode MP3 {path:?} before resident/stream routing completed: decoder lost frame alignment"
-            );
-        }
-        diagnostics.decoded_frames += 1;
-        if !append_mp3_frame(
-            &mut samples,
-            &frame,
-            channels,
-            max_samples,
-            &mut diagnostics.resident_capacity_high_water,
-        ) {
-            diagnostics.resident_samples_high_water = samples.len();
-            return Ok(ResidentMp3DecodeReport {
-                outcome: ResidentMp3DecodeOutcome::BudgetCrossed,
-                diagnostics,
-            });
-        }
+    let channels = frames.format.channels;
+    let samples = frames
+        .len()
+        .saturating_mul(frames.format.samples_per_frame())
+        .saturating_mul(usize::from(channels));
+    if samples > resident_sample_limit(frames.format.sample_rate, channels) {
+        return Ok((SoundData::streamed_bytes(bytes, MP3_MIME)?, diagnostics));
     }
-    debug_assert_eq!(diagnostics.decoded_frames, frames.len());
+    let sound = SoundData::encoded(frames.decoder_input(audio_bytes), MP3_MIME)?;
+    Ok((sound, diagnostics))
+}
 
-    diagnostics.resident_samples_high_water = samples.len();
-    Ok(ResidentMp3DecodeReport {
-        outcome: ResidentMp3DecodeOutcome::Decoded(DecodedPcm::new(
-            sample_rate,
-            channels,
-            samples,
-        )?),
-        diagnostics,
-    })
+/// What routing an MP3 found, for tests.
+#[cfg(not(target_arch = "wasm32"))]
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Mp3RouteDiagnostics {
+    /// Audio frames found; 0 when the first frame's estimate streamed it.
+    pub(crate) scanned_frames: usize,
+    pub(crate) damage: mp3_frames::Mp3Damage,
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -302,17 +258,71 @@ fn strip_fixed_end_tags(
     Ok((end != original_end).then_some(end))
 }
 
-/// OGG Vorbis is decoded by the audio backend: resident when its header says
-/// it fits the resident budget, streamed when longer. A stream whose length
-/// the header does not give stays resident, and its decoder enforces the
-/// budget.
+/// Which decoder will play an OGG, which decides how it is routed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum OggDecoder {
+    /// The browser's, on the web host.
+    Browser,
+    /// The software backend's, on every other host.
+    Software,
+}
+
+impl OggDecoder {
+    /// The decoder of the host this build is for.
+    pub(crate) const HOST: Self = if cfg!(target_arch = "wasm32") {
+        Self::Browser
+    } else {
+        Self::Software
+    };
+}
+
+/// OGG Vorbis is decoded by the audio backend, resident or streamed by the
+/// rule of the host's decoder ([`route_ogg_for`]).
 pub(crate) fn route_ogg(bytes: Vec<u8>) -> Result<SoundData> {
-    let streams = crate::audio_probe::ogg_vorbis_info(&bytes).is_some_and(|info| {
-        info.frames.is_some_and(|frames| {
-            frames.saturating_mul(info.channels as u64)
-                > resident_sample_limit(info.sample_rate, info.channels) as u64
-        })
-    });
+    route_ogg_for(bytes, OggDecoder::HOST)
+}
+
+/// - Browser: streamed when the last page near the end of the file says the
+///   sound is longer than the resident budget, resident otherwise (the
+///   browser decodes what it is given). This is the rule the web host has
+///   always had: a resident sound loops in the audio graph, sample-exact,
+///   where a streamed one is a media element.
+/// - Software: probed from the first page wherever it is. Resident when
+///   the pages show that the whole sound, every chained link, fits the
+///   resident budget; streamed when they show it doesn't, or don't show its
+///   length (the backend's decoder plays every link and past damage).
+///   Resident, as on `main`, when that page holds no Vorbis header: the
+///   decode worker then judges the file, and streams it if it decodes past
+///   the budget.
+pub(crate) fn route_ogg_for(bytes: Vec<u8>, decoder: OggDecoder) -> Result<SoundData> {
+    use crate::audio_probe::{ogg_last_granule, ogg_sound_frames, ogg_vorbis_header};
+    let header = || ogg_vorbis_header(&bytes);
+    let over_budget = |frames: u64, header: crate::audio_probe::OggVorbisHeader| {
+        frames.saturating_mul(u64::from(header.channels))
+            > resident_sample_limit(header.sample_rate, header.channels) as u64
+    };
+    let streams = match decoder {
+        OggDecoder::Browser => header().is_some_and(|header| {
+            ogg_last_granule(&bytes).is_some_and(|frames| over_budget(frames, header))
+        }),
+        // The software decoder synchronises to the first page wherever it
+        // is (a tag or junk may come first), so the probes start there,
+        // once, when the sound loads.
+        OggDecoder::Software => {
+            let first_page = bytes
+                .windows(4)
+                .position(|window| window == b"OggS")
+                .unwrap_or(bytes.len());
+            let audio = &bytes[first_page..];
+            // No header there (an empty first page, another stream first,
+            // or no Ogg at all): resident as on `main`, and the decode
+            // worker, which opens the file with the demuxer, fails it or
+            // streams it once it decodes past the budget.
+            ogg_vorbis_header(audio).is_some_and(|header| {
+                ogg_sound_frames(audio).is_none_or(|frames| over_budget(frames, header))
+            })
+        }
+    };
     if streams {
         SoundData::streamed_bytes(bytes, "audio/ogg")
     } else {
@@ -322,7 +332,7 @@ pub(crate) fn route_ogg(bytes: Vec<u8>) -> Result<SoundData> {
 
 #[cfg(target_arch = "wasm32")]
 pub(crate) fn decode_or_stream_mp3(_path: &str, bytes: Vec<u8>) -> Result<SoundData> {
-    SoundData::streamed_bytes(bytes, "audio/mpeg")
+    SoundData::streamed_bytes(bytes, MP3_MIME)
 }
 
 fn resident_sample_limit(sample_rate: u32, channels: u16) -> usize {
@@ -339,42 +349,4 @@ fn push_capped_sample(path: &str, samples: &mut Vec<i16>, sample: i16, max: usiz
     }
     samples.push(sample);
     Ok(())
-}
-
-#[cfg(not(target_arch = "wasm32"))]
-fn append_mp3_frame(
-    samples: &mut Vec<i16>,
-    frame: &puremp3::Frame,
-    channels: u16,
-    max: usize,
-    capacity_high_water: &mut usize,
-) -> bool {
-    let frame_samples = frame.num_samples.saturating_mul(channels as usize);
-    if frame_samples > max.saturating_sub(samples.len()) {
-        return false;
-    }
-    let required_capacity = samples.len() + frame_samples;
-    if required_capacity > samples.capacity() {
-        let grown_capacity = samples
-            .capacity()
-            .saturating_mul(2)
-            .max(required_capacity)
-            .min(max);
-        samples.reserve_exact(grown_capacity - samples.len());
-    }
-    *capacity_high_water = (*capacity_high_water).max(samples.capacity());
-    for index in 0..frame.num_samples {
-        let left = float_to_i16(frame.samples[0][index]);
-        samples.push(left);
-        if channels == 2 {
-            let right = float_to_i16(frame.samples[1][index]);
-            samples.push(right);
-        }
-    }
-    true
-}
-
-#[cfg(not(target_arch = "wasm32"))]
-fn float_to_i16(sample: f32) -> i16 {
-    (sample.clamp(-1.0, 1.0) * i16::MAX as f32) as i16
 }

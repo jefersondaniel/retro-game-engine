@@ -1,6 +1,6 @@
 # 0068. Atlases reuse freed space, count their memory, and free only what nothing draws
 
-- Status: Accepted
+- Status: Superseded by [0090](0090-symphonia-decodes-mp3-and-ogg-vorbis.md) (dependency set only; the atlas decisions stand)
 - Date: 2026-11-11
 - Supersedes: [0043](0043-explicit-atlases.md) (how unloaded space returns only), [0050](0050-keep-the-screen-on.md) (dependency set only)
 

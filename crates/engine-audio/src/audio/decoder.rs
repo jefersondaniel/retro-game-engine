@@ -1,36 +1,39 @@
 //! Background decoder worker for software host audio installs.
 //!
-//! The `AudioBackend` install path can return `Pending`; this worker keeps OGG
-//! resident decoding off the game thread. A bounded shared queue owns queued,
+//! The `AudioBackend` install path can return `Pending`; this worker keeps
+//! resident OGG and MP3 decoding off the game thread. A bounded shared queue owns queued,
 //! active, and completed jobs; the backend polls completed `DecodedPcm` payloads
 //! during `Audio::prepare`. Cancellation never waits for decoder work.
+//!
+//! The decoders themselves (`symphonia`'s) are opened in the child modules,
+//! which the streamed passes in `stream/codecs.rs` share: [`ogg_vorbis`] for
+//! OGG Vorbis, [`mp3`] for MP3, and [`planar`] for the conversion of decoded
+//! buffers to `i16`.
+
+mod audio_bytes;
+pub(in crate::audio) mod frame_positions;
+#[cfg(test)]
+pub(in crate::audio) mod install_tests;
+pub(in crate::audio) mod mp3;
+#[cfg(test)]
+pub(in crate::audio) mod mp3_reference_tests;
+#[cfg(test)]
+pub(in crate::audio) mod mp3_tests;
+pub(in crate::audio) mod ogg_vorbis;
+pub(in crate::audio) mod planar;
 
 use std::collections::VecDeque;
-use std::io::Cursor;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::thread::{Builder as ThreadBuilder, JoinHandle};
 
 use engine_core::DecodedPcm;
-use lewton::inside_ogg::OggStreamReader;
-#[cfg(test)]
-use symphonia::core::audio::GenericAudioBufferRef;
-#[cfg(test)]
-use symphonia::core::codecs::audio::AudioDecoderOptions;
-#[cfg(test)]
-use symphonia::core::errors::Error as SymphoniaError;
-#[cfg(test)]
-use symphonia::core::formats::probe::Hint;
-#[cfg(test)]
-use symphonia::core::formats::FormatOptions;
-#[cfg(test)]
-use symphonia::core::formats::TrackType;
-#[cfg(test)]
-use symphonia::core::io::MediaSourceStream;
-#[cfg(test)]
-use symphonia::core::meta::MetadataOptions;
 
-use crate::diagnostics::join_worker_with_warning;
+use super::stream::StreamCodec;
+use crate::diagnostics::{catch_decoder_panic, join_worker_with_warning};
+use mp3::Mp3Reader;
+use ogg_vorbis::OggVorbisReader;
+use planar::PlanarFrames;
 
 pub(super) const MAX_PENDING_DECODE_JOBS: usize = 8;
 pub(super) const MAX_PENDING_DECODE_BYTES: usize = 16 * 1024 * 1024;
@@ -42,9 +45,7 @@ pub(super) struct DecodeWorker {
 
 impl DecodeWorker {
     pub(super) fn start() -> anyhow::Result<Self> {
-        Self::start_with_decoder(Arc::new(|payload, cancelled| match payload {
-            DecodePayload::Ogg(bytes) => decode_ogg(bytes, cancelled),
-        }))
+        Self::start_with_decoder(Arc::new(decode_resident))
     }
 
     fn start_with_decoder(decoder: Arc<DecodeFn>) -> anyhow::Result<Self> {
@@ -60,6 +61,32 @@ impl DecodeWorker {
             shared,
             handle: Some(handle),
         })
+    }
+
+    /// Whether a payload of `encoded_bytes` fits in the queue now. Errors when
+    /// it never would: larger than the whole byte budget, or the worker
+    /// stopped.
+    pub(super) fn has_room(&self, encoded_bytes: usize) -> anyhow::Result<bool> {
+        if encoded_bytes > MAX_PENDING_DECODE_BYTES {
+            anyhow::bail!(
+                "software audio decode payload of {encoded_bytes} bytes exceeds the queue budget of {MAX_PENDING_DECODE_BYTES}"
+            );
+        }
+        let (state, _) = &*self.shared;
+        let state = state.lock().expect("software decode queue poisoned");
+        if state.shutdown {
+            anyhow::bail!("software audio decode worker stopped");
+        }
+        Ok(state.accepted_jobs() < MAX_PENDING_DECODE_JOBS
+            && state.encoded_bytes + encoded_bytes <= MAX_PENDING_DECODE_BYTES)
+    }
+
+    /// The jobs and encoded bytes the worker holds.
+    #[cfg(test)]
+    pub(super) fn load(&self) -> (usize, usize) {
+        let (state, _) = &*self.shared;
+        let state = state.lock().expect("software decode queue poisoned");
+        (state.accepted_jobs(), state.encoded_bytes)
     }
 
     pub(super) fn enqueue(&self, sound_id: u64, payload: DecodePayload) -> anyhow::Result<()> {
@@ -144,7 +171,11 @@ impl DecodeWorker {
             .iter()
             .position(|completion| completion.sound_id == sound_id)
         {
-            state.completions.remove(index);
+            let completion = state
+                .completions
+                .remove(index)
+                .expect("completion index was just found");
+            state.encoded_bytes = state.encoded_bytes.saturating_sub(completion.held_bytes);
             wake.notify_all();
             return true;
         }
@@ -156,6 +187,7 @@ impl DecodeWorker {
         let mut state = state.lock().expect("software decode queue poisoned");
         let mut completions = Vec::with_capacity(state.completions.len());
         while let Some(completion) = state.completions.pop_front() {
+            state.encoded_bytes = state.encoded_bytes.saturating_sub(completion.held_bytes);
             completions.push(completion);
         }
         wake.notify_all();
@@ -206,18 +238,37 @@ pub(super) struct DecodeRequest {
 }
 
 pub(super) enum DecodePayload {
-    Ogg(Vec<u8>),
+    Ogg(Arc<[u8]>),
+    /// An MP3's frames as the loader found them, back to back.
+    Mp3(Arc<[u8]>),
+}
+
+/// What a resident decode gives the backend to install.
+#[derive(Debug)]
+pub(super) enum DecodeOutcome {
+    /// The sound fits the resident budget.
+    Resident(DecodedPcm),
+    /// The sound decoded past the resident budget, which the loader could
+    /// not foresee (its length from the headers is not exact): it is
+    /// installed as a streamed sound over the same bytes instead of failing.
+    Streamed {
+        bytes: Arc<[u8]>,
+        codec: StreamCodec,
+    },
 }
 
 pub(super) struct DecodeCompletion {
     pub(super) sound_id: u64,
-    pub(super) result: Result<DecodedPcm, String>,
+    pub(super) result: Result<DecodeOutcome, String>,
+    /// Encoded bytes the completion still holds and the queue still
+    /// charges: a fallback's payload, until it is drained or cancelled.
+    held_bytes: usize,
 }
 
 impl DecodePayload {
     fn encoded_bytes(&self) -> usize {
         match self {
-            Self::Ogg(bytes) => bytes.len(),
+            Self::Ogg(bytes) | Self::Mp3(bytes) => bytes.len(),
         }
     }
 }
@@ -269,7 +320,44 @@ impl DecodeQueueState {
 }
 
 type DecodeFn =
-    dyn Fn(DecodePayload, &AtomicBool) -> anyhow::Result<DecodedPcm> + Send + Sync + 'static;
+    dyn Fn(DecodePayload, &AtomicBool) -> anyhow::Result<DecodeOutcome> + Send + Sync + 'static;
+
+/// Decodes a resident payload, or hands it on to be streamed when it
+/// decodes past the budget. The decode stops before its samples grow past
+/// the budget and drops them, so at most the budget (30 s or 8 MiB of
+/// `i16`) is held besides the payload.
+pub(super) fn decode_resident(
+    payload: DecodePayload,
+    cancelled: &AtomicBool,
+) -> anyhow::Result<DecodeOutcome> {
+    let (bytes, codec) = match payload {
+        DecodePayload::Ogg(bytes) => (bytes, StreamCodec::Ogg),
+        DecodePayload::Mp3(bytes) => (bytes, StreamCodec::Mp3),
+    };
+    let decoded = match codec {
+        StreamCodec::Ogg => decode_ogg(Arc::clone(&bytes), cancelled),
+        StreamCodec::Mp3 => decode_mp3(Arc::clone(&bytes), cancelled),
+    };
+    match decoded {
+        Ok(pcm) => Ok(DecodeOutcome::Resident(pcm)),
+        Err(error) if error.downcast_ref::<ExceedsResidentBudget>().is_some() => {
+            Ok(DecodeOutcome::Streamed { bytes, codec })
+        }
+        Err(error) => Err(error),
+    }
+}
+
+/// A resident decode reached the resident budget.
+#[derive(Debug)]
+pub(in crate::audio) struct ExceedsResidentBudget;
+
+impl std::fmt::Display for ExceedsResidentBudget {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("audio exceeds the resident sound budget of 30 s or 8,388,608 bytes")
+    }
+}
+
+impl std::error::Error for ExceedsResidentBudget {}
 
 fn run_worker(shared: Arc<(Mutex<DecodeQueueState>, Condvar)>, decoder: Arc<DecodeFn>) {
     loop {
@@ -302,7 +390,7 @@ fn run_worker(shared: Arc<(Mutex<DecodeQueueState>, Condvar)>, decoder: Arc<Deco
         let result = if request.cancelled.load(Ordering::Acquire) {
             Err(anyhow::anyhow!("software audio decode was cancelled"))
         } else {
-            decoder(request.payload, &request.cancelled)
+            catch_decoder_panic(|| decoder(request.payload, &request.cancelled))
         }
         .map_err(|error| error.to_string());
 
@@ -312,13 +400,21 @@ fn run_worker(shared: Arc<(Mutex<DecodeQueueState>, Condvar)>, decoder: Arc<Deco
             .active
             .take()
             .expect("worker completion has an active decode");
+        // A fallback hands its payload on in the completion, which keeps it
+        // charged until drained; anything else frees it now.
+        let held_bytes = match &result {
+            Ok(DecodeOutcome::Streamed { .. }) => active.encoded_bytes,
+            _ => 0,
+        };
         state.encoded_bytes = state.encoded_bytes.saturating_sub(active.encoded_bytes);
         if !state.shutdown && !active.cancelled.load(Ordering::Acquire) {
             debug_assert!(state.accepted_jobs() < MAX_PENDING_DECODE_JOBS);
             if state.completions.len() < MAX_PENDING_DECODE_JOBS {
+                state.encoded_bytes += held_bytes;
                 state.completions.push_back(DecodeCompletion {
                     sound_id: active.sound_id,
                     result,
+                    held_bytes,
                 });
                 #[cfg(test)]
                 {
@@ -331,42 +427,110 @@ fn run_worker(shared: Arc<(Mutex<DecodeQueueState>, Condvar)>, decoder: Arc<Deco
     }
 }
 
-fn decode_ogg(bytes: Vec<u8>, cancelled: &AtomicBool) -> anyhow::Result<DecodedPcm> {
+/// The longest resident sound, as the loader routes by (`engine-core`'s
+/// `RESIDENT_MAX_SECONDS`).
+const RESIDENT_MAX_SECONDS: u64 = 30;
+/// The most `i16` bytes a resident sound holds (`engine-core`'s
+/// `RESIDENT_MAX_I16_BYTES`).
+const RESIDENT_MAX_I16_BYTES: usize = 8 * 1024 * 1024;
+
+/// The resident budget in samples: whichever of the two limits comes first.
+fn resident_sample_limit(sample_rate: u32, channels: u16) -> usize {
+    let by_length = u64::from(sample_rate) * u64::from(channels) * RESIDENT_MAX_SECONDS;
+    by_length.min((RESIDENT_MAX_I16_BYTES / std::mem::size_of::<i16>()) as u64) as usize
+}
+
+pub(in crate::audio) fn decode_ogg(
+    bytes: impl Into<Arc<[u8]>>,
+    cancelled: &AtomicBool,
+) -> anyhow::Result<DecodedPcm> {
     if cancelled.load(Ordering::Acquire) {
         anyhow::bail!("software audio decode was cancelled");
     }
-    let mut reader = OggStreamReader::new(Cursor::new(bytes))
-        .map_err(|error| anyhow::anyhow!("failed to decode OGG audio: {error}"))?;
-    let sample_rate = reader.ident_hdr.audio_sample_rate;
-    let channels = reader.ident_hdr.audio_channels as u16;
+    let mut reader = OggVorbisReader::open(bytes.into())
+        .map_err(|error| anyhow::anyhow!("failed to decode OGG audio: {error:#}"))?;
+    let (sample_rate, channels) = (reader.sample_rate(), reader.channels());
+    let limit = resident_sample_limit(sample_rate, channels);
     let mut samples = Vec::new();
-    let sample_limit =
-        (sample_rate as u64 * channels as u64 * 30).min(8 * 1024 * 1024 / 2) as usize;
     loop {
         if cancelled.load(Ordering::Acquire) {
             anyhow::bail!("software audio decode was cancelled");
         }
         let Some(packet) = reader
-            .read_dec_packet_itl()
-            .map_err(|error| anyhow::anyhow!("failed to read OGG audio packet: {error}"))?
+            .next_frames(None)
+            .map_err(|error| anyhow::anyhow!("failed to read OGG audio packet: {error:#}"))?
         else {
             break;
         };
-        append_resident_packet(&mut samples, &packet, sample_limit)?;
+        append_resident_frames(&mut samples, &packet.frames, channels, limit)?;
+    }
+    if samples.is_empty() {
+        anyhow::bail!("OGG decoded no audio");
     }
     DecodedPcm::new(sample_rate, channels, samples)
 }
 
-// Reject before allocation so compressed OGG cannot escape the resident policy.
-fn append_resident_packet(
+/// Decodes a resident MP3: the frames the loader found, back to back.
+pub(in crate::audio) fn decode_mp3(
+    bytes: impl Into<Arc<[u8]>>,
+    cancelled: &AtomicBool,
+) -> anyhow::Result<DecodedPcm> {
+    if cancelled.load(Ordering::Acquire) {
+        anyhow::bail!("software audio decode was cancelled");
+    }
+    // The loader's frames start with no tag, so none is skipped.
+    let mut reader = Mp3Reader::open_shared(bytes.into(), "MP3")
+        .map_err(|error| anyhow::anyhow!("failed to decode MP3 audio: {error:#}"))?;
+    let (sample_rate, channels) = (reader.sample_rate(), reader.channels());
+    let limit = resident_sample_limit(sample_rate, channels);
+    let mut samples = Vec::new();
+    loop {
+        if cancelled.load(Ordering::Acquire) {
+            anyhow::bail!("software audio decode was cancelled");
+        }
+        let Some(packet) = reader
+            .next_frames(None)
+            .map_err(|error| anyhow::anyhow!("failed to decode MP3 audio: {error:#}"))?
+        else {
+            break;
+        };
+        append_resident_frames(&mut samples, &packet.frames, channels, limit)?;
+    }
+    // As a streamed pass that produced nothing fails its stream.
+    if samples.is_empty() {
+        anyhow::bail!(
+            "MP3 decoded no audio: {} packets failed to decode",
+            reader.skipped_packets()
+        );
+    }
+    DecodedPcm::new(sample_rate, channels, samples)
+}
+
+/// Appends one decoded packet, the budget checked before the vector grows.
+fn append_resident_frames(
     samples: &mut Vec<i16>,
-    packet: &[i16],
+    frames: &PlanarFrames<'_>,
+    channels: u16,
     limit: usize,
 ) -> anyhow::Result<()> {
-    if packet.len() > limit.saturating_sub(samples.len()) {
-        anyhow::bail!("OGG exceeds resident sound budget of 30s or 8388608 bytes; built-in loading streams OGG whose last page reports a longer length");
+    if frames.channels() != channels {
+        anyhow::bail!("audio changed its channel count");
     }
-    let required = samples.len() + packet.len();
+    reserve_resident_samples(samples, frames.frames() * usize::from(channels), limit)?;
+    frames.extend_interleaved(samples, 0..frames.frames());
+    Ok(())
+}
+
+// Reject before allocation so compressed OGG cannot escape the resident policy.
+fn reserve_resident_samples(
+    samples: &mut Vec<i16>,
+    additional: usize,
+    limit: usize,
+) -> anyhow::Result<()> {
+    if additional > limit.saturating_sub(samples.len()) {
+        return Err(ExceedsResidentBudget.into());
+    }
+    let required = samples.len() + additional;
     if required > samples.capacity() {
         let capacity = samples
             .capacity()
@@ -375,72 +539,7 @@ fn append_resident_packet(
             .min(limit);
         samples.reserve_exact(capacity - samples.len());
     }
-    samples.extend_from_slice(packet);
     Ok(())
-}
-
-#[cfg(test)]
-fn decode_mp3(bytes: Vec<u8>) -> anyhow::Result<DecodedPcm> {
-    let source = Box::new(Cursor::new(bytes));
-    let stream = MediaSourceStream::new(source, Default::default());
-    let mut hint = Hint::new();
-    hint.with_extension("mp3");
-    let mut format = symphonia::default::get_probe()
-        .probe(
-            &hint,
-            stream,
-            FormatOptions::default(),
-            MetadataOptions::default(),
-        )
-        .map_err(|error| anyhow::anyhow!("failed to probe MP3 audio: {error}"))?;
-    let track = format
-        .default_track(TrackType::Audio)
-        .ok_or_else(|| anyhow::anyhow!("MP3 audio has no default audio track"))?;
-    let codec_params = track
-        .codec_params
-        .as_ref()
-        .and_then(|params| params.audio())
-        .ok_or_else(|| anyhow::anyhow!("MP3 audio track has no audio codec parameters"))?;
-    let track_id = track.id;
-    let sample_rate = codec_params
-        .sample_rate
-        .ok_or_else(|| anyhow::anyhow!("MP3 audio track has no sample rate"))?;
-    let channels = codec_params
-        .channels
-        .as_ref()
-        .ok_or_else(|| anyhow::anyhow!("MP3 audio track has no channel layout"))?
-        .count() as u16;
-    if channels == 0 {
-        anyhow::bail!("MP3 audio track has zero channels");
-    }
-    let mut decoder = symphonia::default::get_codecs()
-        .make_audio_decoder(codec_params, &AudioDecoderOptions::default())
-        .map_err(|error| anyhow::anyhow!("failed to create MP3 decoder: {error}"))?;
-    let mut samples = Vec::new();
-    loop {
-        let Some(packet) = format.next_packet()? else {
-            break;
-        };
-        if packet.track_id != track_id {
-            continue;
-        }
-        match decoder.decode(&packet) {
-            Ok(buffer) => push_symphonia_samples(&mut samples, buffer),
-            Err(SymphoniaError::DecodeError(_)) => continue,
-            Err(SymphoniaError::ResetRequired) => {
-                anyhow::bail!("MP3 decoder reset is not supported in software audio")
-            }
-            Err(error) => return Err(anyhow::anyhow!("failed to decode MP3 packet: {error}")),
-        }
-    }
-    DecodedPcm::new(sample_rate, channels, samples)
-}
-
-#[cfg(test)]
-fn push_symphonia_samples(samples: &mut Vec<i16>, buffer: GenericAudioBufferRef<'_>) {
-    let mut interleaved = vec![0; buffer.samples_interleaved()];
-    buffer.copy_to_slice_interleaved(&mut interleaved);
-    samples.extend(interleaved);
 }
 
 #[cfg(test)]
@@ -453,21 +552,25 @@ mod tests {
         let (state, wake) = &*worker.shared;
         let mut state = state.lock().expect("software decode queue poisoned");
         while !predicate(&state) {
-            let remaining = deadline
-                .checked_duration_since(Instant::now())
-                .expect("timed out waiting for deterministic decode state");
+            // Panics only after releasing the lock, so that a timeout fails
+            // the test instead of poisoning the queue the worker's drop needs.
+            let Some(remaining) = deadline.checked_duration_since(Instant::now()) else {
+                drop(state);
+                panic!("timed out waiting for deterministic decode state");
+            };
             let (next, timeout) = wake
                 .wait_timeout(state, remaining)
                 .expect("software decode queue poisoned");
             state = next;
             if timeout.timed_out() && !predicate(&state) {
+                drop(state);
                 panic!("timed out waiting for decode state");
             }
         }
     }
 
-    fn test_pcm() -> anyhow::Result<DecodedPcm> {
-        DecodedPcm::new(1, 1, vec![1])
+    fn test_pcm() -> anyhow::Result<DecodeOutcome> {
+        DecodedPcm::new(1, 1, vec![1]).map(DecodeOutcome::Resident)
     }
 
     #[test]
@@ -484,15 +587,24 @@ mod tests {
     }
 
     #[test]
-    fn decodes_committed_mp3_fixture() -> anyhow::Result<()> {
-        let bytes =
-            include_bytes!("../../../../examples/assets/komiku-poupi-adventures/adventure.mp3");
-        let pcm = decode_mp3(bytes.to_vec())?;
+    fn resident_ogg_ignores_text_after_the_last_page() -> anyhow::Result<()> {
+        let bytes = include_bytes!(
+            "../../../../examples/assets/kenney-new-platformer-pack/sounds/sfx_jump.ogg"
+        );
+        let clean = decode_ogg(bytes.to_vec(), &AtomicBool::new(false))?;
+        let mut tailed = bytes.to_vec();
+        tailed.extend_from_slice(b"<br />\n<b>Warning</b>: text appended by a download<br />\n");
 
-        assert!(pcm.sample_rate > 0);
-        assert!(pcm.channels > 0);
-        assert!(!pcm.samples.is_empty());
-        assert!(pcm.samples.iter().any(|sample| *sample != 0));
+        // Through the backend's decode worker, as an installed sound is.
+        let worker = DecodeWorker::start()?;
+        worker.enqueue(1, DecodePayload::Ogg(tailed.into()))?;
+        wait_for_state(&worker, |state| !state.completions.is_empty());
+        let completion = worker.drain_completions().pop().expect("one completion");
+
+        let Ok(DecodeOutcome::Resident(decoded)) = completion.result else {
+            panic!("the sound decodes resident");
+        };
+        assert_eq!(decoded.samples, clean.samples);
         Ok(())
     }
 
@@ -521,7 +633,7 @@ mod tests {
         }))?;
 
         let half_budget = MAX_PENDING_DECODE_BYTES / 2;
-        worker.enqueue(1, DecodePayload::Ogg(vec![0; half_budget]))?;
+        worker.enqueue(1, DecodePayload::Ogg(vec![0; half_budget].into()))?;
         {
             let (entered, wake) = &*entered;
             let guard = entered.lock().expect("test gate poisoned");
@@ -534,16 +646,16 @@ mod tests {
             );
         }
 
-        worker.enqueue(2, DecodePayload::Ogg(vec![0; half_budget]))?;
+        worker.enqueue(2, DecodePayload::Ogg(vec![0; half_budget].into()))?;
         let byte_error = worker
-            .enqueue(99, DecodePayload::Ogg(vec![0]))
+            .enqueue(99, DecodePayload::Ogg(vec![0].into()))
             .expect_err("encoded-byte budget must include active and queued payloads");
         assert!(byte_error.to_string().contains("byte budget exceeded"));
         for sound_id in 3..=MAX_PENDING_DECODE_JOBS as u64 {
-            worker.enqueue(sound_id, DecodePayload::Ogg(Vec::new()))?;
+            worker.enqueue(sound_id, DecodePayload::Ogg(Vec::new().into()))?;
         }
         let job_error = worker
-            .enqueue(100, DecodePayload::Ogg(Vec::new()))
+            .enqueue(100, DecodePayload::Ogg(Vec::new().into()))
             .expect_err("job budget must be nonblocking and bounded");
         assert!(job_error.to_string().contains("max in-flight jobs"));
 
@@ -559,7 +671,7 @@ mod tests {
             assert_eq!(state.job_high_water, MAX_PENDING_DECODE_JOBS);
             assert_eq!(state.byte_high_water, MAX_PENDING_DECODE_BYTES);
         }
-        worker.enqueue(101, DecodePayload::Ogg(vec![0; half_budget]))?;
+        worker.enqueue(101, DecodePayload::Ogg(vec![0; half_budget].into()))?;
         assert!(worker.cancel(101));
         for sound_id in 3..=MAX_PENDING_DECODE_JOBS as u64 {
             assert!(worker.cancel(sound_id));
@@ -599,7 +711,7 @@ mod tests {
     fn worker_caps_actual_starts_and_completion_storage_until_drain() -> anyhow::Result<()> {
         let worker = DecodeWorker::start_with_decoder(Arc::new(|_, _| test_pcm()))?;
         for sound_id in 1..=MAX_PENDING_DECODE_JOBS as u64 {
-            worker.enqueue(sound_id, DecodePayload::Ogg(vec![0]))?;
+            worker.enqueue(sound_id, DecodePayload::Ogg(vec![0].into()))?;
         }
         wait_for_state(&worker, |state| {
             state.completions.len() == MAX_PENDING_DECODE_JOBS
@@ -614,9 +726,73 @@ mod tests {
             assert_eq!(state.completion_high_water, MAX_PENDING_DECODE_JOBS);
             assert_eq!(state.accepted_jobs(), MAX_PENDING_DECODE_JOBS);
         }
-        assert!(worker.enqueue(99, DecodePayload::Ogg(Vec::new())).is_err());
+        assert!(worker
+            .enqueue(99, DecodePayload::Ogg(Vec::new().into()))
+            .is_err());
         assert_eq!(worker.drain_completions().len(), MAX_PENDING_DECODE_JOBS);
-        worker.enqueue(99, DecodePayload::Ogg(Vec::new()))?;
+        worker.enqueue(99, DecodePayload::Ogg(Vec::new().into()))?;
+        Ok(())
+    }
+
+    #[test]
+    fn a_completed_fallback_keeps_its_bytes_charged_until_drained() -> anyhow::Result<()> {
+        // Every decode falls back to streaming, handing its payload on.
+        let worker = DecodeWorker::start_with_decoder(Arc::new(|payload, _| {
+            let (DecodePayload::Ogg(bytes) | DecodePayload::Mp3(bytes)) = payload;
+            Ok(DecodeOutcome::Streamed {
+                bytes,
+                codec: StreamCodec::Ogg,
+            })
+        }))?;
+        let large = 9 * 1024 * 1024;
+        worker.enqueue(1, DecodePayload::Ogg(vec![0; large].into()))?;
+        wait_for_state(&worker, |state| state.completions.len() == 1);
+        // Its completion still holds the 9 MiB, so another 9 MiB waits:
+        // the backend's install answers `Deferred` when this is false.
+        assert!(!worker.has_room(large)?, "the held fallback is charged");
+        assert_eq!(worker.load(), (1, large));
+        assert_eq!(worker.drain_completions().len(), 1);
+        assert!(worker.has_room(large)?, "drained, the bytes are free");
+
+        // A cancelled completion frees its bytes too.
+        worker.enqueue(2, DecodePayload::Ogg(vec![0; large].into()))?;
+        wait_for_state(&worker, |state| state.completions.len() == 1);
+        assert!(worker.cancel(2));
+        assert_eq!(worker.load(), (0, 0));
+        Ok(())
+    }
+
+    #[test]
+    fn a_decoder_panic_fails_only_that_sound() -> anyhow::Result<()> {
+        // A hostile file can reach a panic inside a decoder. It must fail
+        // that one sound, and the worker must go on decoding the next.
+        let worker = DecodeWorker::start_with_decoder(Arc::new(|payload, _| match payload {
+            DecodePayload::Ogg(bytes) | DecodePayload::Mp3(bytes) if bytes.is_empty() => {
+                panic!("decoder bug")
+            }
+            DecodePayload::Ogg(_) | DecodePayload::Mp3(_) => test_pcm(),
+        }))?;
+        worker.enqueue(1, DecodePayload::Ogg(Vec::new().into()))?;
+        worker.enqueue(2, DecodePayload::Ogg(vec![0].into()))?;
+        wait_for_state(&worker, |state| state.completions.len() == 2);
+
+        let completions = worker.drain_completions();
+        let failed = completions
+            .iter()
+            .find(|completion| completion.sound_id == 1);
+        let decoded = completions
+            .iter()
+            .find(|completion| completion.sound_id == 2);
+        let error = failed
+            .expect("sound 1 completes")
+            .result
+            .as_ref()
+            .unwrap_err();
+        assert!(
+            error.contains("panicked") && error.contains("decoder bug"),
+            "{error}"
+        );
+        assert!(decoded.expect("sound 2 completes").result.is_ok());
         Ok(())
     }
 
@@ -633,7 +809,7 @@ mod tests {
             decoder_exited.store(true, Ordering::Release);
             anyhow::bail!("cancelled test decode")
         }))?;
-        worker.enqueue(1, DecodePayload::Ogg(vec![0; 1024]))?;
+        worker.enqueue(1, DecodePayload::Ogg(vec![0; 1024].into()))?;
         // Queue activation precedes the cancellation check and decoder call.
         // Wait for the decoder itself so shutdown exercises an in-flight decode.
         entered_rx.recv_timeout(Duration::from_secs(2))?;
@@ -647,7 +823,17 @@ mod tests {
 
 #[cfg(test)]
 mod resident_budget_regressions {
-    use super::append_resident_packet;
+    use super::reserve_resident_samples;
+
+    fn append_resident_packet(
+        samples: &mut Vec<i16>,
+        packet: &[i16],
+        limit: usize,
+    ) -> anyhow::Result<()> {
+        reserve_resident_samples(samples, packet.len(), limit)?;
+        samples.extend_from_slice(packet);
+        Ok(())
+    }
 
     #[test]
     fn ogg_packet_crossing_budget_is_rejected_before_growth() {

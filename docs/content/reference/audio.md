@@ -85,7 +85,7 @@ impl engine::Audio
 
 Return the configured software-mixer output format. This is the requested AudioConfig, not a query of the physical device or browser AudioContext format.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio.rs#L259)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio.rs#L263)
 
 <a id="api-engine-3a-3aAudio-3a-3acreate-5fgroup"></a>
 
@@ -142,7 +142,7 @@ impl engine::Audio
 
 Install a pure sound payload and return its owner-scoped handle. Invalid PCM or backend installation failure returns an error without retaining a failed reservation. Some backend installs complete asynchronously; query sound_status before timing-critical use.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio/sound.rs#L107)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio/sound.rs#L144)
 
 <a id="api-engine-3a-3aAudio-3a-3adestroy-5fgroup"></a>
 
@@ -200,7 +200,7 @@ unlocked. While locked, `play` keeps looping voices (music) queued and
 starts them on unlock, and drops one-shot voices, since a sound effect
 that plays late would be wrong. Games decide whether to prompt.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio.rs#L303)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio.rs#L309)
 
 <a id="api-engine-3a-3aAudio-3a-3apause"></a>
 
@@ -223,7 +223,7 @@ Pausing a queued playback gates backend start until `resume` is called.
 This is a runtime control, not a guaranteed initial-paused constructor:
 `play(); pause();` can briefly start an already-ready sound.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio.rs#L421)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio.rs#L427)
 
 <a id="api-engine-3a-3aAudio-3a-3apcm-5fstream-5ffree-5fframes"></a>
 
@@ -259,7 +259,7 @@ impl engine::Audio
 
 Start an independent voice, or queue it while its sound is loading when the host permits starts. Returns a separate playback handle for each call. Before browser audio unlock, requests are suppressed rather than queued. Stale sounds/groups and synchronous backend rejection return errors; later loading failure removes a queued voice. A loop region is captured only by this original request. An already-failed sound returns an inactive handle successfully; inspect sound_status/sound_error to report asset failure.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio.rs#L316)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio.rs#L322)
 
 <a id="api-engine-3a-3aAudio-3a-3aplayback-5fstatus"></a>
 
@@ -282,7 +282,7 @@ its end; so does a stopped, failed, or suppressed voice, and a handle
 from another `Audio`. Use it to sequence music, keep a sound from
 interrupting itself, or reuse a limited set of voices.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio.rs#L384)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio.rs#L390)
 
 <a id="api-engine-3a-3aAudio-3a-3apush-5fpcm"></a>
 
@@ -327,7 +327,7 @@ resuming after `stop` does not resurrect the stopped voice.
 For streamed wasm media, `Ok(())` means the browser resume request was
 accepted; audible playback can still resolve asynchronously.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio.rs#L455)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio.rs#L461)
 
 <a id="api-engine-3a-3aAudio-3a-3aset-5fgroup-5fvolume"></a>
 
@@ -366,7 +366,7 @@ impl engine::Audio
 
 Replace the live playback parameters, including group membership, after backend acceptance. Retain your PlayParams and change only intended values before calling. A captured loop region cannot be added, replaced, cleared, or disabled. Stopped or foreign playbacks are no-ops; invalid groups or backend rejection leave the previous parameters in place.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio.rs#L398)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio.rs#L404)
 
 <a id="api-engine-3a-3aAudio-3a-3asound-5ferror"></a>
 
@@ -384,7 +384,7 @@ impl engine::Audio
 
 Return the stored failure description for a failed sound, or None while loading, installing, or ready. A stale or foreign sound is an error rather than a failed resource state.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio/sound.rs#L135)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio/sound.rs#L174)
 
 <a id="api-engine-3a-3aAudio-3a-3asound-5fstatus"></a>
 
@@ -402,7 +402,7 @@ impl engine::Audio
 
 Inspect Loading, Installing, Ready, or Failed through the owning audio service. A stale or foreign sound returns StaleHandle. Ready means the payload is installed; browser permission to start playback is a separate condition.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio/sound.rs#L120)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio/sound.rs#L159)
 
 <a id="api-engine-3a-3aAudio-3a-3astop"></a>
 
@@ -420,7 +420,7 @@ impl engine::Audio
 
 End one queued or active playback without unloading its Sound. Stopped, completed, failed, suppressed, or foreign handles are accepted no-ops. Resume does not resurrect a stopped voice; call play to start again.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio.rs#L371)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio.rs#L377)
 
 <a id="api-engine-3a-3aAudio-3a-3astop-5fall"></a>
 
@@ -439,7 +439,7 @@ impl engine::Audio
 Stops every playback, queued, playing, or paused. Groups keep their
 volume.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio.rs#L309)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio.rs#L315)
 
 <a id="api-engine-3a-3aAudio-3a-3astop-5fgroup"></a>
 
@@ -475,7 +475,7 @@ impl engine::Audio
 
 Release the sound and its backend data, stop queued and active playbacks, and invalidate copied aliases. Repeated or foreign unloads are accepted no-ops. Stop an individual PlaybackHandle instead when the asset will be reused.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio/sound.rs#L150)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio/sound.rs#L189)
 
 ### Engine trait implementations
 
@@ -502,7 +502,7 @@ Formats this value for diagnostics. Debug output may expose runtime IDs or metad
 
 [Trait documentation: `core::fmt::Debug`](https://doc.rust-lang.org/stable/core/fmt/trait.Debug.html)
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio.rs#L656)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio.rs#L663)
 
 <a id="api-engine-3a-3aAudio-3a-3aimpl-3a-3acore-3a-3aops-3a-3aDrop-3a-3adrop"></a>
 
@@ -522,7 +522,7 @@ Releases backend playback sidecars when the owning audio facade is dropped. A co
 
 [Trait documentation: `core::ops::Drop`](https://doc.rust-lang.org/stable/core/ops/trait.Drop.html)
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio.rs#L645)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio.rs#L651)
 
 ### Trait implementation inventory
 

@@ -25,7 +25,7 @@ mod pcm_stream;
 mod stream;
 
 use crate::diagnostics::{StreamDiagnosticsReader, StreamDiagnosticsRecorder};
-use decoder::{DecodePayload, DecodeWorker};
+use decoder::{DecodeOutcome, DecodePayload, DecodeWorker};
 use mixer::{output_sample, MixFormat, Playback, ResidentSound};
 use pcm_stream::{PcmStreamPlayback, PcmStreamSound};
 use stream::worker::{Retirement, MAX_STREAM_WORKERS};
@@ -136,8 +136,16 @@ impl SoftwareAudioBackend {
         let mut installs = Vec::new();
         for completed in self.worker.drain_completions() {
             match completed.result {
-                Ok(pcm) => {
+                Ok(DecodeOutcome::Resident(pcm)) => {
                     let backend_id = self.install_pcm(completed.sound_id, pcm);
+                    installs.push((completed.sound_id, Ok(backend_id)));
+                }
+                Ok(DecodeOutcome::Streamed { bytes, codec }) => {
+                    eprintln!(
+                        "software audio: sound #{} decodes past the resident budget; streaming it",
+                        completed.sound_id
+                    );
+                    let backend_id = self.install_streamed(completed.sound_id, bytes, codec);
                     installs.push((completed.sound_id, Ok(backend_id)));
                 }
                 Err(error) => installs.push((completed.sound_id, Err(error))),
@@ -246,15 +254,33 @@ impl AudioBackend for SoftwareAudioBackend {
                 );
                 Ok(BackendInstall::Ready(backend_id))
             }
-            SoundPayload::Encoded { bytes, mime } if *mime == "audio/ogg" => {
-                self.worker
-                    .enqueue(sound_id, DecodePayload::Ogg(bytes.clone()))?;
+            SoundPayload::Encoded { bytes, mime }
+                if matches!(*mime, "audio/ogg" | "audio/mpeg") =>
+            {
+                // A full queue means later: the facade keeps the payload and
+                // offers it again, so nothing is copied or read while it
+                // waits.
+                if !self.worker.has_room(bytes.len())? {
+                    return Ok(BackendInstall::Deferred);
+                }
+                if *mime == "audio/ogg" {
+                    decoder::ogg_vorbis::refuse_leading_multichannel_header(bytes)?;
+                }
+                let payload = if *mime == "audio/ogg" {
+                    DecodePayload::Ogg(Arc::from(bytes.as_slice()))
+                } else {
+                    DecodePayload::Mp3(Arc::from(bytes.as_slice()))
+                };
+                self.worker.enqueue(sound_id, payload)?;
                 Ok(BackendInstall::Pending)
             }
             SoundPayload::Streamed {
                 source: StreamedAudioSource::Bytes(bytes),
                 mime,
             } if matches!(*mime, "audio/mpeg" | "audio/ogg") => {
+                if *mime == "audio/ogg" {
+                    decoder::ogg_vorbis::refuse_leading_multichannel_header(bytes)?;
+                }
                 let codec = if *mime == "audio/ogg" {
                     StreamCodec::Ogg
                 } else {

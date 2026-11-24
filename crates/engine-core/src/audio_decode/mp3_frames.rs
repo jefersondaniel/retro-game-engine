@@ -1,12 +1,15 @@
-//! Finds the frames of an MP3 file before the resident decoder sees them.
+//! Finds the frames of an MP3 file at load, for the resident or streamed
+//! choice and for the resident payload.
 //!
-//! `puremp3` resyncs on its own, but not safely: after a false sync word it
-//! can step over a real one, it fails on the first header in junk that is not
-//! Layer III, and it panics when a frame's bit reservoir points before the
-//! data it holds (a file cut from a longer stream). So the loader finds the
-//! frames first, the way minimp3, mpg123 and FFmpeg do, and gives `puremp3`
-//! only those frames, back to back. Entry points: [`first_frame`] for the
-//! routing estimate and [`scan`] for the frames to decode.
+//! A frame's header gives its length but not the sound's: only counting the
+//! frames does (every Layer III frame of a stream decodes to the same number
+//! of samples), which is how the loader tells whether an MP3 fits the
+//! resident budget without decoding it. The frames are found the way
+//! minimp3, mpg123 and FFmpeg find them, and a resident MP3's payload is
+//! those frames alone, back to back ([`Mp3Frames::decoder_input`]), so that
+//! the backend's decoder sees a clean stream and every host plays the same
+//! damaged file the same way. Entry points: [`first_frame`] for the early
+//! estimate and [`scan`] for the frames.
 //!
 //! Rules:
 //!
@@ -21,17 +24,19 @@
 //!   play through all of these, so they are reported as [`Mp3Damage`], not
 //!   errors. Zero padding after the last frame is not damage.
 //! - A Xing, Info or VBRI header frame at the start holds no audio and is not
-//!   decoded.
+//!   counted; it stays at the start of the payload, its side info zeroed as
+//!   encoders write it, where it tells the decoder the encoder's delay and
+//!   padding.
 //! - A frame whose bit reservoir starts before the data the decoder holds, at
-//!   the start of the audio or after lost sync, is muted: [`Mp3Frames::decoder_input`]
+//!   the start of the audio or after lost sync, is muted: `decoder_input`
 //!   rewrites its side info to empty granules, so it decodes to silence and
 //!   still fills the reservoir for the frames after it.
 //! - No frame at all, a format change between frames, Layer I or II, and
 //!   free-format bitrates are load errors.
 //!
-//! Only the native resident path uses this. Long files stream through
-//! `symphonia` in `engine-audio`, which tolerates the same damage, and the
-//! web decodes in the browser.
+//! Only the native loader uses this. Streams are decoded from the file as it
+//! is, by `symphonia` in `engine-audio`, which tolerates the same damage, and
+//! the web decodes in the browser.
 
 use std::fmt;
 use std::ops::Range;
@@ -122,6 +127,15 @@ impl FrameHeader {
             && self.channels == next.channels
     }
 
+    /// Samples per channel every Layer III frame of this format decodes to.
+    pub(super) fn samples_per_frame(&self) -> usize {
+        if self.mpeg1 {
+            1_152
+        } else {
+            576
+        }
+    }
+
     fn side_info_offset(&self) -> usize {
         if self.has_crc {
             6
@@ -163,6 +177,78 @@ impl FrameHeader {
         let offset = self.main_data_offset();
         matches!(frame.get(offset..offset + 4), Some(b"Xing" | b"Info"))
             || frame.get(36..40) == Some(b"VBRI")
+    }
+
+    /// Zeroes the side info of a Xing, Info or VBRI frame. It holds no audio,
+    /// and a decoder takes the frame for a header only when its side info is
+    /// zero, as encoders write it (`symphonia` checks this; a header frame
+    /// it took for audio would add a frame of noise to the sound).
+    fn clear_side_info(&self, frame: &mut [u8]) {
+        frame[self.side_info_offset()..self.main_data_offset()].fill(0);
+    }
+
+    /// Makes the frame count a Xing, Info or VBRI frame states agree with
+    /// the `frames` the scan found: a decoder ends the sound at the stated
+    /// count, so a count written short would cut audio the file holds, and
+    /// one written long would keep the encoder's end padding. When the count
+    /// was wrong, the LAME tag's end padding (counted from it) is dropped and
+    /// its start delay kept, and the tag's checksum, which covers the count,
+    /// is cleared (0 means unchecked).
+    fn correct_frame_count(&self, frame: &mut [u8], frames: usize) {
+        /// Xing flags: which optional fields follow, each in this order.
+        const FRAME_COUNT_FLAG: u32 = 0x1;
+        const BYTE_COUNT_FLAG: u32 = 0x2;
+        const TABLE_OF_CONTENTS_FLAG: u32 = 0x4;
+        const QUALITY_FLAG: u32 = 0x8;
+        const TABLE_OF_CONTENTS_LEN: usize = 100;
+        /// In the LAME tag: the 12-bit delay and 12-bit padding, and its
+        /// checksum (the LAME tag specification, "Info Tag rev 1").
+        const LAME_DELAY_AND_PADDING: Range<usize> = 21..24;
+        const LAME_CHECKSUM: Range<usize> = 34..36;
+        /// In a VBRI frame, 36 bytes in: the id, version, delay, quality and
+        /// byte count come before the frame count.
+        const VBRI_FRAME_COUNT: Range<usize> = 50..54;
+        let Ok(frames) = u32::try_from(frames) else {
+            return;
+        };
+        let read_u32 = |frame: &[u8], at: usize| {
+            frame
+                .get(at..at + 4)
+                .map(|bytes| u32::from_be_bytes(bytes.try_into().unwrap()))
+        };
+        if frame.get(36..40) == Some(b"VBRI") {
+            if read_u32(frame, VBRI_FRAME_COUNT.start).is_some_and(|count| count != frames) {
+                frame[VBRI_FRAME_COUNT].copy_from_slice(&frames.to_be_bytes());
+            }
+            return;
+        }
+        let tag = self.main_data_offset();
+        let Some(flags) = read_u32(frame, tag + 4) else {
+            return;
+        };
+        if flags & FRAME_COUNT_FLAG == 0 {
+            return;
+        }
+        let count_at = tag + 8;
+        if read_u32(frame, count_at).is_none_or(|count| count == frames) {
+            return;
+        }
+        frame[count_at..count_at + 4].copy_from_slice(&frames.to_be_bytes());
+        let mut lame = count_at + 4;
+        for (flag, length) in [
+            (BYTE_COUNT_FLAG, 4),
+            (TABLE_OF_CONTENTS_FLAG, TABLE_OF_CONTENTS_LEN),
+            (QUALITY_FLAG, 4),
+        ] {
+            if flags & flag != 0 {
+                lame += length;
+            }
+        }
+        if let Some(tag) = frame.get_mut(lame..lame + LAME_CHECKSUM.end) {
+            tag[LAME_DELAY_AND_PADDING.start + 1] &= 0xf0;
+            tag[LAME_DELAY_AND_PADDING.start + 2] = 0;
+            tag[LAME_CHECKSUM].fill(0);
+        }
     }
 
     /// Rewrites the side info so every granule is empty and the main data
@@ -236,6 +322,8 @@ impl fmt::Display for Mp3Damage {
 pub(super) struct Mp3Frames {
     /// The first frame's header; every frame has its format.
     pub(super) format: FrameHeader,
+    /// The Xing, Info or VBRI frame the stream starts with, if any.
+    vbr_header: Option<Mp3Frame>,
     frames: Vec<Mp3Frame>,
     pub(super) damage: Mp3Damage,
 }
@@ -251,19 +339,33 @@ impl Mp3Frames {
         self.frames.len()
     }
 
-    /// The frames back to back, muted ones rewritten, and where each ends.
-    pub(super) fn decoder_input(&self, audio: &[u8]) -> (Vec<u8>, Vec<usize>) {
-        let mut input = Vec::with_capacity(self.frames.iter().map(|frame| frame.bytes.len()).sum());
-        let mut ends = Vec::with_capacity(self.frames.len());
+    /// The VBR header frame, its frame count made to agree with the scan,
+    /// and the frames back to back, muted ones rewritten.
+    pub(super) fn decoder_input(&self, audio: &[u8]) -> Vec<u8> {
+        let vbr_header = self.vbr_header.as_ref();
+        let vbr_header_bytes = vbr_header.map_or(0..0, |frame| frame.bytes.clone());
+        let length = vbr_header_bytes.len()
+            + self
+                .frames
+                .iter()
+                .map(|frame| frame.bytes.len())
+                .sum::<usize>();
+        let mut input = Vec::with_capacity(length);
+        input.extend_from_slice(&audio[vbr_header_bytes]);
+        if let Some(frame) = vbr_header {
+            frame.header.clear_side_info(&mut input);
+            frame
+                .header
+                .correct_frame_count(&mut input, self.frames.len());
+        }
         for frame in &self.frames {
             let start = input.len();
             input.extend_from_slice(&audio[frame.bytes.clone()]);
             if frame.muted {
                 frame.header.mute(&mut input[start..]);
             }
-            ends.push(input.len());
         }
-        (input, ends)
+        input
     }
 }
 
@@ -276,11 +378,11 @@ pub(super) fn first_frame(audio: &[u8]) -> Option<FrameHeader> {
 /// tags), following the rules in the module comment.
 pub(super) fn scan(audio: &[u8]) -> Result<Mp3Frames, &'static str> {
     let mut frames = Vec::new();
+    let mut vbr_header = None;
     let mut damage = Mp3Damage::default();
     let mut format: Option<FrameHeader> = None;
-    // Main data bytes of this run of frames the decoder will hold for the
-    // next frame's reservoir: `puremp3` keeps the last frame's
-    // main_data_begin plus its main data.
+    // Main data bytes of this run of frames a decoder can hold for the next
+    // frame's reservoir: the last frame's main_data_begin plus its main data.
     let mut reservoir = 0;
     let mut position = 0;
     let mut in_sync = false;
@@ -302,7 +404,13 @@ pub(super) fn scan(audio: &[u8]) -> Result<Mp3Frames, &'static str> {
                     break;
                 }
                 let frame = &audio[position..end];
-                if !(at_stream_start && header.is_vbr_header(frame)) {
+                if at_stream_start && header.is_vbr_header(frame) {
+                    vbr_header = Some(Mp3Frame {
+                        bytes: position..end,
+                        header,
+                        muted: false,
+                    });
+                } else {
                     let begin = header.main_data_begin(frame);
                     let muted = begin > reservoir;
                     reservoir = header.main_data_len() + if muted { 0 } else { begin };
@@ -339,6 +447,7 @@ pub(super) fn scan(audio: &[u8]) -> Result<Mp3Frames, &'static str> {
     match format {
         Some(format) if !frames.is_empty() => Ok(Mp3Frames {
             format,
+            vbr_header,
             frames,
             damage,
         }),

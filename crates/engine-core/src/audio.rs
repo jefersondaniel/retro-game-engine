@@ -4,7 +4,7 @@
 //! Host runners provide an `AudioBackend`; backend-native handles stay private
 //! to the backend and are represented here only by opaque IDs.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::fmt;
 
 use crate::resources::{OwnedId, ResourceOwner, SoundState};
@@ -216,6 +216,9 @@ pub struct Audio {
     /// they start once it unlocks (`Audio::is_unlocked`).
     awaiting_unlock: Vec<PlaybackHandle>,
     pending_installs: HashMap<u64, (Sound, SoundData)>,
+    /// Installs the backend had no room for yet, oldest first, offered again
+    /// each `prepare` (`BackendInstall::Deferred`).
+    deferred_installs: VecDeque<(Sound, SoundData)>,
     backend_sounds: HashMap<Sound, BackendSoundId>,
 }
 
@@ -248,6 +251,7 @@ impl Audio {
             playbacks: PlaybackRegistry::default(),
             awaiting_unlock: Vec::new(),
             pending_installs: HashMap::new(),
+            deferred_installs: VecDeque::new(),
             backend_sounds: HashMap::new(),
         })
     }
@@ -281,6 +285,8 @@ impl Audio {
                 self.backend.drop_sound(backend_id);
             }
         }
+        // Completions polled above gave their places back.
+        self.retry_deferred_installs();
 
         if !self.awaiting_unlock.is_empty() && self.backend.is_unlocked() {
             for handle in std::mem::take(&mut self.awaiting_unlock) {
@@ -646,6 +652,7 @@ impl Drop for Audio {
         for (sound_id, _) in self.pending_installs.drain() {
             self.backend.cancel_sound_install(sound_id);
         }
+        self.deferred_installs.clear();
         for backend_id in self.backend_sounds.drain().map(|(_, id)| id) {
             self.backend.drop_sound(backend_id);
         }

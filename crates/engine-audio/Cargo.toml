@@ -7,8 +7,8 @@ version.workspace = true
 [dependencies]
 anyhow.workspace = true
 engine-core.workspace = true
-lewton = "0.10.2"
-symphonia = { version = "0.6.0", default-features = false, features = ["id3v2", "mpa"] }
+# MP3 and OGG Vorbis, streamed and resident (ADR 0090).
+symphonia = { version = "0.6.0", default-features = false, features = ["mpa", "ogg", "vorbis"] }
 
 [dev-dependencies]
 platform-scene = { path = "../../examples/platform-scene" }
