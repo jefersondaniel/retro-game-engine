@@ -122,7 +122,7 @@ where a player cannot add one. On desktop RetroArch, whose info folder can be
 written, a file named `<name>_libretro.info` with the line
 `supported_extensions = "rge"` makes the browser list the file without the
 setting, if the core library is named to match (`<name>_libretro.so`,
-`.dylib` on macOS, `.dll` on Windows; Cargo's own output name, `lib<crate>`,
+`.dylib` on macOS, `.dll` on Windows; Cargo's default output name
 does not match). This comes from RetroArch's source and was not tried.
 
 ## Resets And Shutdown
