@@ -14,6 +14,14 @@
 //!
 //! Setup is `f64` (hardware on the ARM targets: VFP with 32 double registers);
 //! the step along a span is 16.16 fixed point.
+//!
+//! A scanline of a small sprite is only a few dozen pixels, so what is done
+//! once a scanline matters as much as the pixel loops. Two things keep it
+//! short. A quad that is not rotated or sheared covers the same columns on
+//! every row, so those are solved once (`Scan::Upright`) and a row costs one
+//! multiply. And nothing here divides or calls `floor`/`ceil` per row: ARMv7
+//! has no rounding instruction, so those are library calls, and they measured
+//! most of 500 cycles a scanline on a Cortex-A7.
 
 use crate::source::FIXED_ONE;
 
@@ -73,9 +81,25 @@ pub(crate) struct Quad {
     v0: f64,
     v_dx: f64,
     v_dy: f64,
+    /// `1 / u_dx` and `1 / v_dx`, or zero where the step is zero.
+    u_dx_inverse: f64,
+    v_dx_inverse: f64,
     /// Fixed-point texel step per pixel along a span.
     pub du: i32,
     pub dv: i32,
+    scan: Scan,
+}
+
+/// How a quad's scanlines are found.
+#[derive(Debug, Clone, Copy)]
+enum Scan {
+    /// Not rotated or sheared: every row covers the same `count` columns
+    /// from `x`, the first sampling texel column `u`. Only `v` changes.
+    Upright { x: i32, count: usize, u: i32 },
+    /// Upright, and no column is covered.
+    Nothing,
+    /// Each row is solved on its own.
+    Rows,
 }
 
 impl Quad {
@@ -110,7 +134,8 @@ impl Quad {
         let u_dy = -bx * w / det;
         let v_dx = -ay * h / det;
         let v_dy = ax * h / det;
-        Some(Self {
+        let inverse = |step: f64| if step == 0.0 { 0.0 } else { 1.0 / step };
+        let mut quad = Self {
             area,
             source,
             u0: source.x as f64 - x0 * u_dx - y0 * u_dy,
@@ -119,13 +144,64 @@ impl Quad {
             v0: source.y as f64 - x0 * v_dx - y0 * v_dy,
             v_dx,
             v_dy,
+            u_dx_inverse: inverse(u_dx),
+            v_dx_inverse: inverse(v_dx),
             du: to_fixed(u_dx),
             dv: to_fixed(v_dx),
-        })
+            scan: Scan::Rows,
+        };
+        if u_dy == 0.0 && v_dx == 0.0 {
+            // Any row inside the source gives the columns of all of them.
+            let inside_v = source.y as f64 + h * 0.5;
+            quad.scan = match quad.row(0, quad.u0, inside_v) {
+                Some(span) => Scan::Upright {
+                    x: span.x,
+                    count: span.count,
+                    u: span.u,
+                },
+                None => Scan::Nothing,
+            };
+        }
+        Some(quad)
     }
 
-    /// Call `draw` for each scanline's span, top to bottom.
-    pub(crate) fn spans(&self, mut draw: impl FnMut(Span)) {
+    /// The frame rows the quad may touch, as a half-open range.
+    pub(crate) fn rows(&self) -> (i32, i32) {
+        (self.area.y0, self.area.y1)
+    }
+
+    /// Call `draw` for the span of each scanline in the half-open range
+    /// `rows`, top to bottom.
+    pub(crate) fn spans(&self, rows: (i32, i32), mut draw: impl FnMut(Span)) {
+        let rows = self.area.y0.max(rows.0)..self.area.y1.min(rows.1);
+        match self.scan {
+            Scan::Nothing => {}
+            Scan::Upright { x, count, u } => {
+                let top = (self.source.y as i32) << 16;
+                let bottom = ((self.source.y + self.source.height) as i32) << 16;
+                for y in rows {
+                    let v = to_fixed(self.v0 + (y as f64 + 0.5) * self.v_dy);
+                    if v >= top && v < bottom {
+                        draw(Span { x, y, count, u, v });
+                    }
+                }
+            }
+            Scan::Rows => {
+                for y in rows {
+                    let centre_y = y as f64 + 0.5;
+                    let u_row = self.u0 + centre_y * self.u_dy;
+                    let v_row = self.v0 + centre_y * self.v_dy;
+                    if let Some(span) = self.row(y, u_row, v_row) {
+                        draw(span);
+                    }
+                }
+            }
+        }
+    }
+
+    /// The span of row `y`, where a pixel centred at `x + ½` samples texel
+    /// `(u_row + (x + ½)·u_dx, v_row + (x + ½)·v_dx)`.
+    fn row(&self, y: i32, u_row: f64, v_row: f64) -> Option<Span> {
         let (u_low, u_high) = (
             self.source.x as f64,
             (self.source.x + self.source.width) as f64,
@@ -134,45 +210,54 @@ impl Quad {
             self.source.y as f64,
             (self.source.y + self.source.height) as f64,
         );
-        for y in self.area.y0..self.area.y1 {
-            let centre_y = y as f64 + 0.5;
-            let u_row = self.u0 + centre_y * self.u_dy;
-            let v_row = self.v0 + centre_y * self.v_dy;
-            let (mut first, mut end) = (self.area.x0, self.area.x1);
-            inside(u_row, self.u_dx, u_low, u_high, &mut first, &mut end);
-            inside(v_row, self.v_dx, v_low, v_high, &mut first, &mut end);
-            if first >= end {
-                continue;
-            }
-            let centre_x = first as f64 + 0.5;
-            let mut span = Span {
-                x: first,
-                y,
-                count: (end - first) as usize,
-                u: to_fixed(u_row + centre_x * self.u_dx),
-                v: to_fixed(v_row + centre_x * self.v_dx),
-            };
-            // Rounding can put an end texel just outside the source; the path
-            // between the ends is straight, so trimming the ends is enough.
-            while span.count > 0 && !self.holds(span.u, span.v) {
-                span.x += 1;
-                span.u += self.du;
-                span.v += self.dv;
-                span.count -= 1;
-            }
-            while span.count > 0 {
-                let steps = span.count as i64 - 1;
-                let u = span.u as i64 + steps * self.du as i64;
-                let v = span.v as i64 + steps * self.dv as i64;
-                if self.holds_wide(u, v) {
-                    break;
-                }
-                span.count -= 1;
-            }
-            if span.count > 0 {
-                draw(span);
-            }
+        let (mut first, mut end) = (self.area.x0, self.area.x1);
+        inside(
+            u_row,
+            self.u_dx,
+            self.u_dx_inverse,
+            u_low,
+            u_high,
+            &mut first,
+            &mut end,
+        );
+        inside(
+            v_row,
+            self.v_dx,
+            self.v_dx_inverse,
+            v_low,
+            v_high,
+            &mut first,
+            &mut end,
+        );
+        if first >= end {
+            return None;
         }
+        let centre_x = first as f64 + 0.5;
+        let mut span = Span {
+            x: first,
+            y,
+            count: (end - first) as usize,
+            u: to_fixed(u_row + centre_x * self.u_dx),
+            v: to_fixed(v_row + centre_x * self.v_dx),
+        };
+        // Rounding can put an end texel just outside the source; the path
+        // between the ends is straight, so trimming the ends is enough.
+        while span.count > 0 && !self.holds(span.u, span.v) {
+            span.x += 1;
+            span.u += self.du;
+            span.v += self.dv;
+            span.count -= 1;
+        }
+        while span.count > 0 {
+            let steps = span.count as i64 - 1;
+            let u = span.u as i64 + steps * self.du as i64;
+            let v = span.v as i64 + steps * self.dv as i64;
+            if self.holds_wide(u, v) {
+                break;
+            }
+            span.count -= 1;
+        }
+        (span.count > 0).then_some(span)
     }
 
     fn holds(&self, u: i32, v: i32) -> bool {
@@ -190,38 +275,49 @@ impl Quad {
 
 /// The first pixel whose centre is at or after `edge`.
 fn first_centre_at_or_after(edge: f64) -> i32 {
-    to_pixel((edge - 0.5).ceil())
+    ceil(edge - 0.5)
 }
 
-fn to_pixel(value: f64) -> i32 {
-    value.clamp(-1e9, 1e9) as i32
+/// `value` rounded down, limited to what an `i32` holds; zero for a NaN.
+/// The cast truncates and saturates in one instruction where `f64::floor` is
+/// a library call on ARMv7.
+fn floor(value: f64) -> i32 {
+    let truncated = value as i32;
+    truncated.saturating_sub((truncated as f64 > value) as i32)
+}
+
+/// `value` rounded up, as `floor` rounds down.
+fn ceil(value: f64) -> i32 {
+    let truncated = value as i32;
+    truncated.saturating_add(((truncated as f64) < value) as i32)
 }
 
 fn to_fixed(texels: f64) -> i32 {
-    (texels * FIXED_ONE as f64)
-        .floor()
-        .clamp(i32::MIN as f64, i32::MAX as f64) as i32
+    floor(texels * FIXED_ONE as f64)
 }
 
 /// Narrow `first..end` to the pixels where `row + (x + ½)·step` is in
-/// `low..high`.
-fn inside(row: f64, step: f64, low: f64, high: f64, first: &mut i32, end: &mut i32) {
+/// `low..high`. `inverse` is `1 / step`.
+fn inside(row: f64, step: f64, inverse: f64, low: f64, high: f64, first: &mut i32, end: &mut i32) {
     if step == 0.0 {
         if !(row >= low && row < high) {
             *end = *first;
         }
         return;
     }
-    let (enter, leave) = ((low - row) / step - 0.5, (high - row) / step - 0.5);
+    let (enter, leave) = ((low - row) * inverse - 0.5, (high - row) * inverse - 0.5);
     let (from, to) = if step > 0.0 {
         // value >= low from `enter` on, value < high before `leave`
-        (enter.ceil(), leave.ceil())
+        (ceil(enter), ceil(leave))
     } else {
         // value < high after `leave`, value >= low up to `enter`
-        (leave.floor() + 1.0, enter.floor() + 1.0)
+        (
+            floor(leave).saturating_add(1),
+            floor(enter).saturating_add(1),
+        )
     };
-    *first = (*first).max(to_pixel(from));
-    *end = (*end).min(to_pixel(to));
+    *first = (*first).max(from);
+    *end = (*end).min(to);
 }
 
 #[cfg(test)]
@@ -235,10 +331,12 @@ mod tests {
         y1: 100,
     };
 
+    const ALL_ROWS: (i32, i32) = (0, 100);
+
     fn collect(quad: Option<Quad>) -> Vec<Span> {
         let mut spans = Vec::new();
         if let Some(quad) = quad {
-            quad.spans(|span| spans.push(span));
+            quad.spans(ALL_ROWS, |span| spans.push(span));
         }
         spans
     }
@@ -323,6 +421,23 @@ mod tests {
     }
 
     #[test]
+    fn a_band_of_rows_gets_the_spans_the_whole_quad_would() {
+        let quad = Quad::new(
+            [(10.0, 20.0), (14.0, 20.0), (10.0, 26.0)],
+            source(4, 6),
+            WHOLE,
+        )
+        .unwrap();
+        assert_eq!(quad.rows(), (20, 26));
+        let whole = collect(Some(quad));
+        let mut banded = Vec::new();
+        for band in [(0, 16), (16, 22), (22, 24), (24, 40)] {
+            quad.spans(band, |span| banded.push(span));
+        }
+        assert_eq!(banded, whole);
+    }
+
+    #[test]
     fn quads_that_share_an_edge_cover_each_pixel_once() {
         // Two quads meeting at x = 10.5, the centre of pixel 10: it goes to
         // the quad that starts there, and to that one only.
@@ -370,7 +485,7 @@ mod tests {
             ];
             let quad = Quad::new(corners, source(width, height), WHOLE).unwrap();
             let mut pixels = 0usize;
-            quad.spans(|span| {
+            quad.spans(ALL_ROWS, |span| {
                 pixels += span.count;
                 for i in [0, span.count as i64 - 1] {
                     let u = (span.u as i64 + i * quad.du as i64) >> 16;
@@ -383,6 +498,51 @@ mod tests {
                 (120..=168).contains(&pixels),
                 "angle {angle}: {pixels} pixels"
             );
+        }
+    }
+
+    #[test]
+    fn rounding_matches_the_library_at_and_around_whole_numbers() {
+        for value in [
+            -3.0,
+            -2.5,
+            -2.0,
+            -0.5,
+            -0.0,
+            0.0,
+            0.25,
+            1.0,
+            1.5,
+            7.999999,
+            1e6 + 0.5,
+        ] {
+            assert_eq!(floor(value), value.floor() as i32, "floor({value})");
+            assert_eq!(ceil(value), value.ceil() as i32, "ceil({value})");
+        }
+        assert_eq!((floor(1e300), ceil(1e300)), (i32::MAX, i32::MAX));
+        assert_eq!((floor(-1e300), ceil(-1e300)), (i32::MIN, i32::MIN));
+        assert_eq!((floor(f64::NAN), ceil(f64::NAN)), (0, 0));
+    }
+
+    /// An upright quad takes the shortcut; the same quad solved row by row
+    /// must give the same spans, at every position and scale.
+    #[test]
+    fn the_upright_shortcut_matches_solving_each_row() {
+        for (x, y) in [(10.0, 20.0), (10.5, 20.5), (1.25, 91.75), (10.49, 20.51)] {
+            for (width, height) in [(4.0, 3.0), (-4.0, 3.0), (10.0, -7.5), (2.2, 9.9)] {
+                let corners = [(x, y), (x + width, y), (x, y + height)];
+                let quad = Quad::new(corners, source(4, 3), WHOLE).unwrap();
+                assert!(!matches!(quad.scan, Scan::Rows));
+                let by_row = Quad {
+                    scan: Scan::Rows,
+                    ..quad
+                };
+                assert_eq!(
+                    collect(Some(quad)),
+                    collect(Some(by_row)),
+                    "at ({x}, {y}), {width} by {height}"
+                );
+            }
         }
     }
 

@@ -242,6 +242,70 @@ fn a_repeated_frame_writes_nothing_when_the_buffer_holds_the_last() {
     assert_eq!(scene.pixel(0, 0), BLUE);
 }
 
+/// Sprites that straddle band edges, one of them rotated, one mirrored, one
+/// tinted: the frame must not depend on how high the bands are.
+#[test]
+fn the_frame_is_the_same_whatever_the_band_height() {
+    let draw_with = |band_rows: u32, clear_mode: ClearMode| {
+        let mut scene = Scene::new();
+        scene.soft = SoftRenderer::with_band_rows(band_rows);
+        scene.renderer.set_clear_mode(clear_mode);
+        let image = scene.image(2, 2, four_texels());
+        let back = scene
+            .renderer
+            .create_layer(LayerConfig { priority: 0 })
+            .unwrap();
+        let front = scene
+            .renderer
+            .create_layer(LayerConfig { priority: 5 })
+            .unwrap();
+        scene
+            .renderer
+            .set_layer_color(front, LayerColor::tint(Color::rgba(1.0, 0.5, 0.25, 0.75)))
+            .unwrap();
+        for (layer, x, y, scale, rotation) in [
+            (back, 0.0, 0.0, 4.0, 0.0),
+            (back, 9.0, 2.0, 2.5, 0.6),
+            (front, 3.0, 1.0, 3.0, 0.0),
+            (front, 12.0, 5.0, 1.0, 0.0),
+        ] {
+            let init = SpriteInit::new(layer)
+                .position(vec2(x, y))
+                .scale(vec2(scale, scale))
+                .rotation(rotation);
+            scene.renderer.create_sprite(image.clone(), init).unwrap();
+        }
+        let mirrored = scene
+            .renderer
+            .create_sprite(
+                image,
+                SpriteInit::new(back)
+                    .position(vec2(8.0, 6.0))
+                    .scale(vec2(3.0, 1.0)),
+            )
+            .unwrap();
+        scene
+            .renderer
+            .update_sprite(mirrored, SpriteMutation::new().flip_h(true))
+            .unwrap();
+        // Twice: the second frame draws over the first under ClearMode::Never.
+        scene.draw();
+        let report = scene.draw_over(true);
+        (scene.pixels, report.pixels, report.spans)
+    };
+    for clear_mode in [ClearMode::Always, ClearMode::Never] {
+        let whole = draw_with(HEIGHT, clear_mode);
+        assert!(whole.1 > 60, "the scene should cover much of the frame");
+        for band_rows in [1, 2, 3, 5] {
+            assert_eq!(
+                draw_with(band_rows, clear_mode),
+                whole,
+                "{band_rows} rows a band, {clear_mode:?}"
+            );
+        }
+    }
+}
+
 #[test]
 fn a_frame_buffer_must_hold_its_pixels() {
     let mut pixels = vec![0u8; 16 * 8 * 4 - 1];

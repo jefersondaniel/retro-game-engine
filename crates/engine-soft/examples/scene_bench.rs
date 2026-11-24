@@ -1,10 +1,12 @@
 //! Times the CPU renderer on scenes built in memory, with no host: run it on
 //! the machine you want numbers for.
 //!
-//!     cargo run --release -p engine-soft --example scene_bench [frames]
+//!     cargo run --release -p engine-soft --example scene_bench [frames] [band rows]
 //!
 //! Each line is one scene drawn `frames` times into a 640x360 frame: the mean
-//! and the worst milliseconds a frame, and how many pixels the quads blended.
+//! and the worst milliseconds a frame, then where the renderer says the time
+//! went (milliseconds a frame, from a second run that measures its phases),
+//! and how many pixels the quads blended.
 //! The scenes isolate one path each, then "platform" imitates the load of
 //! `examples/platform-scene`: a clear, 14 tiles, a character, a rotating
 //! scaled gem and a line of 39 glyphs.
@@ -50,8 +52,8 @@ struct Bench {
 }
 
 impl Bench {
-    fn new(frames: u32) -> Self {
-        let soft = SoftRenderer::new();
+    fn new(frames: u32, band_rows: u32) -> Self {
+        let soft = SoftRenderer::with_band_rows(band_rows);
         let mut renderer = RuntimeBuilder::new()
             .unwrap()
             .take_renderer(RendererConfig {
@@ -67,7 +69,7 @@ impl Bench {
         Self {
             renderer,
             soft,
-            pixels: vec![0; (WIDTH * HEIGHT * 4) as usize],
+            pixels: vec![0; (WIDTH * HEIGHT * 4) as usize + 64],
             layer,
             frames,
         }
@@ -81,62 +83,85 @@ impl Bench {
         self.renderer.create_sprite(source.clone(), init).unwrap()
     }
 
-    /// Draw the scene `frames` times, calling `animate` before each.
+    /// Draw the scene `frames` times, calling `animate` before each: once
+    /// timing whole frames, once more asking the renderer where the time went.
     fn run(&mut self, name: &str, mut animate: impl FnMut(&mut Renderer, u32)) {
         let (mut total, mut worst, mut blended) = (0.0f64, 0.0f64, 0u64);
-        for frame in 0..self.frames {
-            animate(&mut self.renderer, frame);
-            self.renderer.prepare().unwrap();
-            let mut target =
-                FrameBuffer::new(&mut self.pixels, WIDTH, HEIGHT, WIDTH as usize * 4).unwrap();
-            let start = Instant::now();
-            let report = self
-                .soft
-                .render(&mut self.renderer, &mut target, false)
-                .unwrap();
-            let elapsed = start.elapsed().as_secs_f64() * 1000.0;
-            total += elapsed;
-            worst = worst.max(elapsed);
-            blended = report.pixels;
+        let mut phases = [0u64; 5];
+        for pass in 0..2 {
+            self.soft.measure_phases(pass == 1);
+            for frame in 0..self.frames {
+                animate(&mut self.renderer, frame);
+                self.renderer.prepare().unwrap();
+                // A display buffer starts on a page; start on a cache line.
+                let skip = self.pixels.as_ptr().align_offset(64);
+                let frame_pixels = &mut self.pixels[skip..];
+                let mut target =
+                    FrameBuffer::new(frame_pixels, WIDTH, HEIGHT, WIDTH as usize * 4).unwrap();
+                let start = Instant::now();
+                let report = self
+                    .soft
+                    .render(&mut self.renderer, &mut target, false)
+                    .unwrap();
+                let elapsed = start.elapsed().as_secs_f64() * 1000.0;
+                if pass == 0 {
+                    total += elapsed;
+                    worst = worst.max(elapsed);
+                    blended = report.pixels;
+                } else {
+                    let p = report.phases;
+                    for (sum, part) in phases
+                        .iter_mut()
+                        .zip([p.extract, p.setup, p.erase, p.draw, p.write])
+                    {
+                        *sum += part as u64;
+                    }
+                }
+            }
         }
-        let checksum: u32 = self
-            .pixels
+        let skip = self.pixels.as_ptr().align_offset(64);
+        let checksum: u32 = self.pixels[skip..]
             .iter()
             .step_by(97)
             .map(|&byte| byte as u32)
             .sum();
+        let [extract, setup, erase, draw, write] =
+            phases.map(|sum| sum as f64 / self.frames as f64 / 1000.0);
         println!(
-            "{name:<34} {:>7.3} ms mean {:>7.3} ms worst {:>8} px blended  (check {checksum})",
+            "{name:<30} {:>6.3} ms mean {worst:>6.3} worst | extract {extract:.2} setup {setup:.2} \
+             erase {erase:.2} draw {draw:.2} write {write:.2} | {blended} px, check {checksum}",
             total / self.frames as f64,
-            worst,
-            blended
         );
     }
 }
 
 fn main() {
-    let frames: u32 = std::env::args()
-        .nth(1)
-        .and_then(|arg| arg.parse().ok())
-        .unwrap_or(300);
+    let argument = |index: usize, default: u32| {
+        std::env::args()
+            .nth(index)
+            .and_then(|arg| arg.parse().ok())
+            .unwrap_or(default)
+    };
+    let (frames, band_rows) = (argument(1, 300), argument(2, 4));
     println!(
-        "{WIDTH}x{HEIGHT}, {frames} frames a scene, {}",
+        "{WIDTH}x{HEIGHT}, {frames} frames a scene, bands of {band_rows} rows, {}",
         std::env::consts::ARCH
     );
+    let new_bench = || Bench::new(frames, band_rows);
 
-    Bench::new(frames).run("clear only", |_, _| {});
+    new_bench().run("clear only", |_, _| {});
 
-    let mut bench = Bench::new(frames);
+    let mut bench = new_bench();
     let full = bench.image(WIDTH, HEIGHT);
     bench.add(&full, SpriteInit::new(bench.layer));
     bench.run("full-screen sprite, unscaled", |_, _| {});
 
-    let mut bench = Bench::new(frames);
+    let mut bench = new_bench();
     let half = bench.image(WIDTH / 2, HEIGHT / 2);
     bench.add(&half, SpriteInit::new(bench.layer).scale(vec2(2.0, 2.0)));
     bench.run("full-screen sprite, scaled x2", |_, _| {});
 
-    let mut bench = Bench::new(frames);
+    let mut bench = new_bench();
     let full = bench.image(WIDTH, HEIGHT);
     bench.add(&full, SpriteInit::new(bench.layer));
     bench
@@ -148,7 +173,7 @@ fn main() {
         .unwrap();
     bench.run("full-screen sprite, tinted", |_, _| {});
 
-    let mut bench = Bench::new(frames);
+    let mut bench = new_bench();
     let small = bench.image(32, 32);
     for index in 0..200u32 {
         let position = vec2((index % 20 * 32) as f32, (index / 20 * 34) as f32);
@@ -156,7 +181,7 @@ fn main() {
     }
     bench.run("200 sprites of 32x32, unscaled", |_, _| {});
 
-    let mut bench = Bench::new(frames);
+    let mut bench = new_bench();
     let tile = bench.image(64, 64);
     let character = bench.image(128, 128);
     // Glyph-sized straight-alpha quads stand in for a line of text.

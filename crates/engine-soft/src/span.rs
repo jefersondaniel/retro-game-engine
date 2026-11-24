@@ -7,12 +7,23 @@
 //! way 32-bit ARM gets SIMD on stable Rust (ADR 0089). Keep it that way when
 //! changing a loop, and check the machine code afterwards.
 //!
+//! The straight-alpha blend, the one nearly every sprite and glyph takes, is
+//! also written in NEON assembly for 32-bit ARM (`span/neon.rs`), where the
+//! compiler's version is three to five times slower. It handles whole blocks
+//! of eight pixels and the loops here finish the row, so the two must give the
+//! same bytes: the tests compare them, and only a run on an ARM machine
+//! exercises the assembly. It is built for the `thumbv7neon-*` targets alone
+//! (`build.rs` sets `engine_soft_neon`).
+//!
 //! The row functions are `#[inline(never)]`: one call a scanline costs nothing
 //! next to the pixels, and a loop that stays its own function can be found in a
 //! disassembly and in a profile.
 //!
 //! What belongs elsewhere: choosing texels (`source.rs`), tints and colour
 //! transforms (`shade.rs`), which pixels a quad covers (`quad.rs`).
+
+#[cfg(engine_soft_neon)]
+mod neon;
 
 /// `round(t / 255)` for `t <= 255 * 255`, without a division.
 #[inline(always)]
@@ -98,6 +109,18 @@ fn pixel(bytes: &[u8]) -> [u8; 4] {
 /// `Alpha` draw of a straight image, which is most sprites and all text.
 #[inline(never)]
 pub(crate) fn over_straight(dst: &mut [u8], src: &[u8]) {
+    assert_eq!(dst.len(), src.len());
+    #[cfg(engine_soft_neon)]
+    let (dst, src) = {
+        let blocks = dst.len() / (neon::BLOCK_PIXELS * 4);
+        let (head, tail) = dst.split_at_mut(blocks * neon::BLOCK_PIXELS * 4);
+        if blocks > 0 {
+            // SAFETY: `head` is `blocks` whole blocks, and `src` is as long
+            // as `dst`, so its first `head.len()` bytes are there to read.
+            unsafe { neon::over_straight(head.as_mut_ptr(), src.as_ptr(), blocks) };
+        }
+        (tail, &src[head.len()..])
+    };
     let mut frame = dst.chunks_exact_mut(BLOCK);
     let mut texels = src.chunks_exact(BLOCK);
     for (d, s) in (&mut frame).zip(&mut texels) {
@@ -114,6 +137,21 @@ pub(crate) fn over_straight(dst: &mut [u8], src: &[u8]) {
 /// mirrored horizontally.
 #[inline(never)]
 pub(crate) fn over_straight_reversed(dst: &mut [u8], src: &[u8]) {
+    assert_eq!(dst.len(), src.len());
+    #[cfg(engine_soft_neon)]
+    let (dst, src) = {
+        let blocks = dst.len() / (neon::BLOCK_PIXELS * 4);
+        let (head, tail) = dst.split_at_mut(blocks * neon::BLOCK_PIXELS * 4);
+        let rest = src.len() - head.len();
+        if blocks > 0 {
+            // SAFETY: `head` is `blocks` whole blocks, and the same number
+            // of source bytes end at the end of `src`.
+            unsafe {
+                neon::over_straight_reversed(head.as_mut_ptr(), src.as_ptr_range().end, blocks)
+            };
+        }
+        (tail, &src[..rest])
+    };
     let mut frame = dst.chunks_exact_mut(BLOCK);
     let mut texels = src.rchunks_exact(BLOCK);
     for (d, s) in (&mut frame).zip(&mut texels) {
@@ -233,6 +271,38 @@ mod tests {
         let mut blended = frame.clone();
         over_straight_reversed(&mut blended, &mirrored);
         assert_eq!(blended, expected);
+    }
+
+    /// Runs of transparent, opaque and mixed pixels, at every offset within
+    /// a block: the block loops' shortcuts must not change a byte.
+    #[test]
+    fn transparent_and_opaque_runs_match_the_single_pixel_blend() {
+        for pixels in [1usize, 7, 8, 9, 31, 32, 33, 100] {
+            for shift in 0..12usize {
+                let alpha = |i: usize| match (i + shift) / 12 % 4 {
+                    0 => 0u8,
+                    1 => 255,
+                    2 => (i * 53 % 256) as u8,
+                    _ => 255,
+                };
+                let src: Vec<u8> = (0..pixels)
+                    .flat_map(|i| [(i * 37) as u8, (i * 59) as u8, (i * 83) as u8, alpha(i)])
+                    .collect();
+                let frame: Vec<u8> = (0..pixels * 4).map(|i| (i * 91 % 256) as u8).collect();
+                let mut expected = frame.clone();
+                for (d, s) in expected.chunks_exact_mut(4).zip(src.chunks_exact(4)) {
+                    over_straight_pixel(d, s);
+                }
+                let mut blended = frame.clone();
+                over_straight(&mut blended, &src);
+                assert_eq!(blended, expected, "{pixels} pixels, shift {shift}");
+
+                let mirrored: Vec<u8> = src.chunks_exact(4).rev().flatten().copied().collect();
+                let mut blended = frame.clone();
+                over_straight_reversed(&mut blended, &mirrored);
+                assert_eq!(blended, expected, "{pixels} pixels mirrored, shift {shift}");
+            }
+        }
     }
 
     #[test]
