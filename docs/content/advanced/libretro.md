@@ -20,7 +20,7 @@ what to check when a core does not start.
 | Frame rate | Exactly 60 calls per second, constant `dt`; `ctx.time.pacing()` is `Fixed { hz: 60 }`. Fast-forward and slow motion call the game more or less often. |
 | Controls | The RetroPad only; no keyboard (`ctx.input.capabilities().has_keyboard()` is false). The frontend maps the player's real devices onto it, so hide your own controls screen. |
 | Window and scaling | The frontend's. Your game renders at its game resolution and the frontend scales it; fullscreen, cursor, and keep-screen-on requests do nothing. |
-| Screen orientation | The frontend's. A core cannot turn a phone's screen, so a phone shows the game the way the player holds it. See [Phones and screen orientation](#phones-and-screen-orientation). |
+| Screen orientation | The frontend's. A core cannot turn a phone's screen; RetroArch for Android follows the way the phone is held (with the phone's auto-rotate on) unless the player sets otherwise. See [Phones and screen orientation](#phones-and-screen-orientation). |
 | Saves | `ctx.storage` writes to the frontend's save folder. |
 | Save states and rewind | Not supported by the core. |
 
@@ -72,7 +72,7 @@ game changes its resolution, the frontend is told.
 
 ## Phones And Screen Orientation
 
-An Android app built from your game stays in landscape (see
+An Android app built from your game stays in landscape by default (see
 [Android](/advanced/android/)). A core cannot do the same: libretro gives a
 core no way to ask for a screen orientation, and its rotation request turns
 only the picture, not the screen. RetroArch for Android follows the way the
@@ -95,8 +95,9 @@ From then on the game opens in landscape even with the phone held upright.
 Two things to tell players:
 
 - `90 deg` counts from the device's natural orientation. On a phone that means
-  landscape, but on a tablet or TV that is landscape when upright it means
-  portrait: leave those at `Normal`.
+  landscape. On a tablet or TV that is landscape when upright it would mean
+  portrait, going by RetroArch's source (not tried on one): leave those at
+  `Normal`.
 - After the game is closed, RetroArch's menu stays in portrait, even with the
   phone turned sideways, until RetroArch is restarted or the game is loaded
   again.
@@ -113,14 +114,16 @@ core (also under Settings > User Interface > File Browser). RetroArch keeps
 the setting, and with your core loaded the browser lists the `.rge` file. If
 that does not help, turning off "Filter unknown extensions" on the same page
 shows every file. Once the game has been loaded, it also appears in
-RetroArch's history list, together with the core it ran with.
+RetroArch's history list, together with the core it ran with. These steps and
+the ones for orientation were checked on RetroArch 1.22.2 for Android.
 
 On Android, core description files live inside RetroArch's own app folder,
-where a player cannot add one. On a desktop frontend whose info folder can be
+where a player cannot add one. On desktop RetroArch, whose info folder can be
 written, a file named `<name>_libretro.info` with the line
 `supported_extensions = "rge"` makes the browser list the file without the
-setting, if the core library is named to match (`<name>_libretro.so`, or
-`.dll` on Windows). This was not tried.
+setting, if the core library is named to match (`<name>_libretro.so`,
+`.dylib` on macOS, `.dll` on Windows; Cargo's own output name, `lib<crate>`,
+does not match). This comes from RetroArch's source and was not tried.
 
 ## Resets And Shutdown
 
