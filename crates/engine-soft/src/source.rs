@@ -90,6 +90,7 @@ impl<'a> Texels<'a> {
     ///
     /// The caller guarantees that every texel read is inside the texture: the
     /// first and the last are, and the path between them is a straight line.
+    #[inline(never)]
     pub(crate) fn fetch(self, out: &mut [u8], mut u: i32, mut v: i32, du: i32, dv: i32) {
         match self {
             Self::Rgba { pixels, width, .. } => {

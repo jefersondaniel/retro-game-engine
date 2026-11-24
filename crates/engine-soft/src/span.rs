@@ -7,6 +7,10 @@
 //! way 32-bit ARM gets SIMD on stable Rust (ADR 0089). Keep it that way when
 //! changing a loop, and check the machine code afterwards.
 //!
+//! The row functions are `#[inline(never)]`: one call a scanline costs nothing
+//! next to the pixels, and a loop that stays its own function can be found in a
+//! disassembly and in a profile.
+//!
 //! What belongs elsewhere: choosing texels (`source.rs`), tints and colour
 //! transforms (`shade.rs`), which pixels a quad covers (`quad.rs`).
 
@@ -35,40 +39,96 @@ pub(crate) enum Combine {
 }
 
 /// Fill a row with one pixel.
+#[inline(never)]
 pub(crate) fn fill(dst: &mut [u8], pixel: [u8; 4]) {
     for d in dst.chunks_exact_mut(4) {
         d.copy_from_slice(&pixel);
     }
 }
 
+/// Pixels handled together by the block loops: 64 bytes, a few NEON
+/// registers' worth, small enough to stay in registers and on the stack.
+const BLOCK: usize = 16 * 4;
+
+/// For a block of straight-alpha pixels: each pixel's alpha repeated in all
+/// four of its bytes, and the pixel with its alpha byte set to 255.
+///
+/// This is what lets the blend treat every byte alike. The compiler turns a
+/// loop that handles the alpha byte differently into byte-by-byte moves in and
+/// out of vector registers, several times slower than no vectors at all; these
+/// are plain 32-bit shifts, multiplies and ORs, four pixels a register.
+#[inline(always)]
+fn spread_alpha(src: impl Iterator<Item = [u8; 4]>) -> ([u8; BLOCK], [u8; BLOCK]) {
+    let mut alpha = [0u8; BLOCK];
+    let mut colour = [0u8; BLOCK];
+    let slots = alpha.chunks_exact_mut(4).zip(colour.chunks_exact_mut(4));
+    for ((a, c), pixel) in slots.zip(src) {
+        let pixel = u32::from_le_bytes(pixel);
+        a.copy_from_slice(&((pixel >> 24) * 0x0101_0101).to_le_bytes());
+        c.copy_from_slice(&(pixel | 0xff00_0000).to_le_bytes());
+    }
+    (alpha, colour)
+}
+
+/// `colour·alpha + dst·(1 − alpha)`, the same for every byte of the block.
+#[inline(always)]
+fn blend_block(dst: &mut [u8], colour: &[u8; BLOCK], alpha: &[u8; BLOCK]) {
+    for ((d, &c), &a) in dst.iter_mut().zip(colour).zip(alpha) {
+        let a = a as u16;
+        *d = div255(c as u16 * a + *d as u16 * (255 - a));
+    }
+}
+
+/// One pixel of `over_straight`, for the pixels left after the blocks.
+#[inline(always)]
+fn over_straight_pixel(d: &mut [u8], s: &[u8]) {
+    let a = s[3] as u16;
+    let keep = 255 - a;
+    d[0] = div255(s[0] as u16 * a + d[0] as u16 * keep);
+    d[1] = div255(s[1] as u16 * a + d[1] as u16 * keep);
+    d[2] = div255(s[2] as u16 * a + d[2] as u16 * keep);
+    d[3] = div255(255 * a + d[3] as u16 * keep);
+}
+
+fn pixel(bytes: &[u8]) -> [u8; 4] {
+    [bytes[0], bytes[1], bytes[2], bytes[3]]
+}
+
 /// Straight-alpha source over the frame: `S·a + D·(1 − a)`. The untinted
 /// `Alpha` draw of a straight image, which is most sprites and all text.
+#[inline(never)]
 pub(crate) fn over_straight(dst: &mut [u8], src: &[u8]) {
-    for (d, s) in dst.chunks_exact_mut(4).zip(src.chunks_exact(4)) {
-        let a = s[3] as u16;
-        let keep = 255 - a;
-        d[0] = div255(s[0] as u16 * a + d[0] as u16 * keep);
-        d[1] = div255(s[1] as u16 * a + d[1] as u16 * keep);
-        d[2] = div255(s[2] as u16 * a + d[2] as u16 * keep);
-        d[3] = div255(255 * a + d[3] as u16 * keep);
+    let mut frame = dst.chunks_exact_mut(BLOCK);
+    let mut texels = src.chunks_exact(BLOCK);
+    for (d, s) in (&mut frame).zip(&mut texels) {
+        let (alpha, colour) = spread_alpha(s.chunks_exact(4).map(pixel));
+        blend_block(d, &colour, &alpha);
+    }
+    let rest = frame.into_remainder().chunks_exact_mut(4);
+    for (d, s) in rest.zip(texels.remainder().chunks_exact(4)) {
+        over_straight_pixel(d, s);
     }
 }
 
 /// `over_straight` with the source row read right to left: a 1:1 sprite
 /// mirrored horizontally.
+#[inline(never)]
 pub(crate) fn over_straight_reversed(dst: &mut [u8], src: &[u8]) {
-    for (d, s) in dst.chunks_exact_mut(4).zip(src.chunks_exact(4).rev()) {
-        let a = s[3] as u16;
-        let keep = 255 - a;
-        d[0] = div255(s[0] as u16 * a + d[0] as u16 * keep);
-        d[1] = div255(s[1] as u16 * a + d[1] as u16 * keep);
-        d[2] = div255(s[2] as u16 * a + d[2] as u16 * keep);
-        d[3] = div255(255 * a + d[3] as u16 * keep);
+    let mut frame = dst.chunks_exact_mut(BLOCK);
+    let mut texels = src.rchunks_exact(BLOCK);
+    for (d, s) in (&mut frame).zip(&mut texels) {
+        let (alpha, colour) = spread_alpha(s.chunks_exact(4).rev().map(pixel));
+        blend_block(d, &colour, &alpha);
+    }
+    let rest = frame.into_remainder().chunks_exact_mut(4);
+    for (d, s) in rest.zip(texels.remainder().chunks_exact(4).rev()) {
+        over_straight_pixel(d, s);
     }
 }
 
 /// A premultiplied source row combined with the frame. Colour above alpha in
 /// the source is clamped to it, as the shader does.
+#[inline(never)]
 pub(crate) fn combine_premultiplied(dst: &mut [u8], src: &[u8], combine: Combine) {
     match combine {
         Combine::Replace => dst.copy_from_slice(src),
@@ -152,6 +212,27 @@ mod tests {
         let mut dst = [10, 20, 30, 40];
         over_straight(&mut dst, &[200, 100, 50, 0]);
         assert_eq!(dst, [10, 20, 30, 40]);
+    }
+
+    /// A row longer than a block, with a few pixels over: the block loop and
+    /// the pixel loop must agree, forwards and mirrored.
+    #[test]
+    fn long_rows_match_the_single_pixel_blend() {
+        let pixels = BLOCK / 4 * 2 + 3;
+        let src: Vec<u8> = (0..pixels * 4).map(|i| (i * 37 % 256) as u8).collect();
+        let frame: Vec<u8> = (0..pixels * 4).map(|i| (i * 91 % 256) as u8).collect();
+        let mut expected = frame.clone();
+        for (d, s) in expected.chunks_exact_mut(4).zip(src.chunks_exact(4)) {
+            over_straight_pixel(d, s);
+        }
+        let mut blended = frame.clone();
+        over_straight(&mut blended, &src);
+        assert_eq!(blended, expected);
+
+        let mirrored: Vec<u8> = src.chunks_exact(4).rev().flatten().copied().collect();
+        let mut blended = frame.clone();
+        over_straight_reversed(&mut blended, &mirrored);
+        assert_eq!(blended, expected);
     }
 
     #[test]

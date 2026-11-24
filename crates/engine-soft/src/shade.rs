@@ -55,6 +55,7 @@ impl Shade {
     }
 
     /// Replace each texel of `span` with its premultiplied, scaled colour.
+    #[inline(never)]
     pub(crate) fn apply(&self, span: &mut [u8]) {
         for pixel in span.chunks_exact_mut(4) {
             let sampled = [
