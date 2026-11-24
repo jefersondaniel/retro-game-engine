@@ -1,0 +1,18 @@
+[package]
+name = "indexed-image-bench"
+version = "0.0.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+publish = false
+description = "Time of creating many indexed images in a row, without a GPU or a window."
+
+# Standalone like palette-variant-bench: a measuring tool, kept out of the
+# engine workspace so it never joins the regular builds.
+[workspace]
+
+[dependencies]
+anyhow = "1.0"
+engine-core = { path = "../../crates/engine-core" }
+
+[profile.release]
+debug = false

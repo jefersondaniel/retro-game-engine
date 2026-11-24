@@ -1,4 +1,5 @@
 /target/
+/tools/*/target/
 /examples/wasm/target/
 /docs/public/
 /docs/static/wasm/
