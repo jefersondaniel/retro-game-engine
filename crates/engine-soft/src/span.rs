@@ -22,6 +22,8 @@
 //! What belongs elsewhere: choosing texels (`source.rs`), tints and colour
 //! transforms (`shade.rs`), which pixels a quad covers (`quad.rs`).
 
+use crate::shade::Recolour;
+
 #[cfg(engine_soft_neon)]
 mod neon;
 
@@ -209,71 +211,117 @@ pub(crate) fn over_straight_tinted(dst: &mut [u8], src: &[u8], tint: &[u8; 8]) {
 /// saturate, as a framebuffer write does.
 #[inline(never)]
 pub(crate) fn combine_premultiplied(dst: &mut [u8], src: &[u8], combine: Combine, clamp: bool) {
-    if clamp {
-        combine_rows::<true>(dst, src, combine);
-    } else {
-        combine_rows::<false>(dst, src, combine);
+    assert_eq!(dst.len(), src.len());
+    #[cfg(engine_soft_neon)]
+    let (dst, src) = {
+        let blocks = dst.len() / (neon::BLOCK_PIXELS * 4);
+        let (head, tail) = dst.split_at_mut(blocks * neon::BLOCK_PIXELS * 4);
+        let (d, s) = (head.as_mut_ptr(), src.as_ptr());
+        if blocks > 0 {
+            // SAFETY: `head` is `blocks` whole blocks, `src` is as long as
+            // `dst`, and a shared and an exclusive slice do not overlap.
+            unsafe {
+                match (combine, clamp) {
+                    // A copy, which the loop below does as well as any.
+                    (Combine::Replace, _) => return combine_rows(dst, src, combine, clamp),
+                    (Combine::Over, false) => neon::combine_over(d, s, blocks),
+                    (Combine::Over, true) => neon::combine_over_clamped(d, s, blocks),
+                    (Combine::Add, false) => neon::combine_add(d, s, blocks),
+                    (Combine::Add, true) => neon::combine_add_clamped(d, s, blocks),
+                    (Combine::Subtract, false) => neon::combine_subtract(d, s, blocks),
+                    (Combine::Subtract, true) => neon::combine_subtract_clamped(d, s, blocks),
+                    (Combine::Multiply, false) => neon::combine_multiply(d, s, blocks),
+                    (Combine::Multiply, true) => neon::combine_multiply_clamped(d, s, blocks),
+                }
+            }
+        }
+        (tail, &src[head.len()..])
+    };
+    combine_rows(dst, src, combine, clamp);
+}
+
+/// `combine_premultiplied` a pixel at a time: the whole row where there is no
+/// NEON, the end of it where there is.
+#[inline(always)]
+fn combine_rows(dst: &mut [u8], src: &[u8], combine: Combine, clamp: bool) {
+    if combine == Combine::Replace && !clamp {
+        return dst.copy_from_slice(src);
+    }
+    for (d, s) in dst.chunks_exact_mut(4).zip(src.chunks_exact(4)) {
+        let a = s[3];
+        let keep = 255 - a;
+        // The source colour, limited to its alpha when it comes from a texture.
+        let colour = |value: u8| if clamp { value.min(a) } else { value };
+        let kept = |d: u8| div255(d as u16 * keep as u16);
+        let rgb: [u8; 3] = std::array::from_fn(|channel| {
+            let (d, s) = (d[channel], colour(s[channel]));
+            match combine {
+                Combine::Replace => s,
+                Combine::Over => s.saturating_add(kept(d)),
+                Combine::Add => d.saturating_add(s),
+                Combine::Subtract => d.saturating_sub(s),
+                // Cs·Cd + Cd·(1 − As) = Cd·(Cs + 1 − As). The factor passes
+                // one only where colour exceeds alpha, which no draw that
+                // multiplies produces; it is held to one.
+                Combine::Multiply => div255(d as u16 * s.saturating_add(keep) as u16),
+            }
+        });
+        let alpha = match combine {
+            Combine::Replace => a,
+            _ => a.saturating_add(kept(d[3])),
+        };
+        d.copy_from_slice(&[rgb[0], rgb[1], rgb[2], alpha]);
     }
 }
 
+/// A row of straight-alpha texels through a draw's colour stage
+/// (`shade::Recolour`), into `dst` as premultiplied pixels ready to combine.
+#[inline(never)]
+pub(crate) fn recolour(dst: &mut [u8], src: &[u8], stage: &Recolour) {
+    assert_eq!(dst.len(), src.len());
+    // SAFETY: both slices are `dst.len()` bytes and do not overlap.
+    unsafe { recolour_rows(dst.as_mut_ptr(), src.as_ptr(), dst.len() / 4, stage) }
+}
+
+/// `recolour` of a row onto itself.
+#[inline(never)]
+pub(crate) fn recolour_in_place(row: &mut [u8], stage: &Recolour) {
+    // SAFETY: one slice, read and written a pixel (or a block) at a time,
+    // each read before the write that replaces it.
+    unsafe { recolour_rows(row.as_mut_ptr(), row.as_ptr(), row.len() / 4, stage) }
+}
+
+/// # Safety
+/// `src` points to `pixels * 4` readable bytes and `dst` to as many writable
+/// ones: the same bytes, or bytes that do not overlap them.
 #[inline(always)]
-fn combine_rows<const CLAMP: bool>(dst: &mut [u8], src: &[u8], combine: Combine) {
-    // The source colour, limited to its alpha when it comes from a texture.
-    let colour = |value: u8, alpha: u8| if CLAMP { value.min(alpha) } else { value };
-    let pixels = dst.chunks_exact_mut(4).zip(src.chunks_exact(4));
-    match combine {
-        Combine::Replace if !CLAMP => dst.copy_from_slice(src),
-        Combine::Replace => {
-            for (d, s) in pixels {
-                let a = s[3];
-                d.copy_from_slice(&[colour(s[0], a), colour(s[1], a), colour(s[2], a), a]);
+unsafe fn recolour_rows(dst: *mut u8, src: *const u8, pixels: usize, stage: &Recolour) {
+    #[cfg(engine_soft_neon)]
+    let done = {
+        let blocks = pixels / neon::BLOCK_PIXELS;
+        if blocks > 0 {
+            let words = stage.words.as_ptr();
+            // SAFETY: the caller's guarantee, for the first `blocks` blocks.
+            unsafe {
+                if stage.desaturates {
+                    neon::recolour_desaturated(dst, src, blocks, words);
+                } else {
+                    neon::recolour(dst, src, blocks, words);
+                }
             }
         }
-        Combine::Over => {
-            for (d, s) in pixels {
-                let a = s[3];
-                let keep = 255 - a as u16;
-                d[0] = colour(s[0], a).saturating_add(div255(d[0] as u16 * keep));
-                d[1] = colour(s[1], a).saturating_add(div255(d[1] as u16 * keep));
-                d[2] = colour(s[2], a).saturating_add(div255(d[2] as u16 * keep));
-                d[3] = a + div255(d[3] as u16 * keep);
-            }
-        }
-        Combine::Add => {
-            for (d, s) in pixels {
-                let a = s[3];
-                let keep = 255 - a as u16;
-                d[0] = d[0].saturating_add(colour(s[0], a));
-                d[1] = d[1].saturating_add(colour(s[1], a));
-                d[2] = d[2].saturating_add(colour(s[2], a));
-                d[3] = a + div255(d[3] as u16 * keep);
-            }
-        }
-        Combine::Subtract => {
-            for (d, s) in pixels {
-                let a = s[3];
-                let keep = 255 - a as u16;
-                d[0] = d[0].saturating_sub(colour(s[0], a));
-                d[1] = d[1].saturating_sub(colour(s[1], a));
-                d[2] = d[2].saturating_sub(colour(s[2], a));
-                d[3] = a + div255(d[3] as u16 * keep);
-            }
-        }
-        Combine::Multiply => {
-            for (d, s) in pixels {
-                let a = s[3];
-                let keep = 255 - a as u16;
-                // Cs·Cd + Cd·(1 − As) = Cd·(Cs + 1 − As), rounded once. The
-                // sum passes 255 once colour may exceed alpha, so 32 bits.
-                let multiply = |d: u8, s: u8| {
-                    let product = d as u32 * (colour(s, a) as u32 + keep as u32);
-                    ((product + 127) / 255).min(255) as u8
-                };
-                d[0] = multiply(d[0], s[0]);
-                d[1] = multiply(d[1], s[1]);
-                d[2] = multiply(d[2], s[2]);
-                d[3] = a + div255(d[3] as u16 * keep);
-            }
+        blocks * neon::BLOCK_PIXELS
+    };
+    #[cfg(not(engine_soft_neon))]
+    let done = 0;
+    for index in done..pixels {
+        // SAFETY: `index` is below `pixels`; the texel is read whole before
+        // its place is written.
+        unsafe {
+            let texel = src.add(index * 4).cast::<[u8; 4]>().read_unaligned();
+            dst.add(index * 4)
+                .cast::<[u8; 4]>()
+                .write_unaligned(stage.pixel(texel));
         }
     }
 }
@@ -454,6 +502,100 @@ mod tests {
         let mut dst = [9, 9, 9, 9];
         combine_premultiplied(&mut dst, &[1, 2, 3, 4], Combine::Replace, false);
         assert_eq!(dst, [1, 2, 3, 4]);
+    }
+
+    /// Rows long enough for the block loops, with runs of transparent,
+    /// opaque and mixed pixels and colours above their alpha, against the
+    /// same blend a pixel at a time. On ARM this is the assembly against the
+    /// portable loop; elsewhere it checks the loop against itself.
+    #[test]
+    fn premultiplied_rows_match_the_single_pixel_blend() {
+        let modes = [
+            Combine::Replace,
+            Combine::Over,
+            Combine::Add,
+            Combine::Subtract,
+            Combine::Multiply,
+        ];
+        for length in [1usize, 7, 8, 9, 16, 23, 64, 100] {
+            let mut src = Vec::new();
+            let mut frame = Vec::new();
+            for index in 0..length as u32 {
+                let alpha = match index / 8 % 4 {
+                    0 => 0,
+                    1 => 255,
+                    _ => (index * 53 % 256) as u8,
+                };
+                // Blocks of nothing at all, and of colour with no alpha.
+                let colour = if index / 8 % 8 == 4 {
+                    0
+                } else {
+                    (index * 91 % 256) as u8
+                };
+                src.extend_from_slice(&[colour, colour / 2, 255 - colour, alpha]);
+                frame.extend_from_slice(&[
+                    (index * 29 % 256) as u8,
+                    (index * 67 % 256) as u8,
+                    200,
+                    (index * 13 % 256) as u8,
+                ]);
+            }
+            for combine in modes {
+                for clamp in [false, true] {
+                    let mut row = frame.clone();
+                    combine_premultiplied(&mut row, &src, combine, clamp);
+                    let mut expected = frame.clone();
+                    let pixels = expected.chunks_exact_mut(4).zip(src.chunks_exact(4));
+                    for (d, s) in pixels {
+                        combine_rows(d, s, combine, clamp);
+                    }
+                    assert_eq!(row, expected, "{combine:?} clamp {clamp} length {length}");
+                }
+            }
+        }
+    }
+
+    /// The colour stage over rows, with and without desaturation, in place
+    /// and from one row to another, against `Recolour::pixel`.
+    #[test]
+    fn recoloured_rows_match_the_single_pixel_stage() {
+        use engine_core::{AlphaMode, BlendMode, Color, ColorTransform};
+        let stages = [
+            (Color::WHITE, ColorTransform::identity(), BlendMode::Add),
+            (
+                Color::rgba(1.0, 0.5, 0.25, 0.8),
+                ColorTransform::inverted().add(Color::rgb(0.1, -0.2, 0.9)),
+                BlendMode::alpha_src_dst(0.75, 0.5).unwrap(),
+            ),
+            (
+                Color::rgba(0.9, 1.0, 0.3, 1.0),
+                ColorTransform::grayscale(0.6).add(Color::rgb(-0.5, 0.5, 0.0)),
+                BlendMode::Alpha,
+            ),
+            (
+                Color::WHITE,
+                ColorTransform::grayscale(1.0).with_invert(),
+                BlendMode::Multiply,
+            ),
+        ];
+        for (color, transform, blend) in stages {
+            let stage = Recolour::of(color, transform, AlphaMode::Straight, blend).unwrap();
+            for length in [1usize, 7, 8, 9, 31, 64, 257] {
+                let src: Vec<u8> = (0..length as u32 * 4)
+                    .map(|index| (index * 97 + index / 4 * 13) as u8)
+                    .collect();
+                let expected: Vec<u8> = src
+                    .chunks_exact(4)
+                    .flat_map(|texel| stage.pixel(pixel(texel)))
+                    .collect();
+                let mut out = vec![0u8; src.len()];
+                recolour(&mut out, &src, &stage);
+                assert_eq!(out, expected, "{transform:?} length {length}");
+                let mut row = src.clone();
+                recolour_in_place(&mut row, &stage);
+                assert_eq!(row, expected, "{transform:?} length {length}, in place");
+            }
+        }
     }
 
     #[test]

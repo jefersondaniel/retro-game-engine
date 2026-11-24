@@ -228,7 +228,8 @@ fn a_tinted_layer_blends_in_integers() {
 }
 
 /// Tints, fades and flashes through the integer path against the same draws
-/// through the floating-point colour stage: within 2 in 255.
+/// through the floating-point colour stage: within 3 in 255. The last colour
+/// is one that reaches 3 (red 245 at alpha 245 over black: 216 for 213).
 #[test]
 fn integer_tints_match_the_colour_stage() {
     use crate::shade::{Shade, Tint};
@@ -241,13 +242,18 @@ fn integer_tints_match_the_colour_stage() {
             Color::rgb(0.75, 0.6, 0.0),
         ),
         (Color::rgba(1.0, 1.0, 1.0, 0.37), Color::rgb(1.0, 0.1, 0.5)),
+        (
+            Color::rgba(241.51 / 255.0, 1.0, 1.0, 241.51 / 255.0),
+            Color::rgb(2.51 / 255.0, 0.0, 0.0),
+        ),
     ];
+    let mut worst = 0;
     for (multiply, add) in colours {
         let transform = ColorTransform::identity().add(add);
         let tint = Tint::of(multiply, transform, BlendMode::Alpha).unwrap();
         let shade = Shade::new(multiply, transform, AlphaMode::Straight, BlendMode::Alpha);
-        for texel in (0..=255u8).step_by(15) {
-            for alpha in (0..=255u8).step_by(17) {
+        for texel in (0..=255u8).step_by(5) {
+            for alpha in (0..=255u8).step_by(5) {
                 for under in [0u8, 90, 255] {
                     let src = [texel, 255 - texel, texel / 2, alpha];
                     let mut fast = [under; 4];
@@ -264,34 +270,46 @@ fn integer_tints_match_the_colour_stage() {
                     for channel in 0..4 {
                         let difference = fast[channel].abs_diff(reference[channel]);
                         assert!(
-                            difference <= 2,
+                            difference <= 3,
                             "{multiply:?} + {add:?}: texel {src:?} over {under}: {fast:?} against {reference:?}"
                         );
+                        worst = worst.max(difference);
                     }
                 }
             }
         }
     }
+    assert_eq!(worst, 3);
 }
 
+/// Invert, desaturate, the other blend modes and blend weights on a
+/// straight-alpha image are done in fixed point; only a premultiplied image
+/// with a colour effect is left to the floating-point stage.
 #[test]
-fn an_inverted_layer_still_takes_the_colour_stage() {
-    use engine_core::ColorTransform;
-    let mut scene = Scene::new();
-    let white = scene.image(1, 1, vec![255, 255, 255, 255]);
-    let layer = scene.renderer.create_layer(LayerConfig::default()).unwrap();
-    scene
-        .renderer
-        .create_sprite(
-            white,
-            SpriteInit::new(layer)
-                .position(vec2(1.0, 1.0))
-                .color_transform(ColorTransform::inverted()),
-        )
-        .unwrap();
-    let report = scene.draw();
-    assert_eq!(report.shaded_quads, 1);
-    assert_eq!(scene.pixel(1, 1), [0, 0, 0, 255]);
+fn only_effects_on_premultiplied_images_take_the_slow_stage() {
+    use engine_core::{BlendMode, ColorTransform};
+    let draw = |data: ImageData, init: fn(SpriteInit) -> SpriteInit| {
+        let mut scene = Scene::new();
+        let image = SpriteSource::Image(scene.renderer.create_image(data).unwrap());
+        let layer = scene.renderer.create_layer(LayerConfig::default()).unwrap();
+        let sprite = init(SpriteInit::new(layer).position(vec2(1.0, 1.0)));
+        scene.renderer.create_sprite(image, sprite).unwrap();
+        let report = scene.draw();
+        (report.shaded_quads, scene.pixel(1, 1))
+    };
+    let white = || ImageData::rgba8(1, 1, vec![255, 255, 255, 255]).unwrap();
+    let grey = || ImageData::rgba8(1, 1, vec![200, 100, 0, 255]).unwrap();
+    let inverted = |init: SpriteInit| init.color_transform(ColorTransform::inverted());
+    assert_eq!(draw(white(), inverted), (0, [0, 0, 0, 255]));
+    // 0.299 of 200 and 0.587 of 100.
+    let grey_scale = |init: SpriteInit| init.color_transform(ColorTransform::grayscale(1.0));
+    assert_eq!(draw(grey(), grey_scale), (0, [119, 119, 119, 255]));
+    let subtract = |init: SpriteInit| init.blend(BlendMode::Subtract);
+    assert_eq!(draw(grey(), subtract), (0, [0, 0, 255, 255]));
+    let multiply = |init: SpriteInit| init.blend(BlendMode::Multiply);
+    assert_eq!(draw(grey(), multiply), (0, [0, 0, 0, 255]));
+    let premultiplied = ImageData::premultiplied_rgba8(1, 1, vec![255, 255, 255, 255]).unwrap();
+    assert_eq!(draw(premultiplied, inverted), (1, [0, 0, 0, 255]));
 }
 
 #[test]

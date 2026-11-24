@@ -18,8 +18,8 @@ use std::time::Instant;
 
 use engine_core::host::RuntimeBuilder;
 use engine_core::{
-    uvec2, vec2, Color, ImageData, ItemId, LayerColor, LayerConfig, LayerId, Renderer,
-    RendererConfig, SpriteInit, SpriteMutation, SpriteSource, ViewportConfig,
+    uvec2, vec2, BlendMode, Color, ColorTransform, ImageData, ItemId, LayerColor, LayerConfig,
+    LayerId, Renderer, RendererConfig, SpriteInit, SpriteMutation, SpriteSource, ViewportConfig,
 };
 use engine_soft::{FrameBuffer, LastFrame, SoftRenderer};
 
@@ -188,6 +188,31 @@ fn main() {
         )
         .unwrap();
     bench.run("full-screen sprite, tinted", |_, _| {});
+
+    // The colour stage and the other blends, a full screen of each.
+    let effects: [(&str, fn(SpriteInit) -> SpriteInit); 5] = [
+        ("full-screen sprite, added", |init| {
+            init.blend(BlendMode::Add)
+        }),
+        ("full-screen sprite, multiplied", |init| {
+            init.blend(BlendMode::Multiply)
+        }),
+        ("full-screen sprite, weights", |init| {
+            init.blend(BlendMode::alpha_src_dst(0.75, 0.5).unwrap())
+        }),
+        ("full-screen sprite, inverted", |init| {
+            init.color_transform(ColorTransform::inverted())
+        }),
+        ("full-screen sprite, grey", |init| {
+            init.color_transform(ColorTransform::grayscale(0.8))
+        }),
+    ];
+    for (name, effect) in effects {
+        let mut bench = new_bench();
+        let full = bench.image(WIDTH, HEIGHT);
+        bench.add(&full, effect(SpriteInit::new(bench.layer)));
+        bench.run(name, |_, _| {});
+    }
 
     let mut bench = new_bench();
     let small = bench.image(32, 32);

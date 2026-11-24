@@ -16,7 +16,7 @@ use engine_core::{
 };
 
 use crate::quad::{Area, Quad, Source, Span};
-use crate::shade::{Shade, Tint};
+use crate::shade::{Recolour, Shade, Tint};
 use crate::source::{Texels, FIXED_ONE, FIXED_SHIFT};
 use crate::span::{self, Combine};
 
@@ -109,8 +109,12 @@ enum Path {
     TintedOver(Tint),
     /// Premultiplied texels combined as they are.
     Premultiplied(Combine),
-    /// Texels through the colour stage first: everything else, in floating
-    /// point a pixel at a time. Slow.
+    /// Straight-alpha texels through the colour stage in fixed point, then
+    /// combined: the other blend modes, blend weights, invert, desaturate.
+    Recoloured(Recolour, Combine),
+    /// Texels through the colour stage in floating point, a pixel at a time:
+    /// what is left, which is colour effects on premultiplied textures and
+    /// values outside the usual ranges. Slow.
     Shaded(Shade, Combine),
 }
 
@@ -175,14 +179,18 @@ impl Prepared {
         let plain = Shade::is_plain(quad.color_mod, quad.color_transform, blend);
         let tint = Tint::of(quad.color_mod, quad.color_transform, blend)
             .filter(|_| alpha == AlphaMode::Straight && combine == Combine::Over);
+        let recolour = || Recolour::of(quad.color_mod, quad.color_transform, alpha, blend);
         let path = match (plain, alpha, tint) {
             (true, AlphaMode::Straight, _) if combine == Combine::Over => Path::StraightOver,
             (true, AlphaMode::Premultiplied, _) => Path::Premultiplied(combine),
             (_, _, Some(tint)) => Path::TintedOver(tint),
-            _ => Path::Shaded(
-                Shade::new(quad.color_mod, quad.color_transform, alpha, blend),
-                combine,
-            ),
+            _ => match recolour() {
+                Some(recolour) => Path::Recoloured(recolour, combine),
+                None => Path::Shaded(
+                    Shade::new(quad.color_mod, quad.color_transform, alpha, blend),
+                    combine,
+                ),
+            },
         };
         Some(Self {
             primitive,
@@ -285,6 +293,19 @@ impl Prepared {
             (Path::Premultiplied(combine), _) => each_span!(|span, target| {
                 fetch(&span, scratch);
                 span::combine_premultiplied(target, &scratch[..span.count * 4], combine, true);
+            }),
+            // The stage writes its premultiplied row to the scratch row, from
+            // the texture where that can be read in place.
+            (Path::Recoloured(stage, combine), Read::InPlace) => each_span!(|span, target| {
+                let row = &mut scratch[..span.count * 4];
+                span::recolour(row, in_place(&span), &stage);
+                span::combine_premultiplied(target, row, combine, false);
+            }),
+            (Path::Recoloured(stage, combine), _) => each_span!(|span, target| {
+                fetch(&span, scratch);
+                let row = &mut scratch[..span.count * 4];
+                span::recolour_in_place(row, &stage);
+                span::combine_premultiplied(target, row, combine, false);
             }),
             (Path::Shaded(shade, combine), _) => each_span!(|span, target| {
                 fetch(&span, scratch);
