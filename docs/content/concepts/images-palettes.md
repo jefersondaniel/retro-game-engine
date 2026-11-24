@@ -143,8 +143,9 @@ for frame in &frames {
 
 Give the right number. Too high, and a palette that has every color the
 image uses may be refused. Too low, and a palette that is too short may be
-accepted: the pixels it has no color for are transparent. Debug builds check
-the number and stop with a panic when it is too low.
+accepted: the pixels it has no color for are transparent. The engine trusts
+the number in every build; to check your decoder, compare it with the pixels
+in your own tests.
 
 ## Changing A Palette Later
 

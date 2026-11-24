@@ -159,7 +159,7 @@ impl engine::Renderer
 What `atlas` takes in memory now, a few sums over its pages. The same
 bytes go to the GPU once its images are drawn.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/atlas.rs#L415)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/atlas.rs#L417)
 
 <a id="api-engine-3a-3aRenderer-3a-3aatlas-5fpages"></a>
 
@@ -570,7 +570,7 @@ atlas does nothing.
 
 Frees an atlas and everything in it: its pictures (also those still loading into it), their palette variants and sprite sheets, and the sprites and meshes that show them. The GPU memory is released in the next frame. Destroying an atlas that is already gone does nothing.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/atlas.rs#L281)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/atlas.rs#L283)
 
 <a id="api-engine-3a-3aRenderer-3a-3adestroy-5fitem"></a>
 

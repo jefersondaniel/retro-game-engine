@@ -8,7 +8,7 @@ generated_by = "docs-generator"
 
 Construction checks nonzero dimensions and buffer length. Palette-index bounds are checked later against the chosen palette during variant conversion, allowing one source to participate in several color schemes.
 
-`IndexedImageView` is the same image in a buffer the game keeps. `Renderer::create_indexed_image_from_view`, `create_indexed_image_in_from_view` and `try_create_indexed_image_in_from_view` copy its indices before they return, so a loader that makes many indexed images in a row decodes each into one buffer instead of a new `Vec` per image. Either form takes `with_largest_index`: a decoder that knows the largest index it wrote gives it, and the renderer no longer reads every pixel to find it. Palettes are checked against that value. Too high, a palette that covers the image may be refused; too low, a palette too short for some pixels may be accepted, and those pixels draw as transparent black. Debug builds check the value and panic when it is too low.
+`IndexedImageView` is the same image in a buffer the game keeps. `Renderer::create_indexed_image_from_view`, `create_indexed_image_in_from_view` and `try_create_indexed_image_in_from_view` copy its indices before they return, so a loader that makes many indexed images in a row decodes each into one buffer instead of a new `Vec` per image. Either form takes `with_largest_index`: a decoder that knows the largest index it wrote gives it, and the renderer no longer reads every pixel to find it. Palettes are checked against that value. Too high, a palette that covers the image may be refused; too low, a palette too short for some pixels may be accepted, and those pixels draw as transparent black. The value is trusted in every build; to check it, compare it with the pixels in your own tests.
 
 ## Use it
 
@@ -353,7 +353,7 @@ impl<'a> engine::IndexedImageView<'a>
 
 The image's height in pixels.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/indexed.rs#L198)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/indexed.rs#L201)
 
 <a id="api-engine-3a-3aIndexedImageView-3a-3aindices"></a>
 
@@ -373,7 +373,7 @@ The lent indices, one byte per pixel, row by row. They stay the
 caller's: the renderer keeps a copy, so changing the buffer after a
 create call returns changes no image.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/indexed.rs#L205)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/indexed.rs#L208)
 
 <a id="api-engine-3a-3aIndexedImageView-3a-3anew"></a>
 
@@ -410,7 +410,7 @@ impl<'a> engine::IndexedImageView<'a>
 
 The image's width in pixels.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/indexed.rs#L193)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/indexed.rs#L196)
 
 <a id="api-engine-3a-3aIndexedImageView-3a-3awith-5flargest-5findex"></a>
 
@@ -441,11 +441,14 @@ Nothing else reads it. So a wrong value does this:
   every index the image holds may be refused; nothing else changes.
 - **Too low:** a palette too short for some pixels may be accepted.
   Those pixels draw as transparent black, which every palette row
-  holds past its palette's end. Nothing reads outside a palette row.
-  In debug builds, creating the image reads every pixel to check the
-  value and panics if a pixel's index is higher.
+  holds past its palette's end. Nothing reads outside a palette row,
+  and nothing panics.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/indexed.rs#L187)
+The value is trusted in every build, so debug and release builds
+draw a wrong value alike. A caller that wants it checked compares it
+with its pixels in its own tests.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/indexed.rs#L190)
 
 ### Trait implementation inventory
 

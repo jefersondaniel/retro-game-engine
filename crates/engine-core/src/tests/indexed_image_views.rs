@@ -176,21 +176,33 @@ fn a_largest_index_given_too_high_only_makes_the_palette_check_stricter() -> Res
         MaskPolicy::Index0Transparent,
     )?;
     palette_error(&mut renderer, said, 1, MaskPolicy::Index0Transparent);
+
+    // Updating a variant checks the new palette against the same value.
+    let variant = renderer.palette_variant(high, palette(6)?, MaskPolicy::Opaque)?;
+    assert_eq!(
+        renderer
+            .update_palette_variant(variant, palette(4)?)
+            .unwrap_err()
+            .to_string(),
+        "indexed image references palette index 5, but palette has 4 colors",
+    );
     Ok(())
 }
 
-#[cfg(debug_assertions)]
 #[test]
-#[should_panic(expected = "was given 1 as its largest index, but a pixel holds 3")]
-fn a_largest_index_given_too_low_panics_in_debug_builds() {
-    let mut renderer = test_renderer(RendererConfig::default()).unwrap();
-    let view = IndexedImageView::new(WIDTH, HEIGHT, &PIXELS).unwrap();
-    let _ = renderer.create_indexed_image_from_view(view.with_largest_index(1));
+fn a_shrunk_copy_keeps_the_largest_index_given() -> Result<()> {
+    let mut renderer = test_renderer(RendererConfig::default())?;
+    let data = IndexedImageData::new(WIDTH, HEIGHT, PIXELS.to_vec())?.with_largest_index(5);
+    let shrunk = renderer.create_indexed_image(data.shrunk_to_fit(2)?)?;
+    assert_eq!(
+        palette_error(&mut renderer, shrunk, 4, MaskPolicy::Opaque),
+        "indexed image references palette index 5, but palette has 4 colors",
+    );
+    Ok(())
 }
 
-/// Release builds trust the value: the pixels past the palette draw as the
-/// transparent black every palette row holds past its palette's end.
-#[cfg(not(debug_assertions))]
+/// The value is trusted in every build: the pixels past the palette draw as
+/// the transparent black every palette row holds past its palette's end.
 #[test]
 fn a_largest_index_given_too_low_draws_transparent_black_past_the_palette() -> Result<()> {
     let mut renderer = test_renderer(RendererConfig::default())?;

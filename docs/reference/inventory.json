@@ -11954,7 +11954,7 @@
           "kind": "function",
           "signature": "fn height(&self) -> u32",
           "docs": "The image's height in pixels.",
-          "source": "crates/engine-core/src/renderer/indexed.rs#L198",
+          "source": "crates/engine-core/src/renderer/indexed.rs#L201",
           "links": {}
         },
         {
@@ -11964,7 +11964,7 @@
           "kind": "function",
           "signature": "fn indices(&self) -> &'a [u8]",
           "docs": "The lent indices, one byte per pixel, row by row. They stay the\ncaller's: the renderer keeps a copy, so changing the buffer after a\ncreate call returns changes no image.",
-          "source": "crates/engine-core/src/renderer/indexed.rs#L205",
+          "source": "crates/engine-core/src/renderer/indexed.rs#L208",
           "links": {}
         },
         {
@@ -11984,7 +11984,7 @@
           "kind": "function",
           "signature": "fn width(&self) -> u32",
           "docs": "The image's width in pixels.",
-          "source": "crates/engine-core/src/renderer/indexed.rs#L193",
+          "source": "crates/engine-core/src/renderer/indexed.rs#L196",
           "links": {}
         },
         {
@@ -11993,8 +11993,8 @@
           "symbol": "engine::IndexedImageView::with_largest_index",
           "kind": "function",
           "signature": "fn with_largest_index(self, largest_index: u8) -> Self",
-          "docs": "The same view, with the largest index any of its pixels holds given\nby a caller that knows it, such as a decoder that wrote every pixel.\nWithout it the renderer reads every pixel to find it when the image is\ncreated.\n\nThe largest index is what `Renderer::palette_variant` and\n`update_palette_variant` check a palette against: it must have more\ncolors than the largest index, except that any palette goes with an\nimage whose largest index is 0 under `MaskPolicy::Index0Transparent`.\nNothing else reads it. So a wrong value does this:\n\n- **Too high:** the check is stricter. A palette that has a color for\n  every index the image holds may be refused; nothing else changes.\n- **Too low:** a palette too short for some pixels may be accepted.\n  Those pixels draw as transparent black, which every palette row\n  holds past its palette's end. Nothing reads outside a palette row.\n  In debug builds, creating the image reads every pixel to check the\n  value and panics if a pixel's index is higher.",
-          "source": "crates/engine-core/src/renderer/indexed.rs#L187",
+          "docs": "The same view, with the largest index any of its pixels holds given\nby a caller that knows it, such as a decoder that wrote every pixel.\nWithout it the renderer reads every pixel to find it when the image is\ncreated.\n\nThe largest index is what `Renderer::palette_variant` and\n`update_palette_variant` check a palette against: it must have more\ncolors than the largest index, except that any palette goes with an\nimage whose largest index is 0 under `MaskPolicy::Index0Transparent`.\nNothing else reads it. So a wrong value does this:\n\n- **Too high:** the check is stricter. A palette that has a color for\n  every index the image holds may be refused; nothing else changes.\n- **Too low:** a palette too short for some pixels may be accepted.\n  Those pixels draw as transparent black, which every palette row\n  holds past its palette's end. Nothing reads outside a palette row,\n  and nothing panics.\n\nThe value is trusted in every build, so debug and release builds\ndraw a wrong value alike. A caller that wants it checked compares it\nwith its pixels in its own tests.",
+          "source": "crates/engine-core/src/renderer/indexed.rs#L190",
           "links": {}
         }
       ],
@@ -16533,7 +16533,7 @@
       "kind": "enum",
       "signature": "enum MaskPolicy",
       "docs": "",
-      "source": "crates/engine-core/src/renderer/indexed.rs#L350",
+      "source": "crates/engine-core/src/renderer/indexed.rs#L346",
       "dependency": false,
       "members": [
         {
@@ -16543,7 +16543,7 @@
           "kind": "variant",
           "signature": "Index0Transparent",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/indexed.rs#L352",
+          "source": "crates/engine-core/src/renderer/indexed.rs#L348",
           "links": {}
         },
         {
@@ -16553,7 +16553,7 @@
           "kind": "variant",
           "signature": "Opaque",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/indexed.rs#L351",
+          "source": "crates/engine-core/src/renderer/indexed.rs#L347",
           "links": {}
         }
       ],
@@ -18041,7 +18041,7 @@
       "kind": "struct",
       "signature": "struct Palette",
       "docs": "An ordered list of 1 to 256 finite colors for drawing indexed images.\n\nCloning is cheap and shares the colors, so build a palette once and clone\nit for each `palette_variant` call. Palettes with the same colors are equal\nhowever they were built, and share one palette row.",
-      "source": "crates/engine-core/src/renderer/indexed.rs#L248",
+      "source": "crates/engine-core/src/renderer/indexed.rs#L244",
       "dependency": false,
       "members": [
         {
@@ -18051,7 +18051,7 @@
           "kind": "function",
           "signature": "fn colors(&self) -> &[engine::Color]",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/indexed.rs#L284",
+          "source": "crates/engine-core/src/renderer/indexed.rs#L280",
           "links": {}
         },
         {
@@ -18061,7 +18061,7 @@
           "kind": "function",
           "signature": "fn from_colors(colors: impl core::convert::Into<alloc::vec::Vec<engine::Color>>) -> engine::Result<Self>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/indexed.rs#L258",
+          "source": "crates/engine-core/src/renderer/indexed.rs#L254",
           "links": {}
         },
         {
@@ -18071,7 +18071,7 @@
           "kind": "trait_function",
           "signature": "fn eq(&self, other: &Self) -> bool",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/indexed.rs#L326",
+          "source": "crates/engine-core/src/renderer/indexed.rs#L322",
           "links": {}
         },
         {
@@ -18081,7 +18081,7 @@
           "kind": "trait_function",
           "signature": "fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/indexed.rs#L315",
+          "source": "crates/engine-core/src/renderer/indexed.rs#L311",
           "links": {}
         },
         {
@@ -18091,7 +18091,7 @@
           "kind": "trait_function",
           "signature": "fn hash<H: core::hash::Hasher>(&self, state: &mut H)",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/indexed.rs#L344",
+          "source": "crates/engine-core/src/renderer/indexed.rs#L340",
           "links": {}
         },
         {
@@ -18101,7 +18101,7 @@
           "kind": "function",
           "signature": "fn is_empty(&self) -> bool",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/indexed.rs#L280",
+          "source": "crates/engine-core/src/renderer/indexed.rs#L276",
           "links": {}
         },
         {
@@ -18111,7 +18111,7 @@
           "kind": "function",
           "signature": "fn len(&self) -> usize",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/indexed.rs#L276",
+          "source": "crates/engine-core/src/renderer/indexed.rs#L272",
           "links": {}
         }
       ],
@@ -18453,7 +18453,7 @@
       "kind": "struct",
       "signature": "struct PaletteVariant",
       "docs": "",
-      "source": "crates/engine-core/src/renderer/indexed.rs#L356",
+      "source": "crates/engine-core/src/renderer/indexed.rs#L352",
       "dependency": false,
       "members": [
         {
@@ -18463,7 +18463,7 @@
           "kind": "function",
           "signature": "fn debug_id(self) -> u64",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/indexed.rs#L361",
+          "source": "crates/engine-core/src/renderer/indexed.rs#L357",
           "links": {}
         },
         {
@@ -18473,7 +18473,7 @@
           "kind": "trait_function",
           "signature": "fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/indexed.rs#L371",
+          "source": "crates/engine-core/src/renderer/indexed.rs#L367",
           "links": {}
         }
       ],
@@ -22509,7 +22509,7 @@
           "kind": "function",
           "signature": "fn atlas_memory(&self, atlas: engine::Atlas) -> engine::Result<engine::AtlasMemory>",
           "docs": "What `atlas` takes in memory now, a few sums over its pages. The same\nbytes go to the GPU once its images are drawn.",
-          "source": "crates/engine-core/src/renderer/atlas.rs#L415",
+          "source": "crates/engine-core/src/renderer/atlas.rs#L417",
           "links": {}
         },
         {
@@ -22719,7 +22719,7 @@
           "kind": "function",
           "signature": "fn destroy_atlas(&mut self, atlas: engine::Atlas) -> engine::Result<()>",
           "docs": "Unload every image in `atlas` (and images still loading into it),\ntheir palette variants and sprite sheets, and the sprites and meshes\nshowing them, then free its pages. Destroying a destroyed or foreign\natlas does nothing.",
-          "source": "crates/engine-core/src/renderer/atlas.rs#L281",
+          "source": "crates/engine-core/src/renderer/atlas.rs#L283",
           "links": {}
         },
         {

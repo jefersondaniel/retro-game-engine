@@ -181,9 +181,12 @@ impl<'a> IndexedImageView<'a> {
     ///   every index the image holds may be refused; nothing else changes.
     /// - **Too low:** a palette too short for some pixels may be accepted.
     ///   Those pixels draw as transparent black, which every palette row
-    ///   holds past its palette's end. Nothing reads outside a palette row.
-    ///   In debug builds, creating the image reads every pixel to check the
-    ///   value and panics if a pixel's index is higher.
+    ///   holds past its palette's end. Nothing reads outside a palette row,
+    ///   and nothing panics.
+    ///
+    /// The value is trusted in every build, so debug and release builds
+    /// draw a wrong value alike. A caller that wants it checked compares it
+    /// with its pixels in its own tests.
     pub fn with_largest_index(mut self, largest_index: u8) -> Self {
         self.largest_index = Some(largest_index);
         self
@@ -209,15 +212,8 @@ impl<'a> IndexedImageView<'a> {
     /// The largest index palettes are checked against: the one given, or
     /// the largest pixel when none was.
     pub(crate) fn largest_index(&self) -> u8 {
-        let Some(given) = self.largest_index else {
-            return largest_pixel(self.indices);
-        };
-        debug_assert!(
-            largest_pixel(self.indices) <= given,
-            "an indexed image was given {given} as its largest index, but a pixel holds {}",
-            largest_pixel(self.indices),
-        );
-        given
+        self.largest_index
+            .unwrap_or_else(|| largest_pixel(self.indices))
     }
 }
 

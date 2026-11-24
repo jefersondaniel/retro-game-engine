@@ -50,8 +50,12 @@ palette indices, so none has a bound to be given.
   every index may be refused. Too low, a palette too short for some pixels may
   be accepted, and those pixels draw as transparent black: palette rows are
   256 entries, written whole, with transparent black past the palette, and
-  the shader can only index within a row. Debug builds scan anyway and panic
-  on a value that is too low.
+  the shader can only index within a row. The value is trusted in every
+  build: no build scans or panics, so debug and release builds draw alike.
+  This follows ADR 0004 (library code does not panic on data that comes from
+  games or assets, and a largest index read from a corrupt asset is such
+  data) and the precedent of `ImageData::premultiplied_rgba8` (ADR 0062),
+  whose texels are trusted in every build with the shader keeping them safe.
 
 ## Consequences
 
@@ -59,9 +63,11 @@ palette indices, so none has a bound to be given.
   largest index it saw, so creation is the copy into the image's storage.
   The borrow ends with the call; only an `AtlasAdmission::Full`, which hands
   the view back, holds it longer.
-- A caller that gives too low a largest index finds out in a debug build; in
-  a release build the cost is a wrong color, never a read past a palette row.
-  Too high costs only palettes refused.
+- Too low a largest index costs a wrong color, never a read past a palette
+  row, in every build; too high costs only palettes refused. A caller that
+  wants its values checked compares them with the pixels in its own tests.
+- A refused admission (`AtlasAdmission::Full`) finds no largest index: the
+  renderer looks for it only once the atlas has taken the image.
 - Left for later, and found by the same measurement: writing a page cell
   makes two one-texel gutter copies per row (6 to 18% of the write, 69% for
   images with short rows); pages are zero-filled and then copied by
