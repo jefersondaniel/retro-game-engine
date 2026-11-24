@@ -120,9 +120,17 @@ pub(crate) struct Drawn {
 /// The pixels a frame drew, counted by the loops that drew them: how the
 /// colour was made, and where the texels were read. It answers "what is this
 /// game's frame made of", which decides which loop is worth making faster.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Census {
     pixels: [u64; Census::COLOURS.len() * Census::READS.len()],
+}
+
+impl Default for Census {
+    fn default() -> Self {
+        Self {
+            pixels: [0; Census::COLOURS.len() * Census::READS.len()],
+        }
+    }
 }
 
 impl Census {
@@ -136,14 +144,18 @@ impl Census {
         "float",
     ];
     /// Where its texel is read: an RGBA row where it lies, the same mirrored,
-    /// RGBA texels fetched one by one (scaled or turned), palette indices at
-    /// one texel a pixel, and palette indices scaled or turned.
-    pub const READS: [&'static str; 5] = [
+    /// RGBA texels fetched one by one (scaled or turned); then palette
+    /// indices at one texel a pixel, enlarged along their rows, reduced
+    /// along them, and gathered one by one (turned, slanted, or a span that
+    /// leaves its source).
+    pub const READS: [&'static str; 7] = [
         "in place",
         "mirrored",
         "fetched",
         "indexed",
-        "indexed fetched",
+        "indexed enlarged",
+        "indexed reduced",
+        "indexed gathered",
     ];
 
     fn count(&mut self, way: u8, pixels: usize) {
@@ -502,9 +514,12 @@ impl Prepared {
             Read::Fetched
         };
         let unit = setup.du.unsigned_abs() == FIXED_ONE as u64 && setup.dv == 0;
+        let enlarged = setup.du.unsigned_abs() < FIXED_ONE as u64;
         let reads = match (texels, read) {
             (Texels::Indexed { .. }, _) if unit => 3,
-            (Texels::Indexed { .. }, _) => 4,
+            (Texels::Indexed { .. }, Read::Stepped) if enlarged => 4,
+            (Texels::Indexed { .. }, Read::Stepped) => 5,
+            (Texels::Indexed { .. }, _) => 6,
             (_, Read::InPlace) => 0,
             (_, Read::InPlaceReversed) => 1,
             (_, Read::Fetched | Read::Stepped) => 2,

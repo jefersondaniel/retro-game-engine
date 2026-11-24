@@ -849,7 +849,20 @@ fn indexed_draws_match_their_colours(backdrop: bool) {
     };
     let tint = Color::rgba(0.5, 1.0, 0.25, 0.75);
     let flash = ColorTransform::identity().add(Color::rgb(0.3, 0.0, 0.1));
-    let draws: [(&str, &dyn Fn(SpriteInit) -> SpriteInit); 16] = [
+    let draws: [(&str, &dyn Fn(SpriteInit) -> SpriteInit); 19] = [
+        // Whole-number enlargements, whose runs are all one length, cut by
+        // the frame's edges and read both ways.
+        ("tripled", &|init| {
+            init.scale(vec2(3.0, 3.0)).position(vec2(-7.0, -2.0))
+        }),
+        ("quadrupled and mirrored", &|init| {
+            init.scale(vec2(4.0, 1.0))
+                .flip_h(true)
+                .position(vec2(50.0, 2.0))
+        }),
+        ("enlarged by two and a half", &|init| {
+            init.scale(vec2(2.5, 1.0)).color_transform(flash)
+        }),
         // Weights that leave colour with no coverage at all.
         ("added by weights", &|init| {
             init.blend(BlendMode::alpha_src_dst(1.0, 1.0).unwrap())

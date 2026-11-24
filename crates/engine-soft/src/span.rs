@@ -406,6 +406,10 @@ pub(crate) struct Runs {
     /// The first column, the step and the pixel count these are for.
     of: Option<(i64, i64, usize)>,
     lengths: Vec<u16>,
+    /// The length of every run but the first and the last, when they are
+    /// all one length of two to four pixels: an enlargement by a whole
+    /// number, whose ends the frame or a clip may have cut.
+    uniform: Option<usize>,
 }
 
 impl Runs {
@@ -428,6 +432,14 @@ impl Runs {
             at = at.wrapping_add(du);
         }
         self.lengths.push(length);
+        self.uniform = match &self.lengths[..] {
+            [_, inner @ .., _] if !inner.is_empty() => {
+                let length = inner[0];
+                let same = (2..=4).contains(&length) && inner.iter().all(|run| *run == length);
+                same.then_some(length as usize)
+            }
+            _ => None,
+        };
     }
 }
 
@@ -437,13 +449,41 @@ impl Runs {
 #[inline(always)]
 fn over_indexed_runs<'a, const STRAIGHT: bool>(
     dst: &mut [u8],
-    texels: impl Iterator<Item = &'a u8>,
+    mut texels: impl Iterator<Item = &'a u8>,
     palette: &Palette,
     runs: &Runs,
 ) {
     let (frame, _) = dst.as_chunks_mut::<4>();
+    let (first, last) = match &runs.lengths[..] {
+        [first, .., last] => (*first as usize, *last as usize),
+        _ => (frame.len(), 0),
+    };
+    let (Some(uniform), true) = (runs.uniform, first + last <= frame.len()) else {
+        return over_runs::<STRAIGHT>(frame, texels, palette, &runs.lengths);
+    };
+    // The first and the last run as they come, and between them runs of
+    // one length, which need no count.
+    let (head, rest) = frame.split_at_mut(first);
+    let (middle, tail) = rest.split_at_mut(rest.len() - last);
+    over_runs::<STRAIGHT>(head, texels.by_ref().take(1), palette, &runs.lengths[..1]);
+    match uniform {
+        2 => over_uniform_runs::<STRAIGHT, 2>(middle, texels.by_ref(), palette),
+        3 => over_uniform_runs::<STRAIGHT, 3>(middle, texels.by_ref(), palette),
+        _ => over_uniform_runs::<STRAIGHT, 4>(middle, texels.by_ref(), palette),
+    }
+    over_runs::<STRAIGHT>(tail, texels, palette, &[last as u16]);
+}
+
+/// Runs of `lengths` pixels of `frame`, one for each of `texels`.
+#[inline(always)]
+fn over_runs<'a, const STRAIGHT: bool>(
+    frame: &mut [[u8; 4]],
+    texels: impl Iterator<Item = &'a u8>,
+    palette: &Palette,
+    lengths: &[u16],
+) {
     let mut start = 0;
-    for (&index, &length) in texels.zip(&runs.lengths) {
+    for (&index, &length) in texels.zip(lengths) {
         let end = start + length as usize;
         let Some(run) = frame.get_mut(start..end) else {
             return;
@@ -455,6 +495,25 @@ fn over_indexed_runs<'a, const STRAIGHT: bool>(
             for d in run {
                 *d = colour.to_le_bytes();
             }
+        } else if (STRAIGHT && colour >> 24 != 0) || (!STRAIGHT && colour != 0) {
+            blend_run::<STRAIGHT>(run, colour.to_le_bytes());
+        }
+    }
+}
+
+/// Runs of `N` pixels each: a texel is a lookup, a test and `N` stores.
+#[inline(always)]
+fn over_uniform_runs<'a, const STRAIGHT: bool, const N: usize>(
+    frame: &mut [[u8; 4]],
+    texels: impl Iterator<Item = &'a u8>,
+    palette: &Palette,
+) {
+    let (runs, _) = frame.as_chunks_mut::<N>();
+    // The runs first: when they end, no texel is taken that is not drawn.
+    for (run, &index) in runs.iter_mut().zip(texels) {
+        let colour = u32::from_le_bytes(palette[index as usize]);
+        if colour >> 24 == 255 {
+            *run = [colour.to_le_bytes(); N];
         } else if (STRAIGHT && colour >> 24 != 0) || (!STRAIGHT && colour != 0) {
             blend_run::<STRAIGHT>(run, colour.to_le_bytes());
         }
