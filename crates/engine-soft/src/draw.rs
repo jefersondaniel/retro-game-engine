@@ -398,11 +398,15 @@ pub(crate) struct Prepared {
 impl Prepared {
     /// `None` when the quad draws nothing: off the frame, clipped away,
     /// degenerate, or naming texels its texture does not have.
+    /// `fingerprinted` asks for the quad's fingerprint, which costs a few
+    /// hundred cycles and is only read for a frame whose buffer is
+    /// remembered.
     pub(crate) fn new(
         primitive: u32,
         quad: &RenderQuad,
         map: &TargetMap,
         palettes: &mut Palettes,
+        fingerprinted: bool,
     ) -> Option<Self> {
         let texels = Texels::of(&quad.texture)?;
         let from = quad.source_rect;
@@ -434,8 +438,11 @@ impl Prepared {
         };
         let alpha = quad.texture.alpha_mode();
         let plain = Shade::is_plain(quad.color_mod, quad.color_transform, blend);
-        let tint = Tint::of(quad.color_mod, quad.color_transform, blend)
-            .filter(|_| alpha == AlphaMode::Straight && combine == Combine::Over);
+        // An untinted draw, which is most of them, has no tint to work out.
+        let tinted = !plain && alpha == AlphaMode::Straight && combine == Combine::Over;
+        let tint = tinted
+            .then(|| Tint::of(quad.color_mod, quad.color_transform, blend))
+            .flatten();
         let recolour = || Recolour::of(quad.color_mod, quad.color_transform, alpha, blend);
         let path = match (plain, alpha, tint) {
             (true, AlphaMode::Straight, _) if combine == Combine::Over => Path::StraightOver,
@@ -508,7 +515,10 @@ impl Prepared {
             path,
             read,
             way: colour * Census::READS.len() as u8 + reads,
-            fingerprint: crate::fingerprint::of_quad(quad),
+            fingerprint: match fingerprinted {
+                true => crate::fingerprint::of_quad(quad),
+                false => 0,
+            },
         })
     }
 

@@ -394,12 +394,15 @@ impl SoftRenderer {
         let map = target_map(fit, frame.size());
         self.prepared.clear();
         self.palettes.clear();
+        // Fingerprints are for the band signatures below, and only a named
+        // frame that starts from the clear colour has those.
+        let remembered = frame.kept_as.is_some() && erase.is_some();
         for (index, primitive) in primitives.iter().enumerate() {
             match primitive {
                 RenderPrimitive::Quad(quad) => {
                     report.stats.primitive_counts.quads += 1;
                     if let Some(prepared) =
-                        Prepared::new(index as u32, quad, &map, &mut self.palettes)
+                        Prepared::new(index as u32, quad, &map, &mut self.palettes, remembered)
                     {
                         report.shaded_quads += prepared.is_shaded() as u32;
                         self.prepared.push(prepared);
