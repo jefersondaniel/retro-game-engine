@@ -9,6 +9,7 @@ members = [
     "crates/engine-native",
     "crates/engine-libretro",
     "crates/engine-soft",
+    "crates/engine-sunxi",
     "examples/background-worker",
     "examples/bouncing-sprite",
     "examples/blend-clip",

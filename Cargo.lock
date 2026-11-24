@@ -601,6 +601,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "engine-sunxi"
+version = "0.6.0"
+dependencies = [
+ "anyhow",
+ "clear-color",
+ "engine-audio",
+ "engine-core",
+ "engine-soft",
+ "libc",
+ "platform-scene",
+]
+
+[[package]]
 name = "engine-wasm"
 version = "0.6.0"
 dependencies = [
