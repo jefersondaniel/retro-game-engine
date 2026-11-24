@@ -17,7 +17,7 @@ use engine_core::{
 
 use crate::quad::{Area, Quad, Source, Span};
 use crate::shade::{Shade, Tint};
-use crate::source::{Texels, FIXED_ONE};
+use crate::source::{Texels, FIXED_ONE, FIXED_SHIFT};
 use crate::span::{self, Combine};
 
 /// Logical positions and clips, in frame pixels.
@@ -114,6 +114,19 @@ enum Path {
     Shaded(Shade, Combine),
 }
 
+/// Where a span's texels are read from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Read {
+    /// The texture's own row, left to right: an RGBA texture drawn one texel
+    /// a pixel, which is most draws. Nothing is copied before the blend.
+    InPlace,
+    /// The texture's own row, right to left: the same, mirrored.
+    InPlaceReversed,
+    /// The scratch row, after `Texels::fetch` filled it: scaled, turned and
+    /// indexed draws.
+    Fetched,
+}
+
 /// A quad ready to draw.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Prepared {
@@ -121,8 +134,7 @@ pub(crate) struct Prepared {
     pub primitive: u32,
     setup: Quad,
     path: Path,
-    /// One texel a pixel along a row, so texture rows can be read in place.
-    unscaled: bool,
+    read: Read,
     /// A hash of everything that decides the quad's pixels (`fingerprint.rs`).
     pub fingerprint: u64,
 }
@@ -176,7 +188,11 @@ impl Prepared {
             primitive,
             setup,
             path,
-            unscaled: setup.dv == 0 && (setup.du == FIXED_ONE || setup.du == -FIXED_ONE),
+            read: match (setup.du, setup.dv, texels, setup.is_boxed_inside()) {
+                (FIXED_ONE, 0, Texels::Rgba { .. }, true) => Read::InPlace,
+                (du, 0, Texels::Rgba { .. }, true) if du == -FIXED_ONE => Read::InPlaceReversed,
+                _ => Read::Fetched,
+            },
             fingerprint: crate::fingerprint::of_quad(quad),
         })
     }
@@ -192,6 +208,9 @@ impl Prepared {
 
     /// Draw the part of the quad inside `rows`. `quad` is the quad this was
     /// prepared from, and `scratch` holds a frame row of texels.
+    ///
+    /// Each way of producing pixels gets its own loop over the rows, so a
+    /// scanline is a call to one pixel loop and nothing is decided per row.
     pub(crate) fn draw(
         &self,
         quad: &RenderQuad,
@@ -203,62 +222,78 @@ impl Prepared {
         let Some(texels) = Texels::of(&quad.texture) else {
             return;
         };
-        let (du, dv) = (self.setup.du, self.setup.dv);
-        let in_place = |span: Span| -> Option<(&[u8], bool)> {
-            if !self.unscaled {
-                return None;
-            }
-            let (x, y) = ((span.u >> 16) as usize, (span.v >> 16) as usize);
-            if du > 0 {
-                Some((texels.row(x, y, span.count)?, false))
+        let setup = &self.setup;
+        // The texture row a span reads, in memory order.
+        let in_place = |span: &Span| {
+            let (x, y) = (
+                (span.u >> FIXED_SHIFT) as usize,
+                (span.v >> FIXED_SHIFT) as usize,
+            );
+            let first = if self.read == Read::InPlace {
+                x
             } else {
-                Some((texels.row(x + 1 - span.count, y, span.count)?, true))
+                (x + 1).saturating_sub(span.count)
+            };
+            texels.row(first, y, span.count).unwrap_or(&[])
+        };
+        // The span's texels in pixel order, in the scratch row.
+        let fetch = |span: &Span, scratch: &mut [u8]| {
+            let fetched = &mut scratch[..span.count * 4];
+            if span.inside {
+                texels.fetch(fetched, span.u, span.v, setup.du, setup.dv);
+            } else {
+                texels.fetch_clamped(
+                    fetched,
+                    (span.u, span.v),
+                    (setup.du, setup.dv),
+                    setup.source(),
+                );
             }
         };
-        self.setup.spans(rows.range(), |span| {
-            drawn.spans += 1;
-            drawn.pixels += span.count as u64;
-            let target = rows.run(span.x, span.y, span.count);
-            match self.path {
-                Path::StraightOver => match in_place(span) {
-                    Some((texture, false)) => span::over_straight(target, texture),
-                    Some((texture, true)) => span::over_straight_reversed(target, texture),
-                    None => {
-                        let fetched = &mut scratch[..span.count * 4];
-                        texels.fetch(fetched, span.u, span.v, du, dv);
-                        span::over_straight(target, fetched);
-                    }
-                },
-                Path::TintedOver(tint) => match in_place(span) {
-                    Some((texture, false)) => {
-                        span::over_straight_tinted(target, texture, &tint.bytes)
-                    }
-                    // Mirrored or scaled: the fetch puts the texels in order.
-                    _ => {
-                        let fetched = &mut scratch[..span.count * 4];
-                        texels.fetch(fetched, span.u, span.v, du, dv);
-                        span::over_straight_tinted(target, fetched, &tint.bytes);
-                    }
-                },
-                Path::Premultiplied(combine) => match in_place(span) {
-                    Some((texture, false)) => {
-                        span::combine_premultiplied(target, texture, combine, true)
-                    }
-                    _ => {
-                        let fetched = &mut scratch[..span.count * 4];
-                        texels.fetch(fetched, span.u, span.v, du, dv);
-                        span::combine_premultiplied(target, fetched, combine, true);
-                    }
-                },
-                Path::Shaded(shade, combine) => {
-                    let fetched = &mut scratch[..span.count * 4];
-                    texels.fetch(fetched, span.u, span.v, du, dv);
-                    shade.apply(fetched);
-                    // The colour stage clamps what the shader clamps; its
-                    // output is combined as it is.
-                    span::combine_premultiplied(target, fetched, combine, false);
-                }
-            }
-        });
+        macro_rules! each_span {
+            (|$span:ident, $target:ident| $body:block) => {
+                setup.spans(rows.range(), |$span| {
+                    drawn.spans += 1;
+                    drawn.pixels += $span.count as u64;
+                    let $target = rows.run($span.x, $span.y, $span.count);
+                    $body
+                })
+            };
+        }
+        match (self.path, self.read) {
+            (Path::StraightOver, Read::InPlace) => each_span!(|span, target| {
+                span::over_straight(target, in_place(&span));
+            }),
+            (Path::StraightOver, Read::InPlaceReversed) => each_span!(|span, target| {
+                span::over_straight_reversed(target, in_place(&span));
+            }),
+            (Path::StraightOver, Read::Fetched) => each_span!(|span, target| {
+                fetch(&span, scratch);
+                span::over_straight(target, &scratch[..span.count * 4]);
+            }),
+            (Path::TintedOver(tint), Read::InPlace) => each_span!(|span, target| {
+                span::over_straight_tinted(target, in_place(&span), &tint.bytes);
+            }),
+            // Mirrored or scaled: the fetch puts the texels in order.
+            (Path::TintedOver(tint), _) => each_span!(|span, target| {
+                fetch(&span, scratch);
+                span::over_straight_tinted(target, &scratch[..span.count * 4], &tint.bytes);
+            }),
+            (Path::Premultiplied(combine), Read::InPlace) => each_span!(|span, target| {
+                span::combine_premultiplied(target, in_place(&span), combine, true);
+            }),
+            (Path::Premultiplied(combine), _) => each_span!(|span, target| {
+                fetch(&span, scratch);
+                span::combine_premultiplied(target, &scratch[..span.count * 4], combine, true);
+            }),
+            (Path::Shaded(shade, combine), _) => each_span!(|span, target| {
+                fetch(&span, scratch);
+                let fetched = &mut scratch[..span.count * 4];
+                shade.apply(fetched);
+                // The colour stage clamps what the shader clamps; its
+                // output is combined as it is.
+                span::combine_premultiplied(target, fetched, combine, false);
+            }),
+        }
     }
 }

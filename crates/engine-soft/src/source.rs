@@ -8,8 +8,14 @@
 
 use engine_core::RenderTexture;
 
-/// Fixed-point texel coordinate: 16 integer bits, 16 fractional.
-pub(crate) const FIXED_ONE: i32 = 1 << 16;
+use crate::quad::Source;
+
+/// Fixed-point texel coordinate: 32 integer bits, 32 fractional. A step is
+/// two instructions on a 32-bit processor (add, add with carry) and the texel
+/// number is the high word, so this costs what 16.16 did.
+pub(crate) type Fixed = i64;
+pub(crate) const FIXED_SHIFT: u32 = 32;
+pub(crate) const FIXED_ONE: Fixed = 1 << FIXED_SHIFT;
 
 /// One texture's pixels, borrowed for a draw.
 #[derive(Clone, Copy)]
@@ -25,7 +31,7 @@ pub(crate) enum Texels<'a> {
         indices: &'a [u8],
         width: u32,
         height: u32,
-        palette_row: &'a [u8],
+        palette: &'a [[u8; 4]; 256],
     },
 }
 
@@ -53,13 +59,14 @@ impl<'a> Texels<'a> {
                 palette_row,
             } => {
                 let row = *palette_row as usize * 1024;
-                let palette_row = palette.pixels.get(row..row + 1024)?;
+                let (entries, _) = palette.pixels.get(row..row + 1024)?.as_chunks::<4>();
+                let palette: &[[u8; 4]; 256] = entries.try_into().ok()?;
                 (indices.indices.len() >= indices.width as usize * indices.height as usize)
                     .then_some(Self::Indexed {
                         indices: &indices.indices,
                         width: indices.width,
                         height: indices.height,
-                        palette_row,
+                        palette,
                     })
             }
         }
@@ -89,33 +96,89 @@ impl<'a> Texels<'a> {
     /// texel `(u, v)` and stepping `(du, dv)` per pixel.
     ///
     /// The caller guarantees that every texel read is inside the texture: the
-    /// first and the last are, and the path between them is a straight line.
+    /// first and the last are, and the path between them is a straight line
+    /// (`Span::inside`). Breaking that panics; it reads nothing out of bounds.
     #[inline(never)]
-    pub(crate) fn fetch(self, out: &mut [u8], mut u: i32, mut v: i32, du: i32, dv: i32) {
+    pub(crate) fn fetch(self, out: &mut [u8], mut u: Fixed, mut v: Fixed, du: Fixed, dv: Fixed) {
+        let (out, _) = out.as_chunks_mut::<4>();
+        let column = |u: Fixed| (u >> FIXED_SHIFT) as usize;
         match self {
+            // One texture row, which is every upright quad: the row is found
+            // once, and a texel is one bounds check and one word.
+            Self::Rgba { pixels, width, .. } if dv == 0 => {
+                let start = column(v) * width as usize * 4;
+                let (row, _) = pixels[start..start + width as usize * 4].as_chunks::<4>();
+                for texel in out {
+                    *texel = row[column(u)];
+                    u = u.wrapping_add(du);
+                }
+            }
             Self::Rgba { pixels, width, .. } => {
+                let (texels, _) = pixels.as_chunks::<4>();
                 let width = width as usize;
-                for texel in out.chunks_exact_mut(4) {
-                    let start = ((v >> 16) as usize * width + (u >> 16) as usize) * 4;
-                    texel.copy_from_slice(&pixels[start..start + 4]);
-                    u += du;
-                    v += dv;
+                for texel in out {
+                    *texel = texels[column(v) * width + column(u)];
+                    u = u.wrapping_add(du);
+                    v = v.wrapping_add(dv);
                 }
             }
             Self::Indexed {
                 indices,
                 width,
-                palette_row,
+                palette,
+                ..
+            } if dv == 0 => {
+                let start = column(v) * width as usize;
+                let row = &indices[start..start + width as usize];
+                for texel in out {
+                    *texel = palette[row[column(u)] as usize];
+                    u = u.wrapping_add(du);
+                }
+            }
+            Self::Indexed {
+                indices,
+                width,
+                palette,
                 ..
             } => {
                 let width = width as usize;
-                for texel in out.chunks_exact_mut(4) {
-                    let index = indices[(v >> 16) as usize * width + (u >> 16) as usize] as usize;
-                    texel.copy_from_slice(&palette_row[index * 4..index * 4 + 4]);
-                    u += du;
-                    v += dv;
+                for texel in out {
+                    *texel = palette[indices[column(v) * width + column(u)] as usize];
+                    u = u.wrapping_add(du);
+                    v = v.wrapping_add(dv);
                 }
             }
+        }
+    }
+
+    /// `fetch` for a span that is not `inside`: each texel is clamped to
+    /// `source`, which the caller has checked is inside the texture. Slower,
+    /// and rare: a span whose end texel rounds to just outside the source.
+    #[inline(never)]
+    pub(crate) fn fetch_clamped(
+        self,
+        out: &mut [u8],
+        (mut u, mut v): (Fixed, Fixed),
+        (du, dv): (Fixed, Fixed),
+        source: Source,
+    ) {
+        let (out, _) = out.as_chunks_mut::<4>();
+        let (width, _) = self.size();
+        let clamp = |value: Fixed, low: u32, count: u32| {
+            (value >> FIXED_SHIFT).clamp(low as i64, low as i64 + count as i64 - 1) as usize
+        };
+        for texel in out {
+            let x = clamp(u, source.x, source.width);
+            let y = clamp(v, source.y, source.height);
+            let at = y * width as usize + x;
+            *texel = match self {
+                Self::Rgba { pixels, .. } => pixels.as_chunks::<4>().0[at],
+                Self::Indexed {
+                    indices, palette, ..
+                } => palette[indices[at] as usize],
+            };
+            u = u.saturating_add(du);
+            v = v.saturating_add(dv);
         }
     }
 }

@@ -89,16 +89,21 @@ impl Helper {
         let pointer = unsafe {
             std::mem::transmute::<*const Work<'_>, *const Work<'static>>(work as *const Work<'_>)
         };
+        // The guard exists before the helper can see the pointer, so no
+        // way out of this function skips the wait.
+        let wait = Wait(&self.shared);
         {
             let mut state = self.shared.lock();
             state.work = Some(WorkPointer(pointer));
             state.busy = true;
         }
         self.shared.wake.notify_one();
-        let wait = Wait(&self.shared);
         work(scratch);
         drop(wait);
-        if let Some(panic) = self.shared.lock().panic.take() {
+        // Taken in its own statement: the lock must not be held while the
+        // panic is raised, or it would be poisoned for good.
+        let panic = self.shared.lock().panic.take();
+        if let Some(panic) = panic {
             resume_unwind(panic);
         }
     }
@@ -116,6 +121,11 @@ impl Drop for Wait<'_> {
                 .finished
                 .wait(state)
                 .unwrap_or_else(|poisoned| poisoned.into_inner());
+        }
+        // The caller's own work panicked: that panic is the one travelling.
+        // One from the helper's half must not wait here for the next frame.
+        if std::thread::panicking() {
+            state.panic = None;
         }
     }
 }
@@ -200,6 +210,7 @@ mod tests {
             );
         }));
         assert!(outcome.is_err());
+        assert!(!helper.shared.state.is_poisoned());
         let calls = AtomicU32::new(0);
         helper.share(
             &|_| {
@@ -208,5 +219,25 @@ mod tests {
             &mut scratch,
         );
         assert_eq!(calls.load(Ordering::SeqCst), 2);
+    }
+
+    #[test]
+    fn a_panic_on_both_threads_leaves_nothing_behind() {
+        let mut helper = Helper::start().unwrap();
+        let mut scratch = Scratch::default();
+        let outcome = catch_unwind(AssertUnwindSafe(|| {
+            helper.share(&|_| panic!("work failed"), &mut scratch);
+        }));
+        assert!(outcome.is_err());
+        // The next piece of work runs, and no old panic is raised after it.
+        let calls = AtomicU32::new(0);
+        helper.share(
+            &|_| {
+                calls.fetch_add(1, Ordering::SeqCst);
+            },
+            &mut scratch,
+        );
+        assert_eq!(calls.load(Ordering::SeqCst), 2);
+        assert!(!helper.shared.state.is_poisoned());
     }
 }

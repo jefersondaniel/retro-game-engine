@@ -645,6 +645,50 @@ fn a_clip_ends_where_the_shared_scissor_does() {
     assert_eq!(column(6), BLUE, "the clip ends at pixel 6");
 }
 
+/// A sprite turned a quarter turn by the engine has corners a hair off the
+/// pixel grid, with pixel centres on its edges: the spans whose end texel
+/// rounds to outside the image are read with clamping, so every covered pixel
+/// shows a texel of the image and the frame has as many of each as the image.
+#[test]
+fn a_quarter_turned_sprite_shows_every_texel_once() {
+    let mut scene = Scene::new();
+    let mut texels = Vec::new();
+    for _ in 0..3 {
+        texels.extend_from_slice(&RED);
+        texels.extend_from_slice(&GREEN);
+    }
+    let image = scene
+        .renderer
+        .create_image(ImageData::rgba8(2, 3, texels).unwrap())
+        .unwrap();
+    let layer = scene.renderer.create_layer(LayerConfig::default()).unwrap();
+    for (turn, at) in [
+        (1.0f32, vec2(6.5, 2.5)),
+        (3.0, vec2(10.5, 5.5)),
+        (2.0, vec2(4.5, 7.5)),
+    ] {
+        scene
+            .renderer
+            .create_sprite(
+                SpriteSource::Image(image),
+                SpriteInit::new(layer)
+                    .position(at)
+                    .rotation(turn * std::f32::consts::FRAC_PI_2),
+            )
+            .unwrap();
+    }
+    scene.draw();
+    let count = |colour: [u8; 4]| {
+        scene
+            .pixels
+            .chunks_exact(4)
+            .filter(|pixel| *pixel == colour)
+            .count()
+    };
+    assert_eq!((count(RED), count(GREEN)), (9, 9));
+    assert_eq!(count(BLUE), (WIDTH * HEIGHT) as usize - 18);
+}
+
 #[test]
 fn a_frame_buffer_must_hold_its_pixels() {
     let mut pixels = vec![0u8; 16 * 8 * 4 - 1];

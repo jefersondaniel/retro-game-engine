@@ -6,24 +6,37 @@
 //! texel and a fixed step (`Quad::spans`): no per-pixel coverage test and no
 //! division in the pixel loops.
 //!
-//! A pixel is covered when its centre is inside the quad, edges on the low
-//! side of each texture axis included and the high side excluded, so quads that
-//! share an edge neither overlap nor leave a gap. That is GL's rule for the
-//! upright quads sprites and tiles are; a mirrored or rotated quad differs from
-//! GL only on pixels whose centre is exactly on an edge.
+//! Coverage is decided by the quad's shape on the frame, never by which way
+//! its texture runs: a pixel is covered when its centre is inside the quad,
+//! with a centre exactly on an edge going to the quad on its right or below
+//! (GL's top-left rule). Quads that share an edge therefore neither overlap
+//! nor leave a gap, mirrored or not. Corners are first moved to the nearest
+//! 1/256 of a pixel, as a GPU does: a corner the engine computed as 2.5000002
+//! is the 2.5 the game meant, and the rule above then gives the pixel centred
+//! there to the right quad instead of to whichever way the last bit fell.
+//! A quad whose sides run along the frame's axes (upright, mirrored or turned
+//! by quarter turns: nearly every sprite, tile and glyph) covers exactly its
+//! bounding box (`Scan::Boxed`). A rotated or sheared quad solves each row in
+//! `f64` and then settles the pixels at its ends with integer edge functions
+//! (`Edges`), which are exact: on a grid, centres exactly on a slanted edge
+//! are common, and the last bit of a division must not decide them.
 //!
-//! Setup is `f64` (hardware on the ARM targets: VFP with 32 double registers);
-//! the step along a span is 16.16 fixed point.
+//! Sampling is nearest. A texel coordinate that falls exactly between two
+//! texels takes the one further into the quad, so a mirrored quad shows the
+//! same texels as the upright one, reversed. Coordinates step in 32.32 fixed
+//! point: over a 4096-pixel span the error stays under a millionth of a texel,
+//! where 16.16 moved a texel boundary by dozens of pixels on a long stretch.
+//! A span whose end texels still round to outside the source says so
+//! (`Span::inside`) and is read with clamping instead of being cut short.
 //!
 //! A scanline of a small sprite is only a few dozen pixels, so what is done
-//! once a scanline matters as much as the pixel loops. Two things keep it
-//! short. A quad that is not rotated or sheared covers the same columns on
-//! every row, so those are solved once (`Scan::Upright`) and a row costs one
-//! multiply. And nothing here divides or calls `floor`/`ceil` per row: ARMv7
-//! has no rounding instruction, so those are library calls, and they measured
-//! most of 500 cycles a scanline on a Cortex-A7.
+//! once a scanline matters as much as the pixel loops. A boxed quad covers
+//! the same columns on every row and steps its texel row in integers, so a
+//! row costs two additions. Nothing here divides or calls `floor`/`ceil` per
+//! row: ARMv7 has no rounding instruction, so those are library calls, and
+//! they measured most of 500 cycles a scanline on a Cortex-A7.
 
-use crate::source::FIXED_ONE;
+use crate::source::{Fixed, FIXED_ONE, FIXED_SHIFT};
 
 /// A half-open rectangle of frame pixels.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -58,6 +71,17 @@ pub(crate) struct Source {
     pub height: u32,
 }
 
+impl Source {
+    /// Whether the fixed-point texel `(u, v)` is one of these.
+    fn holds(&self, u: Fixed, v: Fixed) -> bool {
+        let (x, y) = (u >> FIXED_SHIFT, v >> FIXED_SHIFT);
+        x >= self.x as i64
+            && x < self.x as i64 + self.width as i64
+            && y >= self.y as i64
+            && y < self.y as i64 + self.height as i64
+    }
+}
+
 /// One scanline's run of pixels: `count` of them from `(x, y)`, the first
 /// sampling fixed-point texel `(u, v)`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -65,16 +89,46 @@ pub(crate) struct Span {
     pub x: i32,
     pub y: i32,
     pub count: usize,
-    pub u: i32,
-    pub v: i32,
+    pub u: Fixed,
+    pub v: Fixed,
+    /// The first and the last texel are in the source, and so are all those
+    /// between. When false, the reader must clamp each texel to the source.
+    pub inside: bool,
 }
 
-/// A quad set up for scanning. Texel coordinates are affine in the pixel
-/// centre: `u = u0 + (x + ½)·u_dx + (y + ½)·u_dy`, and the same for `v`.
+/// A quad set up for scanning.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Quad {
+    /// The pixels whose centre is in the corners' bounding box and the clip.
     area: Area,
     source: Source,
+    /// Fixed-point texel step per pixel along a span.
+    pub du: Fixed,
+    pub dv: Fixed,
+    scan: Scan,
+}
+
+/// How a quad's scanlines are found.
+#[derive(Debug, Clone, Copy)]
+enum Scan {
+    /// Sides along the frame's axes: every pixel of `area` is covered. `u`
+    /// and `v` are the texel of the area's first pixel, and each row down
+    /// adds `u_row` and `v_row`.
+    Boxed {
+        u: Fixed,
+        v: Fixed,
+        u_row: Fixed,
+        v_row: Fixed,
+        inside: bool,
+    },
+    /// Each row is solved on its own.
+    Rows(Slanted),
+}
+
+/// A rotated or sheared quad. Texel coordinates are affine in the pixel
+/// centre: `u = u0 + (x + ½)·u_dx + (y + ½)·u_dy`, and the same for `v`.
+#[derive(Debug, Clone, Copy)]
+struct Slanted {
     u0: f64,
     u_dx: f64,
     u_dy: f64,
@@ -84,29 +138,117 @@ pub(crate) struct Quad {
     /// `1 / u_dx` and `1 / v_dx`, or zero where the step is zero.
     u_dx_inverse: f64,
     v_dx_inverse: f64,
-    /// Fixed-point texel step per pixel along a span.
-    pub du: i32,
-    pub dv: i32,
-    scan: Scan,
+    /// The same mapping in fixed point, for sampling: the texel of pixel
+    /// (0, 0), and the step per row. The step per pixel is `Quad::du`, `dv`.
+    u_origin: Fixed,
+    v_origin: Fixed,
+    u_row: Fixed,
+    v_row: Fixed,
+    /// Exact coverage, when the corners are small enough for it.
+    edges: Option<Edges>,
 }
 
-/// How a quad's scanlines are found.
+/// A parallelogram's coverage in integers, in units of 1/256 pixel.
+///
+/// Two edge functions, each zero on one edge and `extent` (twice the area) on
+/// the opposite one, linear in the pixel: `base + along·x + down·y`. A pixel
+/// is covered when both are within their limits, which hold the top-left rule:
+/// an edge that keeps the centres on it has limit 0 or `extent`, one that
+/// gives them away has 1 or `extent − 1`.
 #[derive(Debug, Clone, Copy)]
-enum Scan {
-    /// Not rotated or sheared: every row covers the same `count` columns
-    /// from `x`, the first sampling texel column `u`. Only `v` changes.
-    Upright { x: i32, count: usize, u: i32 },
-    /// Upright, and no column is covered.
-    Nothing,
-    /// Each row is solved on its own.
-    Rows,
+struct Edges {
+    functions: [EdgeFunction; 2],
+}
+
+#[derive(Debug, Clone, Copy)]
+struct EdgeFunction {
+    base: i64,
+    along: i64,
+    down: i64,
+    least: i64,
+    most: i64,
+}
+
+impl Edges {
+    /// `origin`, `a` and `b` are the quad's first corner and its two sides,
+    /// in pixels on the subpixel grid. `None` when they are too large for
+    /// the products to fit; the `f64` solution then stands.
+    fn new(origin: (f64, f64), a: (f64, f64), b: (f64, f64)) -> Option<Self> {
+        const LIMIT: f64 = 4_000_000.0;
+        let small = |(x, y): (f64, f64)| x.abs() < LIMIT && y.abs() < LIMIT;
+        if !(small(origin) && small(a) && small(b)) {
+            return None;
+        }
+        let grid = |(x, y): (f64, f64)| ((x * SUBPIXELS) as i64, (y * SUBPIXELS) as i64);
+        let (origin, a, b) = (grid(origin), grid(a), grid(b));
+        let det = a.0 * b.1 - a.1 * b.0;
+        // Walk the corners clockwise on the frame, whichever way the texture
+        // runs, so that the inside is where both functions are positive.
+        let sign = det.signum();
+        let keeps = |(x, y): (i64, i64)| y < 0 || (y == 0 && x > 0);
+        let function = |side: (i64, i64), through: (i64, i64)| {
+            let side = (side.0 * sign, side.1 * sign);
+            // cross(side, centre − through) for the centre of pixel (x, y).
+            let half = SUBPIXELS as i64 / 2;
+            EdgeFunction {
+                base: side.0 * (half - through.1) - side.1 * (half - through.0),
+                along: -side.1 * SUBPIXELS as i64,
+                down: side.0 * SUBPIXELS as i64,
+                least: !keeps(side) as i64,
+                most: det.abs() - !keeps((-side.0, -side.1)) as i64,
+            }
+        };
+        Some(Self {
+            functions: [
+                function(a, origin),
+                function(b, (origin.0 + a.0, origin.1 + a.1)),
+            ],
+        })
+    }
+
+    /// Correct `first..end`, an estimate of the covered pixels of row `y`
+    /// that is at most a pixel out at each end, within `low..high`.
+    fn settle(&self, y: i32, (low, high): (i32, i32), first: &mut i32, end: &mut i32) {
+        let rows = self
+            .functions
+            .map(|function| function.base + function.down * y as i64);
+        let covered = |x: i32| {
+            (0..2).all(|index| {
+                let function = &self.functions[index];
+                let value = rows[index] + function.along * x as i64;
+                value >= function.least && value <= function.most
+            })
+        };
+        *first = (*first).clamp(low, high);
+        *end = (*end).clamp(*first, high);
+        // The covered pixels of a row are one run, so each end is found by
+        // stepping it out while pixels are covered, then in while they are not.
+        while *first > low && covered(*first - 1) {
+            *first -= 1;
+        }
+        while *end < high && covered(*end) {
+            *end += 1;
+        }
+        while *first < *end && !covered(*first) {
+            *first += 1;
+        }
+        while *end > *first && !covered(*end - 1) {
+            *end -= 1;
+        }
+    }
 }
 
 impl Quad {
     /// `corners` are the quad's top-left, top-right and bottom-left in frame
     /// pixels (the fourth follows). `None` when nothing can be drawn.
     pub(crate) fn new(corners: [(f64, f64); 3], source: Source, clip: Area) -> Option<Self> {
-        let [(x0, y0), (x1, y1), (x2, y2)] = corners;
+        Self::build(corners, source, clip, true)
+    }
+
+    /// `boxed` false solves every quad row by row, for the tests that compare
+    /// the two.
+    fn build(corners: [(f64, f64); 3], source: Source, clip: Area, boxed: bool) -> Option<Self> {
+        let [(x0, y0), (x1, y1), (x2, y2)] = corners.map(|(x, y)| (snap(x), snap(y)));
         let (ax, ay) = (x1 - x0, y1 - y0); // along the texture's u axis
         let (bx, by) = (x2 - x0, y2 - y0); // along its v axis
         let det = ax * by - ay * bx;
@@ -116,7 +258,8 @@ impl Quad {
         let (x3, y3) = (x1 + bx, y1 + by);
         let low = |a: f64, b: f64, c: f64, d: f64| a.min(b).min(c).min(d);
         let high = |a: f64, b: f64, c: f64, d: f64| a.max(b).max(c).max(d);
-        // Pixels whose centre can be inside the corners' bounding box.
+        // Pixels whose centre is in the corners' bounding box, the low edges
+        // included and the high ones not.
         let area = Area {
             x0: first_centre_at_or_after(low(x0, x1, x2, x3)),
             y0: first_centre_at_or_after(low(y0, y1, y2, y3)),
@@ -127,42 +270,84 @@ impl Quad {
         if area.is_empty() {
             return None;
         }
-        // Multiply before dividing: an unscaled quad then steps exactly one
-        // texel per pixel, which is what selects the copying fast paths.
         let (w, h) = (source.width as f64, source.height as f64);
-        let u_dx = by * w / det;
-        let u_dy = -bx * w / det;
-        let v_dx = -ay * h / det;
-        let v_dy = ax * h / det;
+        let upright = ay == 0.0 && bx == 0.0;
+        let turned = ax == 0.0 && by == 0.0;
+        // Texels per pixel along and down the frame. Multiply before
+        // dividing: an unscaled quad then steps exactly one texel.
+        let (u_dx, u_dy, v_dx, v_dy) = if boxed && upright {
+            (boxed_step(w, ax), 0.0, 0.0, boxed_step(h, by))
+        } else if boxed && turned {
+            (0.0, boxed_step(w, ay), boxed_step(h, bx), 0.0)
+        } else {
+            (by * w / det, -bx * w / det, -ay * h / det, ax * h / det)
+        };
+        // A coordinate exactly between two texels takes the lower one, which
+        // is the one further into the quad when the coordinate rises across
+        // it. Where it falls, the smallest step back makes that true too.
+        let falls = |dx: f64, dy: f64| (dx < 0.0 || (dx == 0.0 && dy < 0.0)) as Fixed;
+        // The texel coordinate of the centre of pixel (x, y).
+        let at = |x: i32, y: i32| {
+            let (cx, cy) = (x as f64 + 0.5 - x0, y as f64 + 0.5 - y0);
+            (
+                to_fixed(source.x as f64 + cx * u_dx + cy * u_dy) - falls(u_dx, u_dy),
+                to_fixed(source.y as f64 + cx * v_dx + cy * v_dy) - falls(v_dx, v_dy),
+            )
+        };
+        if boxed && (upright || turned) {
+            let (u, v) = at(area.x0, area.y0);
+            let (du, dv) = (step_to_fixed(u_dx), step_to_fixed(v_dx));
+            let (u_row, v_row) = (step_to_fixed(u_dy), step_to_fixed(v_dy));
+            // Each coordinate changes along one axis only, and steadily, so
+            // the first and the last pixel sample its extremes.
+            let across = (area.x1 - area.x0 - 1) as Fixed;
+            let down = (area.y1 - area.y0 - 1) as Fixed;
+            let last = |first: Fixed, along: Fixed, per_row: Fixed| {
+                let step = if along != 0 {
+                    along.saturating_mul(across)
+                } else {
+                    per_row.saturating_mul(down)
+                };
+                first.saturating_add(step)
+            };
+            let inside = source.holds(u, v) && source.holds(last(u, du, u_row), last(v, dv, v_row));
+            return Some(Self {
+                area,
+                source,
+                du,
+                dv,
+                scan: Scan::Boxed {
+                    u,
+                    v,
+                    u_row,
+                    v_row,
+                    inside,
+                },
+            });
+        }
         let inverse = |step: f64| if step == 0.0 { 0.0 } else { 1.0 / step };
-        let mut quad = Self {
+        let (u_origin, v_origin) = at(0, 0);
+        Some(Self {
             area,
             source,
-            u0: source.x as f64 - x0 * u_dx - y0 * u_dy,
-            u_dx,
-            u_dy,
-            v0: source.y as f64 - x0 * v_dx - y0 * v_dy,
-            v_dx,
-            v_dy,
-            u_dx_inverse: inverse(u_dx),
-            v_dx_inverse: inverse(v_dx),
-            du: to_fixed(u_dx),
-            dv: to_fixed(v_dx),
-            scan: Scan::Rows,
-        };
-        if u_dy == 0.0 && v_dx == 0.0 {
-            // Any row inside the source gives the columns of all of them.
-            let inside_v = source.y as f64 + h * 0.5;
-            quad.scan = match quad.row(0, quad.u0, inside_v) {
-                Some(span) => Scan::Upright {
-                    x: span.x,
-                    count: span.count,
-                    u: span.u,
-                },
-                None => Scan::Nothing,
-            };
-        }
-        Some(quad)
+            du: step_to_fixed(u_dx),
+            dv: step_to_fixed(v_dx),
+            scan: Scan::Rows(Slanted {
+                u0: source.x as f64 - x0 * u_dx - y0 * u_dy,
+                u_dx,
+                u_dy,
+                v0: source.y as f64 - x0 * v_dx - y0 * v_dy,
+                v_dx,
+                v_dy,
+                u_dx_inverse: inverse(u_dx),
+                v_dx_inverse: inverse(v_dx),
+                u_origin,
+                v_origin,
+                u_row: step_to_fixed(u_dy),
+                v_row: step_to_fixed(v_dy),
+                edges: Edges::new((x0, y0), (ax, ay), (bx, by)),
+            }),
+        })
     }
 
     /// The frame rows the quad may touch, as a half-open range.
@@ -170,28 +355,52 @@ impl Quad {
         (self.area.y0, self.area.y1)
     }
 
+    pub(crate) fn source(&self) -> Source {
+        self.source
+    }
+
+    /// Whether every span is `inside` and starts at the same column, so that
+    /// a quad stepping one texel a pixel can read texture rows where they are.
+    pub(crate) fn is_boxed_inside(&self) -> bool {
+        matches!(self.scan, Scan::Boxed { inside: true, .. })
+    }
+
     /// Call `draw` for the span of each scanline in the half-open range
     /// `rows`, top to bottom.
+    #[inline(always)]
     pub(crate) fn spans(&self, rows: (i32, i32), mut draw: impl FnMut(Span)) {
-        let rows = self.area.y0.max(rows.0)..self.area.y1.min(rows.1);
+        let (first, end) = (self.area.y0.max(rows.0), self.area.y1.min(rows.1));
+        if first >= end {
+            return;
+        }
         match self.scan {
-            Scan::Nothing => {}
-            Scan::Upright { x, count, u } => {
-                let top = (self.source.y as i32) << 16;
-                let bottom = ((self.source.y + self.source.height) as i32) << 16;
-                for y in rows {
-                    let v = to_fixed(self.v0 + (y as f64 + 0.5) * self.v_dy);
-                    if v >= top && v < bottom {
-                        draw(Span { x, y, count, u, v });
-                    }
+            Scan::Boxed {
+                u,
+                v,
+                u_row,
+                v_row,
+                inside,
+            } => {
+                let down = (first - self.area.y0) as Fixed;
+                let mut u = u.wrapping_add(u_row.wrapping_mul(down));
+                let mut v = v.wrapping_add(v_row.wrapping_mul(down));
+                let (x, count) = (self.area.x0, (self.area.x1 - self.area.x0) as usize);
+                for y in first..end {
+                    draw(Span {
+                        x,
+                        y,
+                        count,
+                        u,
+                        v,
+                        inside,
+                    });
+                    u = u.wrapping_add(u_row);
+                    v = v.wrapping_add(v_row);
                 }
             }
-            Scan::Rows => {
-                for y in rows {
-                    let centre_y = y as f64 + 0.5;
-                    let u_row = self.u0 + centre_y * self.u_dy;
-                    let v_row = self.v0 + centre_y * self.v_dy;
-                    if let Some(span) = self.row(y, u_row, v_row) {
+            Scan::Rows(ref slanted) => {
+                for y in first..end {
+                    if let Some(span) = self.row(slanted, y) {
                         draw(span);
                     }
                 }
@@ -199,9 +408,12 @@ impl Quad {
         }
     }
 
-    /// The span of row `y`, where a pixel centred at `x + ½` samples texel
-    /// `(u_row + (x + ½)·u_dx, v_row + (x + ½)·v_dx)`.
-    fn row(&self, y: i32, u_row: f64, v_row: f64) -> Option<Span> {
+    /// The span of row `y` of a slanted quad.
+    #[inline(never)]
+    fn row(&self, slanted: &Slanted, y: i32) -> Option<Span> {
+        let centre_y = y as f64 + 0.5;
+        let u_line = slanted.u0 + centre_y * slanted.u_dy;
+        let v_line = slanted.v0 + centre_y * slanted.v_dy;
         let (u_low, u_high) = (
             self.source.x as f64,
             (self.source.x + self.source.width) as f64,
@@ -211,65 +423,49 @@ impl Quad {
             (self.source.y + self.source.height) as f64,
         );
         let (mut first, mut end) = (self.area.x0, self.area.x1);
-        inside(
-            u_row,
-            self.u_dx,
-            self.u_dx_inverse,
-            u_low,
-            u_high,
+        within(
+            u_line,
+            (slanted.u_dx, slanted.u_dx_inverse, slanted.u_dy > 0.0),
+            (u_low, u_high),
             &mut first,
             &mut end,
         );
-        inside(
-            v_row,
-            self.v_dx,
-            self.v_dx_inverse,
-            v_low,
-            v_high,
+        within(
+            v_line,
+            (slanted.v_dx, slanted.v_dx_inverse, slanted.v_dy > 0.0),
+            (v_low, v_high),
             &mut first,
             &mut end,
         );
+        if let Some(edges) = &slanted.edges {
+            edges.settle(y, (self.area.x0, self.area.x1), &mut first, &mut end);
+        }
         if first >= end {
             return None;
         }
-        let centre_x = first as f64 + 0.5;
-        let mut span = Span {
+        let count = (end - first) as usize;
+        let (x, y_wide, steps) = (first as Fixed, y as Fixed, count as Fixed - 1);
+        let u = slanted
+            .u_origin
+            .wrapping_add(self.du.wrapping_mul(x))
+            .wrapping_add(slanted.u_row.wrapping_mul(y_wide));
+        let v = slanted
+            .v_origin
+            .wrapping_add(self.dv.wrapping_mul(x))
+            .wrapping_add(slanted.v_row.wrapping_mul(y_wide));
+        let inside = self.source.holds(u, v)
+            && self.source.holds(
+                u.saturating_add(self.du.saturating_mul(steps)),
+                v.saturating_add(self.dv.saturating_mul(steps)),
+            );
+        Some(Span {
             x: first,
             y,
-            count: (end - first) as usize,
-            u: to_fixed(u_row + centre_x * self.u_dx),
-            v: to_fixed(v_row + centre_x * self.v_dx),
-        };
-        // Rounding can put an end texel just outside the source; the path
-        // between the ends is straight, so trimming the ends is enough.
-        while span.count > 0 && !self.holds(span.u, span.v) {
-            span.x += 1;
-            span.u += self.du;
-            span.v += self.dv;
-            span.count -= 1;
-        }
-        while span.count > 0 {
-            let steps = span.count as i64 - 1;
-            let u = span.u as i64 + steps * self.du as i64;
-            let v = span.v as i64 + steps * self.dv as i64;
-            if self.holds_wide(u, v) {
-                break;
-            }
-            span.count -= 1;
-        }
-        (span.count > 0).then_some(span)
-    }
-
-    fn holds(&self, u: i32, v: i32) -> bool {
-        self.holds_wide(u as i64, v as i64)
-    }
-
-    fn holds_wide(&self, u: i64, v: i64) -> bool {
-        let (x, y) = (u >> 16, v >> 16);
-        x >= self.source.x as i64
-            && x < (self.source.x + self.source.width) as i64
-            && y >= self.source.y as i64
-            && y < (self.source.y + self.source.height) as i64
+            count,
+            u,
+            v,
+            inside,
+        })
     }
 }
 
@@ -278,46 +474,101 @@ fn first_centre_at_or_after(edge: f64) -> i32 {
     ceil(edge - 0.5)
 }
 
-/// `value` rounded down, limited to what an `i32` holds; zero for a NaN.
-/// The cast truncates and saturates in one instruction where `f64::floor` is
-/// a library call on ARMv7.
-fn floor(value: f64) -> i32 {
-    let truncated = value as i32;
-    truncated.saturating_sub((truncated as f64 > value) as i32)
-}
-
-/// `value` rounded up, as `floor` rounds down.
+/// `value` rounded up, limited to what an `i32` holds; zero for a NaN. The
+/// cast truncates and saturates in one instruction where `f64::ceil` is a
+/// library call on ARMv7.
 fn ceil(value: f64) -> i32 {
     let truncated = value as i32;
     truncated.saturating_add(((truncated as f64) < value) as i32)
 }
 
-fn to_fixed(texels: f64) -> i32 {
-    floor(texels * FIXED_ONE as f64)
+/// A texel coordinate in fixed point, rounded down; saturating.
+///
+/// Whole part and fraction are converted apart, each with a 32-bit cast that
+/// is one instruction: a cast between `f64` and `i64` is a library call on
+/// ARMv7, and setup makes six of these a quad.
+fn to_fixed(texels: f64) -> Fixed {
+    const LIMIT: f64 = (1u64 << 31) as f64;
+    if texels.is_nan() {
+        return 0;
+    }
+    if texels < -LIMIT {
+        return Fixed::MIN;
+    }
+    if texels >= LIMIT {
+        return Fixed::MAX;
+    }
+    let truncated = texels as i32;
+    let whole = truncated - (truncated as f64 > texels) as i32;
+    // In 0..1, so the cast keeps the 32 bits below the point.
+    let fraction = ((texels - whole as f64) * FIXED_ONE as f64) as u32;
+    ((whole as Fixed) << FIXED_SHIFT) | fraction as Fixed
 }
 
-/// Narrow `first..end` to the pixels where `row + (x + ½)·step` is in
-/// `low..high`. `inverse` is `1 / step`.
-fn inside(row: f64, step: f64, inverse: f64, low: f64, high: f64, first: &mut i32, end: &mut i32) {
+/// A texel step in fixed point, rounded to nearest so that its error does not
+/// lean one way along a span; saturating.
+fn step_to_fixed(texels: f64) -> Fixed {
+    to_fixed(texels + 0.5 / FIXED_ONE as f64)
+}
+
+/// A corner coordinate moved to the nearest 1/256 of a pixel.
+fn snap(pixels: f64) -> f64 {
+    // Past what the cast holds the coordinate is left alone: such a quad is
+    // clipped to nothing or to an edge that the last bits do not move.
+    if pixels.abs() < 4_000_000.0 {
+        let scaled = pixels * SUBPIXELS + 0.5;
+        let truncated = scaled as i32;
+        (truncated - (truncated as f64 > scaled) as i32) as f64 / SUBPIXELS
+    } else {
+        pixels
+    }
+}
+
+const SUBPIXELS: f64 = 256.0;
+
+/// The texel step of a boxed quad that shows `texels` texels along `pixels`
+/// frame pixels (negative when mirrored).
+///
+/// A side within one subpixel of the texel count steps exactly one texel.
+/// Corners arrive as `f32` sums, so a sprite drawn at its own size at a
+/// fractional position can snap to 32 pixels and 1/256 as easily as to 32; it
+/// must still take the paths that read texture rows where they are.
+fn boxed_step(texels: f64, pixels: f64) -> f64 {
+    if (pixels.abs() - texels).abs() <= 1.0 / SUBPIXELS {
+        1f64.copysign(pixels)
+    } else {
+        texels / pixels
+    }
+}
+
+/// Narrow `first..end` to the pixels of a row whose centre is between the two
+/// edges of the quad where the value `line + (x + ½)·step` is `low` and
+/// `high`. `step` is `(step, 1 / step, whether the value rises down the
+/// frame)`. A centre exactly on an edge belongs to the quad when the edge is
+/// its left one, or its top one where the edges are level.
+fn within(line: f64, step: (f64, f64, bool), range: (f64, f64), first: &mut i32, end: &mut i32) {
+    let (step, inverse, rises_down) = step;
+    let (low, high) = range;
     if step == 0.0 {
-        if !(row >= low && row < high) {
+        let held = if rises_down {
+            line >= low && line < high
+        } else {
+            line > low && line <= high
+        };
+        if !held {
             *end = *first;
         }
         return;
     }
-    let (enter, leave) = ((low - row) * inverse - 0.5, (high - row) * inverse - 0.5);
-    let (from, to) = if step > 0.0 {
-        // value >= low from `enter` on, value < high before `leave`
-        (ceil(enter), ceil(leave))
+    // Where the centre crosses each edge; the quad is between the two.
+    let (at_low, at_high) = ((low - line) * inverse - 0.5, (high - line) * inverse - 0.5);
+    let (left, right) = if step > 0.0 {
+        (at_low, at_high)
     } else {
-        // value < high after `leave`, value >= low up to `enter`
-        (
-            floor(leave).saturating_add(1),
-            floor(enter).saturating_add(1),
-        )
+        (at_high, at_low)
     };
-    *first = (*first).max(from);
-    *end = (*end).min(to);
+    *first = (*first).max(ceil(left));
+    *end = (*end).min(ceil(right));
 }
 
 #[cfg(test)]
@@ -350,21 +601,59 @@ mod tests {
         }
     }
 
+    /// The texel of the span's pixel `index`.
+    fn texel(quad: &Quad, span: &Span, index: usize) -> (i64, i64) {
+        (
+            (span.u + index as Fixed * quad.du) >> FIXED_SHIFT,
+            (span.v + index as Fixed * quad.dv) >> FIXED_SHIFT,
+        )
+    }
+
+    /// The texel columns a one-row span reads, left to right.
+    fn columns(quad: Option<Quad>) -> (i32, Vec<i64>) {
+        let quad = quad.unwrap();
+        let spans = collect(Some(quad));
+        assert!(spans[0].inside);
+        let texels = (0..spans[0].count)
+            .map(|index| texel(&quad, &spans[0], index).0)
+            .collect();
+        (spans[0].x, texels)
+    }
+
     #[test]
     fn an_unscaled_quad_covers_its_pixels_and_steps_one_texel() {
         let quad = Quad::new(
             [(10.0, 20.0), (14.0, 20.0), (10.0, 23.0)],
             source(4, 3),
             WHOLE,
-        );
-        assert_eq!(quad.unwrap().du, FIXED_ONE);
-        assert_eq!(quad.unwrap().dv, 0);
-        let spans = collect(quad);
+        )
+        .unwrap();
+        assert_eq!((quad.du, quad.dv), (FIXED_ONE, 0));
+        assert!(quad.is_boxed_inside());
+        let spans = collect(Some(quad));
         assert_eq!(spans.len(), 3);
         for (row, span) in spans.iter().enumerate() {
             assert_eq!((span.x, span.y, span.count), (10, 20 + row as i32, 4));
-            assert_eq!((span.u >> 16, span.v >> 16), (0, row as i32));
+            assert_eq!(texel(&quad, span, 0), (0, row as i64));
         }
+    }
+
+    /// A sprite at a fractional position whose corners, summed in `f32`, come
+    /// out a hair off its size still steps exactly one texel.
+    #[test]
+    fn a_size_a_hair_off_still_steps_one_texel() {
+        let (left, top) = (10.3f32, 20.7f32);
+        let corners = [
+            (left as f64, top as f64),
+            ((left + 32.0) as f64, top as f64),
+            (left as f64, (top + 32.0) as f64),
+        ];
+        assert_ne!(corners[1].0 - corners[0].0, 32.0);
+        let quad = Quad::new(corners, source(32, 32), WHOLE).unwrap();
+        assert_eq!((quad.du, quad.dv), (FIXED_ONE, 0));
+        let spans = collect(Some(quad));
+        assert_eq!(spans.len(), 32);
+        assert_eq!(texel(&quad, &spans[31], 31), (31, 31));
     }
 
     #[test]
@@ -375,18 +664,18 @@ mod tests {
             width: 2,
             height: 2,
         };
-        let spans = collect(Quad::new([(0.0, 0.0), (2.0, 0.0), (0.0, 2.0)], from, WHOLE));
-        assert_eq!((spans[0].u >> 16, spans[0].v >> 16), (8, 16));
-        assert_eq!((spans[1].u >> 16, spans[1].v >> 16), (8, 17));
+        let quad = Quad::new([(0.0, 0.0), (2.0, 0.0), (0.0, 2.0)], from, WHOLE).unwrap();
+        let spans = collect(Some(quad));
+        assert_eq!(texel(&quad, &spans[0], 0), (8, 16));
+        assert_eq!(texel(&quad, &spans[1], 0), (8, 17));
     }
 
     #[test]
     fn a_mirrored_quad_steps_backwards_from_the_last_texel() {
         // Top-left corner on the right: the quad's u axis points left.
-        let quad = Quad::new([(14.0, 0.0), (10.0, 0.0), (14.0, 2.0)], source(4, 2), WHOLE).unwrap();
-        assert_eq!(quad.du, -FIXED_ONE);
-        let spans = collect(Some(quad));
-        assert_eq!((spans[0].x, spans[0].count, spans[0].u >> 16), (10, 4, 3));
+        let quad = Quad::new([(14.0, 0.0), (10.0, 0.0), (14.0, 2.0)], source(4, 2), WHOLE);
+        assert_eq!(quad.unwrap().du, -FIXED_ONE);
+        assert_eq!(columns(quad), (10, vec![3, 2, 1, 0]));
     }
 
     #[test]
@@ -394,12 +683,46 @@ mod tests {
         let quad = Quad::new([(0.0, 0.0), (8.0, 0.0), (0.0, 4.0)], source(4, 2), WHOLE).unwrap();
         let spans = collect(Some(quad));
         assert_eq!(spans.len(), 4);
-        let texels: Vec<i32> = (0..8).map(|i| (spans[0].u + i * quad.du) >> 16).collect();
+        let texels: Vec<i64> = (0..8).map(|i| texel(&quad, &spans[0], i).0).collect();
         assert_eq!(texels, [0, 0, 1, 1, 2, 2, 3, 3]);
-        assert_eq!(
-            [spans[0].v >> 16, spans[1].v >> 16, spans[2].v >> 16],
-            [0, 0, 1]
-        );
+        let rows: Vec<i64> = spans.iter().map(|span| texel(&quad, span, 0).1).collect();
+        assert_eq!(rows, [0, 0, 1, 1]);
+    }
+
+    /// Two texels stretched over 3000 pixels change at the middle pixel, not
+    /// dozens of pixels later as a 16.16 step made them.
+    #[test]
+    fn a_long_stretch_changes_texel_where_it_should() {
+        let clip = Area { x1: 3000, ..WHOLE };
+        let quad = Quad::new([(0.0, 0.0), (3000.0, 0.0), (0.0, 1.0)], source(2, 1), clip).unwrap();
+        let spans = collect(Some(quad));
+        assert_eq!(spans[0].count, 3000);
+        assert_eq!(texel(&quad, &spans[0], 1499).0, 0);
+        assert_eq!(texel(&quad, &spans[0], 1500).0, 1);
+        assert_eq!(texel(&quad, &spans[0], 2999).0, 1);
+    }
+
+    /// A whole texture row squeezed into a sixteenth of a pixel: one pixel,
+    /// one texel, and no arithmetic that overflows on the way.
+    #[test]
+    fn an_extreme_squeeze_draws_one_texel() {
+        let corners = [(10.46875, 0.0), (10.53125, 0.0), (10.46875, 1.0)];
+        let quad = Quad::new(corners, source(4096, 1), WHOLE).unwrap();
+        let spans = collect(Some(quad));
+        assert_eq!((spans[0].x, spans[0].count), (10, 1));
+        assert_eq!(texel(&quad, &spans[0], 0), (2048, 0));
+        // Narrower than the subpixel grid: nothing.
+        let corners = [(10.5 - 1e-7, 0.0), (10.5 + 1e-7, 0.0), (10.5 - 1e-7, 1.0)];
+        assert!(Quad::new(corners, source(4096, 1), WHOLE).is_none());
+        // A sliver along a diagonal, one grid step thick: its texel step is
+        // far more than fixed point holds, and saturates.
+        let grid = 1.0 / 256.0;
+        let corners = [(0.0, 0.0), (4000.0, 4000.0 + grid), (4000.0 - grid, 4000.0)];
+        let quad = Quad::new(corners, source(4096, 4096), WHOLE).unwrap();
+        assert_eq!(quad.du, Fixed::MAX);
+        for span in collect(Some(quad)) {
+            assert!(span.count == 1 || !span.inside);
+        }
     }
 
     #[test]
@@ -410,49 +733,80 @@ mod tests {
             x1: 13,
             y1: 100,
         };
-        let spans = collect(Quad::new(
+        let quad = Quad::new(
             [(10.0, 20.0), (14.0, 20.0), (10.0, 23.0)],
             source(4, 3),
             clip,
-        ));
+        )
+        .unwrap();
+        let spans = collect(Some(quad));
         assert_eq!(spans.len(), 2);
         assert_eq!((spans[0].x, spans[0].y, spans[0].count), (12, 21, 1));
-        assert_eq!((spans[0].u >> 16, spans[0].v >> 16), (2, 1));
+        assert_eq!(texel(&quad, &spans[0], 0), (2, 1));
     }
 
     #[test]
     fn a_band_of_rows_gets_the_spans_the_whole_quad_would() {
-        let quad = Quad::new(
-            [(10.0, 20.0), (14.0, 20.0), (10.0, 26.0)],
-            source(4, 6),
-            WHOLE,
-        )
-        .unwrap();
-        assert_eq!(quad.rows(), (20, 26));
-        let whole = collect(Some(quad));
-        let mut banded = Vec::new();
-        for band in [(0, 16), (16, 22), (22, 24), (24, 40)] {
-            quad.spans(band, |span| banded.push(span));
+        let boxed = [(10.0, 20.0), (14.0, 20.0), (10.0, 26.0)];
+        let turned = [(10.0, 20.0), (13.0, 24.0), (4.0, 24.5)];
+        for corners in [boxed, turned] {
+            let quad = Quad::new(corners, source(4, 6), WHOLE).unwrap();
+            let whole = collect(Some(quad));
+            let mut banded = Vec::new();
+            for band in [(0, 16), (16, 22), (22, 24), (24, 40)] {
+                quad.spans(band, |span| banded.push(span));
+            }
+            assert_eq!(banded, whole);
         }
-        assert_eq!(banded, whole);
     }
 
+    /// Quads meeting at x = 10.5, the centre of pixel 10: it goes to the quad
+    /// on its right, and to that one only, whichever way each quad's texture
+    /// runs. A mirrored quad shows its texels in reverse, all of them.
     #[test]
-    fn quads_that_share_an_edge_cover_each_pixel_once() {
-        // Two quads meeting at x = 10.5, the centre of pixel 10: it goes to
-        // the quad that starts there, and to that one only.
-        let left = collect(Quad::new(
-            [(6.5, 0.0), (10.5, 0.0), (6.5, 1.0)],
-            source(4, 1),
-            WHOLE,
-        ));
-        let right = collect(Quad::new(
-            [(10.5, 0.0), (14.5, 0.0), (10.5, 1.0)],
-            source(4, 1),
-            WHOLE,
-        ));
-        assert_eq!((left[0].x, left[0].count), (6, 4));
-        assert_eq!((right[0].x, right[0].count), (10, 4));
+    fn quads_that_share_an_edge_cover_each_pixel_once_mirrored_or_not() {
+        let upright = |left: f64| [(left, 0.0), (left + 4.0, 0.0), (left, 1.0)];
+        let mirrored = |left: f64| [(left + 4.0, 0.0), (left, 0.0), (left + 4.0, 1.0)];
+        for left_quad in [upright(6.5), mirrored(6.5)] {
+            for right_quad in [upright(10.5), mirrored(10.5)] {
+                let (left, _) = columns(Quad::new(left_quad, source(4, 1), WHOLE));
+                let (right, _) = columns(Quad::new(right_quad, source(4, 1), WHOLE));
+                assert_eq!((left, right), (6, 10));
+            }
+        }
+        let forwards = columns(Quad::new(upright(6.5), source(4, 1), WHOLE)).1;
+        let backwards = columns(Quad::new(mirrored(6.5), source(4, 1), WHOLE)).1;
+        assert_eq!(forwards, [0, 1, 2, 3]);
+        assert_eq!(backwards, [3, 2, 1, 0]);
+    }
+
+    /// The same, down the frame and for quarter turns: a 4 by 2 quad standing
+    /// on end at (6.5, 2.5) covers columns 6 and 7, rows 2 to 5, whichever
+    /// way it is turned or flipped, and shows every texel once.
+    #[test]
+    fn quarter_turns_cover_the_same_pixels_and_show_every_texel() {
+        let (left, top, right, bottom) = (6.5, 2.5, 8.5, 6.5);
+        let turns = [
+            // u down, v left; u up, v right; and both mirrored.
+            [(right, top), (right, bottom), (left, top)],
+            [(left, bottom), (left, top), (right, bottom)],
+            [(left, top), (left, bottom), (right, top)],
+            [(right, bottom), (right, top), (left, bottom)],
+        ];
+        for corners in turns {
+            let quad = Quad::new(corners, source(4, 2), WHOLE).unwrap();
+            assert!(quad.is_boxed_inside(), "{corners:?}");
+            let spans = collect(Some(quad));
+            let mut seen = Vec::new();
+            for span in &spans {
+                assert_eq!((span.x, span.count), (6, 2), "{corners:?}");
+                seen.extend((0..2).map(|index| texel(&quad, span, index)));
+            }
+            assert_eq!(spans.iter().map(|s| s.y).collect::<Vec<_>>(), [2, 3, 4, 5]);
+            seen.sort();
+            let all: Vec<(i64, i64)> = (0..4).flat_map(|u| (0..2).map(move |v| (u, v))).collect();
+            assert_eq!(seen, all, "{corners:?}");
+        }
     }
 
     #[test]
@@ -462,16 +816,15 @@ mod tests {
         assert_eq!((quad.du, quad.dv), (0, -FIXED_ONE));
         let spans = collect(Some(quad));
         assert_eq!(spans.len(), 2);
-        assert_eq!(
-            (spans[0].count, spans[0].u >> 16, spans[0].v >> 16),
-            (4, 0, 3)
-        );
-        assert_eq!(spans[1].u >> 16, 1);
+        assert_eq!(spans[0].count, 4);
+        assert_eq!(texel(&quad, &spans[0], 0), (0, 3));
+        assert_eq!(texel(&quad, &spans[1], 0).0, 1);
     }
 
     #[test]
-    fn a_rotated_quad_never_samples_outside_its_source() {
+    fn a_rotated_quad_never_claims_a_span_is_inside_when_it_is_not() {
         let (width, height) = (16u32, 8u32);
+        let mut clamped = 0;
         for step in 0..64 {
             let angle = step as f64 * 0.1;
             let (sin, cos) = angle.sin_cos();
@@ -487,18 +840,22 @@ mod tests {
             let mut pixels = 0usize;
             quad.spans(ALL_ROWS, |span| {
                 pixels += span.count;
-                for i in [0, span.count as i64 - 1] {
-                    let u = (span.u as i64 + i * quad.du as i64) >> 16;
-                    let v = (span.v as i64 + i * quad.dv as i64) >> 16;
-                    assert!((0..width as i64).contains(&u) && (0..height as i64).contains(&v));
+                clamped += !span.inside as u32;
+                for index in 0..span.count {
+                    let (u, v) = texel(&quad, &span, index);
+                    let held = (0..width as i64).contains(&u) && (0..height as i64).contains(&v);
+                    assert!(held || !span.inside);
+                    // Rounding may put an end texel one outside, no further.
+                    assert!((-1..=width as i64).contains(&u) && (-1..=height as i64).contains(&v));
                 }
             });
             // Its area is 24 x 6 pixels whatever the angle.
             assert!(
-                (120..=168).contains(&pixels),
+                (132..=156).contains(&pixels),
                 "angle {angle}: {pixels} pixels"
             );
         }
+        assert_eq!(clamped, 0, "none of these has a centre on an edge");
     }
 
     #[test]
@@ -516,34 +873,140 @@ mod tests {
             7.999999,
             1e6 + 0.5,
         ] {
-            assert_eq!(floor(value), value.floor() as i32, "floor({value})");
             assert_eq!(ceil(value), value.ceil() as i32, "ceil({value})");
+            let fixed = (value * FIXED_ONE as f64).floor() as Fixed;
+            assert_eq!(to_fixed(value), fixed, "to_fixed({value})");
+            let small = value / 1024.0 / 1024.0 / 4096.0;
+            let fixed = (small * FIXED_ONE as f64).floor() as Fixed;
+            assert_eq!(to_fixed(small), fixed, "to_fixed({small})");
         }
-        assert_eq!((floor(1e300), ceil(1e300)), (i32::MAX, i32::MAX));
-        assert_eq!((floor(-1e300), ceil(-1e300)), (i32::MIN, i32::MIN));
-        assert_eq!((floor(f64::NAN), ceil(f64::NAN)), (0, 0));
+        assert_eq!((ceil(1e300), ceil(-1e300)), (i32::MAX, i32::MIN));
+        assert_eq!(ceil(f64::NAN), 0);
+        assert_eq!(
+            (to_fixed(1e300), to_fixed(-1e300)),
+            (Fixed::MAX, Fixed::MIN)
+        );
+        assert_eq!(
+            (to_fixed(2147483648.0), to_fixed(-2147483649.0)),
+            (Fixed::MAX, Fixed::MIN)
+        );
+        assert_eq!(to_fixed(-2147483648.0), Fixed::MIN);
+        assert_eq!(to_fixed(2147483647.5), Fixed::MAX - (FIXED_ONE / 2 - 1));
+        assert_eq!(to_fixed(f64::NAN), 0);
     }
 
-    /// An upright quad takes the shortcut; the same quad solved row by row
-    /// must give the same spans, at every position and scale.
+    /// A boxed quad takes the shortcut; the same quad solved row by row must
+    /// cover the same pixels and read the same texels, at every position,
+    /// scale and direction. Several of these put pixel centres exactly on an
+    /// edge, where the row-by-row arithmetic may land a texel just outside
+    /// the source and rely on the reader's clamp, so texels are compared as
+    /// the reader sees them.
     #[test]
-    fn the_upright_shortcut_matches_solving_each_row() {
+    fn the_boxed_shortcut_matches_solving_each_row() {
         for (x, y) in [(10.0, 20.0), (10.5, 20.5), (1.25, 91.75), (10.49, 20.51)] {
-            for (width, height) in [(4.0, 3.0), (-4.0, 3.0), (10.0, -7.5), (2.2, 9.9)] {
-                let corners = [(x, y), (x + width, y), (x, y + height)];
-                let quad = Quad::new(corners, source(4, 3), WHOLE).unwrap();
-                assert!(!matches!(quad.scan, Scan::Rows));
-                let by_row = Quad {
-                    scan: Scan::Rows,
-                    ..quad
-                };
-                assert_eq!(
-                    collect(Some(quad)),
-                    collect(Some(by_row)),
-                    "at ({x}, {y}), {width} by {height}"
-                );
+            // Steps a binary fraction can hold, or with no centre exactly
+            // between two texels: there the two would have to agree on which
+            // way a step that is not exact had drifted.
+            for (width, height) in [(4.0, 3.0), (-4.0, 3.0), (16.0, -6.0), (2.2, 9.9)] {
+                let upright = ([(x, y), (x + width, y), (x, y + height)], source(4, 3));
+                let turned = ([(x, y), (x, y + height), (x + width, y)], source(3, 4));
+                for (corners, from) in [upright, turned] {
+                    // On the subpixel grid, so both see the same corners.
+                    let corners = corners.map(|(x, y)| (snap(x), snap(y)));
+                    let quad = Quad::build(corners, from, WHOLE, true).unwrap();
+                    let by_row = Quad::build(corners, from, WHOLE, false).unwrap();
+                    assert!(matches!(quad.scan, Scan::Boxed { .. }));
+                    assert!(matches!(by_row.scan, Scan::Rows(_)));
+                    let describe = |quad: &Quad| -> Vec<_> {
+                        collect(Some(*quad))
+                            .iter()
+                            .map(|span| {
+                                let ends = [0, span.count - 1].map(|index| {
+                                    let (u, v) = texel(quad, span, index);
+                                    (
+                                        u.clamp(0, from.width as i64 - 1),
+                                        v.clamp(0, from.height as i64 - 1),
+                                    )
+                                });
+                                (span.x, span.y, span.count, ends)
+                            })
+                            .collect()
+                    };
+                    assert_eq!(describe(&quad), describe(&by_row), "{corners:?}");
+                }
             }
         }
+    }
+
+    /// Two diamonds (squares on a corner) sharing an edge that runs through
+    /// pixel centres: every pixel of their union is covered once, by the
+    /// exact edge functions, whichever way each one's texture runs.
+    #[test]
+    fn slanted_quads_that_share_an_edge_cover_each_pixel_once() {
+        // Corners of the two diamonds; (14.5, 10.5) to (10.5, 14.5) is shared
+        // and passes through the centres of pixels (13, 11), (12, 12), (11, 13).
+        let (top, left, right, bottom) = ((10.5, 6.5), (6.5, 10.5), (14.5, 10.5), (10.5, 14.5));
+        let far = (18.5, 14.5);
+        let first = [
+            [top, right, left],
+            [right, top, bottom],
+            [left, bottom, top],
+            [bottom, left, right],
+        ];
+        let second = [
+            [right, far, bottom],
+            [bottom, right, (14.5, 18.5)],
+            [far, right, (14.5, 18.5)],
+        ];
+        let cover = |corners: [(f64, f64); 3], counts: &mut [[u8; 32]; 32]| {
+            let quad = Quad::new(corners, source(8, 8), WHOLE).unwrap();
+            assert!(matches!(quad.scan, Scan::Rows(_)));
+            quad.spans(ALL_ROWS, |span| {
+                for x in span.x..span.x + span.count as i32 {
+                    counts[span.y as usize][x as usize] += 1;
+                }
+            });
+        };
+        let mut expected = None;
+        for one in first {
+            for two in second {
+                let mut counts = [[0u8; 32]; 32];
+                cover(one, &mut counts);
+                cover(two, &mut counts);
+                assert!(
+                    counts.iter().flatten().all(|&count| count <= 1),
+                    "{one:?} {two:?}"
+                );
+                // The pixels on the shared edge are covered, by one of them.
+                assert_eq!((counts[11][13], counts[12][12], counts[13][11]), (1, 1, 1));
+                let total: u32 = counts.iter().flatten().map(|&count| count as u32).sum();
+                assert_eq!(*expected.get_or_insert(total), total);
+            }
+        }
+        // Each diamond has an area of 32 pixels.
+        assert_eq!(expected, Some(64));
+    }
+
+    /// A corner the engine's rotation left a hair off the grid is the grid
+    /// point: the pixel centred on the edge goes to the quad on its right.
+    #[test]
+    fn corners_a_hair_off_the_grid_are_snapped_to_it() {
+        let hair = 2.4e-7;
+        let corners = [(2.5 + hair, 0.0), (4.5 + hair, 0.0), (2.5 + hair, 1.0)];
+        assert_eq!(
+            columns(Quad::new(corners, source(2, 1), WHOLE)),
+            (2, vec![0, 1])
+        );
+        let corners = [(2.5 - hair, 0.0), (4.5 - hair, 0.0), (2.5 - hair, 1.0)];
+        assert_eq!(
+            columns(Quad::new(corners, source(2, 1), WHOLE)),
+            (2, vec![0, 1])
+        );
+        assert_eq!(snap(-0.5), -0.5);
+        assert_eq!(snap(-3.0 - hair), -3.0);
+        assert_eq!(snap(1.0 / 512.0), 1.0 / 256.0);
+        assert_eq!(snap(1e12), 1e12);
+        assert!(snap(f64::NAN).is_nan());
     }
 
     #[test]
@@ -556,5 +1019,7 @@ mod tests {
             WHOLE
         )
         .is_none());
+        let nan = f64::NAN;
+        assert!(Quad::new([(nan, 0.0), (4.0, 0.0), (0.0, 4.0)], source(4, 4), WHOLE).is_none());
     }
 }
