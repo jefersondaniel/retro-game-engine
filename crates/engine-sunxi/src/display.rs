@@ -12,16 +12,29 @@
 //! `engine_soft`, which only writes finished rows to the frame, and it needs no
 //! cache flush before the hardware reads the buffer. Never read these pixels.
 //!
-//! Two buffers alternate. `present` points the layer at the one just drawn; the
-//! display engine switches at the next vsync, and `present` returns once that
-//! vsync has happened, when the other buffer is free to draw into. When the
-//! display is dropped it shows a black frame: the layer outlives the process.
+//! Three buffers take turns. `present` points the layer at the one just drawn;
+//! the display engine switches at a vsync, and `present` returns once a vsync
+//! has happened. Two would do if that vsync were always the one that switched,
+//! but the driver gives no way to know: a vsync that arrives while the update
+//! is being written skips it and is still reported, and no vsync comes at all
+//! while the television is off. With three, the buffer drawn next was last on
+//! screen two presents ago, so being one vsync wrong never draws into the
+//! picture being shown. The third costs one frame of memory (900 KiB at
+//! 640x360).
+//!
+//! The driver connection, the vsync subscription and the screen stay for the
+//! life of the `Display`; `resize` only replaces the buffers. Vsync events are
+//! one switch for the whole screen in the driver, so a second `Display` opened
+//! and dropped beside this one would turn them off for both. When the display
+//! is dropped it shows a black frame: the layer outlives the process.
 //!
 //! Vsync arrives as a kernel uevent (`VSYNC0=<nanoseconds>`, on the monotonic
-//! clock) on a netlink socket, once enabled. The ioctls and structures are
-//! from the Tina 5.4 kernel's `include/video/sunxi_display2.h` and
-//! `include/uapi/linux/ion.h`; the sizes asserted below were printed by a C
-//! program built against those headers and run on the device.
+//! clock) on a netlink socket, once enabled. The same socket carries every
+//! other kernel event, which is how a gamepad being plugged in is noticed
+//! (`take_input_change`). The ioctls and structures are from the Tina 5.4
+//! kernel's `include/video/sunxi_display2.h` and `include/uapi/linux/ion.h`;
+//! the sizes asserted below were printed by a C program built against those
+//! headers and run on the device.
 
 use std::fs::{File, OpenOptions};
 use std::io;
@@ -29,9 +42,10 @@ use std::os::fd::{AsRawFd, FromRawFd, OwnedFd, RawFd};
 use std::time::Duration;
 
 use anyhow::{bail, ensure, Context, Result};
-use engine_core::{uvec2, UVec2};
+use engine_core::{uvec2, PhysicalScissorRect, UVec2};
 use libc::{c_ulong, c_void};
 
+const DISP_SET_BKCOLOR: c_ulong = 0x03;
 const DISP_GET_SCN_WIDTH: c_ulong = 0x07;
 const DISP_GET_SCN_HEIGHT: c_ulong = 0x08;
 const DISP_VSYNC_EVENT_EN: c_ulong = 0x0B;
@@ -161,11 +175,20 @@ struct LayerConfig {
     layer_id: u32,
 }
 
-const _: () = assert!(size_of::<IonAllocation>() == 24);
-const _: () = assert!(size_of::<IonHeap>() == 52);
-const _: () = assert!(size_of::<FrameInfo>() == 144);
-const _: () = assert!(size_of::<LayerInfo>() == 232);
-const _: () = assert!(size_of::<LayerConfig>() == 248);
+// The layouts the device's kernel reads. Checked where a 64-bit integer is
+// aligned to eight bytes, as on ARM; 32-bit x86 packs them tighter, and this
+// driver does not exist there.
+#[cfg(not(target_arch = "x86"))]
+const _: () = {
+    assert!(size_of::<IonAllocation>() == 24);
+    assert!(size_of::<IonHeap>() == 52);
+    assert!(size_of::<FrameInfo>() == 144);
+    assert!(size_of::<LayerInfo>() == 232);
+    assert!(size_of::<LayerConfig>() == 248);
+    assert!(std::mem::offset_of!(FrameInfo, crop) == 56);
+    assert!(std::mem::offset_of!(LayerInfo, frame) == 32);
+    assert!(std::mem::offset_of!(LayerConfig, enable) == 232);
+};
 
 /// One frame buffer: ION memory mapped for writing, and the descriptor the
 /// display engine reads it through.
@@ -226,28 +249,44 @@ impl Drop for Buffer {
     }
 }
 
-/// Where the next display's buffer names start (`Display::back_key`).
+/// Where the next set of buffer names starts (`Display::back_key`).
 static NEXT_KEY: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// Buffers that take turns; see the module comment for why three.
+const BUFFERS: usize = 3;
+/// How long to wait for a vsync before carrying on without one.
+const VSYNC_TIMEOUT: Duration = Duration::from_millis(100);
 
 /// The game's frame on the television.
 pub(crate) struct Display {
     disp: File,
+    ion: File,
+    heap_mask: u32,
     vsync: OwnedFd,
-    buffers: [Buffer; 2],
-    /// The buffer to draw next; the other is on screen.
+    screen: UVec2,
+    buffers: [Buffer; BUFFERS],
+    /// The buffer to draw next. The one before it is on screen or about to
+    /// be; the one after it was on screen two presents ago.
     back: usize,
-    /// A number no other buffer of this process has had; the two buffers are
-    /// `first_key` and `first_key + 1`.
+    /// A number no other buffer of this process has had; the buffers are
+    /// `first_key`, `first_key + 1`, and so on.
     first_key: u64,
     size: UVec2,
-    /// Where the frame goes on the screen: as large as fits, centred.
-    window: Rect,
+    /// The buffers a `resize` replaced, kept until the next frame is on
+    /// screen: the display engine may still be reading one of them.
+    retired: Option<[Buffer; BUFFERS]>,
+    /// The bars' colour the driver was last given.
+    bars: Option<[u8; 3]>,
+    /// The layer's place on the screen at the last present, for the black
+    /// frame shown on the way out.
+    window: PhysicalScissorRect,
+    /// A kernel event about an input device arrived.
+    input_changed: bool,
 }
 
 impl Display {
     /// Take over the screen for frames of `size` pixels.
     pub(crate) fn open(size: UVec2) -> Result<Self> {
-        ensure!(size.x > 0 && size.y > 0, "a frame needs a size");
         let disp = OpenOptions::new()
             .read(true)
             .write(true)
@@ -265,25 +304,51 @@ impl Display {
         );
 
         let heap_mask = system_heap(&ion)?;
-        let len = size.x as usize * size.y as usize * 4;
-        let buffers = [
-            Buffer::new(&ion, heap_mask, len)?,
-            Buffer::new(&ion, heap_mask, len)?,
-        ];
+        let buffers = allocate(&ion, heap_mask, size)?;
         let vsync = open_vsync(&disp)?;
         Ok(Self {
             disp,
+            ion,
+            heap_mask,
             vsync,
+            screen,
             buffers,
             back: 0,
-            first_key: NEXT_KEY.fetch_add(2, std::sync::atomic::Ordering::Relaxed),
+            first_key: next_keys(),
             size,
-            window: fit(size, screen),
+            retired: None,
+            bars: None,
+            window: PhysicalScissorRect {
+                x: 0,
+                y: 0,
+                width: screen.x,
+                height: screen.y,
+            },
+            input_changed: false,
         })
     }
 
+    /// Draw frames of `size` pixels from now on. The picture on screen stays
+    /// until the next `present`.
+    pub(crate) fn resize(&mut self, size: UVec2) -> Result<()> {
+        // The new ones first: if they cannot be had, the old ones still work.
+        let buffers = allocate(&self.ion, self.heap_mask, size)?;
+        self.retired = Some(std::mem::replace(&mut self.buffers, buffers));
+        self.size = size;
+        self.back = 0;
+        // New memory, so new names: nothing is known about what it holds.
+        self.first_key = next_keys();
+        Ok(())
+    }
+
+    /// The size of frames, in pixels.
     pub(crate) fn size(&self) -> UVec2 {
         self.size
+    }
+
+    /// The size of the television's picture, in pixels.
+    pub(crate) fn screen(&self) -> UVec2 {
+        self.screen
     }
 
     /// A name for the back buffer that no other buffer has had, for
@@ -293,27 +358,69 @@ impl Display {
         self.first_key + self.back as u64
     }
 
+    /// Give the buffers new names: something other than the renderer wrote
+    /// into them, so what it remembers of their contents no longer holds.
+    pub(crate) fn forget_contents(&mut self) {
+        self.first_key = next_keys();
+    }
+
     /// The pixels to draw the next frame into: rows of `size.x` pixels, four
     /// bytes each. Write-only memory in practice: reads are very slow, and
-    /// what it holds is the frame before last.
+    /// what it holds is the frame three presents back.
     pub(crate) fn back_buffer(&mut self) -> &mut [u8] {
         self.buffers[self.back].pixels()
     }
 
-    /// Show the back buffer and wait for the vsync that puts it on screen.
-    /// Returns that vsync's time on the monotonic clock, or `None` when no
-    /// vsync arrived in a tenth of a second (the television is off, say),
-    /// so the caller can keep its own time.
-    pub(crate) fn present(&mut self) -> Result<Option<Duration>> {
-        self.show_back_buffer()?;
-        let asked = monotonic_now();
-        self.back = 1 - self.back;
-        Ok(self.wait_for_vsync_after(asked))
+    /// Show the back buffer in `window`, a rectangle of the screen (it may
+    /// reach past the screen's edges), with `bars` as the colour around it,
+    /// and wait for a vsync. Returns that vsync's time on the monotonic
+    /// clock, or `None` when none arrived in a tenth of a second (the
+    /// television is off, say), so the caller can keep its own time.
+    pub(crate) fn present(
+        &mut self,
+        window: PhysicalScissorRect,
+        bars: [u8; 3],
+    ) -> Result<Option<Duration>> {
+        if self.bars != Some(bars) {
+            self.set_bars(bars);
+        }
+        self.window = window;
+        let asked = self.show_back_buffer()?;
+        self.back = (self.back + 1) % BUFFERS;
+        let shown = self.wait_for_vsync_after(asked);
+        self.retired = None;
+        Ok(shown)
+    }
+
+    /// Leave the picture as it is and wait for the next vsync, for a frame
+    /// that repeats the last one. Returns as `present` does.
+    pub(crate) fn hold(&mut self) -> Option<Duration> {
+        self.wait_for_vsync_after(monotonic_now())
+    }
+
+    /// Whether an input device was plugged in or removed since the last call.
+    pub(crate) fn take_input_change(&mut self) -> bool {
+        std::mem::take(&mut self.input_changed)
+    }
+
+    /// The colour of the screen around the layer. A driver that refuses is
+    /// left with its black.
+    fn set_bars(&mut self, [red, green, blue]: [u8; 3]) {
+        // `struct disp_color`: alpha, red, green, blue.
+        let colour = [0xffu8, red, green, blue];
+        let pointer = colour.as_ptr() as c_ulong;
+        let _ = disp_call(&self.disp, DISP_SET_BKCOLOR, [SCREEN, pointer, 0]);
+        self.bars = Some([red, green, blue]);
     }
 
     /// Point the layer at the back buffer; the display engine switches to it
-    /// at the next vsync.
-    fn show_back_buffer(&mut self) -> Result<()> {
+    /// at a vsync after the time returned.
+    fn show_back_buffer(&mut self) -> Result<Duration> {
+        let Some((window, crop)) = visible(self.window, self.screen, self.size) else {
+            // Nothing of the frame is on the screen: there is no layer to
+            // update, only a vsync to wait for.
+            return Ok(monotonic_now());
+        };
         let mut config = LayerConfig {
             enable: 1,
             channel: CHANNEL,
@@ -327,7 +434,7 @@ impl Display {
         // of anything behind the layer.
         info.alpha_mode = 1;
         info.alpha_value = 0xff;
-        info.screen_win = self.window;
+        info.screen_win = window;
         info.frame.fd = self.buffers[self.back].fd.as_raw_fd();
         info.frame.format = DISP_FORMAT_ABGR_8888;
         info.frame.size[0] = PlaneSize {
@@ -335,32 +442,48 @@ impl Display {
             height: self.size.y,
         };
         info.frame.align[0] = 4;
-        info.frame.crop.width = (self.size.x as u64) << 32;
-        info.frame.crop.height = (self.size.y as u64) << 32;
+        info.frame.crop = crop;
         info.frame.color_space = DISP_BT709;
 
         // Shadow protect makes the update land whole at one vsync.
         disp_call(&self.disp, DISP_SHADOW_PROTECT, [SCREEN, 1, 0])?;
         let pointer = &config as *const LayerConfig as c_ulong;
         let shown = disp_call(&self.disp, DISP_LAYER_SET_CONFIG2, [SCREEN, pointer, 1]);
+        // Read before the update is released: a vsync right after the
+        // release must count, or a frame would wait for the one after it.
+        let asked = monotonic_now();
         disp_call(&self.disp, DISP_SHADOW_PROTECT, [SCREEN, 0, 0])?;
         shown.context("the display rejected the frame")?;
-        Ok(())
+        Ok(asked)
     }
 
     /// The time of the first vsync after `after`, both on the monotonic
-    /// clock. Events queued from before are skipped.
+    /// clock. Events queued from before are skipped. `None` when none came
+    /// within `VSYNC_TIMEOUT`, whatever else arrived meanwhile, or when the
+    /// socket has failed.
     fn wait_for_vsync_after(&mut self, after: Duration) -> Option<Duration> {
+        let deadline = monotonic_now() + VSYNC_TIMEOUT;
         let mut message = [0u8; 2048];
         loop {
+            let left = deadline.checked_sub(monotonic_now())?;
             let mut poll = libc::pollfd {
                 fd: self.vsync.as_raw_fd(),
                 events: libc::POLLIN,
                 revents: 0,
             };
+            // Rounded up, so the last wait is not a spin of zero timeouts.
+            let wait = left.as_millis() as libc::c_int + 1;
             // SAFETY: one valid pollfd.
-            if unsafe { libc::poll(&mut poll, 1, 100) } <= 0 {
-                return None;
+            match unsafe { libc::poll(&mut poll, 1, wait) } {
+                0 => return None,
+                // A signal: the loop ends at the deadline at the latest.
+                result if result < 0 => {
+                    if io::Error::last_os_error().kind() != io::ErrorKind::Interrupted {
+                        return None;
+                    }
+                    continue;
+                }
+                _ => {}
             }
             // SAFETY: `message` is writable for its length.
             let received = unsafe {
@@ -368,18 +491,24 @@ impl Display {
                     self.vsync.as_raw_fd(),
                     message.as_mut_ptr().cast(),
                     message.len(),
-                    0,
+                    libc::MSG_DONTWAIT,
                 )
             };
-            if received <= 0 {
-                // A full socket buffer drops events (ENOBUFS); the next one
-                // will do.
+            if received < 0 {
+                match io::Error::last_os_error().raw_os_error() {
+                    // A full socket buffer dropped events, among them perhaps
+                    // one about a gamepad; the next vsync will do.
+                    Some(libc::ENOBUFS) => self.input_changed = true,
+                    Some(libc::EINTR | libc::EAGAIN) => {}
+                    _ => return None,
+                }
                 continue;
             }
-            if let Some(time) = vsync_time(&message[..received as usize]) {
-                if time > after {
-                    return Some(time);
-                }
+            let message = &message[..received as usize];
+            match vsync_time(message) {
+                Some(time) if time > after => return Some(time),
+                Some(_) => {}
+                None => self.input_changed |= is_about_input(message),
             }
         }
     }
@@ -390,11 +519,55 @@ impl Drop for Display {
         // Leave a black screen. The layer outlives the process, and the
         // game's last frame left standing looks like a game that has hung.
         self.back_buffer().fill(0);
-        if self.show_back_buffer().is_ok() {
-            self.wait_for_vsync_after(monotonic_now());
+        self.set_bars([0, 0, 0]);
+        if let Ok(asked) = self.show_back_buffer() {
+            self.wait_for_vsync_after(asked);
         }
         let _ = disp_call(&self.disp, DISP_VSYNC_EVENT_EN, [SCREEN, 0, 0]);
     }
+}
+
+fn next_keys() -> u64 {
+    NEXT_KEY.fetch_add(BUFFERS as u64, std::sync::atomic::Ordering::Relaxed)
+}
+
+fn allocate(ion: &File, heap_mask: u32, size: UVec2) -> Result<[Buffer; BUFFERS]> {
+    ensure!(size.x > 0 && size.y > 0, "a frame needs a size");
+    let len = size.x as usize * size.y as usize * 4;
+    Ok([
+        Buffer::new(ion, heap_mask, len)?,
+        Buffer::new(ion, heap_mask, len)?,
+        Buffer::new(ion, heap_mask, len)?,
+    ])
+}
+
+/// The part of `window` that is on the `screen`, and the part of a `frame`
+/// stretched over the window that shows there, in 32.32 fixed point. `None`
+/// when nothing is on the screen.
+fn visible(window: PhysicalScissorRect, screen: UVec2, frame: UVec2) -> Option<(Rect, Rect64)> {
+    let (left, top) = (window.x.max(0) as i64, window.y.max(0) as i64);
+    let right = (window.x as i64 + window.width as i64).min(screen.x as i64);
+    let bottom = (window.y as i64 + window.height as i64).min(screen.y as i64);
+    if right <= left || bottom <= top {
+        return None;
+    }
+    // Frame pixels per window pixel, as a ratio: `frame / window`.
+    let across = |pixels: i64| ((pixels as u128) << 32) * frame.x as u128 / window.width as u128;
+    let down = |pixels: i64| ((pixels as u128) << 32) * frame.y as u128 / window.height as u128;
+    Some((
+        Rect {
+            x: left as i32,
+            y: top as i32,
+            width: (right - left) as u32,
+            height: (bottom - top) as u32,
+        },
+        Rect64 {
+            x: across(left - window.x as i64) as i64,
+            y: down(top - window.y as i64) as i64,
+            width: across(right - left) as u64,
+            height: down(bottom - top) as u64,
+        },
+    ))
 }
 
 /// One call into the display driver, which takes four `unsigned long`s.
@@ -465,6 +638,13 @@ fn open_vsync(disp: &File) -> Result<OwnedFd> {
     Ok(socket)
 }
 
+/// Whether a uevent is about an input device coming or going.
+fn is_about_input(message: &[u8]) -> bool {
+    message
+        .split(|&byte| byte == 0)
+        .any(|field| field == b"SUBSYSTEM=input")
+}
+
 /// The time in a uevent's `VSYNC0=<nanoseconds>` field, if it has one. A
 /// uevent is a run of NUL-terminated strings.
 fn vsync_time(message: &[u8]) -> Option<Duration> {
@@ -486,58 +666,57 @@ pub(crate) fn monotonic_now() -> Duration {
     Duration::new(time.tv_sec as u64, time.tv_nsec as u32)
 }
 
-/// The largest rectangle of `screen` with the shape of `frame`, centred.
-fn fit(frame: UVec2, screen: UVec2) -> Rect {
-    let (frame_w, frame_h) = (frame.x as u64, frame.y as u64);
-    let (screen_w, screen_h) = (screen.x as u64, screen.y as u64);
-    let (width, height) = if frame_w * screen_h >= frame_h * screen_w {
-        (screen_w, (frame_h * screen_w / frame_w).max(1))
-    } else {
-        ((frame_w * screen_h / frame_h).max(1), screen_h)
-    };
-    Rect {
-        x: ((screen_w - width) / 2) as i32,
-        y: ((screen_h - height) / 2) as i32,
-        width: width as u32,
-        height: height as u32,
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    fn rect(x: i32, y: i32, width: u32, height: u32) -> PhysicalScissorRect {
+        PhysicalScissorRect {
+            x,
+            y,
+            width,
+            height,
+        }
+    }
+
     #[test]
-    fn a_frame_fills_a_screen_of_its_shape() {
-        let window = fit(uvec2(640, 360), uvec2(1920, 1080));
+    fn a_window_on_the_screen_shows_the_whole_frame() {
+        let (window, crop) =
+            visible(rect(240, 0, 1440, 1080), uvec2(1920, 1080), uvec2(320, 240)).unwrap();
+        assert_eq!(
+            (window.x, window.y, window.width, window.height),
+            (240, 0, 1440, 1080)
+        );
+        assert_eq!((crop.x, crop.y), (0, 0));
+        assert_eq!((crop.width, crop.height), (320 << 32, 240 << 32));
+    }
+
+    #[test]
+    fn a_window_past_the_screen_shows_the_part_of_the_frame_that_is_on_it() {
+        // A 640x360 frame shown 2560 wide, centred: the middle three quarters.
+        let (window, crop) = visible(
+            rect(-320, -180, 2560, 1440),
+            uvec2(1920, 1080),
+            uvec2(640, 360),
+        )
+        .unwrap();
         assert_eq!(
             (window.x, window.y, window.width, window.height),
             (0, 0, 1920, 1080)
         );
+        assert_eq!((crop.x, crop.y), (80 << 32, 45 << 32));
+        assert_eq!((crop.width, crop.height), (480 << 32, 270 << 32));
+        assert!(visible(rect(2000, 0, 100, 100), uvec2(1920, 1080), uvec2(8, 8)).is_none());
+        assert!(visible(rect(0, 0, 0, 100), uvec2(1920, 1080), uvec2(8, 8)).is_none());
     }
 
     #[test]
-    fn other_shapes_are_centred_with_bars() {
-        let narrow = fit(uvec2(320, 240), uvec2(1920, 1080));
-        assert_eq!(
-            (narrow.x, narrow.y, narrow.width, narrow.height),
-            (240, 0, 1440, 1080)
-        );
-        let wide = fit(uvec2(640, 180), uvec2(1920, 1080));
-        assert_eq!(
-            (wide.x, wide.y, wide.width, wide.height),
-            (0, 270, 1920, 540)
-        );
-    }
-
-    #[test]
-    fn the_vsync_time_is_read_from_a_uevent() {
-        let event =
-            b"change@/devices/platform/soc/disp\0ACTION=change\0VSYNC0=2338993130000\0SEQNUM=9\0";
-        assert_eq!(
-            vsync_time(event),
-            Some(Duration::from_nanos(2_338_993_130_000))
-        );
-        assert_eq!(vsync_time(b"add@/devices/usb\0ACTION=add\0"), None);
+    fn vsync_events_carry_their_time_and_input_events_are_told_apart() {
+        let vsync = b"change@/devices/platform/soc/disp\0ACTION=change\0VSYNC0=123456789\0";
+        assert_eq!(vsync_time(vsync), Some(Duration::from_nanos(123_456_789)));
+        assert!(!is_about_input(vsync));
+        let pad = b"add@/devices/usb/input/input5/event3\0ACTION=add\0SUBSYSTEM=input\0";
+        assert_eq!(vsync_time(pad), None);
+        assert!(is_about_input(pad));
     }
 }

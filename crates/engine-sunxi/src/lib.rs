@@ -13,21 +13,25 @@
 //!
 //! The parts:
 //! - `display.rs`: frame buffers from ION, shown as a display-engine layer
-//!   scaled to the screen; vsync from the kernel.
+//!   scaled to the screen; vsync and device events from the kernel.
 //! - `engine_soft`: the CPU renderer that draws into those buffers.
 //! - `audio.rs`: the engine's mix to the HDMI PCM device.
 //! - `input.rs`: gamepads from `/dev/input`.
 //! - `session.rs`: the engine's state and the order of a frame.
+//! - `logging.rs`: `engine::log` records to stderr.
 //!
 //! The game ends when it asks to quit, when the process gets SIGINT or
 //! SIGTERM, or when a player holds Select and Start together for a second: a
 //! stick has no keyboard and no window to close.
 //!
-//! What a game does not get here: `ClearMode::Never` (each frame starts from
-//! the clear colour: the buffers alternate and are too slow to read back), the
-//! present colour and present filter, a render resolution other than the
-//! logical size, meshes and linear filtering (see `engine_soft`), a keyboard or
-//! pointer, and rumble.
+//! What a game does not get here: the present colour; a present filter (the
+//! display engine's scaler always smooths) and a render resolution other than
+//! the logical size (both settings are kept for the game to read back, and
+//! change nothing); meshes and linear filtering (see `engine_soft`); a
+//! keyboard or pointer; rumble; and the `user://` and `app://` asset roots.
+//! `ClearMode::Never` and `FrameImage::Kept` work, at the cost of drawing
+//! into ordinary memory and copying the frame to the display (about a
+//! millisecond at 640x360): the display's own buffers are too slow to read.
 //!
 //! Environment: `ENGINE_SUNXI_STATS=<frames>` prints timings every that many
 //! frames; `ENGINE_SUNXI_FRAMES=<count>` stops after that many frames;
@@ -41,6 +45,7 @@
 mod audio;
 mod display;
 mod input;
+mod logging;
 mod session;
 mod stats;
 
@@ -77,6 +82,8 @@ pub fn run<G: Game>() -> anyhow::Result<()> {
         libc::signal(libc::SIGTERM, stop as *const () as libc::sighandler_t);
     }
 
+    // Before the game is built, so what it logs while starting is seen.
+    logging::install();
     let mut session = Session::<G>::new(G::config(), root, save_root)?;
     let mut frame = 0u64;
     while !STOP.load(Ordering::Relaxed) && !session.wants_quit() {

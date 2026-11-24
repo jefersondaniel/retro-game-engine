@@ -11,24 +11,38 @@
 //! queue back to a target of three frames (50 ms, as the desktop host keeps;
 //! the H133's HDMI device holds 85 ms at most). A frame that runs long
 //! eats into the queue instead of leaving a gap, and nothing here blocks: the
-//! device is opened non-blocking. If the queue does run dry the device stops
-//! (an underrun); it is prepared again and the count is kept for the log.
+//! device is opened non-blocking. Samples the device does not take at once
+//! (it was full, or a signal cut the write short) wait in `Pcm::pending` and
+//! go first at the next pump: the mix has already moved past them, so
+//! dropping them would skip sound. If the queue runs dry the device stops (an
+//! underrun); it is prepared again, the samples are written again, and the
+//! count is kept for the log.
 //!
-//! When the device cannot be opened the game still runs: `Silent` mixes at the
-//! frame rate and throws the samples away, so sounds end when they should.
+//! The mix runs at a rate the device plays (`Output::open` returns it): the
+//! game's rate when the device takes it, otherwise the first of a few common
+//! ones it does, as the desktop host does.
+//!
+//! When the device cannot be opened, or stops answering (the cable is
+//! pulled), the game still runs: `Silent` mixes at the frame rate and throws
+//! the samples away, so sounds end when they should.
 
 use std::fs::{File, OpenOptions};
 use std::io::{self, Write};
+use std::ops::Range;
 use std::os::fd::AsRawFd;
 use std::os::unix::fs::OpenOptionsExt;
 
 use anyhow::{bail, Context, Result};
-use engine_core::{Audio, AudioConfig};
+use engine_core::{log, Audio, AudioConfig};
 use libc::{c_long, c_ulong};
 
 const DEVICE: &str = "/dev/snd/pcmC0D0p";
 /// Sound kept queued ahead of the device, in seconds.
 const TARGET_QUEUE: f32 = 0.050;
+/// Rates tried, in order, when the device does not play the game's.
+const FALLBACK_RATES: [u32; 3] = [48_000, 44_100, 32_000];
+/// `ESTRPIPE`: the stream was suspended.
+const SUSPENDED: i32 = 86;
 
 const ACCESS_RW_INTERLEAVED: u32 = 3;
 const FORMAT_S16_LE: u32 = 2;
@@ -137,21 +151,49 @@ pub(crate) enum Output {
 }
 
 impl Output {
-    /// The sound device, or silence with the reason printed.
-    pub(crate) fn open(config: AudioConfig) -> Self {
-        match Pcm::open(config) {
-            Ok(pcm) => Self::Device(pcm),
-            Err(error) => {
-                eprintln!("audio: no sound ({error:#}); the game runs silent");
-                Self::Silent(Silent::new(config))
+    /// The sound device, or silence with the reason logged, and the format
+    /// to mix in: `config`, at another rate if the device does not play that.
+    pub(crate) fn open(config: AudioConfig) -> (Self, AudioConfig) {
+        let rates = std::iter::once(config.sample_rate).chain(
+            FALLBACK_RATES
+                .into_iter()
+                .filter(|rate| *rate != config.sample_rate),
+        );
+        let mut refused = None;
+        for sample_rate in rates {
+            let format = AudioConfig {
+                sample_rate,
+                ..config
+            };
+            match Pcm::open(format) {
+                Ok(pcm) => {
+                    if sample_rate != config.sample_rate {
+                        log::warn!(
+                            "audio: the device doesn't play {} Hz; mixing at {sample_rate} Hz",
+                            config.sample_rate
+                        );
+                    }
+                    return (Self::Device(pcm), format);
+                }
+                // The first reason is the one about the rate the game asked for.
+                Err(error) => refused = refused.or(Some(error)),
             }
         }
+        if let Some(error) = refused {
+            log::warn!("audio: no sound ({error:#}); the game runs silent");
+        }
+        (Self::Silent(Silent::new(config)), config)
     }
 
     /// Mix this frame's sound. `frame_seconds` is how long the frame lasted.
     pub(crate) fn pump(&mut self, audio: &mut Audio, frame_seconds: f32) {
         match self {
-            Self::Device(pcm) => pcm.pump(audio),
+            Self::Device(pcm) => {
+                if let Err(error) = pcm.pump(audio) {
+                    log::warn!("audio: the device stopped ({error}); the game runs silent");
+                    *self = Self::Silent(Silent::new(pcm.format));
+                }
+            }
             Self::Silent(silent) => silent.pump(audio, frame_seconds),
         }
     }
@@ -167,10 +209,13 @@ impl Output {
 
 pub(crate) struct Pcm {
     file: File,
+    format: AudioConfig,
     channels: usize,
     /// Frames to keep queued.
     target: usize,
     scratch: Vec<i16>,
+    /// The samples of `scratch` that are mixed and not yet written.
+    pending: Range<usize>,
     underruns: u32,
 }
 
@@ -217,60 +262,98 @@ impl Pcm {
         if buffer < target + period {
             bail!("the device's buffer of {buffer} frames is too small to queue {target}");
         }
-        // SAFETY: PREPARE takes no argument.
-        if unsafe { libc::ioctl(file.as_raw_fd(), PCM_PREPARE as _) } < 0 {
-            return Err(io::Error::last_os_error()).context("could not prepare the device");
-        }
-        eprintln!(
-            "audio: {} Hz, {} channels, device buffer {buffer} frames, period {}, queue target {target}",
-            config.sample_rate,
-            config.channels,
-            period
-        );
         let channels = config.channels as usize;
-        Ok(Self {
+        let pcm = Self {
             file,
+            format: config,
             channels,
             target,
             scratch: vec![0; target * channels],
+            pending: 0..0,
             underruns: 0,
-        })
+        };
+        pcm.prepare().context("could not prepare the device")?;
+        log::info!(
+            "audio: {} Hz, {} channels, device buffer {buffer} frames, period {period}, queue target {target}",
+            config.sample_rate,
+            config.channels,
+        );
+        Ok(pcm)
     }
 
-    fn pump(&mut self, audio: &mut Audio) {
+    /// Top the device's queue up to the target. An error means the device is
+    /// gone for good.
+    fn pump(&mut self, audio: &mut Audio) -> io::Result<()> {
+        // What the device did not take last time goes first; while it still
+        // will not take it, it is full, and there is nothing to mix.
+        if !self.write_pending()? {
+            return Ok(());
+        }
         let mut queued: c_long = 0;
-        // SAFETY: DELAY writes one long.
-        let asked = unsafe { libc::ioctl(self.file.as_raw_fd(), PCM_DELAY as _, &mut queued) };
-        if asked < 0 {
-            // The device stopped: it ran dry (EPIPE) or was suspended.
-            self.recover();
+        // SAFETY: DELAY writes one long: the frames queued and in the driver.
+        if unsafe { libc::ioctl(self.file.as_raw_fd(), PCM_DELAY as _, &mut queued) } < 0 {
+            self.restart(io::Error::last_os_error())?;
             queued = 0;
         }
-        // Top the queue up to the target: a frame that ran long finds the
-        // queue low and mixes more, an early one mixes less.
+        // A frame that ran long finds the queue low and mixes more, an early
+        // one mixes less.
         let frames = self.target.saturating_sub(queued.max(0) as usize);
         if frames == 0 {
-            return;
+            return Ok(());
         }
-        let samples = &mut self.scratch[..frames * self.channels];
-        audio.fill(samples);
-        // SAFETY: an `i16` slice read as its bytes, same memory and length.
-        let bytes = unsafe {
-            std::slice::from_raw_parts(samples.as_ptr().cast::<u8>(), size_of_val(samples))
-        };
-        match self.file.write(bytes) {
-            // A short write means the device buffer is full; the rest of
-            // this mix is lost, which the sizes above make unreachable.
-            Ok(_) => {}
-            Err(error) if error.kind() == io::ErrorKind::WouldBlock => {}
-            Err(_) => self.recover(),
-        }
+        let samples = frames * self.channels;
+        audio.fill(&mut self.scratch[..samples]);
+        self.pending = 0..samples;
+        self.write_pending()?;
+        Ok(())
     }
 
-    fn recover(&mut self) {
-        self.underruns += 1;
+    /// Write the pending samples. `Ok(true)` when none are left, `Ok(false)`
+    /// when the device is full and the rest must wait.
+    fn write_pending(&mut self) -> io::Result<bool> {
+        // One restart a pump: a device that stops again at once is not
+        // written to in a loop.
+        let mut restarted = false;
+        while !self.pending.is_empty() {
+            let samples = &self.scratch[self.pending.clone()];
+            // SAFETY: an `i16` slice read as its bytes, same memory and length.
+            let bytes = unsafe {
+                std::slice::from_raw_parts(samples.as_ptr().cast::<u8>(), size_of_val(samples))
+            };
+            match (&self.file).write(bytes) {
+                // The device took whole frames, perhaps not all of them.
+                Ok(0) => return Ok(false),
+                Ok(written) => self.pending.start += written / size_of::<i16>(),
+                Err(error) if error.kind() == io::ErrorKind::WouldBlock => return Ok(false),
+                Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
+                Err(_) if restarted => return Ok(false),
+                Err(error) => {
+                    self.restart(error)?;
+                    restarted = true;
+                }
+            }
+        }
+        Ok(true)
+    }
+
+    /// Start the device again after `error` stopped it. Running dry is
+    /// counted; a device that cannot be started again is the error returned.
+    fn restart(&mut self, error: io::Error) -> io::Result<()> {
+        match error.raw_os_error() {
+            Some(libc::EPIPE) => self.underruns += 1,
+            Some(SUSPENDED) => {}
+            // Unplugged, or a state nothing here expects.
+            _ => return Err(error),
+        }
+        self.prepare()
+    }
+
+    fn prepare(&self) -> io::Result<()> {
         // SAFETY: PREPARE takes no argument.
-        unsafe { libc::ioctl(self.file.as_raw_fd(), PCM_PREPARE as _) };
+        if unsafe { libc::ioctl(self.file.as_raw_fd(), PCM_PREPARE as _) } < 0 {
+            return Err(io::Error::last_os_error());
+        }
+        Ok(())
     }
 }
 

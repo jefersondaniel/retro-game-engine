@@ -2,16 +2,33 @@
 //!
 //! Every `/dev/input/event*` device that reports a gamepad's south button is a
 //! controller; each takes the first free controller slot. Devices are looked
-//! for again about once a second, so a pad plugged in later is found, and a pad
-//! whose device disappears frees its slot. Events are read without blocking,
-//! once a frame, and applied to the pad's state, which `HostInput` turns into
-//! the game's actions.
+//! for when the kernel says an input device came or went (the display's
+//! uevent socket hears it), and every ten seconds in case that was missed; a
+//! pad whose device disappears frees its slot.
 //!
-//! Buttons are mapped by event code. The face buttons follow the convention
-//! of Android-style pads, the kind these sticks ship with: `BTN_X` is the left
-//! face button and `BTN_Y` the top one (Linux's own names put X on top). This
-//! mapping has not been checked against a pad in hand; set
-//! `ENGINE_SUNXI_LOG_INPUT=1` to print every event and see what a pad sends.
+//! Events are read without blocking, once a frame, but not flattened into one
+//! state: each report the pad made (the kernel ends one with `SYN_REPORT`)
+//! reaches `HostInput` on its own, with the kernel's time for it. A button
+//! pressed and released between two frames is a press and a release to the
+//! game, in order, as on the other hosts (ADR 0036). When the kernel's queue
+//! overflows it says so (`SYN_DROPPED`); what was lost may include a release,
+//! so the pad's whole state is read again. The same reading at open means a
+//! button already held is held.
+//!
+//! Buttons are mapped by event code, without a database of pads, so by what
+//! the pad says it has:
+//! - A pad with `ABS_RX`/`ABS_RY` has its right stick there and analogue
+//!   triggers on `ABS_Z`/`ABS_RZ` (the Xbox layout). One without has its
+//!   right stick on `ABS_Z`/`ABS_RZ` (the layout of the pads these sticks
+//!   ship with) and may have triggers on `ABS_BRAKE`/`ABS_GAS`.
+//! - The d-pad is the hat, or the `BTN_DPAD_*` keys, whichever the pad sends.
+//! - Code 0x133 is the left face button and 0x134 the top one, as Xbox pads
+//!   and the shipped pads send them, although the kernel names them the other
+//!   way round. Sony and Nintendo pads follow the kernel's names and are
+//!   told apart by vendor.
+//!
+//! Set `ENGINE_SUNXI_LOG_INPUT=1` to print every event and see what a pad
+//! sends.
 //!
 //! A stick has no keyboard and no window to close, so the host itself gives a
 //! way out: holding Select and Start together on any pad for a second ends the
@@ -29,30 +46,35 @@ use engine_core::host::controller::HostControllerFrame;
 use engine_core::host::input::HostInput;
 use engine_core::host::rumble::take_requests;
 use engine_core::{
-    ButtonState, ControllerAxis, ControllerButton, ControllerSlot, InputBindings,
+    log, ButtonState, ControllerAxis, ControllerButton, ControllerSlot, InputBindings,
     InputCapabilities, PointerInputSnapshot, Rumble, SampledInputs, SystemButton,
     ValidatedInputConfig, Vec2, MAX_CONTROLLERS,
 };
 use libc::c_ulong;
 
+const EV_SYN: u16 = 0x00;
 const EV_KEY: u16 = 0x01;
 const EV_ABS: u16 = 0x03;
+const SYN_REPORT: u16 = 0;
+const SYN_DROPPED: u16 = 3;
 const BTN_SOUTH: u16 = 0x130;
 const ABS_X: u16 = 0x00;
 const ABS_Y: u16 = 0x01;
 const ABS_Z: u16 = 0x02;
+const ABS_RX: u16 = 0x03;
+const ABS_RY: u16 = 0x04;
 const ABS_RZ: u16 = 0x05;
 const ABS_GAS: u16 = 0x09;
 const ABS_BRAKE: u16 = 0x0a;
 const ABS_HAT0X: u16 = 0x10;
 const ABS_HAT0Y: u16 = 0x11;
 const ABS_COUNT: usize = 0x12;
+/// Bytes of the key bitmap read: enough for every code below.
+const KEY_BYTES: usize = 96;
 
-const BUTTONS: [(u16, ControllerButton); 12] = [
+const BUTTONS: [(u16, ControllerButton); 14] = [
     (0x130, ControllerButton::South),
     (0x131, ControllerButton::East),
-    (0x133, ControllerButton::West),
-    (0x134, ControllerButton::North),
     (0x136, ControllerButton::LeftShoulder),
     (0x137, ControllerButton::RightShoulder),
     (0x138, ControllerButton::LeftTrigger),
@@ -61,21 +83,38 @@ const BUTTONS: [(u16, ControllerButton); 12] = [
     (0x13b, ControllerButton::Start),
     (0x13d, ControllerButton::LeftStick),
     (0x13e, ControllerButton::RightStick),
+    // `BTN_DPAD_UP` and the three after it.
+    (0x220, ControllerButton::DpadUp),
+    (0x221, ControllerButton::DpadDown),
+    (0x222, ControllerButton::DpadLeft),
+    (0x223, ControllerButton::DpadRight),
 ];
+/// The two face buttons whose codes pads disagree on; see the module comment.
+const FACE_133: u16 = 0x133;
+const FACE_134: u16 = 0x134;
 /// `BTN_MODE`, the pad's home button.
 const BTN_MODE: u16 = 0x13c;
+/// Vendors whose pads send 0x133 for the top face button.
+const KERNEL_NAMED_VENDORS: [u16; 2] = [0x054c, 0x057e];
 
 /// Event devices looked at, `event0` upwards.
 const DEVICES: u32 = 16;
-/// Frames between looks for new pads: about a second.
-const SCAN_EVERY: u64 = 60;
+/// Frames between looks for new pads when no kernel event asked for one.
+const SCAN_EVERY: u64 = 600;
 /// Frames Select and Start are held together to end the game.
 const QUIT_HOLD: u32 = 60;
+/// Reads of 32 events taken from one pad in one frame; the rest wait.
+const READS_A_FRAME: usize = 16;
+/// How far an analogue trigger travels, of -1 to 1, before it is pressed.
+const TRIGGER_PRESSED: f32 = -0.4;
 
 /// `_IOC(_IOC_READ, 'E', number, size)`.
 const fn eviocg(number: c_ulong, size: usize) -> c_ulong {
     (2 << 30) | ((size as c_ulong) << 16) | ((b'E' as c_ulong) << 8) | number
 }
+/// `EVIOCSCLOCKID`: which clock stamps the events.
+const EVIOCSCLOCKID: c_ulong =
+    (1 << 30) | ((size_of::<libc::c_int>() as c_ulong) << 16) | ((b'E' as c_ulong) << 8) | 0xa0;
 
 /// `struct input_absinfo`: what an axis reports and between which values.
 #[repr(C)]
@@ -89,12 +128,126 @@ struct AxisInfo {
     resolution: i32,
 }
 
+impl AxisInfo {
+    /// `value` as -1 to 1 across the axis's range; an axis with no range
+    /// reads 0. In 64 bits: an axis may span all of `i32`.
+    fn unit(&self, value: i32) -> f32 {
+        let range = self.maximum as i64 - self.minimum as i64;
+        if range <= 0 {
+            return 0.0;
+        }
+        let along = (value as i64 - self.minimum as i64) as f32 / range as f32;
+        (along * 2.0 - 1.0).clamp(-1.0, 1.0)
+    }
+}
+
+/// What a pad's codes mean, from what it says it has.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Layout {
+    /// The right stick is on `ABS_RX`/`ABS_RY` and `ABS_Z`/`ABS_RZ` are
+    /// triggers; otherwise the stick is on `ABS_Z`/`ABS_RZ`.
+    right_stick_on_rx: bool,
+    /// Code 0x133 is the top face button and 0x134 the left one.
+    kernel_named_faces: bool,
+}
+
+impl Layout {
+    fn of(has_axis: impl Fn(u16) -> bool, vendor: u16) -> Self {
+        Self {
+            right_stick_on_rx: has_axis(ABS_RX) && has_axis(ABS_RY),
+            kernel_named_faces: KERNEL_NAMED_VENDORS.contains(&vendor),
+        }
+    }
+
+    fn button(&self, code: u16) -> Option<ControllerButton> {
+        match code {
+            FACE_133 if self.kernel_named_faces => Some(ControllerButton::North),
+            FACE_133 => Some(ControllerButton::West),
+            FACE_134 if self.kernel_named_faces => Some(ControllerButton::West),
+            FACE_134 => Some(ControllerButton::North),
+            _ => BUTTONS
+                .iter()
+                .find(|(key, _)| *key == code)
+                .map(|(_, button)| *button),
+        }
+    }
+}
+
+/// The state of one pad, apart from the device it is read from.
+struct PadState {
+    axes: [AxisInfo; ABS_COUNT],
+    layout: Layout,
+    frame: HostControllerFrame,
+    home: bool,
+}
+
+impl PadState {
+    fn key(&mut self, code: u16, down: bool) {
+        if code == BTN_MODE {
+            self.home = down;
+        } else if let Some(button) = self.layout.button(code) {
+            self.frame.set_button(button, down);
+        }
+    }
+
+    fn axis(&mut self, code: u16, value: i32) {
+        let Some(info) = self.axes.get(code as usize) else {
+            return;
+        };
+        let unit = info.unit(value);
+        let trigger = unit > TRIGGER_PRESSED;
+        let frame = &mut self.frame;
+        match code {
+            ABS_X => frame.set_normalized_axis(ControllerAxis::LeftX, unit),
+            ABS_Y => frame.set_normalized_axis(ControllerAxis::LeftY, unit),
+            ABS_RX if self.layout.right_stick_on_rx => {
+                frame.set_normalized_axis(ControllerAxis::RightX, unit)
+            }
+            ABS_RY if self.layout.right_stick_on_rx => {
+                frame.set_normalized_axis(ControllerAxis::RightY, unit)
+            }
+            ABS_Z if self.layout.right_stick_on_rx => {
+                frame.set_button(ControllerButton::LeftTrigger, trigger)
+            }
+            ABS_RZ if self.layout.right_stick_on_rx => {
+                frame.set_button(ControllerButton::RightTrigger, trigger)
+            }
+            ABS_Z => frame.set_normalized_axis(ControllerAxis::RightX, unit),
+            ABS_RZ => frame.set_normalized_axis(ControllerAxis::RightY, unit),
+            ABS_HAT0X => {
+                frame.set_button(ControllerButton::DpadLeft, value < 0);
+                frame.set_button(ControllerButton::DpadRight, value > 0);
+            }
+            ABS_HAT0Y => {
+                frame.set_button(ControllerButton::DpadUp, value < 0);
+                frame.set_button(ControllerButton::DpadDown, value > 0);
+            }
+            // Analogue triggers on pads that have no trigger buttons.
+            ABS_BRAKE => frame.set_button(ControllerButton::LeftTrigger, trigger),
+            ABS_GAS => frame.set_button(ControllerButton::RightTrigger, trigger),
+            _ => {}
+        }
+    }
+}
+
 struct Pad {
     device: u32,
     file: File,
-    axes: [AxisInfo; ABS_COUNT],
-    state: HostControllerFrame,
-    home: bool,
+    state: PadState,
+    /// Events carry the monotonic clock's time. When the kernel would not
+    /// switch clocks they carry the wall clock's, and the time of reading is
+    /// used instead.
+    monotonic: bool,
+    /// The kernel dropped events: skip to the end of the report, then read
+    /// the pad's state afresh.
+    dropped: bool,
+}
+
+/// What reading a pad found.
+enum Presence {
+    /// Still there.
+    Connected,
+    Gone,
 }
 
 impl Pad {
@@ -106,7 +259,7 @@ impl Pad {
             .open(format!("/dev/input/event{device}"))
             .ok()?;
         let fd = file.as_raw_fd();
-        let mut keys = [0u8; 96];
+        let mut keys = [0u8; KEY_BYTES];
         // SAFETY: EVIOCGBIT(EV_KEY) writes at most `keys.len()` bytes.
         let read = unsafe {
             libc::ioctl(
@@ -115,8 +268,7 @@ impl Pad {
                 keys.as_mut_ptr(),
             )
         };
-        let has_south = keys[BTN_SOUTH as usize / 8] & (1 << (BTN_SOUTH % 8)) != 0;
-        if read < 0 || !has_south {
+        if read < 0 || !bit(&keys, BTN_SOUTH) {
             return None;
         }
         let mut name = [0u8; 64];
@@ -124,109 +276,125 @@ impl Pad {
         unsafe { libc::ioctl(fd, eviocg(0x06, name.len()) as _, name.as_mut_ptr()) };
         let name = name.split(|&byte| byte == 0).next().unwrap_or_default();
         let name = String::from_utf8_lossy(name).into_owned();
+        // `struct input_id`: bus, vendor, product, version.
+        let mut id = [0u16; 4];
+        // SAFETY: EVIOCGID writes one `input_id`.
+        unsafe { libc::ioctl(fd, eviocg(0x02, size_of_val(&id)) as _, id.as_mut_ptr()) };
+        let mut has_axes = [0u8; 8];
+        // SAFETY: EVIOCGBIT(EV_ABS) writes at most `has_axes.len()` bytes.
+        unsafe {
+            libc::ioctl(
+                fd,
+                eviocg(0x20 + EV_ABS as c_ulong, has_axes.len()) as _,
+                has_axes.as_mut_ptr(),
+            )
+        };
+        let clock: libc::c_int = libc::CLOCK_MONOTONIC;
+        // SAFETY: EVIOCSCLOCKID reads one int.
+        let monotonic = unsafe { libc::ioctl(fd, EVIOCSCLOCKID as _, &clock) } >= 0;
 
-        let mut axes = [AxisInfo::default(); ABS_COUNT];
-        for (axis, info) in axes.iter_mut().enumerate() {
+        let mut pad = Self {
+            device,
+            file,
+            state: PadState {
+                axes: [AxisInfo::default(); ABS_COUNT],
+                layout: Layout::of(|axis| bit(&has_axes, axis), id[1]),
+                frame: HostControllerFrame::new(),
+                home: false,
+            },
+            monotonic,
+            dropped: false,
+        };
+        pad.read_state();
+        Some((pad, name))
+    }
+
+    /// Ask the kernel where every button and axis is now: sticks rest where
+    /// they are, not at zero, and a button held before the pad was opened, or
+    /// released in events that were dropped, reads as it is.
+    fn read_state(&mut self) {
+        let fd = self.file.as_raw_fd();
+        let mut keys = [0u8; KEY_BYTES];
+        // SAFETY: EVIOCGKEY writes at most `keys.len()` bytes.
+        if unsafe { libc::ioctl(fd, eviocg(0x18, keys.len()) as _, keys.as_mut_ptr()) } >= 0 {
+            let codes = BUTTONS.iter().map(|(code, _)| *code);
+            for code in codes.chain([FACE_133, FACE_134, BTN_MODE]) {
+                self.state.key(code, bit(&keys, code));
+            }
+        }
+        for axis in 0..ABS_COUNT {
+            let mut info = AxisInfo::default();
             // SAFETY: EVIOCGABS writes one `input_absinfo`. An axis the pad
             // lacks fails and leaves the zeroed record.
             unsafe {
                 libc::ioctl(
                     fd,
                     eviocg(0x40 + axis as c_ulong, size_of::<AxisInfo>()) as _,
-                    info as *mut AxisInfo,
+                    &mut info as *mut AxisInfo,
                 )
             };
+            self.state.axes[axis] = info;
+            self.state.axis(axis as u16, info.value);
         }
-        let mut pad = Self {
-            device,
-            file,
-            axes,
-            state: HostControllerFrame::new(),
-            home: false,
-        };
-        // Sticks rest where they are now, not at zero.
-        for axis in [ABS_X, ABS_Y, ABS_Z, ABS_RZ, ABS_HAT0X, ABS_HAT0Y] {
-            pad.axis(axis, pad.axes[axis as usize].value);
-        }
-        Some((pad, name))
     }
 
-    /// Apply the events that arrived since the last frame. `false` when the
-    /// device is gone.
-    fn read(&mut self, log: bool) -> bool {
+    /// Apply the events that arrived since the last frame, calling `report`
+    /// with the pad's state after each report it made and the monotonic time
+    /// of it (`None` when the events do not carry one).
+    fn read(
+        &mut self,
+        log_events: bool,
+        mut report: impl FnMut(&PadState, Option<Duration>),
+    ) -> Presence {
         let mut events = [0u8; size_of::<libc::input_event>() * 32];
-        loop {
-            match self.file.read(&mut events) {
-                Ok(0) => return false,
-                Ok(bytes) => {
-                    for event in events[..bytes].chunks_exact(size_of::<libc::input_event>()) {
-                        // SAFETY: the kernel wrote whole `input_event`s, which
-                        // are plain integers; the read copes with any alignment.
-                        let event: libc::input_event =
-                            unsafe { std::ptr::read_unaligned(event.as_ptr().cast()) };
-                        if log && matches!(event.type_, EV_KEY | EV_ABS) {
-                            eprintln!(
-                                "input: event{} type {:#x} code {:#x} value {}",
-                                self.device, event.type_, event.code, event.value
-                            );
-                        }
-                        match event.type_ {
-                            EV_KEY => self.key(event.code, event.value != 0),
-                            EV_ABS => self.axis(event.code, event.value),
-                            _ => {}
-                        }
-                    }
+        for _ in 0..READS_A_FRAME {
+            let bytes = match self.file.read(&mut events) {
+                Ok(0) => return Presence::Gone,
+                Ok(bytes) => bytes,
+                Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => break,
+                Err(error) if error.kind() == std::io::ErrorKind::Interrupted => continue,
+                Err(_) => return Presence::Gone,
+            };
+            for event in events[..bytes].chunks_exact(size_of::<libc::input_event>()) {
+                // SAFETY: the kernel wrote whole `input_event`s, which are
+                // plain integers; the read copes with any alignment.
+                let event: libc::input_event =
+                    unsafe { std::ptr::read_unaligned(event.as_ptr().cast()) };
+                if log_events && matches!(event.type_, EV_KEY | EV_ABS) {
+                    eprintln!(
+                        "input: event{} type {:#x} code {:#x} value {}",
+                        self.device, event.type_, event.code, event.value
+                    );
                 }
-                Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => return true,
-                Err(error) if error.kind() == std::io::ErrorKind::Interrupted => {}
-                Err(_) => return false,
+                match (event.type_, event.code) {
+                    (EV_SYN, SYN_DROPPED) => self.dropped = true,
+                    (EV_SYN, SYN_REPORT) => {
+                        if std::mem::take(&mut self.dropped) {
+                            self.read_state();
+                        }
+                        let time = self.monotonic.then(|| {
+                            Duration::new(
+                                event.time.tv_sec as u64,
+                                event.time.tv_usec as u32 * 1000,
+                            )
+                        });
+                        report(&self.state, time);
+                    }
+                    // What follows a drop is part of a report with a hole in it.
+                    _ if self.dropped => {}
+                    (EV_KEY, code) => self.state.key(code, event.value != 0),
+                    (EV_ABS, code) => self.state.axis(code, event.value),
+                    _ => {}
+                }
             }
         }
+        Presence::Connected
     }
+}
 
-    fn key(&mut self, code: u16, down: bool) {
-        if code == BTN_MODE {
-            self.home = down;
-        } else if let Some((_, button)) = BUTTONS.iter().find(|(key, _)| *key == code) {
-            self.state.set_button(*button, down);
-        }
-    }
-
-    fn axis(&mut self, code: u16, value: i32) {
-        let Some(info) = self.axes.get(code as usize) else {
-            return;
-        };
-        // -1 to 1 across the axis's range; an axis with no range reads 0.
-        let range = (info.maximum - info.minimum) as f32;
-        let unit = if range > 0.0 {
-            ((value - info.minimum) as f32 / range * 2.0 - 1.0).clamp(-1.0, 1.0)
-        } else {
-            0.0
-        };
-        match code {
-            ABS_X => self.state.set_normalized_axis(ControllerAxis::LeftX, unit),
-            ABS_Y => self.state.set_normalized_axis(ControllerAxis::LeftY, unit),
-            ABS_Z => self.state.set_normalized_axis(ControllerAxis::RightX, unit),
-            ABS_RZ => self.state.set_normalized_axis(ControllerAxis::RightY, unit),
-            ABS_HAT0X => {
-                self.state.set_button(ControllerButton::DpadLeft, value < 0);
-                self.state
-                    .set_button(ControllerButton::DpadRight, value > 0);
-            }
-            ABS_HAT0Y => {
-                self.state.set_button(ControllerButton::DpadUp, value < 0);
-                self.state.set_button(ControllerButton::DpadDown, value > 0);
-            }
-            // Analogue triggers on pads that have no trigger buttons.
-            ABS_BRAKE => self
-                .state
-                .set_button(ControllerButton::LeftTrigger, unit > 0.0),
-            ABS_GAS => self
-                .state
-                .set_button(ControllerButton::RightTrigger, unit > 0.0),
-            _ => {}
-        }
-    }
+fn bit(bits: &[u8], index: u16) -> bool {
+    bits.get(index as usize / 8)
+        .is_some_and(|byte| byte & (1 << (index % 8)) != 0)
 }
 
 /// Every connected gamepad, and the engine's view of them.
@@ -234,6 +402,10 @@ pub(crate) struct Pads {
     host: HostInput,
     /// One entry a controller slot the game asked for.
     slots: Vec<Option<Pad>>,
+    /// The monotonic clock's time at the host clock's zero.
+    origin: Duration,
+    /// The host clock at the last sample: no event is reported before it.
+    last_sample: Duration,
     frames: u64,
     /// Frames in a row some pad has held Select and Start.
     quit_held: u32,
@@ -241,48 +413,73 @@ pub(crate) struct Pads {
 }
 
 impl Pads {
-    pub(crate) fn new(config: &ValidatedInputConfig) -> Self {
+    /// `origin` is the monotonic clock's time when the host clock read zero.
+    pub(crate) fn new(config: &ValidatedInputConfig, origin: Duration) -> Self {
         let mut host = HostInput::new(config);
-        host.set_capabilities(InputCapabilities::new_for_host().without_keyboard());
+        host.set_capabilities(Self::capabilities());
         let slots = config.player_count().min(MAX_CONTROLLERS);
         Self {
             host,
             slots: (0..slots).map(|_| None).collect(),
+            origin,
+            last_sample: Duration::ZERO,
             frames: 0,
             quit_held: 0,
             log: std::env::var_os("ENGINE_SUNXI_LOG_INPUT").is_some(),
         }
     }
 
-    /// Read every pad and write this frame's input into `out`.
+    /// What this host has: gamepads, and no keyboard.
+    pub(crate) fn capabilities() -> InputCapabilities {
+        InputCapabilities::new_for_host().without_keyboard()
+    }
+
+    /// Read every pad and write this frame's input into `out`. `time` is the
+    /// host clock now; `devices_changed` says the kernel reported an input
+    /// device coming or going.
     pub(crate) fn sample(
         &mut self,
         time: Duration,
+        devices_changed: bool,
         bindings: &InputBindings,
         out: &mut SampledInputs,
     ) {
-        if self.frames.is_multiple_of(SCAN_EVERY) {
+        if devices_changed || self.frames.is_multiple_of(SCAN_EVERY) {
             self.scan(time);
         }
         self.frames += 1;
 
         let (mut home, mut quit) = (false, false);
+        let (origin, earliest, log) = (self.origin, self.last_sample, self.log);
         for (index, entry) in self.slots.iter_mut().enumerate() {
             let slot = ControllerSlot::from_index(index);
             let Some(pad) = entry else {
                 continue;
             };
-            if pad.read(self.log) {
-                home |= pad.home;
-                quit |= pad.state.button(ControllerButton::Select)
-                    && pad.state.button(ControllerButton::Start);
-                self.host.controller(slot, pad.state, time);
-            } else {
-                eprintln!("input: the pad on event{} is gone", pad.device);
-                self.host.disconnect_controller(slot, time);
-                *entry = None;
+            let host = &mut self.host;
+            let read = pad.read(log, |state, at| {
+                // On the host clock, and inside this frame whatever the
+                // event's own time says.
+                let at = at
+                    .map(|at| at.saturating_sub(origin).clamp(earliest, time))
+                    .unwrap_or(time);
+                host.controller(slot, state.frame, at);
+            });
+            match read {
+                Presence::Connected => {
+                    home |= pad.state.home;
+                    quit |= pad.state.frame.button(ControllerButton::Select)
+                        && pad.state.frame.button(ControllerButton::Start);
+                    self.host.controller(slot, pad.state.frame, time);
+                }
+                Presence::Gone => {
+                    log::info!("input: the pad on event{} is gone", pad.device);
+                    self.host.disconnect_controller(slot, time);
+                    *entry = None;
+                }
             }
         }
+        self.last_sample = time;
         self.quit_held = if quit { self.quit_held + 1 } else { 0 };
         self.host.system_button(SystemButton::Menu, home, time);
         let no_pointer = PointerInputSnapshot::from_state_for_host(
@@ -310,7 +507,11 @@ impl Pads {
                 return;
             };
             if let Some((pad, name)) = Pad::open(device) {
-                eprintln!("input: {name} (event{device}) is controller {}", free + 1);
+                log::info!(
+                    "input: {name} (event{device}) is controller {}, {:?}",
+                    free + 1,
+                    pad.state.layout
+                );
                 self.host
                     .connect_controller(ControllerSlot::from_index(free), &name, time);
                 self.slots[free] = Some(pad);
@@ -321,5 +522,81 @@ impl Pads {
     /// No motors are driven: take the frame's requests so they do not pile up.
     pub(crate) fn drop_rumble(&mut self, rumble: &mut Rumble) {
         take_requests(rumble).for_each(drop);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn state(layout: Layout) -> PadState {
+        let mut axes = [AxisInfo::default(); ABS_COUNT];
+        for axis in [
+            ABS_X, ABS_Y, ABS_Z, ABS_RX, ABS_RY, ABS_RZ, ABS_GAS, ABS_BRAKE,
+        ] {
+            axes[axis as usize].maximum = 255;
+        }
+        PadState {
+            axes,
+            layout,
+            frame: HostControllerFrame::new(),
+            home: false,
+        }
+    }
+
+    #[test]
+    fn an_axis_spanning_all_of_i32_does_not_overflow() {
+        let whole = AxisInfo {
+            minimum: i32::MIN,
+            maximum: i32::MAX,
+            ..AxisInfo::default()
+        };
+        assert_eq!(whole.unit(i32::MIN), -1.0);
+        assert_eq!(whole.unit(i32::MAX), 1.0);
+        assert!(whole.unit(0).abs() < 1e-6);
+        assert_eq!(AxisInfo::default().unit(7), 0.0);
+    }
+
+    #[test]
+    fn the_shipped_pad_has_its_right_stick_on_z_and_face_buttons_as_sent() {
+        let layout = Layout::of(
+            |axis| matches!(axis, ABS_X | ABS_Y | ABS_Z | ABS_RZ),
+            0x0810,
+        );
+        assert!(!layout.right_stick_on_rx);
+        assert_eq!(layout.button(0x133), Some(ControllerButton::West));
+        assert_eq!(layout.button(0x134), Some(ControllerButton::North));
+        let mut pad = state(layout);
+        pad.axis(ABS_Z, 255);
+        assert!(!pad.frame.button(ControllerButton::LeftTrigger));
+        pad.axis(ABS_BRAKE, 255);
+        assert!(pad.frame.button(ControllerButton::LeftTrigger));
+    }
+
+    #[test]
+    fn a_pad_with_rx_has_triggers_on_z_and_a_dpad_from_keys_or_hat() {
+        let layout = Layout::of(|_| true, 0x045e);
+        assert!(layout.right_stick_on_rx);
+        let mut pad = state(layout);
+        pad.axis(ABS_Z, 0);
+        assert!(!pad.frame.button(ControllerButton::LeftTrigger));
+        pad.axis(ABS_Z, 200);
+        assert!(pad.frame.button(ControllerButton::LeftTrigger));
+        pad.key(0x220, true);
+        assert!(pad.frame.button(ControllerButton::DpadUp));
+        pad.key(0x220, false);
+        pad.axis(ABS_HAT0Y, -1);
+        assert!(pad.frame.button(ControllerButton::DpadUp));
+        pad.key(BTN_MODE, true);
+        assert!(pad.home);
+    }
+
+    #[test]
+    fn sony_and_nintendo_pads_use_the_kernels_names_for_the_face_buttons() {
+        for vendor in KERNEL_NAMED_VENDORS {
+            let layout = Layout::of(|_| true, vendor);
+            assert_eq!(layout.button(0x133), Some(ControllerButton::North));
+            assert_eq!(layout.button(0x134), Some(ControllerButton::West));
+        }
     }
 }

@@ -21,7 +21,7 @@ use engine_core::{
     uvec2, vec2, Color, ImageData, ItemId, LayerColor, LayerConfig, LayerId, Renderer,
     RendererConfig, SpriteInit, SpriteMutation, SpriteSource, ViewportConfig,
 };
-use engine_soft::{FrameBuffer, SoftRenderer};
+use engine_soft::{FrameBuffer, LastFrame, SoftRenderer};
 
 const WIDTH: u32 = 640;
 const HEIGHT: u32 = 360;
@@ -112,7 +112,7 @@ impl Bench {
                 let start = Instant::now();
                 let report = self
                     .soft
-                    .render(&mut self.renderer, &mut target, false)
+                    .render(&mut self.renderer, &mut target, LastFrame::Gone)
                     .unwrap();
                 let elapsed = start.elapsed().as_secs_f64() * 1000.0;
                 if pass == 0 {

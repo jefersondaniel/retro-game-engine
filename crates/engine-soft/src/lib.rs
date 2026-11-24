@@ -227,6 +227,23 @@ struct Remembered {
     signatures: Vec<u64>,
 }
 
+/// What is left of the frame drawn before this one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LastFrame {
+    /// Nothing: it was never drawn, or its size was different. Every frame
+    /// is drawn, starting from the clear colour.
+    Gone,
+    /// The host still has it, but `frame` does not hold its pixels: a host
+    /// that takes turns between buffers, whose screen shows the last frame
+    /// while the next is drawn elsewhere. A repeated frame is not drawn (the
+    /// host leaves its screen alone); a drawn one starts from the clear
+    /// colour, under `ClearMode::Never` too.
+    Shown,
+    /// `frame` holds its pixels. A repeated frame is not drawn, and a
+    /// `ClearMode::Never` frame is drawn over them.
+    InFrame,
+}
+
 /// Buffers remembered at once: a host flips between two or three.
 const REMEMBERED_BUFFERS: usize = 4;
 
@@ -289,15 +306,15 @@ impl SoftRenderer {
 
     /// Draw the renderer's current scene into `frame`.
     ///
-    /// `holds_last_frame` says whether `frame` still has the pixels of the
-    /// frame before, which `ClearMode::Never` draws over and a repeated frame
-    /// keeps (ADRs 0060, 0075). A host that alternates buffers passes `false`
-    /// unless it copied the last frame across.
+    /// `last` says what is left of the frame before, which decides two
+    /// things: whether a frame the game asked to repeat needs drawing at all,
+    /// and whether a `ClearMode::Never` frame can draw over what is there
+    /// (ADRs 0060, 0075).
     pub fn render(
         &mut self,
         renderer: &mut Renderer,
         frame: &mut FrameBuffer<'_>,
-        holds_last_frame: bool,
+        last: LastFrame,
     ) -> Result<FrameReport> {
         let repeat = host::take_repeat_request(renderer);
         // Nothing is cached per texture, so there is nothing to free.
@@ -305,7 +322,7 @@ impl SoftRenderer {
         self.released.clear();
 
         let mut report = FrameReport {
-            drew: !(repeat && holds_last_frame),
+            drew: !(repeat && last != LastFrame::Gone),
             ..FrameReport::default()
         };
         let mut watch = Stopwatch::start(self.measure);
@@ -314,7 +331,7 @@ impl SoftRenderer {
         host::extract_render_primitives_into(renderer, context, &mut self.primitives);
         watch.lap(&mut report.phases.extract);
         if report.drew {
-            let erase = renderer.clear_mode() == ClearMode::Always || !holds_last_frame;
+            let erase = renderer.clear_mode() == ClearMode::Always || last != LastFrame::InFrame;
             let erase = erase.then(|| clear_pixel(renderer.clear_color()));
             self.draw_bands(frame, fit, erase, &mut report);
         }

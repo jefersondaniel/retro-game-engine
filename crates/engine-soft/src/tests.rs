@@ -44,15 +44,15 @@ impl Scene {
     }
 
     fn draw(&mut self) -> FrameReport {
-        self.draw_over(false)
+        self.draw_over(LastFrame::Gone)
     }
 
-    fn draw_over(&mut self, holds_last_frame: bool) -> FrameReport {
+    fn draw_over(&mut self, last: LastFrame) -> FrameReport {
         self.renderer.prepare().unwrap();
         let mut frame =
             FrameBuffer::new(&mut self.pixels, WIDTH, HEIGHT, WIDTH as usize * 4).unwrap();
         self.soft
-            .render(&mut self.renderer, &mut frame, holds_last_frame)
+            .render(&mut self.renderer, &mut frame, last)
             .unwrap()
     }
 
@@ -300,13 +300,22 @@ fn a_repeated_frame_writes_nothing_when_the_buffer_holds_the_last() {
     scene.draw();
     scene.pixels[0] = 77;
     scene.renderer.repeat_frame();
-    let report = scene.draw_over(true);
+    let report = scene.draw_over(LastFrame::InFrame);
     assert!(!report.drew);
     assert_eq!(scene.pixels[0], 77);
     // Without the last frame in the buffer, the request cannot be honoured.
     scene.renderer.repeat_frame();
-    assert!(scene.draw_over(false).drew);
+    assert!(scene.draw_over(LastFrame::Gone).drew);
     assert_eq!(scene.pixel(0, 0), BLUE);
+    // A host that shows the last frame from another buffer: a repeat is not
+    // drawn, and a frame that is drawn starts from the clear colour even
+    // when the game does not clear, since this buffer holds something else.
+    scene.renderer.repeat_frame();
+    assert!(!scene.draw_over(LastFrame::Shown).drew);
+    scene.renderer.set_clear_mode(engine_core::ClearMode::Never);
+    scene.pixels.fill(7);
+    assert!(scene.draw_over(LastFrame::Shown).drew);
+    assert!(!scene.pixels.contains(&7));
 }
 
 /// Sprites that straddle band edges, one of them rotated, one mirrored, one
@@ -359,7 +368,7 @@ fn the_frame_is_the_same_whatever_the_band_height_and_thread_count() {
             .unwrap();
         // Twice: the second frame draws over the first under ClearMode::Never.
         scene.draw();
-        let report = scene.draw_over(true);
+        let report = scene.draw_over(LastFrame::InFrame);
         (scene.pixels, report.pixels, report.spans)
     };
     for clear_mode in [ClearMode::Always, ClearMode::Never] {
@@ -452,7 +461,7 @@ fn bands_the_buffer_already_holds_are_left_alone_and_the_frame_is_the_same() {
             .kept_as(frame as u64 % 2);
         let report = kept
             .soft
-            .render(&mut kept.renderer, &mut target, false)
+            .render(&mut kept.renderer, &mut target, LastFrame::Gone)
             .unwrap();
         assert_eq!(report.bands, 4);
         kept_counts.push(report.kept_bands);
@@ -476,7 +485,7 @@ fn a_kept_band_is_not_written() {
             .kept_as(9);
         scene
             .soft
-            .render(&mut scene.renderer, &mut frame, false)
+            .render(&mut scene.renderer, &mut frame, LastFrame::Gone)
             .unwrap();
     }
     scene.pixels[0] = 77;
@@ -486,7 +495,7 @@ fn a_kept_band_is_not_written() {
         .kept_as(9);
     let report = scene
         .soft
-        .render(&mut scene.renderer, &mut frame, false)
+        .render(&mut scene.renderer, &mut frame, LastFrame::Gone)
         .unwrap();
     assert_eq!(report.kept_bands, report.bands);
     assert_eq!(scene.pixels[0], 77);
@@ -535,7 +544,7 @@ fn a_new_palette_redraws_the_bands_that_show_it() {
             .kept_as(1);
         scene
             .soft
-            .render(&mut scene.renderer, &mut frame, false)
+            .render(&mut scene.renderer, &mut frame, LastFrame::Gone)
             .unwrap()
     };
     draw(&mut scene);
@@ -639,7 +648,8 @@ fn a_clip_ends_where_the_shared_scissor_does() {
     renderer.prepare().unwrap();
     let mut pixels = vec![0u8; 12 * 6 * 4];
     let mut frame = FrameBuffer::new(&mut pixels, 12, 6, 48).unwrap();
-    soft.render(&mut renderer, &mut frame, false).unwrap();
+    soft.render(&mut renderer, &mut frame, LastFrame::Gone)
+        .unwrap();
     let column = |x: usize| pixels[x * 4..x * 4 + 4].to_vec();
     assert_eq!(column(5), RED);
     assert_eq!(column(6), BLUE, "the clip ends at pixel 6");
