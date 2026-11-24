@@ -7,7 +7,9 @@
 //! window system, no GL.
 //!
 //! Entry point: [`run`], called from a `main` with the game's type; the
-//! launchers under `examples/` do that for two of the example games. It is not
+//! launchers under `examples/` do that for two of the example games, and
+//! `examples/host_check.rs` walks through what this host does around drawing,
+//! for checking on a device with a screenshot at each step. It is not
 //! wired into `engine::run!`. The program takes the directory holding the
 //! game's assets as its first argument (the current directory otherwise).
 //!
@@ -29,6 +31,8 @@
 //! the logical size (both settings are kept for the game to read back, and
 //! change nothing); meshes and linear filtering (see `engine_soft`); a
 //! keyboard or pointer; rumble; and the `user://` and `app://` asset roots.
+//! The screen around a frame that does not fill it is asked to take the clear
+//! colour and has only been seen black (`display.rs`).
 //! `ClearMode::Never` and `FrameImage::Kept` work, at the cost of drawing
 //! into ordinary memory and copying the frame to the display (about a
 //! millisecond at 640x360): the display's own buffers are too slow to read.

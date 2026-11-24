@@ -42,7 +42,7 @@ use std::os::fd::{AsRawFd, FromRawFd, OwnedFd, RawFd};
 use std::time::Duration;
 
 use anyhow::{bail, ensure, Context, Result};
-use engine_core::{uvec2, PhysicalScissorRect, UVec2};
+use engine_core::{log, uvec2, PhysicalScissorRect, UVec2};
 use libc::{c_ulong, c_void};
 
 const DISP_SET_BKCOLOR: c_ulong = 0x03;
@@ -403,13 +403,26 @@ impl Display {
         std::mem::take(&mut self.input_changed)
     }
 
-    /// The colour of the screen around the layer. A driver that refuses is
-    /// left with its black.
+    /// The colour of the screen around the layer: the display engine's
+    /// background colour. A driver that refuses is left with its black.
+    ///
+    /// Not confirmed on the H133: its driver accepts the call, and the
+    /// display engine's own screenshot still shows black there. Either the
+    /// screenshot leaves the background out or the engine never shows it;
+    /// nobody has looked at the television. A second layer of one colour
+    /// under the frame is not the answer: enabling one on the video channel
+    /// put the display engine into an error state that blanked the picture
+    /// until the system was restarted.
     fn set_bars(&mut self, [red, green, blue]: [u8; 3]) {
         // `struct disp_color`: alpha, red, green, blue.
         let colour = [0xffu8, red, green, blue];
         let pointer = colour.as_ptr() as c_ulong;
-        let _ = disp_call(&self.disp, DISP_SET_BKCOLOR, [SCREEN, pointer, 0]);
+        if let Err(error) = disp_call(&self.disp, DISP_SET_BKCOLOR, [SCREEN, pointer, 0]) {
+            // Said once: `bars` is set either way, so this is not retried.
+            if self.bars.is_none() {
+                log::warn!("display: the screen around the frame stays black ({error:#})");
+            }
+        }
         self.bars = Some([red, green, blue]);
     }
 
