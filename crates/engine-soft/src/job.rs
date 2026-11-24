@@ -45,6 +45,9 @@ pub(crate) struct Job<'a> {
     pub row_bytes: usize,
     pub stride: usize,
     pub measure: bool,
+    /// Bands to leave alone, one flag a band: the frame already holds them.
+    /// Empty when every band is drawn.
+    pub skip: &'a [bool],
     next: Mutex<Remaining<'a>>,
     done: Mutex<(Drawn, Phases)>,
 }
@@ -69,6 +72,7 @@ impl<'a> Job<'a> {
         row_bytes: usize,
         stride: usize,
         measure: bool,
+        skip: &'a [bool],
     ) -> Self {
         Self {
             prepared,
@@ -79,6 +83,7 @@ impl<'a> Job<'a> {
             row_bytes,
             stride,
             measure,
+            skip,
             next: Mutex::new(Remaining {
                 band: 0,
                 pixels: frame,
@@ -113,6 +118,9 @@ impl<'a> Job<'a> {
         let (mut drawn, mut phases) = (Drawn::default(), Phases::default());
         scratch.texels.resize(self.row_bytes, 0);
         while let Some((band, frame)) = self.take() {
+            if self.skip.get(band) == Some(&true) {
+                continue;
+            }
             // The last row of a frame may end at its pixels, without padding.
             let rows = frame.len().div_ceil(self.stride);
             let quads = self.bands.of(band);

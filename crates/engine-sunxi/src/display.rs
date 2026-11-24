@@ -226,6 +226,9 @@ impl Drop for Buffer {
     }
 }
 
+/// Where the next display's buffer names start (`Display::back_key`).
+static NEXT_KEY: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
 /// The game's frame on the television.
 pub(crate) struct Display {
     disp: File,
@@ -233,6 +236,9 @@ pub(crate) struct Display {
     buffers: [Buffer; 2],
     /// The buffer to draw next; the other is on screen.
     back: usize,
+    /// A number no other buffer of this process has had; the two buffers are
+    /// `first_key` and `first_key + 1`.
+    first_key: u64,
     size: UVec2,
     /// Where the frame goes on the screen: as large as fits, centred.
     window: Rect,
@@ -270,6 +276,7 @@ impl Display {
             vsync,
             buffers,
             back: 0,
+            first_key: NEXT_KEY.fetch_add(2, std::sync::atomic::Ordering::Relaxed),
             size,
             window: fit(size, screen),
         })
@@ -277,6 +284,13 @@ impl Display {
 
     pub(crate) fn size(&self) -> UVec2 {
         self.size
+    }
+
+    /// A name for the back buffer that no other buffer has had, for
+    /// `engine_soft::FrameBuffer::kept_as`: only this renderer writes these
+    /// buffers, so it can leave alone the bands a buffer already holds.
+    pub(crate) fn back_key(&self) -> u64 {
+        self.first_key + self.back as u64
     }
 
     /// The pixels to draw the next frame into: rows of `size.x` pixels, four

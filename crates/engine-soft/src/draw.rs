@@ -104,6 +104,8 @@ pub(crate) struct Prepared {
     path: Path,
     /// One texel a pixel along a row, so texture rows can be read in place.
     unscaled: bool,
+    /// A hash of everything that decides the quad's pixels (`fingerprint.rs`).
+    pub fingerprint: u64,
 }
 
 impl Prepared {
@@ -156,6 +158,7 @@ impl Prepared {
             setup,
             path,
             unscaled: setup.dv == 0 && (setup.du == FIXED_ONE || setup.du == -FIXED_ONE),
+            fingerprint: crate::fingerprint::of_quad(quad),
         })
     }
 

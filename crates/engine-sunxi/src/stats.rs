@@ -24,6 +24,8 @@ pub(crate) struct Stats {
     phases: [u64; 5],
     quads: u64,
     pixels: u64,
+    kept_bands: u64,
+    bands: u64,
 }
 
 impl Stats {
@@ -45,6 +47,8 @@ impl Stats {
             phases: [0; 5],
             quads: 0,
             pixels: 0,
+            kept_bands: 0,
+            bands: 0,
         }
     }
 
@@ -71,6 +75,8 @@ impl Stats {
         }
         self.quads += report.stats.primitive_counts.quads as u64;
         self.pixels += report.pixels;
+        self.kept_bands += report.kept_bands as u64;
+        self.bands += report.bands as u64;
         self.frames += 1;
         if self.frames < self.every {
             return;
@@ -90,11 +96,12 @@ impl Stats {
             self.phases.map(|sum| sum as f64 / frames / 1000.0);
         eprintln!(
             "{line} ms | worst work {:.2} ms | draw: extract {extract:.2} setup {setup:.2} \
-             erase {erase:.2} blend {draw:.2} write {write:.2} | {:.0} quads, {:.0} px a frame | \
-             {underruns} audio underruns",
+             erase {erase:.2} blend {draw:.2} write {write:.2} | {:.0} quads, {:.0} px a frame, \
+             {:.0}% of bands kept | {underruns} audio underruns",
             ms(self.worst_work),
             self.quads as f64 / frames,
             self.pixels as f64 / frames,
+            self.kept_bands as f64 * 100.0 / self.bands.max(1) as f64,
         );
         *self = Self::every(self.every);
     }

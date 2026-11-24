@@ -21,6 +21,11 @@
 //! share: with [`SoftRenderer::set_threads`] a second thread takes bands from
 //! the same queue (`job.rs`, `helper.rs`), and the frame is the same bytes.
 //!
+//! A band that would get the pixels its buffer already holds is not drawn at
+//! all (`fingerprint.rs`), when the host says which buffer it is handing over
+//! ([`FrameBuffer::kept_as`]): a still scene costs little more than building
+//! the list.
+//!
 //! A quad's way to the frame: `draw.rs` prepares it once (`quad.rs` solves
 //! which pixels it covers and which texel each samples) and `bands.rs` notes
 //! the bands it touches. Then for each band, a scanline at a time, `source.rs`
@@ -36,6 +41,7 @@
 
 mod bands;
 mod draw;
+mod fingerprint;
 mod helper;
 mod job;
 mod quad;
@@ -67,6 +73,7 @@ pub struct FrameBuffer<'a> {
     width: u32,
     height: u32,
     stride: usize,
+    kept_as: Option<u64>,
 }
 
 impl<'a> FrameBuffer<'a> {
@@ -91,7 +98,22 @@ impl<'a> FrameBuffer<'a> {
             width,
             height,
             stride,
+            kept_as: None,
         })
+    }
+
+    /// Say that these pixels are exactly what this renderer last drew into
+    /// the buffer it knows as `key`, untouched since. The renderer then
+    /// leaves alone every band that would come out the same, which in most
+    /// frames is most of them.
+    ///
+    /// A host with two buffers that alternate gives each its own key: each
+    /// then holds the frame before last, and the renderer remembers them
+    /// apart. Use a new key for a buffer that was reallocated, resized or
+    /// written by anything else. Without this call every band is drawn.
+    pub fn kept_as(mut self, key: u64) -> Self {
+        self.kept_as = Some(key);
+        self
     }
 
     pub fn size(&self) -> UVec2 {
@@ -124,6 +146,10 @@ pub struct FrameReport {
     pub shaded_quads: u32,
     /// Meshes, which are not drawn yet.
     pub skipped_meshes: u32,
+    /// Bands left alone because the buffer already held their pixels, out of
+    /// `bands`.
+    pub kept_bands: u32,
+    pub bands: u32,
     /// Where the time went, when the renderer was asked to measure
     /// ([`SoftRenderer::measure_phases`]); zero otherwise. With two threads,
     /// `erase`, `draw` and `write` are the two threads' times added up.
@@ -183,8 +209,23 @@ pub struct SoftRenderer {
     scratch: Scratch,
     /// A second thread to draw bands with, when asked for.
     helper: Option<Helper>,
+    /// What was last drawn into each buffer the host named, newest last.
+    remembered: Vec<Remembered>,
+    /// This frame's band signatures, and which bands to leave alone.
+    signatures: Vec<u64>,
+    keep: Vec<bool>,
     measure: bool,
 }
+
+/// The band signatures of the frame last drawn into one of the host's
+/// buffers.
+struct Remembered {
+    key: u64,
+    signatures: Vec<u64>,
+}
+
+/// Buffers remembered at once: a host flips between two or three.
+const REMEMBERED_BUFFERS: usize = 4;
 
 impl Default for SoftRenderer {
     fn default() -> Self {
@@ -209,6 +250,9 @@ impl SoftRenderer {
             band_rows: band_rows.max(1),
             scratch: Scratch::default(),
             helper: None,
+            remembered: Vec::new(),
+            signatures: Vec::new(),
+            keep: Vec::new(),
             measure: false,
         }
     }
@@ -324,6 +368,44 @@ impl SoftRenderer {
         let band_count = frame.height.div_ceil(band_rows);
         self.bands
             .sort(&self.prepared, band_rows, band_count as usize);
+        // Which bands does the buffer already hold? Only a frame that starts
+        // from the clear colour can tell: one drawn over the last frame's
+        // pixels depends on them.
+        self.keep.clear();
+        if let (Some(key), Some(pixel)) = (frame.kept_as, erase) {
+            let mut seed = fingerprint::Fold::new(u32::from_le_bytes(pixel) as u64);
+            for value in [frame.width, frame.height, band_rows] {
+                seed.word(value as u64);
+            }
+            for value in [map.scale.0, map.scale.1, map.origin.0, map.origin.1] {
+                seed.word(value.to_bits());
+            }
+            self.bands
+                .signatures(&self.prepared, seed.value(), &mut self.signatures);
+            let known = self.remembered.iter().position(|kept| kept.key == key);
+            let mut kept = match known {
+                Some(index) => self.remembered.remove(index),
+                None => Remembered {
+                    key,
+                    signatures: Vec::new(),
+                },
+            };
+            if kept.signatures.len() == self.signatures.len() {
+                let pairs = self.signatures.iter().zip(&kept.signatures);
+                self.keep.extend(pairs.map(|(new, old)| new == old));
+            }
+            // The buffer will hold this frame once it is drawn.
+            std::mem::swap(&mut kept.signatures, &mut self.signatures);
+            if self.remembered.len() == REMEMBERED_BUFFERS {
+                self.remembered.remove(0);
+            }
+            self.remembered.push(kept);
+        } else if let Some(key) = frame.kept_as {
+            // Drawn over its own pixels: what it holds is no longer known.
+            self.remembered.retain(|kept| kept.key != key);
+        }
+        report.bands = band_count;
+        report.kept_bands = self.keep.iter().filter(|&&keep| keep).count() as u32;
         watch.lap(&mut report.phases.setup);
 
         let (row_bytes, stride) = (frame.row_bytes(), frame.stride);
@@ -337,6 +419,7 @@ impl SoftRenderer {
             row_bytes,
             stride,
             self.measure,
+            &self.keep,
         );
         match &self.helper {
             Some(helper) => helper.share(&|scratch| job.run(scratch), &mut self.scratch),

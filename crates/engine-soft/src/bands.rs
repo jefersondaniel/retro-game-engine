@@ -7,6 +7,7 @@
 //! drawing quad by quad (ADR 0009).
 
 use crate::draw::Prepared;
+use crate::fingerprint::Fold;
 
 /// For each band, the quads that touch it, in draw order. The storage is
 /// reused from frame to frame.
@@ -49,6 +50,21 @@ impl Bands {
                 self.next[band] += 1;
             }
         }
+    }
+
+    /// One signature a band into `out`: `seed`, which stands for what every
+    /// band shares (the frame's size, the colour bands start from), folded
+    /// with the fingerprints of the band's quads in draw order. Two frames
+    /// that give a band the same signature draw the same pixels into it.
+    pub(crate) fn signatures(&self, prepared: &[Prepared], seed: u64, out: &mut Vec<u64>) {
+        out.clear();
+        out.extend((0..self.start.len() - 1).map(|band| {
+            let mut fold = Fold::new(seed);
+            for &index in self.of(band) {
+                fold.word(prepared[index as usize].fingerprint);
+            }
+            fold.value()
+        }));
     }
 
     /// The quads touching band `band`, in draw order.

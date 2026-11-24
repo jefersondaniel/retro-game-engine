@@ -1,7 +1,10 @@
 //! Times the CPU renderer on scenes built in memory, with no host: run it on
 //! the machine you want numbers for.
 //!
-//!     cargo run --release -p engine-soft --example scene_bench [frames] [band rows] [threads]
+//!     cargo run --release -p engine-soft --example scene_bench [frames] [band rows] [threads] [keep]
+//!
+//! `keep` 1 tells the renderer the frame is the one it drew last time, so it
+//! skips the bands that did not change; 0, the default, draws every band.
 //!
 //! Each line is one scene drawn `frames` times into a 640x360 frame: the mean
 //! and the worst milliseconds a frame, then where the renderer says the time
@@ -49,10 +52,12 @@ struct Bench {
     pixels: Vec<u8>,
     layer: LayerId,
     frames: u32,
+    /// Tell the renderer the frame holds what it drew last time.
+    keep: bool,
 }
 
 impl Bench {
-    fn new(frames: u32, band_rows: u32, threads: u32) -> Self {
+    fn new(frames: u32, band_rows: u32, threads: u32, keep: bool) -> Self {
         let mut soft = SoftRenderer::with_band_rows(band_rows);
         soft.set_threads(threads);
         let mut renderer = RuntimeBuilder::new()
@@ -73,6 +78,7 @@ impl Bench {
             pixels: vec![0; (WIDTH * HEIGHT * 4) as usize + 64],
             layer,
             frames,
+            keep,
         }
     }
 
@@ -88,6 +94,7 @@ impl Bench {
     /// timing whole frames, once more asking the renderer where the time went.
     fn run(&mut self, name: &str, mut animate: impl FnMut(&mut Renderer, u32)) {
         let (mut total, mut worst, mut blended) = (0.0f64, 0.0f64, 0u64);
+        let (mut kept, mut bands) = (0u64, 0u64);
         let mut phases = [0u64; 5];
         for pass in 0..2 {
             self.soft.measure_phases(pass == 1);
@@ -99,6 +106,9 @@ impl Bench {
                 let frame_pixels = &mut self.pixels[skip..];
                 let mut target =
                     FrameBuffer::new(frame_pixels, WIDTH, HEIGHT, WIDTH as usize * 4).unwrap();
+                if self.keep {
+                    target = target.kept_as(1);
+                }
                 let start = Instant::now();
                 let report = self
                     .soft
@@ -109,6 +119,8 @@ impl Bench {
                     total += elapsed;
                     worst = worst.max(elapsed);
                     blended = report.pixels;
+                    kept += report.kept_bands as u64;
+                    bands += report.bands as u64;
                 } else {
                     let p = report.phases;
                     for (sum, part) in phases
@@ -130,8 +142,10 @@ impl Bench {
             phases.map(|sum| sum as f64 / self.frames as f64 / 1000.0);
         println!(
             "{name:<30} {:>6.3} ms mean {worst:>6.3} worst | extract {extract:.2} setup {setup:.2} \
-             erase {erase:.2} draw {draw:.2} write {write:.2} | {blended} px, check {checksum}",
+             erase {erase:.2} draw {draw:.2} write {write:.2} | {blended} px, {:.0}% of bands kept, \
+             check {checksum}",
             total / self.frames as f64,
+            kept as f64 * 100.0 / bands.max(1) as f64,
         );
     }
 }
@@ -144,11 +158,12 @@ fn main() {
             .unwrap_or(default)
     };
     let (frames, band_rows, threads) = (argument(1, 300), argument(2, 4), argument(3, 1));
+    let keep = argument(4, 0) != 0;
     println!(
         "{WIDTH}x{HEIGHT}, {frames} frames a scene, bands of {band_rows} rows, {threads} thread(s), {}",
         std::env::consts::ARCH
     );
-    let new_bench = || Bench::new(frames, band_rows, threads);
+    let new_bench = || Bench::new(frames, band_rows, threads, keep);
 
     new_bench().run("clear only", |_, _| {});
 

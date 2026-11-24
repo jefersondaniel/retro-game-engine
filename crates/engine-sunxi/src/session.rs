@@ -300,7 +300,11 @@ impl<G: Game> Session<G> {
             self.display = Display::open(size)?;
         }
         let stride = size.x as usize * 4;
-        let mut frame = FrameBuffer::new(self.display.back_buffer(), size.x, size.y, stride)?;
+        // Each of the two buffers holds what was last drawn into it, so the
+        // renderer can skip the bands that would come out the same.
+        let key = self.display.back_key();
+        let mut frame =
+            FrameBuffer::new(self.display.back_buffer(), size.x, size.y, stride)?.kept_as(key);
         // The back buffer holds the frame before last and is slow to read,
         // so it never counts as holding the last frame: every frame is drawn
         // whole. `ClearMode::Never` therefore clears here; see the crate docs.

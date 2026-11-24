@@ -379,6 +379,177 @@ fn the_frame_is_the_same_whatever_the_band_height_and_thread_count() {
     }
 }
 
+/// A scene drawn into buffers the renderer was told about: frames go to two
+/// buffers in turn, as a host that flips does, while a sprite moves, stops,
+/// changes colour and has its image rewritten. Every frame must be the bytes
+/// a renderer that skips nothing draws, and bands must really be skipped.
+#[test]
+fn bands_the_buffer_already_holds_are_left_alone_and_the_frame_is_the_same() {
+    fn build(band_rows: u32) -> (Scene, engine_core::ItemId, engine_core::LayerId) {
+        let mut scene = Scene::new();
+        scene.soft = SoftRenderer::with_band_rows(band_rows);
+        let image = scene.image(2, 2, four_texels());
+        let layer = scene.renderer.create_layer(LayerConfig::default()).unwrap();
+        // A sprite that stays, at the bottom, and one that moves, at the top.
+        scene
+            .renderer
+            .create_sprite(
+                image.clone(),
+                SpriteInit::new(layer).position(vec2(1.0, 6.0)),
+            )
+            .unwrap();
+        let mover = scene
+            .renderer
+            .create_sprite(image, SpriteInit::new(layer).position(vec2(2.0, 0.0)))
+            .unwrap();
+        (scene, mover, layer)
+    }
+    let (mut kept, kept_mover, kept_layer) = build(2);
+    let (mut fresh, fresh_mover, fresh_layer) = build(2);
+    let mut buffers = [
+        vec![0x55u8; (WIDTH * HEIGHT * 4) as usize],
+        vec![0xAAu8; (WIDTH * HEIGHT * 4) as usize],
+    ];
+    let mut kept_counts = Vec::new();
+    // What happens before each frame: (x of the mover, tint the layer?)
+    let steps = [
+        (2.0, false),
+        (2.0, false),
+        (2.0, false),
+        (5.0, false),
+        (5.0, false),
+        (5.0, false),
+        (5.0, true),
+        (5.0, true),
+        (5.0, true),
+    ];
+    for (frame, (x, tinted)) in steps.into_iter().enumerate() {
+        for (scene, mover, layer) in [
+            (&mut kept, kept_mover, kept_layer),
+            (&mut fresh, fresh_mover, fresh_layer),
+        ] {
+            scene
+                .renderer
+                .update_sprite(mover, SpriteMutation::new().position(vec2(x, 0.0)))
+                .unwrap();
+            let color = if tinted {
+                Color::rgba(1.0, 0.5, 0.5, 1.0)
+            } else {
+                Color::WHITE
+            };
+            scene
+                .renderer
+                .set_layer_color(layer, LayerColor::tint(color))
+                .unwrap();
+        }
+        fresh.draw();
+
+        kept.renderer.prepare().unwrap();
+        let buffer = &mut buffers[frame % 2];
+        let mut target = FrameBuffer::new(buffer, WIDTH, HEIGHT, WIDTH as usize * 4)
+            .unwrap()
+            .kept_as(frame as u64 % 2);
+        let report = kept
+            .soft
+            .render(&mut kept.renderer, &mut target, false)
+            .unwrap();
+        assert_eq!(report.bands, 4);
+        kept_counts.push(report.kept_bands);
+        assert_eq!(*buffer, fresh.pixels, "frame {frame}");
+    }
+    // Frames 0 and 1 fill each buffer. Frame 2 finds buffer 0 current. The
+    // move at frame 3 changes the top band, in one buffer and then the other;
+    // the tint at frame 6 changes every band that has a sprite.
+    assert_eq!(kept_counts, [0, 0, 4, 3, 3, 4, 2, 2, 4]);
+}
+
+/// A skipped band is not touched: garbage written into it stays, which is
+/// why a host must only name a buffer nothing else writes.
+#[test]
+fn a_kept_band_is_not_written() {
+    let mut scene = Scene::new();
+    for _ in 0..2 {
+        scene.renderer.prepare().unwrap();
+        let mut frame = FrameBuffer::new(&mut scene.pixels, WIDTH, HEIGHT, WIDTH as usize * 4)
+            .unwrap()
+            .kept_as(9);
+        scene
+            .soft
+            .render(&mut scene.renderer, &mut frame, false)
+            .unwrap();
+    }
+    scene.pixels[0] = 77;
+    scene.renderer.prepare().unwrap();
+    let mut frame = FrameBuffer::new(&mut scene.pixels, WIDTH, HEIGHT, WIDTH as usize * 4)
+        .unwrap()
+        .kept_as(9);
+    let report = scene
+        .soft
+        .render(&mut scene.renderer, &mut frame, false)
+        .unwrap();
+    assert_eq!(report.kept_bands, report.bands);
+    assert_eq!(scene.pixels[0], 77);
+    // The same frame without the promise is drawn whole.
+    assert_eq!(scene.draw().kept_bands, 0);
+    assert_eq!(scene.pixel(0, 0), BLUE);
+}
+
+/// Giving an indexed sprite another palette changes the texels it draws
+/// without moving anything: the bands showing it are drawn again, the others
+/// are not. This is also the one test here that draws an indexed image.
+#[test]
+fn a_new_palette_redraws_the_bands_that_show_it() {
+    use engine_core::{IndexedImageData, MaskPolicy, Palette};
+    let palette = |colour: Color| {
+        let mut colours = vec![Color::rgba(0.0, 0.0, 0.0, 0.0); 256];
+        colours[1] = colour;
+        Palette::from_colors(colours).unwrap()
+    };
+    let mut scene = Scene::new();
+    scene.soft = SoftRenderer::with_band_rows(2);
+    let indexed = scene
+        .renderer
+        .create_indexed_image(IndexedImageData::new(2, 1, vec![1, 0]).unwrap())
+        .unwrap();
+    let variant = scene
+        .renderer
+        .palette_variant(
+            indexed,
+            palette(Color::rgb(1.0, 0.0, 0.0)),
+            MaskPolicy::Index0Transparent,
+        )
+        .unwrap();
+    let layer = scene.renderer.create_layer(LayerConfig::default()).unwrap();
+    scene
+        .renderer
+        .create_sprite(
+            SpriteSource::PaletteVariant(variant),
+            SpriteInit::new(layer).position(vec2(3.0, 5.0)),
+        )
+        .unwrap();
+    let draw = |scene: &mut Scene| {
+        scene.renderer.prepare().unwrap();
+        let mut frame = FrameBuffer::new(&mut scene.pixels, WIDTH, HEIGHT, WIDTH as usize * 4)
+            .unwrap()
+            .kept_as(1);
+        scene
+            .soft
+            .render(&mut scene.renderer, &mut frame, false)
+            .unwrap()
+    };
+    draw(&mut scene);
+    assert_eq!(scene.pixel(3, 5), RED);
+    // Index 0 is transparent: the clear colour shows.
+    assert_eq!(scene.pixel(4, 5), BLUE);
+    assert_eq!(draw(&mut scene).kept_bands, 4);
+    scene
+        .renderer
+        .update_palette_variant(variant, palette(Color::rgb(0.0, 1.0, 0.0)))
+        .unwrap();
+    assert_eq!(draw(&mut scene).kept_bands, 3);
+    assert_eq!(scene.pixel(3, 5), GREEN);
+}
+
 #[test]
 fn a_frame_buffer_must_hold_its_pixels() {
     let mut pixels = vec![0u8; 16 * 8 * 4 - 1];
