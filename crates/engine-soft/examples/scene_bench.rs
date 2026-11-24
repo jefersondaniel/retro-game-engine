@@ -1,12 +1,14 @@
 //! Times the CPU renderer on scenes built in memory, with no host: run it on
 //! the machine you want numbers for.
 //!
-//!     cargo run --release -p engine-soft --example scene_bench [frames] [band rows] [threads] [keep]
+//!     cargo run --release -p engine-soft --example scene_bench [frames] [band rows] [threads] [keep] [width] [height]
 //!
+//! `band rows` 0, the default, lets the renderer choose by the frame's width.
 //! `keep` 1 tells the renderer the frame is the one it drew last time, so it
 //! skips the bands that did not change; 0, the default, draws every band.
 //!
-//! Each line is one scene drawn `frames` times into a 640x360 frame: the mean
+//! Each line is one scene drawn `frames` times into a frame of 640x360, or of
+//! the size given: the mean
 //! and the worst milliseconds a frame, then where the renderer says the time
 //! went (milliseconds a frame, from a second run that measures its phases),
 //! and how many pixels the quads blended.
@@ -14,18 +16,56 @@
 //! `examples/platform-scene`: a clear, 14 tiles, a character, a rotating
 //! scaled gem and a line of 39 glyphs.
 
+use std::sync::OnceLock;
 use std::time::Instant;
 
 use engine_core::host::RuntimeBuilder;
 use engine_core::{
-    uvec2, vec2, BlendMode, Color, ColorTransform, ImageData, ItemId, LayerColor, LayerConfig,
-    LayerId, Renderer, RendererConfig, SpriteInit, SpriteMutation, SpriteRegionRect, SpriteSource,
-    Transform2D, ViewportConfig,
+    uvec2, vec2, BlendMode, Color, ColorTransform, ImageData, IndexedImageData, ItemId, LayerColor,
+    LayerConfig, LayerId, MaskPolicy, Palette, Renderer, RendererConfig, SpriteInit,
+    SpriteMutation, SpriteRegionRect, SpriteSource, Transform2D, ViewportConfig,
 };
 use engine_soft::{FrameBuffer, LastFrame, SoftRenderer};
 
-const WIDTH: u32 = 640;
-const HEIGHT: u32 = 360;
+/// The frame's size: 640x360 unless the arguments give another.
+static SIZE: OnceLock<(u32, u32)> = OnceLock::new();
+
+fn width() -> u32 {
+    SIZE.get().map_or(640, |size| size.0)
+}
+
+fn height() -> u32 {
+    SIZE.get().map_or(360, |size| size.1)
+}
+
+/// An indexed image of the same shape as `sprite`: index 0, which is
+/// transparent, outside a centred ellipse, and 255 opaque colours inside.
+fn indexed(renderer: &mut Renderer, width: u32, height: u32, mask: MaskPolicy) -> SpriteSource {
+    let mut indices = Vec::with_capacity((width * height) as usize);
+    for y in 0..height {
+        for x in 0..width {
+            let dx = (x as f32 + 0.5) / width as f32 * 2.0 - 1.0;
+            let dy = (y as f32 + 0.5) / height as f32 * 2.0 - 1.0;
+            let inside = dx * dx + dy * dy < 1.0;
+            indices.push(if inside {
+                1 + ((x / 4 + y / 4) % 255) as u8
+            } else {
+                0
+            });
+        }
+    }
+    let colours: Vec<Color> = (0..256)
+        .map(|index| {
+            let part = |shift: u32| ((index * 37) >> shift & 0xff) as f32 / 255.0;
+            Color::rgb(part(0), part(2), part(4))
+        })
+        .collect();
+    let image = renderer
+        .create_indexed_image(IndexedImageData::new(width, height, indices).unwrap())
+        .unwrap();
+    let palette = Palette::from_colors(colours).unwrap();
+    SpriteSource::PaletteVariant(renderer.palette_variant(image, palette, mask).unwrap())
+}
 
 /// An image whose texels are opaque inside a centred ellipse, with a soft
 /// edge, and transparent outside: the coverage of a typical sprite.
@@ -59,13 +99,16 @@ struct Bench {
 
 impl Bench {
     fn new(frames: u32, band_rows: u32, threads: u32, keep: bool) -> Self {
-        let mut soft = SoftRenderer::with_band_rows(band_rows);
+        let mut soft = match band_rows {
+            0 => SoftRenderer::new(),
+            rows => SoftRenderer::with_band_rows(rows),
+        };
         soft.set_threads(threads);
         let mut renderer = RuntimeBuilder::new()
             .unwrap()
             .take_renderer(RendererConfig {
                 viewport: ViewportConfig {
-                    size: uvec2(WIDTH, HEIGHT),
+                    size: uvec2(width(), height()),
                     ..ViewportConfig::default()
                 },
                 clear_color: Color::rgb(0.10, 0.16, 0.24),
@@ -76,7 +119,7 @@ impl Bench {
         Self {
             renderer,
             soft,
-            pixels: vec![0; (WIDTH * HEIGHT * 4) as usize + 64],
+            pixels: vec![0; (width() * height() * 4) as usize + 64],
             layer,
             frames,
             keep,
@@ -106,7 +149,8 @@ impl Bench {
                 let skip = self.pixels.as_ptr().align_offset(64);
                 let frame_pixels = &mut self.pixels[skip..];
                 let mut target =
-                    FrameBuffer::new(frame_pixels, WIDTH, HEIGHT, WIDTH as usize * 4).unwrap();
+                    FrameBuffer::new(frame_pixels, width(), height(), width() as usize * 4)
+                        .unwrap();
                 if self.keep {
                     target = target.kept_as(1);
                 }
@@ -158,10 +202,13 @@ fn main() {
             .and_then(|arg| arg.parse().ok())
             .unwrap_or(default)
     };
-    let (frames, band_rows, threads) = (argument(1, 300), argument(2, 4), argument(3, 1));
+    let (frames, band_rows, threads) = (argument(1, 300), argument(2, 0), argument(3, 1));
     let keep = argument(4, 0) != 0;
+    SIZE.set((argument(5, 640), argument(6, 360))).unwrap();
     println!(
-        "{WIDTH}x{HEIGHT}, {frames} frames a scene, bands of {band_rows} rows, {threads} thread(s), {}",
+        "{}x{}, {frames} frames a scene, bands of {band_rows} rows, {threads} thread(s), {}",
+        width(),
+        height(),
         std::env::consts::ARCH
     );
     let new_bench = || Bench::new(frames, band_rows, threads, keep);
@@ -169,17 +216,17 @@ fn main() {
     new_bench().run("clear only", |_, _| {});
 
     let mut bench = new_bench();
-    let full = bench.image(WIDTH, HEIGHT);
+    let full = bench.image(width(), height());
     bench.add(&full, SpriteInit::new(bench.layer));
     bench.run("full-screen sprite, unscaled", |_, _| {});
 
     let mut bench = new_bench();
-    let half = bench.image(WIDTH / 2, HEIGHT / 2);
+    let half = bench.image(width() / 2, height() / 2);
     bench.add(&half, SpriteInit::new(bench.layer).scale(vec2(2.0, 2.0)));
     bench.run("full-screen sprite, scaled x2", |_, _| {});
 
     let mut bench = new_bench();
-    let full = bench.image(WIDTH, HEIGHT);
+    let full = bench.image(width(), height());
     bench.add(&full, SpriteInit::new(bench.layer));
     bench
         .renderer
@@ -211,7 +258,7 @@ fn main() {
     ];
     for (name, effect) in effects {
         let mut bench = new_bench();
-        let full = bench.image(WIDTH, HEIGHT);
+        let full = bench.image(width(), height());
         bench.add(&full, effect(SpriteInit::new(bench.layer)));
         bench.run(name, |_, _| {});
     }
@@ -223,6 +270,79 @@ fn main() {
         bench.add(&small, SpriteInit::new(bench.layer).position(position));
     }
     bench.run("200 sprites of 32x32, unscaled", |_, _| {});
+
+    // Indexed images, which are drawn through their palette: a screen of
+    // one as it is, enlarged, and mirrored with a tint.
+    type Indexed = fn(SpriteInit) -> SpriteInit;
+    let draws: [(&str, u32, Indexed); 4] = [
+        ("indexed screen, unscaled", 1, |init| init),
+        ("indexed screen, scaled x3", 3, |init| {
+            init.scale(vec2(3.0, 3.0))
+        }),
+        // A sprite mirrors about its origin, its left edge.
+        ("indexed screen, mirrored", 1, |init| {
+            init.flip_h(true).position(vec2(width() as f32, 0.0))
+        }),
+        ("indexed screen, tinted", 1, |init| {
+            init.color_mod(Color::rgba(1.0, 0.8, 0.6, 0.9))
+        }),
+    ];
+    for (name, scale, draw) in draws {
+        let mut bench = new_bench();
+        let (width, height) = (width().div_ceil(scale), height().div_ceil(scale));
+        let image = indexed(
+            &mut bench.renderer,
+            width,
+            height,
+            MaskPolicy::Index0Transparent,
+        );
+        bench.add(&image, draw(SpriteInit::new(bench.layer)));
+        bench.run(name, |_, _| {});
+    }
+
+    // The load of a fighting game drawn from indexed art: an opaque backdrop,
+    // an enlarged layer over it that scrolls, and two large characters, one
+    // mirrored and one flashing.
+    let mut bench = new_bench();
+    let (wide, high) = (width(), height());
+    let backdrop = indexed(&mut bench.renderer, wide, high, MaskPolicy::Opaque);
+    let floor = indexed(
+        &mut bench.renderer,
+        wide / 2,
+        high / 6,
+        MaskPolicy::Index0Transparent,
+    );
+    let fighter = indexed(
+        &mut bench.renderer,
+        wide / 4,
+        high / 2,
+        MaskPolicy::Index0Transparent,
+    );
+    bench.add(&backdrop, SpriteInit::new(bench.layer));
+    let floor = bench.add(
+        &floor,
+        SpriteInit::new(bench.layer)
+            .position(vec2(0.0, high as f32 * 0.5))
+            .scale(vec2(3.0, 3.0)),
+    );
+    let left = vec2(wide as f32 * 0.2, high as f32 * 0.4);
+    let right = vec2(wide as f32 * 0.8, high as f32 * 0.4);
+    bench.add(&fighter, SpriteInit::new(bench.layer).position(left));
+    let flash = ColorTransform::identity().add(Color::rgb(0.3, 0.3, 0.1));
+    bench.add(
+        &fighter,
+        SpriteInit::new(bench.layer)
+            .position(right)
+            .flip_h(true)
+            .color_transform(flash),
+    );
+    bench.run("indexed stage and two fighters", |renderer, frame| {
+        let across = -((frame % 64) as f32);
+        let position = vec2(across, high as f32 * 0.5);
+        renderer
+            .update_sprite(floor, SpriteMutation::new().position(position))
+            .unwrap();
+    });
 
     // Two layers of 16x16 tiles cut from one sheet, 41 by 24 of them each so
     // that a scroll never shows a gap: 1,968 quads, the whole screen twice.

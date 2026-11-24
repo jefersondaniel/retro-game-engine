@@ -92,6 +92,73 @@ impl<'a> Texels<'a> {
         }
     }
 
+    /// The palette of an indexed texture.
+    pub(crate) fn palette(self) -> Option<&'a [[u8; 4]; 256]> {
+        match self {
+            Self::Indexed { palette, .. } => Some(palette),
+            Self::Rgba { .. } => None,
+        }
+    }
+
+    /// The `count` palette indices starting at `(x, y)`, left to right, of an
+    /// indexed texture.
+    pub(crate) fn index_row(self, x: usize, y: usize, count: usize) -> Option<&'a [u8]> {
+        match self {
+            Self::Indexed { indices, width, .. } => {
+                let start = y * width as usize + x;
+                indices.get(start..start + count)
+            }
+            Self::Rgba { .. } => None,
+        }
+    }
+
+    /// `fetch` for the palette indices of an indexed texture, one byte a
+    /// pixel: the same texels, not yet looked up. `clamp_to` is the source
+    /// rectangle of a span that is not `inside` (see `fetch_clamped`).
+    #[inline(never)]
+    pub(crate) fn gather(
+        self,
+        out: &mut [u8],
+        (mut u, mut v): (Fixed, Fixed),
+        (du, dv): (Fixed, Fixed),
+        clamp_to: Option<Source>,
+    ) {
+        let Self::Indexed { indices, width, .. } = self else {
+            return;
+        };
+        let width = width as usize;
+        let column = |u: Fixed| (u >> FIXED_SHIFT) as usize;
+        match clamp_to {
+            Some(source) => {
+                let clamp = |value: Fixed, low: u32, count: u32| {
+                    (value >> FIXED_SHIFT).clamp(low as i64, low as i64 + count as i64 - 1) as usize
+                };
+                for index in out {
+                    let x = clamp(u, source.x, source.width);
+                    let y = clamp(v, source.y, source.height);
+                    *index = indices[y * width + x];
+                    u = u.saturating_add(du);
+                    v = v.saturating_add(dv);
+                }
+            }
+            None if dv == 0 => {
+                let start = column(v) * width;
+                let row = &indices[start..start + width];
+                for index in out {
+                    *index = row[column(u)];
+                    u = u.wrapping_add(du);
+                }
+            }
+            None => {
+                for index in out {
+                    *index = indices[column(v) * width + column(u)];
+                    u = u.wrapping_add(du);
+                    v = v.wrapping_add(dv);
+                }
+            }
+        }
+    }
+
     /// Copy one texel per output pixel into `out`, starting at the fixed-point
     /// texel `(u, v)` and stepping `(du, dv)` per pixel.
     ///

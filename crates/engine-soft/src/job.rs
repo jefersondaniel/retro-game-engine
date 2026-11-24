@@ -20,7 +20,7 @@ use std::sync::Mutex;
 use engine_core::RenderPrimitive;
 
 use crate::bands::Bands;
-use crate::draw::{Drawn, Prepared, Rows};
+use crate::draw::{Drawn, Lines, Palettes, Prepared, Rows};
 use crate::span;
 use crate::{Phases, Stopwatch};
 
@@ -29,13 +29,15 @@ use crate::{Phases, Stopwatch};
 pub(crate) struct Scratch {
     /// The band being drawn, rows packed.
     band: Vec<u8>,
-    /// One scanline of texels on their way to the band.
-    texels: Vec<u8>,
+    /// The scanlines quads are drawn through.
+    lines: Lines,
 }
 
 /// What every thread drawing the frame needs to know.
 pub(crate) struct Job<'a> {
     pub prepared: &'a [Prepared],
+    /// The palettes those quads had made (`draw::Palettes`).
+    pub palettes: &'a Palettes,
     pub primitives: &'a [RenderPrimitive],
     pub bands: &'a Bands,
     /// The pixel a band starts from; without it, the frame's own pixels.
@@ -63,7 +65,7 @@ impl<'a> Job<'a> {
     /// A job over `frame`, whose rows are `stride` bytes apart.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn new(
-        prepared: &'a [Prepared],
+        (prepared, palettes): (&'a [Prepared], &'a Palettes),
         primitives: &'a [RenderPrimitive],
         bands: &'a Bands,
         frame: &'a mut [u8],
@@ -76,6 +78,7 @@ impl<'a> Job<'a> {
     ) -> Self {
         Self {
             prepared,
+            palettes,
             primitives,
             bands,
             erase,
@@ -118,7 +121,7 @@ impl<'a> Job<'a> {
     pub(crate) fn run(&self, scratch: &mut Scratch) {
         let mut watch = Stopwatch::start(self.measure);
         let (mut drawn, mut phases) = (Drawn::default(), Phases::default());
-        scratch.texels.resize(self.row_bytes, 0);
+        scratch.lines.hold(self.row_bytes);
         while let Some((band, frame)) = self.take() {
             if self.skip.get(band) == Some(&true) {
                 continue;
@@ -138,7 +141,15 @@ impl<'a> Job<'a> {
             }
             scratch.band.resize(rows * self.row_bytes, 0);
             let pixels = &mut scratch.band[..];
+            let first_row = (band * self.band_rows as usize) as i32;
+            // A first quad that writes the whole band, whatever it held,
+            // makes its starting pixels beside the point.
+            let hidden = self.prepared[quads[0] as usize].hides(
+                (first_row, first_row + rows as i32),
+                (self.row_bytes / 4) as i32,
+            );
             match self.erase {
+                _ if hidden => {}
                 Some(pixel) => span::fill(pixels, pixel),
                 None => {
                     let packed = pixels.chunks_exact_mut(self.row_bytes);
@@ -151,13 +162,19 @@ impl<'a> Job<'a> {
 
             let mut target = Rows {
                 pixels,
-                first_row: (band * self.band_rows as usize) as i32,
+                first_row,
                 row_bytes: self.row_bytes,
             };
             for &index in quads {
                 let prepared = &self.prepared[index as usize];
                 if let RenderPrimitive::Quad(quad) = &self.primitives[prepared.primitive as usize] {
-                    prepared.draw(quad, &mut target, &mut scratch.texels, &mut drawn);
+                    prepared.draw(
+                        quad,
+                        &mut target,
+                        self.palettes,
+                        &mut scratch.lines,
+                        &mut drawn,
+                    );
                 }
             }
             watch.lap(&mut phases.draw);
@@ -178,6 +195,7 @@ impl<'a> Job<'a> {
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         done.0.spans += drawn.spans;
         done.0.pixels += drawn.pixels;
+        done.0.census.add(&drawn.census);
         done.1.erase += phases.erase;
         done.1.draw += phases.draw;
         done.1.write += phases.write;

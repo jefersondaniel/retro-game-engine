@@ -169,7 +169,7 @@ pub(crate) fn over_straight_reversed(dst: &mut [u8], src: &[u8]) {
 /// One texel through a tint: each channel times its multiplier, colour
 /// channels plus their addend.
 #[inline(always)]
-fn tinted(s: &[u8], tint: &[u8; 8]) -> [u8; 4] {
+pub(crate) fn tinted(s: &[u8], tint: &[u8; 8]) -> [u8; 4] {
     [
         div255(s[0] as u16 * tint[0] as u16).saturating_add(tint[4]),
         div255(s[1] as u16 * tint[1] as u16).saturating_add(tint[5]),
@@ -199,6 +199,377 @@ pub(crate) fn over_straight_tinted(dst: &mut [u8], src: &[u8], tint: &[u8; 8]) {
     for (d, s) in dst.chunks_exact_mut(4).zip(src.chunks_exact(4)) {
         over_straight_pixel(d, &tinted(s, tint));
     }
+}
+
+/// A palette of 256 colours, which an indexed texel names one of.
+pub(crate) type Palette = [[u8; 4]; 256];
+
+/// How the palette loops blend one looked-up colour: `STRAIGHT` as
+/// `over_straight` does a texel, otherwise as `combine_premultiplied` does one
+/// with `Combine::Over`, unclamped.
+#[inline(always)]
+fn over_texel<const STRAIGHT: bool>(d: &mut [u8; 4], texel: [u8; 4]) {
+    if texel[3] == 255 {
+        // Nothing of the frame is kept; a premultiplied colour is stored as
+        // it is, as the saturating sum of the general case leaves it.
+        *d = texel;
+    } else if STRAIGHT {
+        if texel[3] != 0 {
+            over_straight_pixel(d, &texel);
+        }
+    } else if texel != [0; 4] {
+        // Colour without coverage is not nothing: additive weights make it.
+        let keep = 255 - texel[3] as u16;
+        for (d, s) in d.iter_mut().zip(texel) {
+            *d = s.saturating_add(div255(*d as u16 * keep));
+        }
+    }
+}
+
+/// Indexed texels looked up and blended, four at a time, `REVERSED` reading
+/// the indices right to left.
+///
+/// Nearly every texel of an indexed sprite is opaque or absent, and they come
+/// in runs, so four are looked up and tested together: four opaque ones are
+/// four loads and one store of sixteen bytes, four absent ones are nothing,
+/// and only a mixed four is taken a texel at a time.
+#[inline(always)]
+fn over_indexed<const STRAIGHT: bool, const REVERSED: bool>(
+    dst: &mut [u8],
+    indices: &[u8],
+    palette: &Palette,
+) {
+    let (frame, _) = dst.as_chunks_mut::<4>();
+    let pixels = indices.len().min(frame.len());
+    let frame = &mut frame[..pixels];
+    let indices = &indices[..frame.len()];
+    let (fours, rest) = frame.as_chunks_mut::<4>();
+    // In pixel order: the last indices first when reversed.
+    let (index_fours, index_rest) = if REVERSED {
+        let (rest, fours) = indices.as_rchunks::<4>();
+        (fours, rest)
+    } else {
+        indices.as_chunks::<4>()
+    };
+    let at = |position: usize| {
+        if REVERSED {
+            index_fours.len() - 1 - position
+        } else {
+            position
+        }
+    };
+    for (position, four) in fours.iter_mut().enumerate() {
+        let from = index_fours[at(position)];
+        let from = if REVERSED {
+            [from[3], from[2], from[1], from[0]]
+        } else {
+            from
+        };
+        let texels = from.map(|index| palette[index as usize]);
+        let words = texels.map(u32::from_le_bytes);
+        let all = words[0] & words[1] & words[2] & words[3];
+        let any = words[0] | words[1] | words[2] | words[3];
+        if all >> 24 == 255 {
+            *four = texels;
+        } else if (STRAIGHT && any >> 24 != 0) || (!STRAIGHT && any != 0) {
+            blend_four::<STRAIGHT>(four, texels);
+        }
+    }
+    for (position, d) in rest.iter_mut().enumerate() {
+        let index = if REVERSED {
+            index_rest[index_rest.len() - 1 - position]
+        } else {
+            index_rest[position]
+        };
+        over_texel::<STRAIGHT>(d, palette[index as usize]);
+    }
+}
+
+/// Four pixels of which some are neither opaque nor absent: an edge. Apart
+/// from the loop that calls it, which stays small without it.
+#[inline(never)]
+fn blend_four<const STRAIGHT: bool>(four: &mut [[u8; 4]; 4], texels: [[u8; 4]; 4]) {
+    for (d, texel) in four.iter_mut().zip(texels) {
+        over_texel::<STRAIGHT>(d, texel);
+    }
+}
+
+/// `over_straight` of indexed texels: each index is looked up in a palette of
+/// straight-alpha colours and blended, in one pass over the row.
+///
+/// This is how an indexed sprite is drawn. An opaque texel is copied, an
+/// absent one skipped, and an edge texel with partial alpha is blended by the
+/// arithmetic `over_straight` uses, so the bytes are the ones looking the row
+/// up first and blending it would give. There is no vector form: a NEON
+/// register cannot index a table of 256 words, and a lookup followed by the
+/// vector blend costs three times this.
+#[inline(never)]
+pub(crate) fn indexed_over_straight(dst: &mut [u8], indices: &[u8], palette: &Palette) {
+    over_indexed::<true, false>(dst, indices, palette);
+}
+
+/// `indexed_over_straight` with the indices read right to left: a 1:1 sprite
+/// mirrored horizontally.
+#[inline(never)]
+pub(crate) fn indexed_over_straight_reversed(dst: &mut [u8], indices: &[u8], palette: &Palette) {
+    over_indexed::<true, true>(dst, indices, palette);
+}
+
+/// `combine_premultiplied` as `Combine::Over`, unclamped, of indexed texels
+/// looked up in a palette of premultiplied colours: what a palette that has
+/// been through a draw's colour stage holds (`draw.rs`).
+#[inline(never)]
+pub(crate) fn indexed_over_premultiplied(dst: &mut [u8], indices: &[u8], palette: &Palette) {
+    over_indexed::<false, false>(dst, indices, palette);
+}
+
+/// `indexed_over_premultiplied` with the indices read right to left.
+#[inline(never)]
+pub(crate) fn indexed_over_premultiplied_reversed(
+    dst: &mut [u8],
+    indices: &[u8],
+    palette: &Palette,
+) {
+    over_indexed::<false, true>(dst, indices, palette);
+}
+
+/// Indexed texels of one texture row, scaled along it: pixel `n` of `dst`
+/// takes the texel at the fixed-point column `u + n·du` of `row`.
+///
+/// An enlarged sprite shows each texel several pixels running, so a texel is
+/// looked up once and written for as long as the column stays on it: a pixel
+/// of an opaque run is one store, and one of an absent run nothing.
+#[inline(always)]
+fn over_indexed_stepped<const STRAIGHT: bool>(
+    dst: &mut [u8],
+    row: &[u8],
+    palette: &Palette,
+    (u, du): (i64, i64),
+) {
+    let (frame, _) = dst.as_chunks_mut::<4>();
+    let mut pixels = frame.iter_mut();
+    let Some(mut d) = pixels.next() else {
+        return;
+    };
+    // The column and its fraction apart, each a machine word: a step is an
+    // add and an add with carry, and "still this texel" one compare.
+    let (mut column, mut fraction) = ((u >> 32) as usize, u as u32);
+    let (step, step_fraction) = ((du >> 32) as usize, du as u32);
+    // Step to the next pixel; leave the function after the last one, and
+    // the loop this is in when the column moves to another texel.
+    macro_rules! next_pixel {
+        ($texel:ident) => {
+            let (sum, carry) = fraction.overflowing_add(step_fraction);
+            fraction = sum;
+            column = column.wrapping_add(step).wrapping_add(carry as usize);
+            match pixels.next() {
+                Some(next) => d = next,
+                None => return,
+            }
+            if column != $texel {
+                break;
+            }
+        };
+    }
+    loop {
+        let texel = column;
+        let colour = palette[row[texel] as usize];
+        let word = u32::from_le_bytes(colour);
+        if word >> 24 == 255 {
+            loop {
+                *d = word.to_le_bytes();
+                next_pixel!(texel);
+            }
+        } else if (STRAIGHT && word >> 24 == 0) || word == 0 {
+            loop {
+                next_pixel!(texel);
+            }
+        } else {
+            loop {
+                over_texel::<STRAIGHT>(d, colour);
+                next_pixel!(texel);
+            }
+        }
+    }
+}
+
+/// How many pixels running each texel of an enlarged row is shown for: the
+/// same for every row of a quad, so it is worked out once and each row is
+/// then drawn a texel at a time, with no stepping between pixels.
+#[derive(Default)]
+pub(crate) struct Runs {
+    /// The first column, the step and the pixel count these are for.
+    of: Option<(i64, i64, usize)>,
+    lengths: Vec<u16>,
+}
+
+impl Runs {
+    /// The runs of a span of `count` pixels that starts at the fixed-point
+    /// column `u` and steps `du`, which is less than a texel either way.
+    /// Free when they are the ones asked for last.
+    pub(crate) fn prepare(&mut self, u: i64, du: i64, count: usize) {
+        if self.of == Some((u, du, count)) {
+            return;
+        }
+        self.of = Some((u, du, count));
+        self.lengths.clear();
+        let (mut at, mut column, mut length) = (u, u >> 32, 0u16);
+        for _ in 0..count {
+            if at >> 32 != column {
+                self.lengths.push(length);
+                (column, length) = (at >> 32, 0);
+            }
+            length = length.saturating_add(1);
+            at = at.wrapping_add(du);
+        }
+        self.lengths.push(length);
+    }
+}
+
+/// Indexed texels of one texture row, enlarged along it: each of `texels`,
+/// in the order they are shown, covers the next of `runs` pixels of `dst`.
+/// A texel is looked up once; its pixels are then stores, or nothing.
+#[inline(always)]
+fn over_indexed_runs<'a, const STRAIGHT: bool>(
+    dst: &mut [u8],
+    texels: impl Iterator<Item = &'a u8>,
+    palette: &Palette,
+    runs: &Runs,
+) {
+    let (frame, _) = dst.as_chunks_mut::<4>();
+    let mut start = 0;
+    for (&index, &length) in texels.zip(&runs.lengths) {
+        let end = start + length as usize;
+        let Some(run) = frame.get_mut(start..end) else {
+            return;
+        };
+        start = end;
+        // As one word: the loop that matters is then a store a pixel.
+        let colour = u32::from_le_bytes(palette[index as usize]);
+        if colour >> 24 == 255 {
+            for d in run {
+                *d = colour.to_le_bytes();
+            }
+        } else if (STRAIGHT && colour >> 24 != 0) || (!STRAIGHT && colour != 0) {
+            blend_run::<STRAIGHT>(run, colour.to_le_bytes());
+        }
+    }
+}
+
+/// A run of pixels under one translucent colour. Apart from the loops that
+/// call it, which are for opaque and absent texels and stay small without it.
+#[inline(never)]
+fn blend_run<const STRAIGHT: bool>(run: &mut [[u8; 4]], colour: [u8; 4]) {
+    for d in run {
+        over_texel::<STRAIGHT>(d, colour);
+    }
+}
+
+/// `indexed_over_straight` of a texture row enlarged along it. `row` is the
+/// whole texture row and `first` the column of the first pixel; `reversed`
+/// shows the columns before it, right to left, and not those after it.
+#[inline(never)]
+pub(crate) fn indexed_over_straight_runs(
+    dst: &mut [u8],
+    (row, first, reversed): (&[u8], usize, bool),
+    palette: &Palette,
+    runs: &Runs,
+) {
+    if reversed {
+        let texels = row[..(first + 1).min(row.len())].iter().rev();
+        over_indexed_runs::<true>(dst, texels, palette, runs);
+    } else {
+        let texels = row[first.min(row.len())..].iter();
+        over_indexed_runs::<true>(dst, texels, palette, runs);
+    }
+}
+
+/// `indexed_over_premultiplied` of a texture row enlarged along it.
+#[inline(never)]
+pub(crate) fn indexed_over_premultiplied_runs(
+    dst: &mut [u8],
+    (row, first, reversed): (&[u8], usize, bool),
+    palette: &Palette,
+    runs: &Runs,
+) {
+    if reversed {
+        let texels = row[..(first + 1).min(row.len())].iter().rev();
+        over_indexed_runs::<false>(dst, texels, palette, runs);
+    } else {
+        let texels = row[first.min(row.len())..].iter();
+        over_indexed_runs::<false>(dst, texels, palette, runs);
+    }
+}
+
+/// `indexed_over_straight` of a texture row scaled along it; see
+/// `over_indexed_stepped`. The caller has checked that every column read is
+/// inside `row`; one outside it panics.
+#[inline(never)]
+pub(crate) fn indexed_over_straight_stepped(
+    dst: &mut [u8],
+    row: &[u8],
+    palette: &Palette,
+    step: (i64, i64),
+) {
+    over_indexed_stepped::<true>(dst, row, palette, step);
+}
+
+/// `indexed_over_premultiplied` of a texture row scaled along it.
+#[inline(never)]
+pub(crate) fn indexed_over_premultiplied_stepped(
+    dst: &mut [u8],
+    row: &[u8],
+    palette: &Palette,
+    step: (i64, i64),
+) {
+    over_indexed_stepped::<false>(dst, row, palette, step);
+}
+
+/// Indexed texels looked up in a palette, into a row of pixels.
+#[inline(never)]
+pub(crate) fn look_up(dst: &mut [u8], indices: &[u8], palette: &Palette) {
+    let (pixels, _) = dst.as_chunks_mut::<4>();
+    for (pixel, &index) in pixels.iter_mut().zip(indices) {
+        *pixel = palette[index as usize];
+    }
+}
+
+/// A row of premultiplied texels times a colour, each channel by its own
+/// byte of `by` (255 is one): the tint of a draw whose texture is
+/// premultiplied, which is coloured text. `src` and `dst` are as long.
+///
+/// A texel's colour is limited to its alpha before alpha is scaled, where the
+/// shader limits it, so the result needs no clamp when it is combined.
+#[inline(never)]
+pub(crate) fn multiply_premultiplied(dst: &mut [u8], src: &[u8], by: [u8; 4]) {
+    assert_eq!(dst.len(), src.len());
+    let (pixels, _) = dst.as_chunks_mut::<4>();
+    for (pixel, texel) in pixels.iter_mut().zip(src.as_chunks::<4>().0) {
+        *pixel = multiplied(*texel, by);
+    }
+}
+
+/// `multiply_premultiplied` of a row onto itself.
+#[inline(never)]
+pub(crate) fn multiply_premultiplied_in_place(row: &mut [u8], by: [u8; 4]) {
+    for pixel in row.as_chunks_mut::<4>().0 {
+        *pixel = multiplied(*pixel, by);
+    }
+}
+
+#[inline(always)]
+pub(crate) fn multiplied(texel: [u8; 4], by: [u8; 4]) -> [u8; 4] {
+    let alpha = texel[3];
+    let channel = |index: usize| {
+        let colour = div255(texel[index] as u16 * by[index] as u16).min(alpha);
+        div255(colour as u16 * by[3] as u16)
+    };
+    [
+        channel(0),
+        channel(1),
+        channel(2),
+        div255(alpha as u16 * by[3] as u16),
+    ]
 }
 
 /// A premultiplied source row combined with the frame.

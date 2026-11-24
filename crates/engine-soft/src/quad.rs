@@ -350,6 +350,22 @@ impl Quad {
         })
     }
 
+    /// The pixels of the frame the quad may touch: at least those it covers.
+    pub(crate) fn pixels(&self) -> i64 {
+        (self.area.x1 - self.area.x0) as i64 * (self.area.y1 - self.area.y0) as i64
+    }
+
+    /// Whether the quad covers every pixel of the frame rows `rows` of a
+    /// frame `width` pixels wide.
+    pub(crate) fn covers(&self, rows: (i32, i32), width: i32) -> bool {
+        let area = self.area;
+        matches!(self.scan, Scan::Boxed { .. })
+            && area.x0 <= 0
+            && area.x1 >= width
+            && area.y0 <= rows.0
+            && area.y1 >= rows.1
+    }
+
     /// The frame rows the quad may touch, as a half-open range.
     pub(crate) fn rows(&self) -> (i32, i32) {
         (self.area.y0, self.area.y1)

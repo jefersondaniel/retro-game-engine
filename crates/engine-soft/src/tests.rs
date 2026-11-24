@@ -748,3 +748,199 @@ fn a_frame_buffer_must_hold_its_pixels() {
     let mut one = [0u8; 4];
     assert!(FrameBuffer::new(&mut one, 1, 2, usize::MAX - 2).is_err());
 }
+
+/// An indexed image draws the bytes its colours would as an RGBA image,
+/// however it is drawn: the palette loops, the palettes made for a colour
+/// effect and the pixel-by-pixel paths small quads keep are one arithmetic.
+#[test]
+fn an_indexed_image_draws_what_its_colours_would() {
+    for backdrop in [false, true] {
+        indexed_draws_match_their_colours(backdrop);
+    }
+}
+
+/// With `backdrop`, the palette is opaque throughout and the large sprite
+/// fills the frame, which is what a backdrop is: it is copied without a test,
+/// and the bands under it are not cleared first.
+fn indexed_draws_match_their_colours(backdrop: bool) {
+    use engine_core::{BlendMode, ColorTransform, IndexedImageData, MaskPolicy, Palette};
+    const SIZE: (u32, u32) = (48, 24);
+    // Opaque colours, colours with some alpha, and index 0 for nothing.
+    let bytes: Vec<[u8; 4]> = (0..256u32)
+        .map(|index| {
+            let alpha = match index % 5 {
+                0 if !backdrop => 255 - (index as u8 / 2),
+                _ => 255,
+            };
+            [index as u8, (index * 7) as u8, 255 - index as u8, alpha]
+        })
+        .collect();
+    let colours: Vec<Color> = bytes
+        .iter()
+        .map(|&[r, g, b, a]| {
+            let unit = |byte: u8| byte as f32 / 255.0;
+            Color::rgba(unit(r), unit(g), unit(b), unit(a))
+        })
+        .collect();
+    // A large sprite, which gets a made palette, and a small one before it,
+    // which does not.
+    let large = match backdrop {
+        true => (SIZE.0, SIZE.1, vec2(0.0, 0.0)),
+        false => (20, 16, vec2(2.0, 3.0)),
+    };
+    let shapes = [(6u32, 5u32, vec2(40.0, 2.0)), large];
+    let mask = match backdrop {
+        true => MaskPolicy::Opaque,
+        false => MaskPolicy::Index0Transparent,
+    };
+    let indices = |width: u32, height: u32| {
+        (0..width * height)
+            .map(|at| (at * 11 % 256) as u8)
+            .collect()
+    };
+    let frame = |indexed: bool, init: &dyn Fn(SpriteInit) -> SpriteInit| {
+        let mut soft = SoftRenderer::with_band_rows(3);
+        let mut renderer = RuntimeBuilder::new()
+            .unwrap()
+            .take_renderer(RendererConfig {
+                viewport: ViewportConfig {
+                    size: uvec2(SIZE.0, SIZE.1),
+                    ..ViewportConfig::default()
+                },
+                clear_color: Color::rgba(0.2, 0.4, 0.6, 1.0),
+                backend_caps: soft.backend_caps(),
+            })
+            .unwrap();
+        let layer = renderer.create_layer(LayerConfig::default()).unwrap();
+        for (width, height, position) in shapes {
+            let indices: Vec<u8> = indices(width, height);
+            let source = if indexed {
+                let image = renderer
+                    .create_indexed_image(IndexedImageData::new(width, height, indices).unwrap())
+                    .unwrap();
+                let palette = Palette::from_colors(colours.clone()).unwrap();
+                let variant = renderer.palette_variant(image, palette, mask).unwrap();
+                SpriteSource::PaletteVariant(variant)
+            } else {
+                let texel = |index: &u8| match index {
+                    0 if !backdrop => [0; 4],
+                    _ => bytes[*index as usize],
+                };
+                let pixels = indices.iter().flat_map(texel).collect();
+                let data = ImageData::rgba8(width, height, pixels).unwrap();
+                SpriteSource::Image(renderer.create_image(data).unwrap())
+            };
+            let sprite = init(SpriteInit::new(layer).position(position));
+            renderer.create_sprite(source, sprite).unwrap();
+        }
+        renderer.prepare().unwrap();
+        let mut pixels = vec![0u8; (SIZE.0 * SIZE.1 * 4) as usize];
+        let mut buffer =
+            FrameBuffer::new(&mut pixels, SIZE.0, SIZE.1, SIZE.0 as usize * 4).unwrap();
+        let report = soft
+            .render(&mut renderer, &mut buffer, LastFrame::Gone)
+            .unwrap();
+        (pixels, report)
+    };
+    let tint = Color::rgba(0.5, 1.0, 0.25, 0.75);
+    let flash = ColorTransform::identity().add(Color::rgb(0.3, 0.0, 0.1));
+    let draws: [(&str, &dyn Fn(SpriteInit) -> SpriteInit); 15] = [
+        ("doubled and mirrored", &|init| {
+            init.scale(vec2(2.0, 2.0))
+                .flip_h(true)
+                .position(vec2(44.0, 1.0))
+        }),
+        ("plain", &|init| init),
+        ("coloured", &|init| {
+            init.color_mod(Color::rgb(0.5, 1.0, 0.25))
+        }),
+        ("weighted", &|init| {
+            init.blend(BlendMode::alpha_src_dst(0.75, 0.5).unwrap())
+                .flip_h(true)
+        }),
+        ("mirrored", &|init| init.flip_h(true)),
+        ("upside down", &|init| init.flip_v(true)),
+        ("doubled", &|init| init.scale(vec2(2.0, 2.0))),
+        ("squeezed", &|init| init.scale(vec2(0.7, 1.3)).flip_h(true)),
+        ("tinted", &|init| init.color_mod(tint)),
+        ("tinted and mirrored", &|init| {
+            init.color_mod(tint).color_transform(flash).flip_h(true)
+        }),
+        ("inverted", &|init| {
+            init.color_transform(ColorTransform::inverted())
+        }),
+        ("grey and mirrored", &|init| {
+            init.color_transform(ColorTransform::grayscale(0.5))
+                .flip_h(true)
+        }),
+        ("added", &|init| init.blend(BlendMode::Add).color_mod(tint)),
+        ("subtracted and doubled", &|init| {
+            init.blend(BlendMode::Subtract).scale(vec2(2.0, 2.0))
+        }),
+        ("replacing", &|init| init.blend(BlendMode::None)),
+    ];
+    for (name, init) in draws {
+        let (indexed, report) = frame(true, init);
+        let (colours, _) = frame(false, init);
+        assert!(indexed == colours, "{name}, backdrop {backdrop}");
+        assert!(
+            report
+                .census
+                .kinds()
+                .all(|(_, read, _)| read.starts_with("indexed")),
+            "{name}"
+        );
+    }
+}
+
+/// A tinted draw of a premultiplied image is done in integers, within two
+/// in 255 of the colour stage.
+#[test]
+fn a_tint_of_a_premultiplied_image_matches_the_colour_stage() {
+    use crate::shade::Shade;
+    use engine_core::{AlphaMode, BlendMode, ColorTransform};
+    let mut worst = 0;
+    for tint in [
+        Color::rgba(1.0, 0.0, 0.0, 0.5),
+        Color::rgba(0.3, 0.7, 0.9, 1.0),
+        Color::rgba(1.0, 1.0, 1.0, 0.37),
+    ] {
+        let by = [tint.r, tint.g, tint.b, tint.a].map(|value| (value * 255.0 + 0.5) as u8);
+        let shade = Shade::new(
+            tint,
+            ColorTransform::identity(),
+            AlphaMode::Premultiplied,
+            BlendMode::Alpha,
+        );
+        for colour in (0..=255u8).step_by(3) {
+            for alpha in (0..=255u8).step_by(3) {
+                // The second channel is above its alpha, which a texture
+                // may hold and the stage limits.
+                let texel = [colour.min(alpha), colour, alpha / 2, alpha];
+                let mut reference = texel;
+                shade.apply(&mut reference);
+                let fast = crate::span::multiplied(texel, by);
+                for channel in 0..4 {
+                    let difference = fast[channel].abs_diff(reference[channel]);
+                    assert!(
+                        difference <= 2,
+                        "{tint:?}: {texel:?} gives {fast:?} against {reference:?}"
+                    );
+                    worst = worst.max(difference);
+                }
+            }
+        }
+    }
+    assert!(worst >= 1);
+
+    let mut scene = Scene::new();
+    let data = ImageData::premultiplied_rgba8(1, 1, vec![200, 100, 0, 255]).unwrap();
+    let image = SpriteSource::Image(scene.renderer.create_image(data).unwrap());
+    let layer = scene.renderer.create_layer(LayerConfig::default()).unwrap();
+    let sprite = SpriteInit::new(layer)
+        .position(vec2(1.0, 1.0))
+        .color_mod(Color::rgba(0.5, 1.0, 1.0, 1.0));
+    scene.renderer.create_sprite(image, sprite).unwrap();
+    assert_eq!(scene.draw().shaded_quads, 0);
+    assert_eq!(scene.pixel(1, 1), [100, 100, 0, 255]);
+}

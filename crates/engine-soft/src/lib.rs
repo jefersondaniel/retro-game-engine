@@ -57,7 +57,8 @@ use engine_core::{
 };
 
 use bands::Bands;
-use draw::{Prepared, TargetMap};
+pub use draw::Census;
+use draw::{Palettes, Prepared, TargetMap};
 use helper::Helper;
 use job::{Job, Scratch};
 use quad::Area;
@@ -144,6 +145,8 @@ pub struct FrameReport {
     /// Scanline runs blended, and the pixels in them.
     pub spans: u32,
     pub pixels: u64,
+    /// The same pixels by the loops that drew them.
+    pub census: Census,
     /// Quads that needed the colour stage (tint, colour transform, blend
     /// weights): the slow path.
     pub shaded_quads: u32,
@@ -195,11 +198,14 @@ impl Stopwatch {
     }
 }
 
-/// Rows in a band unless the host asks otherwise: 10 KiB at 640 pixels. The
-/// texture rows being read share the 32 KiB L1 cache with the band, and for a
-/// full-width sprite they are as large as the band: 4 rows measured about 10%
-/// faster than 8 on the Cortex-A7, and 16 or 32 slower still.
-const DEFAULT_BAND_ROWS: u32 = 4;
+/// The pixels of a band unless the host fixes its height: about 10 KiB, in
+/// one to four rows. The texture rows being read share the 32 KiB L1 cache
+/// with the band, and for a full-width sprite they are as large as the band.
+/// Measured on the Cortex-A7: at 640 pixels wide, 4 rows (10 KiB) were about
+/// 10% faster than 8, and 16 or 32 slower still; at 1280 wide, 2 rows
+/// (10 KiB) were 12% faster than 4.
+const BAND_BYTES: u32 = 12 * 1024;
+const MOST_BAND_ROWS: u32 = 4;
 
 /// Draws frames. Keep one for the life of the game: it owns the storage a
 /// frame reuses, so a steady frame allocates nothing.
@@ -208,8 +214,11 @@ pub struct SoftRenderer {
     released: Vec<u64>,
     /// The frame's quads, set up, in draw order.
     prepared: Vec<Prepared>,
+    /// The palettes made for those quads.
+    palettes: Palettes,
     bands: Bands,
-    band_rows: u32,
+    /// `None` to choose by the frame's width.
+    band_rows: Option<u32>,
     /// The calling thread's band and scanline buffers.
     scratch: Scratch,
     /// A second thread to draw bands with, when asked for.
@@ -256,8 +265,11 @@ impl Default for SoftRenderer {
 }
 
 impl SoftRenderer {
+    /// A renderer whose bands are as high as suits the frame's width.
     pub fn new() -> Self {
-        Self::with_band_rows(DEFAULT_BAND_ROWS)
+        let mut renderer = Self::with_band_rows(MOST_BAND_ROWS);
+        renderer.band_rows = None;
+        renderer
     }
 
     /// A renderer whose bands are `band_rows` rows high (at least one). The
@@ -268,8 +280,9 @@ impl SoftRenderer {
             primitives: RenderPrimitiveScratch::default(),
             released: Vec::new(),
             prepared: Vec::new(),
+            palettes: Palettes::default(),
             bands: Bands::default(),
-            band_rows: band_rows.max(1),
+            band_rows: Some(band_rows.max(1)),
             scratch: Scratch::default(),
             helper: None,
             remembered: Vec::new(),
@@ -379,11 +392,14 @@ impl SoftRenderer {
         let primitives = self.primitives.drawn();
         let map = target_map(fit, frame.size());
         self.prepared.clear();
+        self.palettes.clear();
         for (index, primitive) in primitives.iter().enumerate() {
             match primitive {
                 RenderPrimitive::Quad(quad) => {
                     report.stats.primitive_counts.quads += 1;
-                    if let Some(prepared) = Prepared::new(index as u32, quad, &map) {
+                    if let Some(prepared) =
+                        Prepared::new(index as u32, quad, &map, &mut self.palettes)
+                    {
                         report.shaded_quads += prepared.is_shaded() as u32;
                         self.prepared.push(prepared);
                     }
@@ -393,7 +409,8 @@ impl SoftRenderer {
         }
         report.drawn_quads = self.prepared.len() as u32;
 
-        let band_rows = self.band_rows.min(frame.height);
+        let fitting = (BAND_BYTES / (frame.width * 4)).clamp(1, MOST_BAND_ROWS);
+        let band_rows = self.band_rows.unwrap_or(fitting).min(frame.height);
         let band_count = frame.height.div_ceil(band_rows);
         self.bands
             .sort(&self.prepared, band_rows, band_count as usize);
@@ -439,7 +456,7 @@ impl SoftRenderer {
 
         let (row_bytes, stride) = (frame.row_bytes(), frame.stride);
         let job = Job::new(
-            &self.prepared,
+            (&self.prepared, &self.palettes),
             primitives,
             &self.bands,
             frame.pixels(),
@@ -457,6 +474,7 @@ impl SoftRenderer {
         let (drawn, phases) = job.finish();
         report.spans = drawn.spans;
         report.pixels = drawn.pixels;
+        report.census = drawn.census;
         report.phases.erase = phases.erase;
         report.phases.draw = phases.draw;
         report.phases.write = phases.write;

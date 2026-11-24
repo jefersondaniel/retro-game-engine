@@ -374,6 +374,7 @@ impl<G: Game> Session<G> {
         if size != self.display.size() {
             // The game changed its logical size: new buffers of that size.
             self.display.resize(size)?;
+            log::info!("drawing {} by {} pixels", size.x, size.y);
             self.image = None;
             self.shown = false;
         }

@@ -24,6 +24,8 @@ pub(crate) struct Stats {
     phases: [u64; 5],
     quads: u64,
     pixels: u64,
+    /// The same pixels by the loops that drew them (`engine_soft::Census`).
+    kinds: Vec<(&'static str, &'static str, u64)>,
     kept_bands: u64,
     bands: u64,
 }
@@ -47,6 +49,7 @@ impl Stats {
             phases: [0; 5],
             quads: 0,
             pixels: 0,
+            kinds: Vec::new(),
             kept_bands: 0,
             bands: 0,
         }
@@ -75,6 +78,16 @@ impl Stats {
         }
         self.quads += report.stats.primitive_counts.quads as u64;
         self.pixels += report.pixels;
+        for (colour, read, pixels) in report.census.kinds() {
+            match self
+                .kinds
+                .iter_mut()
+                .find(|kind| (kind.0, kind.1) == (colour, read))
+            {
+                Some(kind) => kind.2 += pixels,
+                None => self.kinds.push((colour, read, pixels)),
+            }
+        }
         self.kept_bands += report.kept_bands as u64;
         self.bands += report.bands as u64;
         self.frames += 1;
@@ -103,6 +116,17 @@ impl Stats {
             self.pixels as f64 / frames,
             self.kept_bands as f64 * 100.0 / self.bands.max(1) as f64,
         );
+        // What the frames were made of, largest first, in thousands of
+        // pixels a frame.
+        self.kinds.sort_by_key(|kind| std::cmp::Reverse(kind.2));
+        let kinds: Vec<String> = self
+            .kinds
+            .iter()
+            .map(|(colour, read, pixels)| {
+                format!("{colour} {read} {:.0}k", *pixels as f64 / frames / 1000.0)
+            })
+            .collect();
+        eprintln!("  pixels a frame: {}", kinds.join(", "));
         *self = Self::every(self.every);
     }
 }
