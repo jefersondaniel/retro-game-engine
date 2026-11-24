@@ -103,7 +103,9 @@ impl<'a> Job<'a> {
             return None;
         }
         let pixels = std::mem::take(&mut next.pixels);
-        let split = (self.band_rows as usize * self.stride).min(pixels.len());
+        let split = (self.band_rows as usize)
+            .saturating_mul(self.stride)
+            .min(pixels.len());
         let (band, rest) = pixels.split_at_mut(split);
         next.pixels = rest;
         next.band += 1;

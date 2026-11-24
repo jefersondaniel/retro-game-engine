@@ -10,7 +10,10 @@
 //! What belongs elsewhere: the bands themselves and the frame (`lib.rs`), the
 //! pixel loops (`span.rs`).
 
-use engine_core::{AlphaMode, BlendMode, RenderClipRect, RenderQuad, Vec2};
+use engine_core::{
+    project_logical_clip_to_physical_scissor, AlphaMode, BlendMode, ProjectionFit, RenderClipRect,
+    RenderQuad, ScissorProjectionInput, UVec2, Vec2,
+};
 
 use crate::quad::{Area, Quad, Source, Span};
 use crate::shade::{Shade, Tint};
@@ -23,6 +26,9 @@ pub(crate) struct TargetMap {
     pub origin: (f64, f64),
     /// Where the viewport lands in the frame; nothing draws outside it.
     pub content: Area,
+    /// The fit and frame size the rest was made from, for the clip.
+    pub fit: ProjectionFit,
+    pub frame: UVec2,
 }
 
 impl TargetMap {
@@ -33,21 +39,34 @@ impl TargetMap {
         )
     }
 
-    /// The frame pixels a draw may touch: the content area, cut by the
-    /// draw's clip, whose edges round outwards as a GL scissor's do.
+    /// The frame pixels a draw may touch: the content area cut by the draw's
+    /// clip, which is projected by the routine the GL scissor uses, so both
+    /// round an edge the same way.
     fn clip(&self, clip: Option<RenderClipRect>) -> Area {
-        let Some(clip) = clip else {
+        let Some(logical_clip) = clip else {
             return self.content;
         };
-        let (left, top) = (clip.x as f64, clip.y as f64);
-        let (right, bottom) = (left + clip.width as f64, top + clip.height as f64);
-        Area {
-            x0: (self.origin.0 + left * self.scale.0).floor() as i32,
-            y0: (self.origin.1 + top * self.scale.1).floor() as i32,
-            x1: (self.origin.0 + right * self.scale.0).ceil() as i32,
-            y1: (self.origin.1 + bottom * self.scale.1).ceil() as i32,
+        let scissor = project_logical_clip_to_physical_scissor(ScissorProjectionInput {
+            logical_clip,
+            fit: self.fit,
+            physical_output_size: self.frame,
+        });
+        match scissor {
+            Some(rect) => Area {
+                x0: rect.x,
+                y0: rect.y,
+                x1: rect.right(),
+                y1: rect.bottom(),
+            }
+            .intersect(self.content),
+            // An empty area: the clip leaves nothing.
+            None => Area {
+                x0: 0,
+                y0: 0,
+                x1: 0,
+                y1: 0,
+            },
         }
-        .intersect(self.content)
     }
 }
 
@@ -222,18 +241,22 @@ impl Prepared {
                     }
                 },
                 Path::Premultiplied(combine) => match in_place(span) {
-                    Some((texture, false)) => span::combine_premultiplied(target, texture, combine),
+                    Some((texture, false)) => {
+                        span::combine_premultiplied(target, texture, combine, true)
+                    }
                     _ => {
                         let fetched = &mut scratch[..span.count * 4];
                         texels.fetch(fetched, span.u, span.v, du, dv);
-                        span::combine_premultiplied(target, fetched, combine);
+                        span::combine_premultiplied(target, fetched, combine, true);
                     }
                 },
                 Path::Shaded(shade, combine) => {
                     let fetched = &mut scratch[..span.count * 4];
                     texels.fetch(fetched, span.u, span.v, du, dv);
                     shade.apply(fetched);
-                    span::combine_premultiplied(target, fetched, combine);
+                    // The colour stage clamps what the shader clamps; its
+                    // output is combined as it is.
+                    span::combine_premultiplied(target, fetched, combine, false);
                 }
             }
         });

@@ -199,48 +199,79 @@ pub(crate) fn over_straight_tinted(dst: &mut [u8], src: &[u8], tint: &[u8; 8]) {
     }
 }
 
-/// A premultiplied source row combined with the frame. Colour above alpha in
-/// the source is clamped to it, as the shader does.
+/// A premultiplied source row combined with the frame.
+///
+/// `clamp` says the row comes straight from a premultiplied texture: its
+/// colour is then limited to its alpha as it is read, which is where the
+/// shader does it. A row from the colour stage must not be: blend weights
+/// scale colour and coverage apart (ADR 0059), so its colour may rightly
+/// exceed its alpha, as with weights (1, 1), which add like `Add`. Sums
+/// saturate, as a framebuffer write does.
 #[inline(never)]
-pub(crate) fn combine_premultiplied(dst: &mut [u8], src: &[u8], combine: Combine) {
+pub(crate) fn combine_premultiplied(dst: &mut [u8], src: &[u8], combine: Combine, clamp: bool) {
+    if clamp {
+        combine_rows::<true>(dst, src, combine);
+    } else {
+        combine_rows::<false>(dst, src, combine);
+    }
+}
+
+#[inline(always)]
+fn combine_rows<const CLAMP: bool>(dst: &mut [u8], src: &[u8], combine: Combine) {
+    // The source colour, limited to its alpha when it comes from a texture.
+    let colour = |value: u8, alpha: u8| if CLAMP { value.min(alpha) } else { value };
+    let pixels = dst.chunks_exact_mut(4).zip(src.chunks_exact(4));
     match combine {
-        Combine::Replace => dst.copy_from_slice(src),
+        Combine::Replace if !CLAMP => dst.copy_from_slice(src),
+        Combine::Replace => {
+            for (d, s) in pixels {
+                let a = s[3];
+                d.copy_from_slice(&[colour(s[0], a), colour(s[1], a), colour(s[2], a), a]);
+            }
+        }
         Combine::Over => {
-            for (d, s) in dst.chunks_exact_mut(4).zip(src.chunks_exact(4)) {
+            for (d, s) in pixels {
                 let a = s[3];
                 let keep = 255 - a as u16;
-                d[0] = s[0].min(a) + div255(d[0] as u16 * keep);
-                d[1] = s[1].min(a) + div255(d[1] as u16 * keep);
-                d[2] = s[2].min(a) + div255(d[2] as u16 * keep);
+                d[0] = colour(s[0], a).saturating_add(div255(d[0] as u16 * keep));
+                d[1] = colour(s[1], a).saturating_add(div255(d[1] as u16 * keep));
+                d[2] = colour(s[2], a).saturating_add(div255(d[2] as u16 * keep));
                 d[3] = a + div255(d[3] as u16 * keep);
             }
         }
         Combine::Add => {
-            for (d, s) in dst.chunks_exact_mut(4).zip(src.chunks_exact(4)) {
-                let keep = 255 - s[3] as u16;
-                d[0] = d[0].saturating_add(s[0]);
-                d[1] = d[1].saturating_add(s[1]);
-                d[2] = d[2].saturating_add(s[2]);
-                d[3] = s[3] + div255(d[3] as u16 * keep);
+            for (d, s) in pixels {
+                let a = s[3];
+                let keep = 255 - a as u16;
+                d[0] = d[0].saturating_add(colour(s[0], a));
+                d[1] = d[1].saturating_add(colour(s[1], a));
+                d[2] = d[2].saturating_add(colour(s[2], a));
+                d[3] = a + div255(d[3] as u16 * keep);
             }
         }
         Combine::Subtract => {
-            for (d, s) in dst.chunks_exact_mut(4).zip(src.chunks_exact(4)) {
-                let keep = 255 - s[3] as u16;
-                d[0] = d[0].saturating_sub(s[0]);
-                d[1] = d[1].saturating_sub(s[1]);
-                d[2] = d[2].saturating_sub(s[2]);
-                d[3] = s[3] + div255(d[3] as u16 * keep);
+            for (d, s) in pixels {
+                let a = s[3];
+                let keep = 255 - a as u16;
+                d[0] = d[0].saturating_sub(colour(s[0], a));
+                d[1] = d[1].saturating_sub(colour(s[1], a));
+                d[2] = d[2].saturating_sub(colour(s[2], a));
+                d[3] = a + div255(d[3] as u16 * keep);
             }
         }
         Combine::Multiply => {
-            for (d, s) in dst.chunks_exact_mut(4).zip(src.chunks_exact(4)) {
+            for (d, s) in pixels {
                 let a = s[3];
                 let keep = 255 - a as u16;
-                // Cs·Cd + Cd·(1 − As) = Cd·(Cs + 1 − As), and Cs <= As.
-                d[0] = div255(d[0] as u16 * (s[0].min(a) as u16 + keep));
-                d[1] = div255(d[1] as u16 * (s[1].min(a) as u16 + keep));
-                d[2] = div255(d[2] as u16 * (s[2].min(a) as u16 + keep));
+                // Cs·Cd + Cd·(1 − As) = Cd·(Cs + 1 − As), rounded once. The
+                // sum passes 255 once colour may exceed alpha, so 32 bits.
+                let multiply = |d: u8, s: u8| {
+                    let product = d as u32 * (colour(s, a) as u32 + keep as u32);
+                    ((product + 127) / 255).min(255) as u8
+                };
+                d[0] = multiply(d[0], s[0]);
+                d[1] = multiply(d[1], s[1]);
+                d[2] = multiply(d[2], s[2]);
                 d[3] = a + div255(d[3] as u16 * keep);
             }
         }
@@ -408,7 +439,7 @@ mod tests {
                 for s in (0..=a).step_by(7) {
                     for d in (0..=255u8).step_by(17) {
                         let mut dst = [d, d, d, d];
-                        combine_premultiplied(&mut dst, &[s, s, s, a], combine);
+                        combine_premultiplied(&mut dst, &[s, s, s, a], combine, true);
                         let expected = formula(unit(s), unit(d), unit(a));
                         assert!(
                             close(dst[0], expected),
@@ -421,7 +452,7 @@ mod tests {
             }
         }
         let mut dst = [9, 9, 9, 9];
-        combine_premultiplied(&mut dst, &[1, 2, 3, 4], Combine::Replace);
+        combine_premultiplied(&mut dst, &[1, 2, 3, 4], Combine::Replace, false);
         assert_eq!(dst, [1, 2, 3, 4]);
     }
 

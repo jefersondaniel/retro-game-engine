@@ -259,6 +259,7 @@ fn integer_tints_match_the_colour_stage() {
                         &mut reference,
                         &shaded,
                         crate::span::Combine::Over,
+                        false,
                     );
                     for channel in 0..4 {
                         let difference = fast[channel].abs_diff(reference[channel]);
@@ -550,6 +551,100 @@ fn a_new_palette_redraws_the_bands_that_show_it() {
     assert_eq!(scene.pixel(3, 5), GREEN);
 }
 
+/// One texel drawn at (2, 2) with `blend`, over the blue clear colour.
+fn blended(data: ImageData, blend: engine_core::BlendMode) -> [u8; 4] {
+    let mut scene = Scene::new();
+    let image = SpriteSource::Image(scene.renderer.create_image(data).unwrap());
+    let layer = scene.renderer.create_layer(LayerConfig::default()).unwrap();
+    scene
+        .renderer
+        .create_sprite(
+            image,
+            SpriteInit::new(layer).position(vec2(2.0, 2.0)).blend(blend),
+        )
+        .unwrap();
+    scene.draw();
+    scene.pixel(2, 2)
+}
+
+/// Blend weights scale colour and coverage apart (ADR 0059): with weights
+/// (1, 1) the source adds all its colour and covers nothing, as `Add` does.
+/// The colour must not be clamped to that coverage on its way to the frame.
+#[test]
+fn additive_weights_keep_the_source_colour() {
+    use engine_core::BlendMode;
+    let weights = BlendMode::alpha_src_dst(1.0, 1.0).unwrap();
+    let red = vec![255, 0, 0, 255];
+    for data in [
+        ImageData::rgba8(1, 1, red.clone()).unwrap(),
+        ImageData::premultiplied_rgba8(1, 1, red).unwrap(),
+    ] {
+        assert_eq!(blended(data.clone(), weights), [255, 0, 255, 255]);
+        assert_eq!(blended(data, BlendMode::Add), [255, 0, 255, 255]);
+    }
+    // Half the source over a quarter of the frame: 128 red, 64 blue.
+    let half = BlendMode::alpha_src_dst(0.5, 0.25).unwrap();
+    let data = ImageData::rgba8(1, 1, vec![255, 0, 0, 255]).unwrap();
+    assert_eq!(blended(data, half), [128, 0, 64, 255]);
+}
+
+/// A premultiplied texel whose colour exceeds its alpha is clamped to it
+/// where it is sampled, in every blend mode, as the shader does.
+#[test]
+fn premultiplied_colour_above_its_alpha_is_clamped_in_every_mode() {
+    use engine_core::BlendMode;
+    let texel = || ImageData::premultiplied_rgba8(1, 1, vec![240, 0, 0, 16]).unwrap();
+    assert_eq!(blended(texel(), BlendMode::None), [16, 0, 0, 16]);
+    assert_eq!(blended(texel(), BlendMode::Alpha), [16, 0, 239, 255]);
+    assert_eq!(blended(texel(), BlendMode::Add), [16, 0, 255, 255]);
+    // Subtracting takes 16 from red, which the blue clear colour has none of.
+    assert_eq!(blended(texel(), BlendMode::Subtract), [0, 0, 255, 255]);
+}
+
+/// The clip's edges are the ones the GL scissor uses: the same routine, so
+/// the same rounding. A 10 by 5 viewport shown 12 by 6 pixels has a scale of
+/// 1.2, which as an `f32` is a little over 1.2: a clip whose right edge is 5
+/// must still end at pixel 6, not 7.
+#[test]
+fn a_clip_ends_where_the_shared_scissor_does() {
+    use engine_core::{ClipRect, ItemClip};
+    let mut soft = SoftRenderer::new();
+    let mut renderer = RuntimeBuilder::new()
+        .unwrap()
+        .take_renderer(RendererConfig {
+            viewport: ViewportConfig {
+                size: uvec2(10, 5),
+                ..ViewportConfig::default()
+            },
+            clear_color: Color::rgba(0.0, 0.0, 1.0, 1.0),
+            backend_caps: soft.backend_caps(),
+        })
+        .unwrap();
+    let image = renderer
+        .create_image(ImageData::rgba8(1, 1, RED.to_vec()).unwrap())
+        .unwrap();
+    let layer = renderer.create_layer(LayerConfig::default()).unwrap();
+    let clip = ItemClip::Screen(ClipRect {
+        x: 0.0,
+        y: 0.0,
+        width: 5.0,
+        height: 5.0,
+    });
+    renderer
+        .create_sprite(
+            SpriteSource::Image(image),
+            SpriteInit::new(layer).scale(vec2(10.0, 5.0)).clip(clip),
+        )
+        .unwrap();
+    renderer.prepare().unwrap();
+    let mut pixels = vec![0u8; 12 * 6 * 4];
+    let mut frame = FrameBuffer::new(&mut pixels, 12, 6, 48).unwrap();
+    soft.render(&mut renderer, &mut frame, false).unwrap();
+    let column = |x: usize| pixels[x * 4..x * 4 + 4].to_vec();
+    assert_eq!(column(5), RED);
+    assert_eq!(column(6), BLUE, "the clip ends at pixel 6");
+}
+
 #[test]
 fn a_frame_buffer_must_hold_its_pixels() {
     let mut pixels = vec![0u8; 16 * 8 * 4 - 1];
@@ -558,4 +653,7 @@ fn a_frame_buffer_must_hold_its_pixels() {
     assert!(FrameBuffer::new(&mut pixels, 16, 8, 60).is_err());
     assert!(FrameBuffer::new(&mut pixels, 0, 8, 64).is_err());
     assert!(FrameBuffer::new(&mut pixels, 16, 8, 64).is_ok());
+    // A stride too large to multiply is refused, not wrapped around.
+    let mut one = [0u8; 4];
+    assert!(FrameBuffer::new(&mut one, 1, 2, usize::MAX - 2).is_err());
 }

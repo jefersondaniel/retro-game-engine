@@ -87,10 +87,13 @@ impl<'a> FrameBuffer<'a> {
             stride >= row,
             "a stride of {stride} bytes cannot hold {width} pixels"
         );
-        let needed = stride * (height as usize - 1) + row;
+        // Checked: a huge stride must be refused, not wrap to a small size.
+        let needed = stride
+            .checked_mul(height as usize - 1)
+            .and_then(|rows| rows.checked_add(row));
         ensure!(
-            pixels.len() >= needed,
-            "a {width}x{height} frame needs {needed} bytes, not {}",
+            needed.is_some_and(|needed| pixels.len() >= needed),
+            "a {width}x{height} frame with a stride of {stride} needs more than the {} bytes given",
             pixels.len()
         );
         Ok(Self {
@@ -421,7 +424,7 @@ impl SoftRenderer {
             self.measure,
             &self.keep,
         );
-        match &self.helper {
+        match &mut self.helper {
             Some(helper) => helper.share(&|scratch| job.run(scratch), &mut self.scratch),
             None => job.run(&mut self.scratch),
         }
@@ -458,6 +461,8 @@ fn target_map(fit: ProjectionFit, size: UVec2) -> TargetMap {
             y1: origin.y + content.y as i32,
         }
         .intersect(whole),
+        fit,
+        frame: size,
     }
 }
 

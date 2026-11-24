@@ -76,7 +76,13 @@ impl Helper {
 
     /// Run `work` on the helper and on this thread together, each with its
     /// own scratch, and return when both calls have returned.
-    pub(crate) fn share(&self, work: &Work<'_>, scratch: &mut Scratch) {
+    ///
+    /// `&mut self` is part of the safety argument: there is one work slot and
+    /// one busy flag, so a second `share` running at the same time could have
+    /// its flag cleared by the first one's work finishing, and return while
+    /// the helper still held its pointer. The borrow makes that a compile
+    /// error.
+    pub(crate) fn share(&mut self, work: &Work<'_>, scratch: &mut Scratch) {
         // SAFETY: only the lifetime changes. The helper uses the pointer
         // between here and the end of `Wait::drop`, which runs before this
         // function returns or unwinds, while `work` is still borrowed.
@@ -160,7 +166,7 @@ mod tests {
 
     #[test]
     fn work_runs_on_both_threads_and_share_waits_for_both() {
-        let helper = Helper::start().unwrap();
+        let mut helper = Helper::start().unwrap();
         let mut scratch = Scratch::default();
         for round in 0..200 {
             let (calls, threads) = (AtomicU32::new(0), Mutex::new(Vec::new()));
@@ -180,7 +186,7 @@ mod tests {
 
     #[test]
     fn a_panic_on_the_helper_reaches_the_caller_and_the_helper_survives() {
-        let helper = Helper::start().unwrap();
+        let mut helper = Helper::start().unwrap();
         let mut scratch = Scratch::default();
         let caller = std::thread::current().id();
         let outcome = catch_unwind(AssertUnwindSafe(|| {
