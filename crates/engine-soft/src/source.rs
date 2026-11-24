@@ -92,6 +92,25 @@ impl<'a> Texels<'a> {
         }
     }
 
+    /// The texel at `at`, counted along the texture's rows, as four bytes;
+    /// an indexed texture's is looked up.
+    pub(crate) fn texel(self, at: usize) -> [u8; 4] {
+        match self {
+            Self::Rgba { pixels, .. } => pixels.as_chunks::<4>().0[at],
+            Self::Indexed {
+                indices, palette, ..
+            } => palette[indices[at] as usize],
+        }
+    }
+
+    /// The palette index at `at` of an indexed texture; 0 of any other.
+    pub(crate) fn index(self, at: usize) -> u8 {
+        match self {
+            Self::Indexed { indices, .. } => indices[at],
+            Self::Rgba { .. } => 0,
+        }
+    }
+
     /// The palette of an indexed texture.
     pub(crate) fn palette(self) -> Option<&'a [[u8; 4]; 256]> {
         match self {

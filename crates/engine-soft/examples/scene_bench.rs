@@ -344,6 +344,116 @@ fn main() {
             .unwrap();
     });
 
+    // Meshes. A floor as games draw one: a strip of two triangles for each
+    // row of a picture, every strip wider than the one above, the picture
+    // repeating across. Then one picture over the same pixels cut into few
+    // and into many triangles, which prices a triangle's setup; and a card
+    // seen in perspective.
+    {
+        use engine_core::{MeshGeometry, MeshInit, MeshSource, MeshVertex, MeshWrap, TextureWrap};
+        let variant = |bench: &mut Bench, width: u32, height: u32| match indexed(
+            &mut bench.renderer,
+            width,
+            height,
+            MaskPolicy::Opaque,
+        ) {
+            SpriteSource::PaletteVariant(variant) => MeshSource::PaletteVariant(variant),
+            _ => unreachable!("an indexed image is drawn through a palette"),
+        };
+        let quads = |corners: &dyn Fn(u32) -> [MeshVertex; 4], count: u32| {
+            let vertices = (0..count).flat_map(corners).collect();
+            let indices = (0..count)
+                .flat_map(|quad| [0, 1, 2, 0, 2, 3].map(|corner| quad * 4 + corner))
+                .collect();
+            MeshGeometry::indexed_triangles(vertices, indices).unwrap()
+        };
+        let (wide, high) = (width() as f32, height() as f32);
+        let vertex =
+            |x: f32, y: f32, u: f32, v: f32| MeshVertex::new(vec2(x, y), vec2(u, v), Color::WHITE);
+
+        let mut bench = new_bench();
+        let rows = 30u32;
+        let picture = variant(&mut bench, 320, rows);
+        let tall = (high / 6.0 / rows as f32).floor().max(1.0);
+        let floor = quads(
+            &|row| {
+                // Four frame pixels a texel at the top, more further down.
+                let stretch = 4.0 * (1.0 + row as f32 / rows as f32);
+                let (from, to) = (
+                    0.37 - wide / 2.0 / (320.0 * stretch),
+                    0.37 + wide / 2.0 / (320.0 * stretch),
+                );
+                let (top, v) = (high / 2.0 + row as f32 * tall, row as f32 / rows as f32);
+                let below = v + 1.0 / rows as f32;
+                [
+                    vertex(0.0, top, from, v),
+                    vertex(wide, top, to, v),
+                    vertex(wide, top + tall, to, below),
+                    vertex(0.0, top + tall, from, below),
+                ]
+            },
+            rows,
+        );
+        let across = MeshWrap::new(TextureWrap::Repeat, TextureWrap::ClampToEdge);
+        bench
+            .renderer
+            .create_mesh(MeshInit::new(bench.layer, picture, floor).wrap(across))
+            .unwrap();
+        bench.run("mesh floor, 30 strips", |_, _| {});
+
+        for (columns, rows) in [(10u32, 10u32), (40, 25)] {
+            let mut bench = new_bench();
+            let picture = variant(&mut bench, 320, 120);
+            let (cell_wide, cell_high) = (wide / columns as f32, high / 1.5 / rows as f32);
+            let grid = quads(
+                &|cell| {
+                    let (column, row) = ((cell % columns) as f32, (cell / columns) as f32);
+                    let (left, top) = (column * cell_wide, row * cell_high);
+                    let (u, v) = (column / columns as f32, row / rows as f32);
+                    let (right, bottom) = (u + 1.0 / columns as f32, v + 1.0 / rows as f32);
+                    [
+                        vertex(left, top, u, v),
+                        vertex(left + cell_wide, top, right, v),
+                        vertex(left + cell_wide, top + cell_high, right, bottom),
+                        vertex(left, top + cell_high, u, bottom),
+                    ]
+                },
+                columns * rows,
+            );
+            bench
+                .renderer
+                .create_mesh(MeshInit::new(bench.layer, picture, grid))
+                .unwrap();
+            bench.run(
+                &format!("mesh grid, {} triangles", columns * rows * 2),
+                |_, _| {},
+            );
+        }
+
+        let mut bench = new_bench();
+        let picture = variant(&mut bench, 128, 128);
+        let side = (high / 2.4).floor();
+        let card = quads(
+            &|_| {
+                let mut corners = [
+                    vertex(40.0, 40.0, 0.0, 0.0),
+                    vertex(40.0 + side, 40.0 + side / 4.0, 1.0, 0.0),
+                    vertex(40.0 + side, 40.0 + side * 0.75, 1.0, 1.0),
+                    vertex(40.0, 40.0 + side, 0.0, 1.0),
+                ];
+                corners[1].w = 2.0;
+                corners[2].w = 2.0;
+                corners
+            },
+            1,
+        );
+        bench
+            .renderer
+            .create_mesh(MeshInit::new(bench.layer, picture, card))
+            .unwrap();
+        bench.run("mesh card in perspective", |_, _| {});
+    }
+
     // Two layers of 16x16 tiles cut from one sheet, 41 by 24 of them each so
     // that a scroll never shows a gap: 1,968 quads, the whole screen twice.
     for scrolls in [false, true] {

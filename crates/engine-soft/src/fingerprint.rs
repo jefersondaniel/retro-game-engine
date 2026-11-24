@@ -21,7 +21,7 @@
 
 use std::hash::{Hash, Hasher};
 
-use engine_core::{RenderQuad, RenderTexture};
+use engine_core::{Color, ColorTransform, RenderMesh, RenderQuad, RenderTexture};
 
 /// A fast 64-bit hash: rotate, xor, multiply a word at a time. The inputs
 /// here are short runs of machine words, where it is a few instructions each.
@@ -88,7 +88,58 @@ impl Hasher for Fold {
 /// Everything about `quad` that decides the pixels it draws.
 pub(crate) fn of_quad(quad: &RenderQuad) -> u64 {
     let mut fold = Fold::new(0);
-    match &quad.texture {
+    texture(&mut fold, &quad.texture);
+    let from = quad.source_rect;
+    fold.word(from.x as u64 | (from.y as u64) << 32);
+    fold.word(from.width as u64 | (from.height as u64) << 32);
+    for corner in quad.positions {
+        fold.float(corner.x);
+        fold.float(corner.y);
+    }
+    colour(&mut fold, quad.color_mod, quad.color_transform);
+    quad.state.hash(&mut fold);
+    fold.value()
+}
+
+/// Everything about `mesh` that decides the pixels it draws. Its triangles
+/// are stood for by the geometry's revision (`MeshGeometry::revision`), so
+/// this costs the same whatever their number.
+pub(crate) fn of_mesh(mesh: &RenderMesh) -> u64 {
+    let mut fold = Fold::new(5);
+    texture(&mut fold, &mesh.texture);
+    fold.word(mesh.wrap.horizontal as u64 | (mesh.wrap.vertical as u64) << 8);
+    let transform = mesh.transform;
+    for value in [
+        transform.m11,
+        transform.m12,
+        transform.m21,
+        transform.m22,
+        transform.tx,
+        transform.ty,
+    ] {
+        fold.float(value);
+    }
+    for part in [mesh.uv_rect, mesh.repeat_rect] {
+        for value in [part.x, part.y, part.width, part.height] {
+            fold.float(value);
+        }
+    }
+    colour(&mut fold, mesh.color_mod, mesh.color_transform);
+    mesh.state.hash(&mut fold);
+    fold.word(mesh.geometry.revision());
+    fold.value()
+}
+
+/// The fingerprint of one triangle of a mesh whose fingerprint is `mesh`:
+/// the triangle `number` of its indices.
+pub(crate) fn of_part(mesh: u64, number: usize) -> u64 {
+    let mut fold = Fold::new(mesh);
+    fold.word(number as u64);
+    fold.value()
+}
+
+fn texture(fold: &mut Fold, texture: &RenderTexture) {
+    match texture {
         RenderTexture::Image {
             snapshot,
             filter,
@@ -129,18 +180,12 @@ pub(crate) fn of_quad(quad: &RenderQuad) -> u64 {
             fold.word(*filter as u64 | (*alpha as u64) << 8);
         }
     }
-    let from = quad.source_rect;
-    fold.word(from.x as u64 | (from.y as u64) << 32);
-    fold.word(from.width as u64 | (from.height as u64) << 32);
-    for corner in quad.positions {
-        fold.float(corner.x);
-        fold.float(corner.y);
-    }
-    let tint = quad.color_mod;
+}
+
+fn colour(fold: &mut Fold, tint: Color, transform: ColorTransform) {
     for value in [tint.r, tint.g, tint.b, tint.a] {
         fold.float(value);
     }
-    let transform = quad.color_transform;
     let (add, weights) = (transform.add_color(), transform.grayscale_weights());
     for value in [
         add.r,
@@ -154,8 +199,6 @@ pub(crate) fn of_quad(quad: &RenderQuad) -> u64 {
         fold.float(value);
     }
     fold.word(transform.is_inverted() as u64);
-    quad.state.hash(&mut fold);
-    fold.value()
 }
 
 #[cfg(test)]

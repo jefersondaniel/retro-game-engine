@@ -33,6 +33,11 @@
 //! `span.rs` blends the row. Untinted draws skip the middle stage, and unscaled
 //! ones read the texture row where it is.
 //!
+//! A mesh is drawn a triangle at a time, each in its place in the same order
+//! and the same bands (`meshes.rs`; `mesh.rs` solves a triangle's pixels and
+//! texels). Two triangles that make an upright rectangle are drawn as one.
+//! Their colours and blends are the quad's, by the same loops.
+//!
 //! Pixels are four bytes, R, G, B, A, premultiplied in the frame. Textures are
 //! read from the core's own snapshots, never copied.
 //!
@@ -44,6 +49,8 @@ mod draw;
 mod fingerprint;
 mod helper;
 mod job;
+mod mesh;
+mod meshes;
 mod quad;
 mod shade;
 mod source;
@@ -56,7 +63,7 @@ use engine_core::{
     RendererBackendCaps, UVec2,
 };
 
-use bands::Bands;
+use bands::{Bands, Item, PART};
 pub use draw::Census;
 use draw::{Palettes, Prepared, TargetMap};
 use helper::Helper;
@@ -150,11 +157,14 @@ pub struct FrameReport {
     /// Quads that needed the colour stage (tint, colour transform, blend
     /// weights): the slow path.
     pub shaded_quads: u32,
-    /// Meshes, which are not drawn yet.
-    pub skipped_meshes: u32,
     /// Quads that had pixels to draw in a band that was drawn, of those the
-    /// core handed over. `RenderStats::draw_calls` and `batches` are this.
+    /// core handed over, and meshes with a triangle that had.
+    /// `RenderStats::draw_calls` and `batches` are their sum: one for each
+    /// primitive that reached the pixel loops.
     pub drawn_quads: u32,
+    pub drawn_meshes: u32,
+    /// The triangles those meshes were drawn as.
+    pub mesh_triangles: u32,
     /// Bands left alone because the buffer already held their pixels, out of
     /// `bands`.
     pub kept_bands: u32,
@@ -217,6 +227,10 @@ pub struct SoftRenderer {
     prepared: Vec<Prepared>,
     /// The palettes made for those quads.
     palettes: Palettes,
+    /// The frame's meshes, set up.
+    meshes: meshes::Meshes,
+    /// Every quad and every part of a mesh, in draw order.
+    order: Vec<Item>,
     bands: Bands,
     /// `None` to choose by the frame's width.
     band_rows: Option<u32>,
@@ -282,6 +296,8 @@ impl SoftRenderer {
             released: Vec::new(),
             prepared: Vec::new(),
             palettes: Palettes::default(),
+            meshes: meshes::Meshes::default(),
+            order: Vec::new(),
             bands: Bands::default(),
             band_rows: Some(band_rows.max(1)),
             scratch: Scratch::default(),
@@ -353,13 +369,15 @@ impl SoftRenderer {
         }
         // `RenderStats` for a renderer with no batches and no draw calls: the
         // primitive counts are what the core handed over to be drawn, as on
-        // the GL hosts, and a draw call or batch is a quad that reached the
-        // pixel loops. One that covers no pixel centre, is clipped away or
-        // names texels its texture lacks is counted as a primitive only, and
-        // a frame that was not drawn (a repeat) has primitives and no calls.
-        report.stats.primitive_counts.total = report.stats.primitive_counts.quads;
-        report.stats.draw_calls = report.drawn_quads;
-        report.stats.batches = report.drawn_quads;
+        // the GL hosts, and a draw call or batch is a quad or a mesh that
+        // reached the pixel loops. One that covers no pixel centre, is
+        // clipped away or names texels its texture lacks is counted as a
+        // primitive only, and a frame that was not drawn (a repeat) has
+        // primitives and no calls.
+        let counts = &mut report.stats.primitive_counts;
+        counts.total = counts.quads + counts.meshes;
+        report.stats.draw_calls = report.drawn_quads + report.drawn_meshes;
+        report.stats.batches = report.stats.draw_calls;
         report.stats.culled_items = self.primitives.culled_items();
         // Drop the texture snapshots now: a page that is written while a
         // snapshot of it is alive gets copied whole (ADR 0045).
@@ -394,6 +412,8 @@ impl SoftRenderer {
         let map = target_map(fit, frame.size());
         self.prepared.clear();
         self.palettes.clear();
+        self.meshes.clear();
+        self.order.clear();
         // Fingerprints are for the band signatures below, and only a named
         // frame that starts from the clear colour has those.
         let remembered = frame.kept_as.is_some() && erase.is_some();
@@ -405,19 +425,32 @@ impl SoftRenderer {
                         Prepared::new(index as u32, quad, &map, &mut self.palettes, remembered)
                     {
                         report.shaded_quads += prepared.is_shaded() as u32;
+                        self.order.push(Item {
+                            what: self.prepared.len() as u32,
+                            rows: prepared.rows(),
+                            fingerprint: prepared.fingerprint,
+                        });
                         self.prepared.push(prepared);
                     }
                 }
-                RenderPrimitive::Mesh(_) => report.skipped_meshes += 1,
+                RenderPrimitive::Mesh(mesh) => {
+                    report.stats.primitive_counts.meshes += 1;
+                    self.meshes.add(
+                        index as u32,
+                        mesh,
+                        &map,
+                        &mut self.palettes,
+                        remembered,
+                        &mut self.order,
+                    );
+                }
             }
         }
-        report.drawn_quads = self.prepared.len() as u32;
 
         let fitting = (BAND_BYTES / (frame.width * 4)).clamp(1, MOST_BAND_ROWS);
         let band_rows = self.band_rows.unwrap_or(fitting).min(frame.height);
         let band_count = frame.height.div_ceil(band_rows);
-        self.bands
-            .sort(&self.prepared, band_rows, band_count as usize);
+        self.bands.sort(&self.order, band_rows, band_count as usize);
         // Which bands does the buffer already hold? Only a frame that starts
         // from the clear colour can tell: one drawn over the last frame's
         // pixels depends on them.
@@ -441,7 +474,7 @@ impl SoftRenderer {
                 seed.word(value as u64);
             }
             self.bands
-                .signatures(&self.prepared, seed.value(), &mut self.signatures);
+                .signatures(&self.order, band_rows, seed.value(), &mut self.signatures);
             let known = self.remembered.iter().position(|kept| kept.key == key);
             let mut kept = match known {
                 Some(index) => self.remembered.remove(index),
@@ -464,23 +497,39 @@ impl SoftRenderer {
         }
         report.bands = band_count;
         report.kept_bands = self.keep.iter().filter(|&&keep| keep).count() as u32;
-        if report.kept_bands != 0 {
-            // A quad whose every band is kept is not drawn.
-            let keep = &self.keep;
-            let drawn = |quad: &&Prepared| {
-                let (first, end) = quad.rows();
-                let bands = first.max(0) as u32 / band_rows..=(end - 1).max(0) as u32 / band_rows;
-                bands
+        // What is drawn: an item whose every band is kept is not.
+        let keep = &self.keep;
+        let drawn = |item: &&Item| {
+            let (first, end) = item.rows;
+            let bands = first.max(0) as u32 / band_rows..=(end - 1).max(0) as u32 / band_rows;
+            report.kept_bands == 0
+                || bands
                     .into_iter()
                     .any(|band| keep.get(band as usize) != Some(&true))
-            };
-            report.drawn_quads = self.prepared.iter().filter(drawn).count() as u32;
+        };
+        // A mesh's parts lie together in the order, so a mesh is counted
+        // when its first drawn part is met.
+        let (mut quads, mut triangles, mut meshes, mut last_mesh) = (0, 0, 0, None);
+        for item in self.order.iter().filter(drawn) {
+            if item.what & PART == 0 {
+                quads += 1;
+                continue;
+            }
+            triangles += 1;
+            let mesh = self.meshes.mesh_of(item.what & !PART);
+            if last_mesh != Some(mesh) {
+                meshes += 1;
+                last_mesh = Some(mesh);
+            }
         }
+        report.drawn_quads = quads;
+        report.drawn_meshes = meshes;
+        report.mesh_triangles = triangles;
         watch.lap(&mut report.phases.setup);
 
         let (row_bytes, stride) = (frame.row_bytes(), frame.stride);
         let job = Job::new(
-            (&self.prepared, &self.palettes),
+            (&self.prepared, &self.palettes, &self.meshes),
             primitives,
             &self.bands,
             frame.pixels(),
@@ -547,5 +596,7 @@ fn clear_pixel(color: Color) -> [u8; 4] {
     [byte(color.r), byte(color.g), byte(color.b), byte(color.a)]
 }
 
+#[cfg(test)]
+mod mesh_tests;
 #[cfg(test)]
 mod tests;

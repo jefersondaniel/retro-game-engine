@@ -20,7 +20,9 @@ use std::sync::Mutex;
 use engine_core::RenderPrimitive;
 
 use crate::bands::Bands;
+use crate::bands::PART;
 use crate::draw::{Drawn, Lines, Palettes, Prepared, Rows};
+use crate::meshes::Meshes;
 use crate::span;
 use crate::{Phases, Stopwatch};
 
@@ -38,6 +40,8 @@ pub(crate) struct Job<'a> {
     pub prepared: &'a [Prepared],
     /// The palettes those quads had made (`draw::Palettes`).
     pub palettes: &'a Palettes,
+    /// The frame's meshes, set up (`meshes.rs`).
+    pub meshes: &'a Meshes,
     pub primitives: &'a [RenderPrimitive],
     pub bands: &'a Bands,
     /// The pixel a band starts from; without it, the frame's own pixels.
@@ -65,7 +69,7 @@ impl<'a> Job<'a> {
     /// A job over `frame`, whose rows are `stride` bytes apart.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn new(
-        (prepared, palettes): (&'a [Prepared], &'a Palettes),
+        (prepared, palettes, meshes): (&'a [Prepared], &'a Palettes, &'a Meshes),
         primitives: &'a [RenderPrimitive],
         bands: &'a Bands,
         frame: &'a mut [u8],
@@ -79,6 +83,7 @@ impl<'a> Job<'a> {
         Self {
             prepared,
             palettes,
+            meshes,
             primitives,
             bands,
             erase,
@@ -144,10 +149,11 @@ impl<'a> Job<'a> {
             let first_row = (band * self.band_rows as usize) as i32;
             // A first quad that writes the whole band, whatever it held,
             // makes its starting pixels beside the point.
-            let hidden = self.prepared[quads[0] as usize].hides(
-                (first_row, first_row + rows as i32),
-                (self.row_bytes / 4) as i32,
-            );
+            let hidden = quads[0] & PART == 0
+                && self.prepared[quads[0] as usize].hides(
+                    (first_row, first_row + rows as i32),
+                    (self.row_bytes / 4) as i32,
+                );
             match self.erase {
                 _ if hidden => {}
                 Some(pixel) => span::fill(pixels, pixel),
@@ -165,8 +171,22 @@ impl<'a> Job<'a> {
                 first_row,
                 row_bytes: self.row_bytes,
             };
-            for &index in quads {
-                let prepared = &self.prepared[index as usize];
+            for &what in quads {
+                if what & PART != 0 {
+                    let part = what & !PART;
+                    let primitive = &self.primitives[self.meshes.primitive_of(part) as usize];
+                    let lines = &mut scratch.lines;
+                    self.meshes.draw(
+                        part,
+                        primitive,
+                        &mut target,
+                        self.palettes,
+                        lines,
+                        &mut drawn,
+                    );
+                    continue;
+                }
+                let prepared = &self.prepared[what as usize];
                 if let RenderPrimitive::Quad(quad) = &self.primitives[prepared.primitive as usize] {
                     prepared.draw(
                         quad,

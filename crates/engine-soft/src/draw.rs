@@ -32,7 +32,7 @@ pub(crate) struct TargetMap {
 }
 
 impl TargetMap {
-    fn point(&self, logical: Vec2) -> (f64, f64) {
+    pub(crate) fn point(&self, logical: Vec2) -> (f64, f64) {
         (
             self.origin.0 + logical.x as f64 * self.scale.0,
             self.origin.1 + logical.y as f64 * self.scale.1,
@@ -42,7 +42,7 @@ impl TargetMap {
     /// The frame pixels a draw may touch: the content area cut by the draw's
     /// clip, which is projected by the routine the GL scissor uses, so both
     /// round an edge the same way.
-    fn clip(&self, clip: Option<RenderClipRect>) -> Area {
+    pub(crate) fn clip(&self, clip: Option<RenderClipRect>) -> Area {
         let Some(logical_clip) = clip else {
             return self.content;
         };
@@ -85,7 +85,7 @@ impl Rows<'_> {
         (self.first_row, self.first_row + count)
     }
 
-    fn run(&mut self, x: i32, y: i32, count: usize) -> &mut [u8] {
+    pub(crate) fn run(&mut self, x: i32, y: i32, count: usize) -> &mut [u8] {
         let start = (y - self.first_row) as usize * self.row_bytes + x as usize * 4;
         &mut self.pixels[start..start + count * 4]
     }
@@ -96,9 +96,9 @@ impl Rows<'_> {
 /// the runs of the enlarged indexed quad drawn last.
 #[derive(Default)]
 pub(crate) struct Lines {
-    texels: Vec<u8>,
-    indices: Vec<u8>,
-    runs: span::Runs,
+    pub texels: Vec<u8>,
+    pub indices: Vec<u8>,
+    pub runs: span::Runs,
 }
 
 impl Lines {
@@ -158,7 +158,7 @@ impl Census {
         "indexed gathered",
     ];
 
-    fn count(&mut self, way: u8, pixels: usize) {
+    pub(crate) fn count(&mut self, way: u8, pixels: usize) {
         self.pixels[way as usize] += pixels as u64;
     }
 
@@ -181,9 +181,10 @@ impl Census {
     }
 }
 
-/// How a quad's pixels are produced, cheapest first.
+/// How a quad's pixels are produced, cheapest first. A triangle of a mesh
+/// has the same choice (`meshes.rs`).
 #[derive(Debug, Clone, Copy)]
-enum Path {
+pub(crate) enum Path {
     /// Straight-alpha texels blended as they are: untinted `Alpha` draws of
     /// straight images, which is most sprites and all text.
     StraightOver,
@@ -202,6 +203,9 @@ enum Path {
     /// what is left, which is the other colour effects on premultiplied
     /// textures and values outside the usual ranges. Slow.
     Shaded(Shade, Combine),
+    /// The same with a colour of its own at every pixel: a triangle of a
+    /// mesh whose corners differ in colour. The stage is the one for white.
+    Varying(Shade, Combine),
     /// Indexed texels looked up in a palette of straight-alpha colours and
     /// blended, in one loop: the texture's own palette (`None`), or one made
     /// from it by a tint (`Palettes`). Most of an indexed game's pixels.
@@ -288,13 +292,13 @@ impl Palettes {
         }
     }
 
-    fn get(&self, index: u32) -> Option<&Palette> {
+    pub(crate) fn get(&self, index: u32) -> Option<&Palette> {
         self.made.get(index as usize)
     }
 
     /// The indexed form of `path` for a quad of `pixels` pixels drawing with
     /// `palette`, which is `from` in the core; `None` to leave it as it is.
-    fn through(
+    pub(crate) fn through(
         &mut self,
         path: Path,
         palette: &Palette,
@@ -376,6 +380,62 @@ fn multiplier(color_mod: Color, transform: ColorTransform, blend: BlendMode) -> 
     only_tints.then(|| channels.map(|value| (value * 255.0 + 0.5) as u8))
 }
 
+/// How a draw's pixels are produced, before a palette is considered: what
+/// its colour, colour transform and blend ask of texels held as `alpha`.
+pub(crate) fn path_of(
+    color_mod: Color,
+    transform: ColorTransform,
+    blend: BlendMode,
+    alpha: AlphaMode,
+) -> Path {
+    let combine = combine_of(blend);
+    let plain = Shade::is_plain(color_mod, transform, blend);
+    // An untinted draw, which is most of them, has no tint to work out.
+    let tinted = !plain && alpha == AlphaMode::Straight && combine == Combine::Over;
+    let tint = tinted
+        .then(|| Tint::of(color_mod, transform, blend))
+        .flatten();
+    let recolour = || Recolour::of(color_mod, transform, alpha, blend);
+    match (plain, alpha, tint) {
+        (true, AlphaMode::Straight, _) if combine == Combine::Over => Path::StraightOver,
+        (true, AlphaMode::Premultiplied, _) => Path::Premultiplied(combine),
+        (_, _, Some(tint)) => Path::TintedOver(tint),
+        _ => match recolour() {
+            Some(recolour) => Path::Recoloured(recolour, combine),
+            None => {
+                let multiplier = multiplier(color_mod, transform, blend)
+                    .filter(|_| alpha == AlphaMode::Premultiplied);
+                match multiplier {
+                    Some(by) => Path::Multiplied(by, combine),
+                    None => Path::Shaded(Shade::new(color_mod, transform, alpha, blend), combine),
+                }
+            }
+        },
+    }
+}
+
+pub(crate) fn combine_of(blend: BlendMode) -> Combine {
+    match blend {
+        BlendMode::None => Combine::Replace,
+        BlendMode::Alpha | BlendMode::AlphaSrcDst { .. } => Combine::Over,
+        BlendMode::Add => Combine::Add,
+        BlendMode::Subtract => Combine::Subtract,
+        BlendMode::Multiply => Combine::Multiply,
+    }
+}
+
+/// Where a path's pixels are counted in the `Census`: its colour kind.
+pub(crate) fn colour_kind(path: Path) -> u8 {
+    match path {
+        Path::StraightOver => 0,
+        Path::TintedOver(_) => 1,
+        Path::Premultiplied(_) => 2,
+        Path::Multiplied(..) => 3,
+        Path::Recoloured(..) => 4,
+        _ => 5,
+    }
+}
+
 /// Where a span's texels are read from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Read {
@@ -440,49 +500,14 @@ impl Prepared {
         ];
         let setup = Quad::new(corners, source, map.clip(quad.state.clip))?;
 
-        let blend = quad.state.blend;
-        let combine = match blend {
-            BlendMode::None => Combine::Replace,
-            BlendMode::Alpha | BlendMode::AlphaSrcDst { .. } => Combine::Over,
-            BlendMode::Add => Combine::Add,
-            BlendMode::Subtract => Combine::Subtract,
-            BlendMode::Multiply => Combine::Multiply,
-        };
         let alpha = quad.texture.alpha_mode();
-        let plain = Shade::is_plain(quad.color_mod, quad.color_transform, blend);
-        // An untinted draw, which is most of them, has no tint to work out.
-        let tinted = !plain && alpha == AlphaMode::Straight && combine == Combine::Over;
-        let tint = tinted
-            .then(|| Tint::of(quad.color_mod, quad.color_transform, blend))
-            .flatten();
-        let recolour = || Recolour::of(quad.color_mod, quad.color_transform, alpha, blend);
-        let path = match (plain, alpha, tint) {
-            (true, AlphaMode::Straight, _) if combine == Combine::Over => Path::StraightOver,
-            (true, AlphaMode::Premultiplied, _) => Path::Premultiplied(combine),
-            (_, _, Some(tint)) => Path::TintedOver(tint),
-            _ => match recolour() {
-                Some(recolour) => Path::Recoloured(recolour, combine),
-                None => {
-                    let multiplier = multiplier(quad.color_mod, quad.color_transform, blend)
-                        .filter(|_| alpha == AlphaMode::Premultiplied);
-                    match multiplier {
-                        Some(by) => Path::Multiplied(by, combine),
-                        None => Path::Shaded(
-                            Shade::new(quad.color_mod, quad.color_transform, alpha, blend),
-                            combine,
-                        ),
-                    }
-                }
-            },
-        };
-        let colour = match path {
-            Path::StraightOver => 0,
-            Path::TintedOver(_) => 1,
-            Path::Premultiplied(_) => 2,
-            Path::Multiplied(..) => 3,
-            Path::Recoloured(..) => 4,
-            _ => 5,
-        };
+        let path = path_of(
+            quad.color_mod,
+            quad.color_transform,
+            quad.state.blend,
+            alpha,
+        );
+        let colour = colour_kind(path);
         // One texel a pixel along a texture row, every span inside the source.
         let along = |step: Fixed| setup.du == step && setup.dv == 0 && setup.is_boxed_inside();
         // An indexed texture draws through a palette where it can.
@@ -838,6 +863,8 @@ impl Prepared {
                 // output is combined as it is.
                 span::combine_premultiplied(target, fetched, combine, false);
             }),
+            // A colour a pixel is a mesh's, and a mesh is not a quad.
+            (Path::Varying(..), _) => {}
         }
     }
 }

@@ -604,7 +604,7 @@ fn ceil(value: f64) -> i32 {
 /// Whole part and fraction are converted apart, each with a 32-bit cast that
 /// is one instruction: a cast between `f64` and `i64` is a library call on
 /// ARMv7, and setup makes six of these a quad.
-fn to_fixed(texels: f64) -> Fixed {
+pub(crate) fn to_fixed(texels: f64) -> Fixed {
     const LIMIT: f64 = (1u64 << 31) as f64;
     if texels.is_nan() {
         return 0;
@@ -624,7 +624,7 @@ fn to_fixed(texels: f64) -> Fixed {
 
 /// A texel step in fixed point, rounded to nearest so that its error does not
 /// lean one way along a span; saturating.
-fn step_to_fixed(texels: f64) -> Fixed {
+pub(crate) fn step_to_fixed(texels: f64) -> Fixed {
     to_fixed(texels + 0.5 / FIXED_ONE as f64)
 }
 

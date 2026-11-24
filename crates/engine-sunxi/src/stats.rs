@@ -23,6 +23,9 @@ pub(crate) struct Stats {
     late: u32,
     phases: [u64; 5],
     quads: u64,
+    /// Meshes drawn, and the triangles and rectangles they were drawn as.
+    meshes: u64,
+    mesh_parts: u64,
     pixels: u64,
     /// The same pixels by the loops that drew them (`engine_soft::Census`).
     kinds: Vec<(&'static str, &'static str, u64)>,
@@ -48,6 +51,8 @@ impl Stats {
             late: 0,
             phases: [0; 5],
             quads: 0,
+            meshes: 0,
+            mesh_parts: 0,
             pixels: 0,
             kinds: Vec::new(),
             kept_bands: 0,
@@ -77,6 +82,8 @@ impl Stats {
             *sum += part as u64;
         }
         self.quads += report.stats.primitive_counts.quads as u64;
+        self.meshes += report.drawn_meshes as u64;
+        self.mesh_parts += report.mesh_triangles as u64;
         self.pixels += report.pixels;
         for (colour, read, pixels) in report.census.kinds() {
             match self
@@ -109,10 +116,12 @@ impl Stats {
             self.phases.map(|sum| sum as f64 / frames / 1000.0);
         eprintln!(
             "{line} ms | worst work {:.2} ms | draw: extract {extract:.2} setup {setup:.2} \
-             erase {erase:.2} blend {draw:.2} write {write:.2} | {:.0} quads, {:.0} px a frame, \
-             {:.0}% of bands kept | {underruns} audio underruns",
+             erase {erase:.2} blend {draw:.2} write {write:.2} | {:.0} quads, {:.1} meshes in \
+             {:.0} parts, {:.0} px a frame, {:.0}% of bands kept | {underruns} audio underruns",
             ms(self.worst_work),
             self.quads as f64 / frames,
+            self.meshes as f64 / frames,
+            self.mesh_parts as f64 / frames,
             self.pixels as f64 / frames,
             self.kept_bands as f64 * 100.0 / self.bands.max(1) as f64,
         );

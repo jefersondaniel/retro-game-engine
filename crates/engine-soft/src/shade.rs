@@ -253,6 +253,24 @@ impl Shade {
     #[inline(never)]
     pub(crate) fn apply(&self, span: &mut [u8]) {
         for pixel in span.chunks_exact_mut(4) {
+            self.stage(pixel, &self.multiply);
+        }
+    }
+
+    /// `apply` with a colour of its own for each pixel, in place of the
+    /// draw's: `colour(pixel)`. For a triangle whose corners differ in
+    /// colour, a row at a time.
+    #[inline(never)]
+    pub(crate) fn apply_each(&self, span: &mut [u8], colour: &dyn Fn(usize) -> [f32; 4]) {
+        for (index, pixel) in span.chunks_exact_mut(4).enumerate() {
+            self.stage(pixel, &colour(index));
+        }
+    }
+
+    /// One texel through the stage, multiplied by `multiply`.
+    #[inline(always)]
+    fn stage(&self, pixel: &mut [u8], multiply: &[f32; 4]) {
+        {
             let sampled = [
                 pixel[0] as f32 / 255.0,
                 pixel[1] as f32 / 255.0,
@@ -272,23 +290,22 @@ impl Shade {
                 rgb[channel] = value;
             }
             let (colour, alpha) = if self.premultiplied {
-                let tint_alpha = self.multiply[3].max(0.0);
+                let tint_alpha = multiply[3].max(0.0);
                 let alpha = alpha_in * tint_alpha;
                 let gain = tint_alpha / alpha.max(1.0) * self.scale[0];
                 let mut out = [0.0f32; 3];
                 for channel in 0..3 {
-                    let value = (rgb[channel] * self.multiply[channel]
-                        + self.add[channel] * alpha_in)
+                    let value = (rgb[channel] * multiply[channel] + self.add[channel] * alpha_in)
                         .clamp(0.0, alpha_in);
                     out[channel] = value * gain;
                 }
                 (out, alpha.min(1.0) * self.scale[1])
             } else {
-                let alpha = (alpha_in * self.multiply[3]).clamp(0.0, 1.0);
+                let alpha = (alpha_in * multiply[3]).clamp(0.0, 1.0);
                 let mut out = [0.0f32; 3];
                 for channel in 0..3 {
                     let value =
-                        (rgb[channel] * self.multiply[channel] + self.add[channel]).clamp(0.0, 1.0);
+                        (rgb[channel] * multiply[channel] + self.add[channel]).clamp(0.0, 1.0);
                     out[channel] = value * alpha * self.scale[0];
                 }
                 (out, alpha * self.scale[1])
