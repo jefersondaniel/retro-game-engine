@@ -17,6 +17,7 @@ mod bitmap_font_rendering;
 mod culling;
 mod draw_order;
 mod glyph_preparation;
+mod indexed_image_views;
 mod item_visibility;
 mod layer_dependencies;
 mod layer_runs;

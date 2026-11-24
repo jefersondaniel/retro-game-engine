@@ -22,8 +22,8 @@ use super::layer_runs::Dependency;
 use super::primitives::{IndexTextureSnapshot, PalettePageTexture};
 use super::texture_id::allocate_texture_id;
 use super::{
-    IndexedImage, IndexedImageData, MaskPolicy, Palette, PaletteVariant, Renderer, ResourceStatus,
-    SpriteRegion, SpriteRegionRect, SpriteSheet,
+    IndexedImage, IndexedImageData, IndexedImageView, MaskPolicy, Palette, PaletteVariant,
+    Renderer, ResourceStatus, SpriteRegion, SpriteRegionRect, SpriteSheet,
 };
 
 /// An indexed draw source: `rect` is the image within `indices`, which is
@@ -59,15 +59,26 @@ impl Renderer {
     /// small indexed images, create them in an `Atlas` instead
     /// (`create_indexed_image_in`, ADR 0043).
     pub fn create_indexed_image(&mut self, data: IndexedImageData) -> Result<IndexedImage> {
+        self.create_indexed_image_from_view(data.view())
+    }
+
+    /// `create_indexed_image` from indices the caller keeps: they are copied
+    /// before this returns, so one buffer can be decoded into and lent again
+    /// for each image of a long run (ADR 0091). The image is the same as the
+    /// one `IndexedImageData` with those indices makes.
+    pub fn create_indexed_image_from_view(
+        &mut self,
+        image: IndexedImageView<'_>,
+    ) -> Result<IndexedImage> {
         let texture_id = allocate_texture_id()?;
-        let (width, height, indices) = data.into_parts();
-        let max_index = indices.iter().copied().max().unwrap_or(0);
         let state = IndexedImageState {
             texture_id,
-            width,
-            height,
-            max_index,
-            storage: IndexStorage::Own(std::sync::Arc::from(indices.into_boxed_slice())),
+            width: image.width(),
+            height: image.height(),
+            max_index: image.largest_index(),
+            // An `Arc<[u8]>` has its counts before its bytes, so even an
+            // owned `Vec` is copied into it: lending the indices costs nothing.
+            storage: IndexStorage::Own(std::sync::Arc::from(image.indices())),
             atlas: None,
             variants: Vec::new(),
         };

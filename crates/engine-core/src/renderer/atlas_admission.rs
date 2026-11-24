@@ -12,7 +12,7 @@
 
 use super::atlas_pages::AtlasSlot;
 use super::indexed::IndexStorage;
-use super::{Atlas, IndexedImage, IndexedImageData, Renderer};
+use super::{Atlas, IndexedImage, IndexedImageData, IndexedImageView, Renderer};
 use crate::resources::{ImageState, ImageStorage};
 use crate::{Image, ImageData, Result};
 
@@ -81,7 +81,30 @@ impl Renderer {
         most_total_bytes: u64,
     ) -> Result<AtlasAdmission<IndexedImage, IndexedImageData>> {
         let room = self.atlas_room(atlas, most_total_bytes)?;
-        self.indexed_image_in_within(atlas, data, Some(room))
+        Ok(
+            match self.indexed_image_in_within(atlas, data.view(), Some(room))? {
+                Some(image) => AtlasAdmission::Created(image),
+                None => AtlasAdmission::Full(data),
+            },
+        )
+    }
+
+    /// `try_create_indexed_image_in` from indices the caller keeps, as
+    /// `create_indexed_image_in_from_view` takes them. On `Full` the view
+    /// comes back, and nothing was copied.
+    pub fn try_create_indexed_image_in_from_view<'a>(
+        &mut self,
+        atlas: Atlas,
+        image: IndexedImageView<'a>,
+        most_total_bytes: u64,
+    ) -> Result<AtlasAdmission<IndexedImage, IndexedImageView<'a>>> {
+        let room = self.atlas_room(atlas, most_total_bytes)?;
+        Ok(
+            match self.indexed_image_in_within(atlas, image, Some(room))? {
+                Some(created) => AtlasAdmission::Created(created),
+                None => AtlasAdmission::Full(image),
+            },
+        )
     }
 
     /// The page of `atlas` a full-color image lies on. `None` for an image
