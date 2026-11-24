@@ -457,6 +457,9 @@ pub(crate) struct Pads {
     slots: Vec<Option<Pad>>,
     /// Whether each slot's pad holds its home button.
     homes: Vec<bool>,
+    /// This frame's home button reports: when, which slot, held or not.
+    /// Kept between frames for its storage.
+    home_changes: Vec<(Duration, usize, bool)>,
     /// The monotonic clock's time at the host clock's zero.
     origin: Duration,
     /// The host clock at the last sample: no event is reported before it.
@@ -477,6 +480,7 @@ impl Pads {
             host,
             slots: (0..slots).map(|_| None).collect(),
             homes: vec![false; slots],
+            home_changes: Vec::new(),
             origin,
             last_sample: Duration::ZERO,
             frames: 0,
@@ -508,7 +512,11 @@ impl Pads {
         let mut quit = false;
         let (origin, earliest, log) = (self.origin, self.last_sample, self.log);
         let Self {
-            host, slots, homes, ..
+            host,
+            slots,
+            homes,
+            home_changes,
+            ..
         } = self;
         for (index, entry) in slots.iter_mut().enumerate() {
             let slot = ControllerSlot::from_index(index);
@@ -522,10 +530,11 @@ impl Pads {
                     .map(|at| at.saturating_sub(origin).clamp(earliest, time))
                     .unwrap_or(time);
                 host.controller(slot, frame, at);
-                // The menu button is every pad's home button: a tap that
-                // begins and ends between two frames is still a press.
-                homes[index] = home;
-                host.system_button(SystemButton::Menu, homes.contains(&true), at);
+                // Kept for after every pad is read: the menu button is all
+                // their home buttons together, in the order of time.
+                if home_changes.last() != Some(&(at, index, home)) {
+                    home_changes.push((at, index, home));
+                }
             });
             match read {
                 Presence::Connected => {
@@ -537,20 +546,28 @@ impl Pads {
                     quit |= frame.button(ControllerButton::Select)
                         && frame.button(ControllerButton::Start);
                     host.controller(slot, frame, time);
-                    homes[index] = home;
+                    home_changes.push((time, index, home));
                 }
                 Presence::Gone => {
                     log::info!("input: the pad on event{} is gone", pad.device);
                     host.disconnect_controller(slot, time);
-                    homes[index] = false;
+                    home_changes.push((time, index, false));
                     *entry = None;
                 }
             }
         }
+        // The menu button is held while any pad holds its home button. Each
+        // pad's reports were read in turn, so they are put in the order
+        // they happened before being added up: one pad letting go as
+        // another presses is a release and a press, and a tap that begins
+        // and ends between two frames is still a press.
+        home_changes.sort_by_key(|(at, ..)| *at);
+        for (at, index, home) in home_changes.drain(..) {
+            homes[index] = home;
+            host.system_button(SystemButton::Menu, homes.contains(&true), at);
+        }
         self.last_sample = time;
         self.quit_held = if quit { self.quit_held + 1 } else { 0 };
-        self.host
-            .system_button(SystemButton::Menu, self.homes.contains(&true), time);
         let no_pointer = PointerInputSnapshot::from_state_for_host(
             false,
             None,

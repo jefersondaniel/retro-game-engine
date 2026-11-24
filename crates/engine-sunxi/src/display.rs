@@ -13,17 +13,19 @@
 //! cache flush before the hardware reads the buffer. Never read these pixels.
 //!
 //! Three buffers take turns. `present` points the layer at the one just drawn;
-//! the display engine switches at a vsync, and `present` returns once the
-//! switch is certain. The driver gives no completion for it, only vsyncs: one
-//! whose interrupt arrives while the update is being handed over skips the
-//! update and is still reported. Its time then falls inside the handover, so
-//! `present` takes such a vsync as no proof and waits for the next
+//! the display engine switches at a refresh, and `present` returns once the
+//! switch is known. The driver gives no completion for it, only a vsync for
+//! every refresh, including the two kinds that skip an update: one whose
+//! interrupt arrives while the update is being handed over, and one whose
+//! interrupt is served too late in the blanking. The first shows in the
+//! vsync's time and the second in a counter the driver keeps, so `present`
+//! checks both and waits for the next refresh when either says so
 //! (`wait_until_latched`). With that, two buffers would do; the third is for
 //! what is left unknown, which is a vsync that never comes (the television is
-//! off): the buffer drawn next was last on screen two presents ago, so one
-//! unconfirmed switch never draws into the picture being shown. Two in a row
-//! can, on a screen nobody is looking at. The third costs one frame of memory
-//! (900 KiB at 640x360).
+//! off) or a counter that cannot be read: the buffer drawn next was last on
+//! screen two presents ago, so one unconfirmed switch never draws into the
+//! picture being shown. The third costs one frame of memory (900 KiB at
+//! 640x360).
 //!
 //! The driver connection, the vsync subscription and the screen stay for the
 //! life of the `Display`; `resize` only replaces the buffers. Vsync events are
@@ -257,6 +259,17 @@ static NEXT_KEY: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::ne
 
 /// Buffers that take turns; see the module comment for why three.
 const BUFFERS: usize = 3;
+/// Sets of buffers replaced by resizes that are kept while no frame is
+/// confirmed on screen.
+const RETIRED_SETS: usize = 2;
+/// Vsyncs waited for one update to be on screen before it is taken as such.
+const LATCH_WAITS: u32 = 3;
+/// How far after the interrupt a vsync's time can be: the blanking lines
+/// before the picture, well under a millisecond at any mode this drives.
+const HANDOVER: Duration = Duration::from_millis(1);
+/// The driver's status page. Among much else it has a line of counters,
+/// `err:0 skip:56 irq:269691 ...`, separated by tabs.
+const HEALTH: &str = "/sys/class/disp/disp/attr/sys";
 /// How long to wait for a vsync before carrying on without one.
 const VSYNC_TIMEOUT: Duration = Duration::from_millis(100);
 
@@ -285,6 +298,16 @@ pub(crate) struct Display {
     window: PhysicalScissorRect,
     /// A kernel event about an input device arrived.
     input_changed: bool,
+    /// The driver's own account of itself (`HEALTH`), for its count of
+    /// refreshes that skipped an update; `None` where it cannot be read.
+    health: Option<File>,
+    /// That count as of the last look.
+    skips: Option<u64>,
+    /// Whether the last update shown is known to be on screen.
+    latched: bool,
+    /// Whether a frame from the current buffers has been handed to the
+    /// display engine: until one has, none of them can be on screen.
+    submitted: bool,
 }
 
 impl Display {
@@ -328,6 +351,10 @@ impl Display {
                 height: screen.y,
             },
             input_changed: false,
+            health: File::open(HEALTH).ok(),
+            skips: None,
+            latched: false,
+            submitted: false,
         })
     }
 
@@ -337,9 +364,17 @@ impl Display {
         // The new ones first: if they cannot be had, the old ones still work.
         let buffers = allocate(&self.ion, self.heap_mask, size)?;
         // The old ones are kept until a frame from the new ones is known to
-        // be on screen: one of them is what the screen shows.
-        self.retired
-            .push(std::mem::replace(&mut self.buffers, buffers));
+        // be on screen: one of them may be what the screen shows. Unless no
+        // frame was ever shown from them; and while no frame is confirmed
+        // at all (the television is off), only the newest sets are kept, so
+        // that resizes do not add up to all the memory there is.
+        let old = std::mem::replace(&mut self.buffers, buffers);
+        if std::mem::take(&mut self.submitted) {
+            if self.retired.len() == RETIRED_SETS {
+                self.retired.remove(0);
+            }
+            self.retired.push(old);
+        }
         self.size = size;
         self.back = 0;
         // New memory, so new names: nothing is known about what it holds.
@@ -398,8 +433,9 @@ impl Display {
             return Ok(self.wait_for_vsync_after(monotonic_now()));
         };
         self.back = (self.back + 1) % BUFFERS;
+        self.submitted = true;
         let shown = self.wait_until_latched(submitted);
-        if shown.is_some() {
+        if self.latched {
             self.retired.clear();
         }
         Ok(shown)
@@ -430,21 +466,52 @@ impl Display {
     }
 
     /// Wait for the vsync at which an update `submitted` by `show` is on
-    /// screen for certain, and return its time; `None` as
-    /// `wait_for_vsync_after`.
+    /// screen, and return its time; `None` as `wait_for_vsync_after`.
+    /// `self.latched` says whether it is known to be.
     ///
-    /// The driver applies an update at a vsync, unless that vsync's
-    /// interrupt arrives while the update is being handed over: it then
-    /// reports the vsync and applies the update at the next. A vsync timed
-    /// inside the handover is therefore not proof, and the one after it is
-    /// waited for. This is what lets a buffer be drawn into again: the two
-    /// others are the one now known to be on screen and the one before it.
+    /// The driver applies an update at a refresh and reports every refresh
+    /// as a vsync, applied or not. It does not apply one in two cases
+    /// (`sync_event_proc` in the Tina kernel's `disp_display.c`):
+    ///
+    /// - The refresh interrupt arrived while the update was being handed
+    ///   over. The time a vsync carries is the interrupt's, moved to where
+    ///   the picture's first line is (by up to the blanking before it), so
+    ///   a vsync timed before the handover ended, or within `HANDOVER`
+    ///   after, may be that one.
+    /// - The interrupt was served too late in the blanking to load the
+    ///   registers. Nothing about the vsync says so, but the driver counts
+    ///   these, and the count is read after each vsync.
+    ///
+    /// Either way the next refresh applies it, so the next vsync is waited
+    /// for and judged the same way. This is what lets a buffer be drawn
+    /// into again: the two others are the one now on screen and the one
+    /// before it.
     fn wait_until_latched(&mut self, (asked, released): (Duration, Duration)) -> Option<Duration> {
-        let first = self.wait_for_vsync_after(asked)?;
-        if first > released {
-            return Some(first);
+        self.latched = false;
+        let mut after = asked;
+        for attempt in 0..LATCH_WAITS {
+            let vsync = self.wait_for_vsync_after(after)?;
+            let before = self.skips;
+            self.skips = self.read_skips();
+            let handed_over = attempt == 0 && vsync <= released + HANDOVER;
+            // A count that cannot be read proves nothing either way; the
+            // third buffer is what covers that.
+            let skipped = before.is_some() && before != self.skips;
+            if !handed_over && !skipped {
+                self.latched = true;
+                return Some(vsync);
+            }
+            after = vsync;
         }
-        self.wait_for_vsync_after(first)
+        Some(after)
+    }
+
+    /// The driver's count of refreshes that skipped an update.
+    fn read_skips(&mut self) -> Option<u64> {
+        use std::os::unix::fs::FileExt;
+        let mut text = [0u8; 2048];
+        let read = self.health.as_ref()?.read_at(&mut text, 0).ok()?;
+        skips_in(&text[..read])
     }
 
     /// Whether an input device was plugged in or removed since the last call.
@@ -591,6 +658,16 @@ impl Drop for Display {
     }
 }
 
+/// The `skip:` counter of the driver's status page: refreshes whose interrupt
+/// came too late to apply an update.
+fn skips_in(page: &[u8]) -> Option<u64> {
+    const LABEL: &[u8] = b"\tskip:";
+    let at = page.windows(LABEL.len()).position(|part| part == LABEL)?;
+    let digits = &page[at + LABEL.len()..];
+    let end = digits.iter().position(|byte| !byte.is_ascii_digit())?;
+    std::str::from_utf8(&digits[..end]).ok()?.parse().ok()
+}
+
 fn next_keys() -> u64 {
     NEXT_KEY.fetch_add(BUFFERS as u64, std::sync::atomic::Ordering::Relaxed)
 }
@@ -733,6 +810,18 @@ pub(crate) fn monotonic_now() -> Duration {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_skip_count_is_read_from_the_status_page() {
+        // As the H133 prints it; `umap skip[0]` and `vsync_skip:3` are
+        // other things.
+        let page = b"dmabuf: cache[2] cache max[3] umap skip[0] umap skip max[4]\n\
+            \thdmi output mode(10)\tfps:60.6\t1920x1080\n\
+            \terr:0\tskip:56\tirq:269691\tvsync:42509\tvsync_skip:3\t\n";
+        assert_eq!(skips_in(page), Some(56));
+        assert_eq!(skips_in(b"\tvsync_skip:3\t"), None);
+        assert_eq!(skips_in(b""), None);
+    }
 
     fn rect(x: i32, y: i32, width: u32, height: u32) -> PhysicalScissorRect {
         PhysicalScissorRect {
