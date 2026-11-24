@@ -1,5 +1,34 @@
 # Changelog
 
+## [0.6.0](https://github.com/jefersondaniel/retro-game-engine/compare/v0.5.0...v0.6.0) (2026-11-24)
+
+
+### ⚠ BREAKING CHANGES
+
+* **audio:** OGG Vorbis with more than two channels is refused by the software audio backend (re-encode to stereo). Whole-loaded MP3 sounds install asynchronously and drop the encoder delay and padding. `BackendInstall` gains the `Deferred` variant for hosts that implement an audio backend.
+* **android:** scripts/android/build_apk.sh and the documented 32-bit Android build now default to the thumbv7neon-linux-androideabi Rust target. Install it with `rustup target add thumbv7neon-linux-androideabi`; the library requires NEON. Pass --target armv7-linux-androideabi to keep the previous build.
+
+### Bug Fixes
+
+* **audio:** a streamed sound starts without a gap, and resumes on the right frame after running dry ([#101](https://github.com/jefersondaniel/retro-game-engine/issues/101)) ([55f3464](https://github.com/jefersondaniel/retro-game-engine/commit/55f3464593fea5e0a9e04c23fdd1456b592f4534))
+* **audio:** symphonia decodes MP3 and OGG Vorbis everywhere; lewton and puremp3 leave ([#104](https://github.com/jefersondaniel/retro-game-engine/issues/104)) ([52dae3e](https://github.com/jefersondaniel/retro-game-engine/commit/52dae3e0e5bab04f407928ba42fd20d4362e6d37))
+* **libretro:** cores start on GPUs with OpenGL ES 2.0 only (ask for ES 2 before ES 3) ([#102](https://github.com/jefersondaniel/retro-game-engine/issues/102)) ([fea0dbe](https://github.com/jefersondaniel/retro-game-engine/commit/fea0dbe927452a6cd20bcd5f60ddff575ea739f0))
+
+
+### Performance
+
+* **audio:** the software mixer makes no library call per sample and mixes in integer runs ([#99](https://github.com/jefersondaniel/retro-game-engine/issues/99)) ([2f5e9fc](https://github.com/jefersondaniel/retro-game-engine/commit/2f5e9fcb5fca461889940807475ffe0fb2c71ecb))
+
+
+### Documentation
+
+* **libretro:** screen orientation on phones, and loading a game from RetroArch's menu ([#105](https://github.com/jefersondaniel/retro-game-engine/issues/105)) ([ec08e2d](https://github.com/jefersondaniel/retro-game-engine/commit/ec08e2d3c29c2a4616182aa1eeef2018990634ad))
+
+
+### Build
+
+* **android:** 32-bit ARM builds assume NEON (thumbv7neon by default) ([#100](https://github.com/jefersondaniel/retro-game-engine/issues/100)) ([9eac70e](https://github.com/jefersondaniel/retro-game-engine/commit/9eac70e2501d90d96787596a8b43fcfcff652d61))
+
 ## [0.5.0](https://github.com/jefersondaniel/retro-game-engine/compare/v0.4.0...v0.5.0) (2026-11-22)
 
 
