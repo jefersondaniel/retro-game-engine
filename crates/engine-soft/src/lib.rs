@@ -149,6 +149,8 @@ pub struct FrameReport {
     pub shaded_quads: u32,
     /// Meshes, which are not drawn yet.
     pub skipped_meshes: u32,
+    /// Quads that had pixels to draw, of those the core handed over.
+    pub drawn_quads: u32,
     /// Bands left alone because the buffer already held their pixels, out of
     /// `bands`.
     pub kept_bands: u32,
@@ -335,9 +337,15 @@ impl SoftRenderer {
             let erase = erase.then(|| clear_pixel(renderer.clear_color()));
             self.draw_bands(frame, fit, erase, &mut report);
         }
+        // `RenderStats` for a renderer with no batches and no draw calls: the
+        // primitive counts are what the core handed over to be drawn, as on
+        // the GL hosts, and a draw call or batch is a quad that reached the
+        // pixel loops. One that covers no pixel centre, is clipped away or
+        // names texels its texture lacks is counted as a primitive only, and
+        // a frame that was not drawn (a repeat) has primitives and no calls.
         report.stats.primitive_counts.total = report.stats.primitive_counts.quads;
-        report.stats.draw_calls = report.stats.primitive_counts.quads;
-        report.stats.batches = report.stats.primitive_counts.quads;
+        report.stats.draw_calls = report.drawn_quads;
+        report.stats.batches = report.drawn_quads;
         report.stats.culled_items = self.primitives.culled_items();
         // Drop the texture snapshots now: a page that is written while a
         // snapshot of it is alive gets copied whole (ADR 0045).
@@ -383,6 +391,7 @@ impl SoftRenderer {
                 RenderPrimitive::Mesh(_) => report.skipped_meshes += 1,
             }
         }
+        report.drawn_quads = self.prepared.len() as u32;
 
         let band_rows = self.band_rows.min(frame.height);
         let band_count = frame.height.div_ceil(band_rows);

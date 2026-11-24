@@ -282,6 +282,25 @@ fn integer_tints_match_the_colour_stage() {
     assert_eq!(worst, 3);
 }
 
+/// A quad that covers no pixel centre is a primitive the core handed over,
+/// and not a draw.
+#[test]
+fn a_quad_between_pixel_centres_is_counted_as_a_primitive_and_not_a_draw() {
+    let mut scene = Scene::new();
+    let red = scene.image(1, 1, RED.to_vec());
+    let layer = scene.renderer.create_layer(LayerConfig::default()).unwrap();
+    for (position, scale) in [(vec2(1.0, 1.0), 1.0), (vec2(3.6, 3.6), 0.25)] {
+        let init = SpriteInit::new(layer)
+            .position(position)
+            .scale(vec2(scale, scale));
+        scene.renderer.create_sprite(red.clone(), init).unwrap();
+    }
+    let report = scene.draw();
+    assert_eq!(report.stats.primitive_counts.quads, 2);
+    assert_eq!((report.stats.draw_calls, report.stats.batches), (1, 1));
+    assert_eq!((report.drawn_quads, report.spans), (1, 1));
+}
+
 /// Invert, desaturate, the other blend modes and blend weights on a
 /// straight-alpha image are done in fixed point; only a premultiplied image
 /// with a colour effect is left to the floating-point stage.
