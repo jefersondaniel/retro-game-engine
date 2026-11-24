@@ -226,7 +226,6 @@ impl Renderer {
         self.ensure_atlas_live(atlas)?;
         let texture_id = allocate_texture_id()?;
         let (width, height) = (image.width(), image.height());
-        let max_index = image.largest_index();
         let uses = &self.gpu_uses;
         let packed = self.owner.with_store_mut(|stores| {
             let pages = &mut stores
@@ -259,6 +258,9 @@ impl Renderer {
                 IndexStorage::Own(std::sync::Arc::from(image.indices()))
             }
         };
+        // Found only once the atlas has taken the image, so a refused one
+        // costs no scan.
+        let max_index = image.largest_index();
         self.pages_grew_in(atlas);
         let state = IndexedImageState {
             texture_id,
