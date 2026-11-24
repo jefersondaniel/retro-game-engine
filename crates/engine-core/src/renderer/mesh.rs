@@ -18,6 +18,7 @@
 //! unshared again and steady-state edits allocate nothing; while something
 //! still holds it (a game's clone of the geometry), a new buffer is made.
 
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 
 use glam::Vec2;
@@ -60,15 +61,32 @@ impl MeshVertex {
     }
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone)]
 pub struct MeshGeometry {
     vertices: Arc<[MeshVertex]>,
     indices: Arc<[u32]>,
+    /// A number for what `vertices` and `indices` hold (`Self::revision`).
+    revision: u64,
     /// Whether every UV is within 0..=1, kept so extraction need not scan
     /// the vertices each frame.
     uvs_in_unit_range: bool,
     /// The smallest and largest vertex position, for culling.
     bounds: (Vec2, Vec2),
+}
+
+/// Two geometries are equal when they hold the same triangles, whenever
+/// each was made.
+impl PartialEq for MeshGeometry {
+    fn eq(&self, other: &Self) -> bool {
+        self.vertices == other.vertices && self.indices == other.indices
+    }
+}
+
+/// The next `MeshGeometry::revision`: one sequence for every geometry of the
+/// process, so no two with different contents share a number.
+fn next_revision() -> u64 {
+    static NEXT: AtomicU64 = AtomicU64::new(1);
+    NEXT.fetch_add(1, Ordering::Relaxed)
 }
 
 impl MeshGeometry {
@@ -102,6 +120,7 @@ impl MeshGeometry {
             }
         }
         Ok(Self {
+            revision: next_revision(),
             uvs_in_unit_range: uvs_in_unit_range(&vertices),
             bounds: position_bounds(&vertices),
             vertices: Arc::from(vertices.into_boxed_slice()),
@@ -115,6 +134,20 @@ impl MeshGeometry {
 
     pub fn indices(&self) -> &[u32] {
         &self.indices
+    }
+
+    /// A number that stands for the vertices and indices held: two
+    /// geometries with the same revision hold the same ones. A new geometry
+    /// gets a new number, an edit of a mesh's vertices that changes them
+    /// gets another, and a clone keeps its number.
+    ///
+    /// For a host that keeps something derived from a mesh from frame to
+    /// frame, as textures have revisions for the same use (ADR 0045): it can
+    /// tell that a mesh is the one it saw without reading its vertices.
+    /// Where the vertices are stored says nothing: a mesh edited in place
+    /// swaps between two buffers.
+    pub fn revision(&self) -> u64 {
+        self.revision
     }
 
     /// Whether both share the same vertex and index storage, which cloning
@@ -534,6 +567,7 @@ impl Mesh {
         }
         self.geometry.uvs_in_unit_range = in_unit_range;
         self.geometry.bounds = position_bounds(vertices);
+        self.geometry.revision = next_revision();
         self.spare_vertices = Some(std::mem::replace(&mut self.geometry.vertices, spare));
         Ok(true)
     }

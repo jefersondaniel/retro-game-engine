@@ -182,3 +182,43 @@ fn edits_that_change_nothing_keep_the_layer_cached_and_stale_items_fail() -> Res
     assert!(!called);
     Ok(())
 }
+
+/// A host that keeps something made from a mesh tells one frame's geometry
+/// from the next's by its revision, without reading the vertices.
+#[test]
+fn a_geometrys_revision_changes_when_its_vertices_do() -> Result<()> {
+    let mut renderer = test_renderer(RendererConfig::default())?;
+    let mesh = mesh_on_white_image(&mut renderer)?;
+    let created = extracted_geometry(&mut renderer);
+    assert_eq!(
+        extracted_geometry(&mut renderer).revision(),
+        created.revision()
+    );
+    assert_eq!(created.clone().revision(), created.revision());
+
+    // An edit that changes nothing, and one that is refused, leave it.
+    renderer.update_mesh_vertices(mesh, |_| {})?;
+    assert!(renderer
+        .update_mesh_vertices(mesh, |vertices| vertices[0].w = 0.0)
+        .is_err());
+    assert_eq!(
+        extracted_geometry(&mut renderer).revision(),
+        created.revision()
+    );
+
+    renderer.update_mesh_vertices(mesh, |vertices| shift_uvs(vertices, 0.25))?;
+    let edited = extracted_geometry(&mut renderer);
+    assert_ne!(edited.revision(), created.revision());
+    // Back to the first vertices, in the buffer they were first in: the
+    // contents are the same and the revision is still a new one.
+    renderer.update_mesh_vertices(mesh, |vertices| shift_uvs(vertices, -0.25))?;
+    let restored = extracted_geometry(&mut renderer);
+    assert_eq!(restored, created);
+    assert!(![created.revision(), edited.revision()].contains(&restored.revision()));
+
+    // Two geometries made alike are equal, and are not the same one.
+    let (one, other) = (unit_quad_geometry()?, unit_quad_geometry()?);
+    assert_eq!(one, other);
+    assert_ne!(one.revision(), other.revision());
+    Ok(())
+}
