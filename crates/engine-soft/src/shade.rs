@@ -9,6 +9,52 @@
 
 use engine_core::{AlphaMode, BlendMode, Color, ColorTransform};
 
+/// A draw's colour maths when it is only "multiply by a colour, add a
+/// colour", both within 0 to 1: a layer's tint, fade or flash, and a sprite's
+/// own colour. That much is done in 8-bit integers by the blend loops
+/// (`span::over_straight_tinted`), many times faster than `Shade`.
+///
+/// The multipliers are rounded to a byte, and the multiply and the blend each
+/// round once, so a pixel can differ from `Shade`'s by up to 2 in 255.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Tint {
+    /// Multipliers for R, G, B and A, then the amounts added to R, G and B
+    /// and an unused byte: the layout the NEON loop reads.
+    pub bytes: [u8; 8],
+}
+
+impl Tint {
+    /// `None` when the draw needs more than a multiply and an add: an
+    /// inverted or desaturated colour, blend weights, or values outside 0 to 1.
+    pub(crate) fn of(
+        color_mod: Color,
+        transform: ColorTransform,
+        blend: BlendMode,
+    ) -> Option<Self> {
+        let add = transform.add_color();
+        let values = [
+            color_mod.r,
+            color_mod.g,
+            color_mod.b,
+            color_mod.a,
+            add.r,
+            add.g,
+            add.b,
+        ];
+        let simple = !transform.is_inverted()
+            && transform.desaturate_amount() == 0.0
+            && !matches!(blend, BlendMode::AlphaSrcDst { .. })
+            && values.iter().all(|value| (0.0..=1.0).contains(value));
+        simple.then(|| {
+            let mut bytes = [0u8; 8];
+            for (byte, value) in bytes.iter_mut().zip(values) {
+                *byte = to_byte(value);
+            }
+            Self { bytes }
+        })
+    }
+}
+
 /// What one draw does to every texel it samples.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Shade {

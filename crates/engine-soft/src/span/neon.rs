@@ -16,20 +16,32 @@
 //! a texture read from DRAM, and the request costs nothing when the data is
 //! already in cache (measured: 30 cycles a pixel without it, 17 with).
 //!
-//! Registers: d8 to d15 are callee-saved and left alone. The texels of a block
-//! are held as four planes (`vld4`): d0 = red, d1 = green, d2 = blue, d3 = alpha.
+//! Registers: the texels of a block are held as four planes (`vld4`): d0 = red,
+//! d1 = green, d2 = blue, d3 = alpha. d8 to d15 are callee-saved; only the
+//! tinted loop uses them, and says so.
 
 use core::arch::asm;
 
 /// Pixels in a block.
 pub(super) const BLOCK_PIXELS: usize = 8;
 
+/// The block loop. `load` reads eight source pixels into d0 to d3 and steps
+/// the source pointer; `tint` may then change them; `operands` adds what those
+/// need to the registers the loop itself uses.
 macro_rules! over_straight_blocks {
-    ($dst:expr, $src:expr, $blocks:expr, $($load:literal),+) => {
+    (
+        dst: $dst:expr, src: $src:expr, blocks: $blocks:expr,
+        setup: [$($setup:literal),*],
+        load: [$($load:literal),+],
+        tint: [$($tint:literal),*],
+        operands: { $($operands:tt)* }
+    ) => {
         asm!(
+            $($setup,)*
             "vmov.i8 d31, #255",
             "2:",
             $($load,)+
+            $($tint,)*
             // The eight alphas as two words: all zero, all ones, or mixed.
             "vmov {lo}, {hi}, d3",
             "orrs {t}, {lo}, {hi}",
@@ -68,6 +80,7 @@ macro_rules! over_straight_blocks {
             lo = out(reg) _,
             hi = out(reg) _,
             t = out(reg) _,
+            $($operands)*
             out("q0") _, out("q1") _, out("q2") _, out("q3") _,
             out("q8") _, out("q9") _, out("q10") _, out("q11") _,
             out("q12") _, out("q13") _, out("q14") _, out("q15") _,
@@ -84,11 +97,11 @@ macro_rules! over_straight_blocks {
 #[inline(never)]
 pub(super) unsafe fn over_straight(dst: *mut u8, src: *const u8, blocks: usize) {
     over_straight_blocks!(
-        dst,
-        src,
-        blocks,
-        "pld [{src}, #192]",
-        "vld4.8 {{d0, d1, d2, d3}}, [{src}]!"
+        dst: dst, src: src, blocks: blocks,
+        setup: [],
+        load: ["pld [{src}, #192]", "vld4.8 {{d0, d1, d2, d3}}, [{src}]!"],
+        tint: [],
+        operands: {}
     );
 }
 
@@ -102,16 +115,70 @@ pub(super) unsafe fn over_straight(dst: *mut u8, src: *const u8, blocks: usize) 
 #[inline(never)]
 pub(super) unsafe fn over_straight_reversed(dst: *mut u8, src_end: *const u8, blocks: usize) {
     over_straight_blocks!(
-        dst,
-        src_end,
-        blocks,
-        "sub {src}, {src}, #32",
-        "pld [{src}, #-192]",
-        "vld4.8 {{d0, d1, d2, d3}}, [{src}]",
-        // Each plane holds eight bytes: reversing them reverses the pixels.
-        "vrev64.8 d0, d0",
-        "vrev64.8 d1, d1",
-        "vrev64.8 d2, d2",
-        "vrev64.8 d3, d3"
+        dst: dst, src: src_end, blocks: blocks,
+        setup: [],
+        load: [
+            "sub {src}, {src}, #32",
+            "pld [{src}, #-192]",
+            "vld4.8 {{d0, d1, d2, d3}}, [{src}]",
+            // Each plane holds eight bytes: reversing them reverses the pixels.
+            "vrev64.8 d0, d0",
+            "vrev64.8 d1, d1",
+            "vrev64.8 d2, d2",
+            "vrev64.8 d3, d3"
+        ],
+        tint: [],
+        operands: {}
+    );
+}
+
+/// `over_straight` of texels that are first multiplied by a colour and have
+/// a colour added: `tint` points to eight bytes, the multiplier for R, G, B
+/// and A, then the amount added to R, G, B and a fourth byte that is not
+/// used. Each texel becomes `min(255, round(C·m / 255) + add)` with alpha
+/// `round(A·m / 255)`, then blends as an untinted one. This is a layer's tint,
+/// fade or flash.
+///
+/// The multipliers and addends sit in d8 to d14, which are callee-saved: they
+/// are named as clobbered, so the compiler saves them.
+///
+/// # Safety
+/// As `over_straight`, and `tint` points to eight readable bytes.
+#[inline(never)]
+pub(super) unsafe fn over_straight_tinted(
+    dst: *mut u8,
+    src: *const u8,
+    blocks: usize,
+    tint: *const u8,
+) {
+    over_straight_blocks!(
+        dst: dst, src: src, blocks: blocks,
+        setup: [
+            // One byte to every lane of each register.
+            "vld4.8 {{d8[], d9[], d10[], d11[]}}, [{tint}]!",
+            "vld4.8 {{d12[], d13[], d14[], d15[]}}, [{tint}]"
+        ],
+        load: ["pld [{src}, #192]", "vld4.8 {{d0, d1, d2, d3}}, [{src}]!"],
+        tint: [
+            "vmull.u8 q9, d0, d8",
+            "vmull.u8 q10, d1, d9",
+            "vmull.u8 q11, d2, d10",
+            "vmull.u8 q12, d3, d11",
+            "vrshr.u16 q13, q9, #8",
+            "vrshr.u16 q14, q10, #8",
+            "vraddhn.i16 d0, q9, q13",
+            "vrshr.u16 q13, q11, #8",
+            "vraddhn.i16 d1, q10, q14",
+            "vrshr.u16 q14, q12, #8",
+            "vraddhn.i16 d2, q11, q13",
+            "vraddhn.i16 d3, q12, q14",
+            "vqadd.u8 d0, d0, d12",
+            "vqadd.u8 d1, d1, d13",
+            "vqadd.u8 d2, d2, d14"
+        ],
+        operands: {
+            tint = inout(reg) tint => _,
+            out("q4") _, out("q5") _, out("q6") _, out("q7") _,
+        }
     );
 }

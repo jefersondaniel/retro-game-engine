@@ -209,7 +209,7 @@ fn later_sprites_draw_over_earlier_ones() {
 }
 
 #[test]
-fn a_tinted_layer_takes_the_colour_stage() {
+fn a_tinted_layer_blends_in_integers() {
     let mut scene = Scene::new();
     let white = scene.image(1, 1, vec![255, 255, 255, 255]);
     let layer = scene.renderer.create_layer(LayerConfig::default()).unwrap();
@@ -222,9 +222,75 @@ fn a_tinted_layer_takes_the_colour_stage() {
         .set_layer_color(layer, LayerColor::tint(Color::rgba(1.0, 0.0, 0.0, 0.5)))
         .unwrap();
     let report = scene.draw();
-    assert_eq!(report.shaded_quads, 1);
+    assert_eq!(report.shaded_quads, 0);
     // Half-opaque red over blue.
     assert_eq!(scene.pixel(1, 1), [128, 0, 127, 255]);
+}
+
+/// Tints, fades and flashes through the integer path against the same draws
+/// through the floating-point colour stage: within 2 in 255.
+#[test]
+fn integer_tints_match_the_colour_stage() {
+    use crate::shade::{Shade, Tint};
+    use engine_core::{AlphaMode, BlendMode, ColorTransform};
+    let colours = [
+        (Color::rgba(1.0, 0.0, 0.0, 0.5), Color::rgb(0.0, 0.0, 0.0)),
+        (Color::rgba(0.3, 0.7, 0.9, 1.0), Color::rgb(0.0, 0.0, 0.0)),
+        (
+            Color::rgba(0.25, 0.25, 0.25, 1.0),
+            Color::rgb(0.75, 0.6, 0.0),
+        ),
+        (Color::rgba(1.0, 1.0, 1.0, 0.37), Color::rgb(1.0, 0.1, 0.5)),
+    ];
+    for (multiply, add) in colours {
+        let transform = ColorTransform::identity().add(add);
+        let tint = Tint::of(multiply, transform, BlendMode::Alpha).unwrap();
+        let shade = Shade::new(multiply, transform, AlphaMode::Straight, BlendMode::Alpha);
+        for texel in (0..=255u8).step_by(15) {
+            for alpha in (0..=255u8).step_by(17) {
+                for under in [0u8, 90, 255] {
+                    let src = [texel, 255 - texel, texel / 2, alpha];
+                    let mut fast = [under; 4];
+                    crate::span::over_straight_tinted(&mut fast, &src, &tint.bytes);
+                    let mut shaded = src;
+                    shade.apply(&mut shaded);
+                    let mut reference = [under; 4];
+                    crate::span::combine_premultiplied(
+                        &mut reference,
+                        &shaded,
+                        crate::span::Combine::Over,
+                    );
+                    for channel in 0..4 {
+                        let difference = fast[channel].abs_diff(reference[channel]);
+                        assert!(
+                            difference <= 2,
+                            "{multiply:?} + {add:?}: texel {src:?} over {under}: {fast:?} against {reference:?}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn an_inverted_layer_still_takes_the_colour_stage() {
+    use engine_core::ColorTransform;
+    let mut scene = Scene::new();
+    let white = scene.image(1, 1, vec![255, 255, 255, 255]);
+    let layer = scene.renderer.create_layer(LayerConfig::default()).unwrap();
+    scene
+        .renderer
+        .create_sprite(
+            white,
+            SpriteInit::new(layer)
+                .position(vec2(1.0, 1.0))
+                .color_transform(ColorTransform::inverted()),
+        )
+        .unwrap();
+    let report = scene.draw();
+    assert_eq!(report.shaded_quads, 1);
+    assert_eq!(scene.pixel(1, 1), [0, 0, 0, 255]);
 }
 
 #[test]

@@ -13,7 +13,7 @@
 use engine_core::{AlphaMode, BlendMode, RenderClipRect, RenderQuad, Vec2};
 
 use crate::quad::{Area, Quad, Source, Span};
-use crate::shade::Shade;
+use crate::shade::{Shade, Tint};
 use crate::source::{Texels, FIXED_ONE};
 use crate::span::{self, Combine};
 
@@ -85,9 +85,13 @@ enum Path {
     /// Straight-alpha texels blended as they are: untinted `Alpha` draws of
     /// straight images, which is most sprites and all text.
     StraightOver,
+    /// Straight-alpha texels multiplied by a colour and with a colour added,
+    /// then blended: tints, fades and flashes, in integers.
+    TintedOver(Tint),
     /// Premultiplied texels combined as they are.
     Premultiplied(Combine),
-    /// Texels through the colour stage first.
+    /// Texels through the colour stage first: everything else, in floating
+    /// point a pixel at a time. Slow.
     Shaded(Shade, Combine),
 }
 
@@ -136,9 +140,12 @@ impl Prepared {
         };
         let alpha = quad.texture.alpha_mode();
         let plain = Shade::is_plain(quad.color_mod, quad.color_transform, blend);
-        let path = match (plain, alpha) {
-            (true, AlphaMode::Straight) if combine == Combine::Over => Path::StraightOver,
-            (true, AlphaMode::Premultiplied) => Path::Premultiplied(combine),
+        let tint = Tint::of(quad.color_mod, quad.color_transform, blend)
+            .filter(|_| alpha == AlphaMode::Straight && combine == Combine::Over);
+        let path = match (plain, alpha, tint) {
+            (true, AlphaMode::Straight, _) if combine == Combine::Over => Path::StraightOver,
+            (true, AlphaMode::Premultiplied, _) => Path::Premultiplied(combine),
+            (_, _, Some(tint)) => Path::TintedOver(tint),
             _ => Path::Shaded(
                 Shade::new(quad.color_mod, quad.color_transform, alpha, blend),
                 combine,
@@ -198,6 +205,17 @@ impl Prepared {
                         let fetched = &mut scratch[..span.count * 4];
                         texels.fetch(fetched, span.u, span.v, du, dv);
                         span::over_straight(target, fetched);
+                    }
+                },
+                Path::TintedOver(tint) => match in_place(span) {
+                    Some((texture, false)) => {
+                        span::over_straight_tinted(target, texture, &tint.bytes)
+                    }
+                    // Mirrored or scaled: the fetch puts the texels in order.
+                    _ => {
+                        let fetched = &mut scratch[..span.count * 4];
+                        texels.fetch(fetched, span.u, span.v, du, dv);
+                        span::over_straight_tinted(target, fetched, &tint.bytes);
                     }
                 },
                 Path::Premultiplied(combine) => match in_place(span) {

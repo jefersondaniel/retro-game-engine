@@ -164,6 +164,41 @@ pub(crate) fn over_straight_reversed(dst: &mut [u8], src: &[u8]) {
     }
 }
 
+/// One texel through a tint: each channel times its multiplier, colour
+/// channels plus their addend.
+#[inline(always)]
+fn tinted(s: &[u8], tint: &[u8; 8]) -> [u8; 4] {
+    [
+        div255(s[0] as u16 * tint[0] as u16).saturating_add(tint[4]),
+        div255(s[1] as u16 * tint[1] as u16).saturating_add(tint[5]),
+        div255(s[2] as u16 * tint[2] as u16).saturating_add(tint[6]),
+        div255(s[3] as u16 * tint[3] as u16),
+    ]
+}
+
+/// `over_straight` of texels tinted first: see `shade::Tint`, whose `bytes`
+/// `tint` is.
+#[inline(never)]
+pub(crate) fn over_straight_tinted(dst: &mut [u8], src: &[u8], tint: &[u8; 8]) {
+    assert_eq!(dst.len(), src.len());
+    #[cfg(engine_soft_neon)]
+    let (dst, src) = {
+        let blocks = dst.len() / (neon::BLOCK_PIXELS * 4);
+        let (head, tail) = dst.split_at_mut(blocks * neon::BLOCK_PIXELS * 4);
+        if blocks > 0 {
+            // SAFETY: `head` is `blocks` whole blocks, `src` is as long as
+            // `dst`, and `tint` is eight bytes.
+            unsafe {
+                neon::over_straight_tinted(head.as_mut_ptr(), src.as_ptr(), blocks, tint.as_ptr())
+            };
+        }
+        (tail, &src[head.len()..])
+    };
+    for (d, s) in dst.chunks_exact_mut(4).zip(src.chunks_exact(4)) {
+        over_straight_pixel(d, &tinted(s, tint));
+    }
+}
+
 /// A premultiplied source row combined with the frame. Colour above alpha in
 /// the source is clamped to it, as the shader does.
 #[inline(never)]
@@ -303,6 +338,48 @@ mod tests {
                 assert_eq!(blended, expected, "{pixels} pixels mirrored, shift {shift}");
             }
         }
+    }
+
+    /// Rows long enough for the block loop, against one pixel at a time:
+    /// tints that keep, zero and scale alpha, with and without an add.
+    #[test]
+    fn tinted_rows_match_the_single_pixel_blend() {
+        for tint in [
+            [255, 255, 255, 255, 0, 0, 0, 0],
+            [255, 128, 0, 128, 0, 0, 0, 0],
+            [77, 201, 13, 255, 30, 0, 250, 0],
+            [0, 0, 0, 255, 255, 128, 1, 0],
+            [200, 200, 200, 0, 9, 9, 9, 0],
+        ] {
+            for pixels in [1usize, 8, 9, 33, 100] {
+                let alpha = |i: usize| match i / 10 % 4 {
+                    0 => 0u8,
+                    1 => 255,
+                    _ => (i * 53 % 256) as u8,
+                };
+                let src: Vec<u8> = (0..pixels)
+                    .flat_map(|i| [(i * 37) as u8, (i * 59) as u8, (i * 83) as u8, alpha(i)])
+                    .collect();
+                let frame: Vec<u8> = (0..pixels * 4).map(|i| (i * 91 % 256) as u8).collect();
+                let mut expected = frame.clone();
+                for (d, s) in expected.chunks_exact_mut(4).zip(src.chunks_exact(4)) {
+                    over_straight_pixel(d, &tinted(s, &tint));
+                }
+                let mut blended = frame.clone();
+                over_straight_tinted(&mut blended, &src, &tint);
+                assert_eq!(blended, expected, "{pixels} pixels, tint {tint:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_white_tint_is_the_untinted_blend() {
+        let src: Vec<u8> = (0..400).map(|i| (i * 37 % 256) as u8).collect();
+        let frame: Vec<u8> = (0..400).map(|i| (i * 91 % 256) as u8).collect();
+        let (mut plain, mut white) = (frame.clone(), frame.clone());
+        over_straight(&mut plain, &src);
+        over_straight_tinted(&mut white, &src, &[255, 255, 255, 255, 0, 0, 0, 0]);
+        assert_eq!(white, plain);
     }
 
     #[test]
