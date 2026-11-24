@@ -299,20 +299,23 @@ impl<G: Game> Session<G> {
         self.render_stats = report.stats;
         let draw_done = stamp();
 
+        // Where the frame goes on the screen is the game's projection, and
+        // the screen around it takes the clear colour, as the other hosts'
+        // bars do.
+        let viewport = self.renderer.viewport();
+        let window = viewport
+            .fit_to_physical_output(self.display.screen())
+            .content_rect_physical();
+        let clear = self.renderer.clear_color();
+        let byte = |value: f32| (value.clamp(0.0, 1.0) * 255.0 + 0.5) as u8;
+        let bars = [byte(clear.r), byte(clear.g), byte(clear.b)];
         let vsync = if report.drew {
-            // Where the frame goes on the screen is the game's projection,
-            // and the screen around it takes the clear colour, as the other
-            // hosts' bars do.
-            let viewport = self.renderer.viewport();
-            let fit = viewport.fit_to_physical_output(self.display.screen());
-            let clear = self.renderer.clear_color();
-            let byte = |value: f32| (value.clamp(0.0, 1.0) * 255.0 + 0.5) as u8;
-            let bars = [byte(clear.r), byte(clear.g), byte(clear.b)];
             self.shown = true;
-            self.display.present(fit.content_rect_physical(), bars)?
+            self.display.present(window, bars)?
         } else {
-            // A repeated frame: the screen already shows it.
-            self.display.hold()
+            // A repeated frame: the screen already shows its pixels, and
+            // only where they go may have changed.
+            self.display.hold(window, bars)?
         };
         let shown = stamp();
         // Whole frames of time, from the display's own clock.

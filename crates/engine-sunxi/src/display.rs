@@ -13,14 +13,17 @@
 //! cache flush before the hardware reads the buffer. Never read these pixels.
 //!
 //! Three buffers take turns. `present` points the layer at the one just drawn;
-//! the display engine switches at a vsync, and `present` returns once a vsync
-//! has happened. Two would do if that vsync were always the one that switched,
-//! but the driver gives no way to know: a vsync that arrives while the update
-//! is being written skips it and is still reported, and no vsync comes at all
-//! while the television is off. With three, the buffer drawn next was last on
-//! screen two presents ago, so being one vsync wrong never draws into the
-//! picture being shown. The third costs one frame of memory (900 KiB at
-//! 640x360).
+//! the display engine switches at a vsync, and `present` returns once the
+//! switch is certain. The driver gives no completion for it, only vsyncs: one
+//! whose interrupt arrives while the update is being handed over skips the
+//! update and is still reported. Its time then falls inside the handover, so
+//! `present` takes such a vsync as no proof and waits for the next
+//! (`wait_until_latched`). With that, two buffers would do; the third is for
+//! what is left unknown, which is a vsync that never comes (the television is
+//! off): the buffer drawn next was last on screen two presents ago, so one
+//! unconfirmed switch never draws into the picture being shown. Two in a row
+//! can, on a screen nobody is looking at. The third costs one frame of memory
+//! (900 KiB at 640x360).
 //!
 //! The driver connection, the vsync subscription and the screen stay for the
 //! life of the `Display`; `resize` only replaces the buffers. Vsync events are
@@ -274,7 +277,7 @@ pub(crate) struct Display {
     size: UVec2,
     /// The buffers a `resize` replaced, kept until the next frame is on
     /// screen: the display engine may still be reading one of them.
-    retired: Option<[Buffer; BUFFERS]>,
+    retired: Vec<[Buffer; BUFFERS]>,
     /// The bars' colour the driver was last given.
     bars: Option<[u8; 3]>,
     /// The layer's place on the screen at the last present, for the black
@@ -316,7 +319,7 @@ impl Display {
             back: 0,
             first_key: next_keys(),
             size,
-            retired: None,
+            retired: Vec::new(),
             bars: None,
             window: PhysicalScissorRect {
                 x: 0,
@@ -333,7 +336,10 @@ impl Display {
     pub(crate) fn resize(&mut self, size: UVec2) -> Result<()> {
         // The new ones first: if they cannot be had, the old ones still work.
         let buffers = allocate(&self.ion, self.heap_mask, size)?;
-        self.retired = Some(std::mem::replace(&mut self.buffers, buffers));
+        // The old ones are kept until a frame from the new ones is known to
+        // be on screen: one of them is what the screen shows.
+        self.retired
+            .push(std::mem::replace(&mut self.buffers, buffers));
         self.size = size;
         self.back = 0;
         // New memory, so new names: nothing is known about what it holds.
@@ -385,17 +391,60 @@ impl Display {
             self.set_bars(bars);
         }
         self.window = window;
-        let asked = self.show_back_buffer()?;
+        let Some(submitted) = self.show(self.back)? else {
+            // Nothing of the frame is on the screen, so there is no layer to
+            // point at it. A viewport fitted to the screen never is: the
+            // picture stays, and the buffer is drawn into again.
+            return Ok(self.wait_for_vsync_after(monotonic_now()));
+        };
         self.back = (self.back + 1) % BUFFERS;
-        let shown = self.wait_for_vsync_after(asked);
-        self.retired = None;
+        let shown = self.wait_until_latched(submitted);
+        if shown.is_some() {
+            self.retired.clear();
+        }
         Ok(shown)
     }
 
-    /// Leave the picture as it is and wait for the next vsync, for a frame
-    /// that repeats the last one. Returns as `present` does.
-    pub(crate) fn hold(&mut self) -> Option<Duration> {
-        self.wait_for_vsync_after(monotonic_now())
+    /// Leave the last frame's pixels on screen and wait for the next vsync,
+    /// for a frame that repeats the last one. `window` and `bars` are as for
+    /// `present`: where the picture goes can change while its pixels do not.
+    /// Returns as `present` does.
+    pub(crate) fn hold(
+        &mut self,
+        window: PhysicalScissorRect,
+        bars: [u8; 3],
+    ) -> Result<Option<Duration>> {
+        if self.bars != Some(bars) {
+            self.set_bars(bars);
+        }
+        if self.window == window {
+            return Ok(self.wait_for_vsync_after(monotonic_now()));
+        }
+        self.window = window;
+        // The buffer shown last, in its new place.
+        let front = (self.back + BUFFERS - 1) % BUFFERS;
+        Ok(match self.show(front)? {
+            Some(submitted) => self.wait_until_latched(submitted),
+            None => self.wait_for_vsync_after(monotonic_now()),
+        })
+    }
+
+    /// Wait for the vsync at which an update `submitted` by `show` is on
+    /// screen for certain, and return its time; `None` as
+    /// `wait_for_vsync_after`.
+    ///
+    /// The driver applies an update at a vsync, unless that vsync's
+    /// interrupt arrives while the update is being handed over: it then
+    /// reports the vsync and applies the update at the next. A vsync timed
+    /// inside the handover is therefore not proof, and the one after it is
+    /// waited for. This is what lets a buffer be drawn into again: the two
+    /// others are the one now known to be on screen and the one before it.
+    fn wait_until_latched(&mut self, (asked, released): (Duration, Duration)) -> Option<Duration> {
+        let first = self.wait_for_vsync_after(asked)?;
+        if first > released {
+            return Some(first);
+        }
+        self.wait_for_vsync_after(first)
     }
 
     /// Whether an input device was plugged in or removed since the last call.
@@ -426,13 +475,14 @@ impl Display {
         self.bars = Some([red, green, blue]);
     }
 
-    /// Point the layer at the back buffer; the display engine switches to it
-    /// at a vsync after the time returned.
-    fn show_back_buffer(&mut self) -> Result<Duration> {
+    /// Point the layer at buffer `index`, in `self.window`. Returns the
+    /// monotonic time just before the update was handed to the display
+    /// engine and just after: it switches at a vsync after the first (see
+    /// `wait_until_latched`). `None` when no part of the window is on the
+    /// screen, and nothing was done.
+    fn show(&mut self, index: usize) -> Result<Option<(Duration, Duration)>> {
         let Some((window, crop)) = visible(self.window, self.screen, self.size) else {
-            // Nothing of the frame is on the screen: there is no layer to
-            // update, only a vsync to wait for.
-            return Ok(monotonic_now());
+            return Ok(None);
         };
         let mut config = LayerConfig {
             enable: 1,
@@ -448,7 +498,7 @@ impl Display {
         info.alpha_mode = 1;
         info.alpha_value = 0xff;
         info.screen_win = window;
-        info.frame.fd = self.buffers[self.back].fd.as_raw_fd();
+        info.frame.fd = self.buffers[index].fd.as_raw_fd();
         info.frame.format = DISP_FORMAT_ABGR_8888;
         info.frame.size[0] = PlaneSize {
             width: self.size.x,
@@ -466,8 +516,9 @@ impl Display {
         // release must count, or a frame would wait for the one after it.
         let asked = monotonic_now();
         disp_call(&self.disp, DISP_SHADOW_PROTECT, [SCREEN, 0, 0])?;
+        let released = monotonic_now();
         shown.context("the display rejected the frame")?;
-        Ok(asked)
+        Ok(Some((asked, released)))
     }
 
     /// The time of the first vsync after `after`, both on the monotonic
@@ -533,8 +584,8 @@ impl Drop for Display {
         // game's last frame left standing looks like a game that has hung.
         self.back_buffer().fill(0);
         self.set_bars([0, 0, 0]);
-        if let Ok(asked) = self.show_back_buffer() {
-            self.wait_for_vsync_after(asked);
+        if let Ok(Some(submitted)) = self.show(self.back) {
+            self.wait_until_latched(submitted);
         }
         let _ = disp_call(&self.disp, DISP_VSYNC_EVENT_EN, [SCREEN, 0, 0]);
     }

@@ -175,18 +175,58 @@ impl Layout {
 
 /// The state of one pad, apart from the device it is read from.
 struct PadState {
+    /// The range of each axis the pad has; one it lacks has none, and what
+    /// arrives for it is ignored.
     axes: [AxisInfo; ABS_COUNT],
     layout: Layout,
+    /// The report being put together from events: it is the pad's state
+    /// only at a `SYN_REPORT`.
     frame: HostControllerFrame,
     home: bool,
+    /// The D-pad as its keys and as its hat say, up, down, left, right. A
+    /// pad has one or the other, and a direction is held when either holds
+    /// it: the one a pad lacks never does.
+    dpad_keys: [bool; 4],
+    dpad_hat: [bool; 4],
 }
 
+const DPAD: [ControllerButton; 4] = [
+    ControllerButton::DpadUp,
+    ControllerButton::DpadDown,
+    ControllerButton::DpadLeft,
+    ControllerButton::DpadRight,
+];
+
 impl PadState {
+    fn new(layout: Layout) -> Self {
+        Self {
+            axes: [AxisInfo::default(); ABS_COUNT],
+            layout,
+            frame: HostControllerFrame::new(),
+            home: false,
+            dpad_keys: [false; 4],
+            dpad_hat: [false; 4],
+        }
+    }
+
     fn key(&mut self, code: u16, down: bool) {
         if code == BTN_MODE {
             self.home = down;
         } else if let Some(button) = self.layout.button(code) {
-            self.frame.set_button(button, down);
+            match DPAD.iter().position(|direction| *direction == button) {
+                Some(direction) => {
+                    self.dpad_keys[direction] = down;
+                    self.set_dpad();
+                }
+                None => self.frame.set_button(button, down),
+            }
+        }
+    }
+
+    fn set_dpad(&mut self) {
+        for (index, direction) in DPAD.into_iter().enumerate() {
+            let held = self.dpad_keys[index] || self.dpad_hat[index];
+            self.frame.set_button(direction, held);
         }
     }
 
@@ -194,6 +234,11 @@ impl PadState {
         let Some(info) = self.axes.get(code as usize) else {
             return;
         };
+        if info.maximum <= info.minimum {
+            // An axis the pad does not have. Its value would read as the
+            // middle of a range, which for a trigger is pressed.
+            return;
+        }
         let unit = info.unit(value);
         let trigger = unit > TRIGGER_PRESSED;
         let frame = &mut self.frame;
@@ -215,12 +260,12 @@ impl PadState {
             ABS_Z => frame.set_normalized_axis(ControllerAxis::RightX, unit),
             ABS_RZ => frame.set_normalized_axis(ControllerAxis::RightY, unit),
             ABS_HAT0X => {
-                frame.set_button(ControllerButton::DpadLeft, value < 0);
-                frame.set_button(ControllerButton::DpadRight, value > 0);
+                (self.dpad_hat[2], self.dpad_hat[3]) = (value < 0, value > 0);
+                self.set_dpad();
             }
             ABS_HAT0Y => {
-                frame.set_button(ControllerButton::DpadUp, value < 0);
-                frame.set_button(ControllerButton::DpadDown, value > 0);
+                (self.dpad_hat[0], self.dpad_hat[1]) = (value < 0, value > 0);
+                self.set_dpad();
             }
             // Analogue triggers on pads that have no trigger buttons.
             ABS_BRAKE => frame.set_button(ControllerButton::LeftTrigger, trigger),
@@ -234,6 +279,11 @@ struct Pad {
     device: u32,
     file: File,
     state: PadState,
+    /// The `EV_ABS` bits: the axes the pad has.
+    has_axes: [u8; 8],
+    /// The buttons and sticks, and the home button, as of the pad's last
+    /// whole report. This, and never `state`, is what the engine is told.
+    committed: (HostControllerFrame, bool),
     /// Events carry the monotonic clock's time. When the kernel would not
     /// switch clocks they carry the wall clock's, and the time of reading is
     /// used instead.
@@ -296,16 +346,14 @@ impl Pad {
         let mut pad = Self {
             device,
             file,
-            state: PadState {
-                axes: [AxisInfo::default(); ABS_COUNT],
-                layout: Layout::of(|axis| bit(&has_axes, axis), id[1]),
-                frame: HostControllerFrame::new(),
-                home: false,
-            },
+            state: PadState::new(Layout::of(|axis| bit(&has_axes, axis), id[1])),
+            has_axes,
+            committed: (HostControllerFrame::new(), false),
             monotonic,
             dropped: false,
         };
         pad.read_state();
+        pad.committed = (pad.state.frame, pad.state.home);
         Some((pad, name))
     }
 
@@ -323,28 +371,32 @@ impl Pad {
             }
         }
         for axis in 0..ABS_COUNT {
+            // Only the axes the pad says it has: the kernel answers for the
+            // others too, with a zeroed record.
             let mut info = AxisInfo::default();
-            // SAFETY: EVIOCGABS writes one `input_absinfo`. An axis the pad
-            // lacks fails and leaves the zeroed record.
-            unsafe {
-                libc::ioctl(
-                    fd,
-                    eviocg(0x40 + axis as c_ulong, size_of::<AxisInfo>()) as _,
-                    &mut info as *mut AxisInfo,
-                )
-            };
-            self.state.axes[axis] = info;
+            let has = bit(&self.has_axes, axis as u16);
+            // SAFETY: EVIOCGABS writes one `input_absinfo`.
+            let read = has
+                && unsafe {
+                    libc::ioctl(
+                        fd,
+                        eviocg(0x40 + axis as c_ulong, size_of::<AxisInfo>()) as _,
+                        &mut info as *mut AxisInfo,
+                    )
+                } >= 0;
+            self.state.axes[axis] = if read { info } else { AxisInfo::default() };
             self.state.axis(axis as u16, info.value);
         }
     }
 
     /// Apply the events that arrived since the last frame, calling `report`
-    /// with the pad's state after each report it made and the monotonic time
-    /// of it (`None` when the events do not carry one).
+    /// with the pad's buttons and sticks and its home button after each
+    /// report it made, and the monotonic time of it (`None` when the events
+    /// do not carry one).
     fn read(
         &mut self,
         log_events: bool,
-        mut report: impl FnMut(&PadState, Option<Duration>),
+        mut report: impl FnMut(HostControllerFrame, bool, Option<Duration>),
     ) -> Presence {
         let mut events = [0u8; size_of::<libc::input_event>() * 32];
         for _ in 0..READS_A_FRAME {
@@ -378,7 +430,8 @@ impl Pad {
                                 event.time.tv_usec as u32 * 1000,
                             )
                         });
-                        report(&self.state, time);
+                        self.committed = (self.state.frame, self.state.home);
+                        report(self.committed.0, self.committed.1, time);
                     }
                     // What follows a drop is part of a report with a hole in it.
                     _ if self.dropped => {}
@@ -402,6 +455,8 @@ pub(crate) struct Pads {
     host: HostInput,
     /// One entry a controller slot the game asked for.
     slots: Vec<Option<Pad>>,
+    /// Whether each slot's pad holds its home button.
+    homes: Vec<bool>,
     /// The monotonic clock's time at the host clock's zero.
     origin: Duration,
     /// The host clock at the last sample: no event is reported before it.
@@ -421,6 +476,7 @@ impl Pads {
         Self {
             host,
             slots: (0..slots).map(|_| None).collect(),
+            homes: vec![false; slots],
             origin,
             last_sample: Duration::ZERO,
             frames: 0,
@@ -449,39 +505,52 @@ impl Pads {
         }
         self.frames += 1;
 
-        let (mut home, mut quit) = (false, false);
+        let mut quit = false;
         let (origin, earliest, log) = (self.origin, self.last_sample, self.log);
-        for (index, entry) in self.slots.iter_mut().enumerate() {
+        let Self {
+            host, slots, homes, ..
+        } = self;
+        for (index, entry) in slots.iter_mut().enumerate() {
             let slot = ControllerSlot::from_index(index);
             let Some(pad) = entry else {
                 continue;
             };
-            let host = &mut self.host;
-            let read = pad.read(log, |state, at| {
+            let read = pad.read(log, |frame, home, at| {
                 // On the host clock, and inside this frame whatever the
                 // event's own time says.
                 let at = at
                     .map(|at| at.saturating_sub(origin).clamp(earliest, time))
                     .unwrap_or(time);
-                host.controller(slot, state.frame, at);
+                host.controller(slot, frame, at);
+                // The menu button is every pad's home button: a tap that
+                // begins and ends between two frames is still a press.
+                homes[index] = home;
+                host.system_button(SystemButton::Menu, homes.contains(&true), at);
             });
             match read {
                 Presence::Connected => {
-                    home |= pad.state.home;
-                    quit |= pad.state.frame.button(ControllerButton::Select)
-                        && pad.state.frame.button(ControllerButton::Start);
-                    self.host.controller(slot, pad.state.frame, time);
+                    // What the pad last reported whole, never a report that
+                    // the read stopped part of the way through. This is
+                    // also what tells the engine the state a pad was
+                    // opened in.
+                    let (frame, home) = pad.committed;
+                    quit |= frame.button(ControllerButton::Select)
+                        && frame.button(ControllerButton::Start);
+                    host.controller(slot, frame, time);
+                    homes[index] = home;
                 }
                 Presence::Gone => {
                     log::info!("input: the pad on event{} is gone", pad.device);
-                    self.host.disconnect_controller(slot, time);
+                    host.disconnect_controller(slot, time);
+                    homes[index] = false;
                     *entry = None;
                 }
             }
         }
         self.last_sample = time;
         self.quit_held = if quit { self.quit_held + 1 } else { 0 };
-        self.host.system_button(SystemButton::Menu, home, time);
+        self.host
+            .system_button(SystemButton::Menu, self.homes.contains(&true), time);
         let no_pointer = PointerInputSnapshot::from_state_for_host(
             false,
             None,
@@ -536,12 +605,35 @@ mod tests {
         ] {
             axes[axis as usize].maximum = 255;
         }
+        for hat in [ABS_HAT0X, ABS_HAT0Y] {
+            (axes[hat as usize].minimum, axes[hat as usize].maximum) = (-1, 1);
+        }
         PadState {
             axes,
-            layout,
-            frame: HostControllerFrame::new(),
-            home: false,
+            ..PadState::new(layout)
         }
+    }
+
+    /// A pad opened with a direction held on its keys, or a trigger at
+    /// rest, reads as it is: the axes it does not have say nothing.
+    #[test]
+    fn an_axis_a_pad_lacks_presses_and_releases_nothing() {
+        let mut pad = PadState::new(Layout::of(|_| false, 0));
+        pad.key(0x222, true);
+        // What reading the state of a pad with no axes used to apply.
+        for axis in 0..ABS_COUNT as u16 {
+            pad.axis(axis, 0);
+        }
+        assert!(pad.frame.button(ControllerButton::DpadLeft));
+        assert!(!pad.frame.button(ControllerButton::LeftTrigger));
+        assert!(!pad.frame.button(ControllerButton::RightTrigger));
+        // A hat at rest does not release a direction the keys hold.
+        let mut pad = state(Layout::of(|_| true, 0));
+        pad.key(0x220, true);
+        pad.axis(ABS_HAT0Y, 0);
+        assert!(pad.frame.button(ControllerButton::DpadUp));
+        pad.axis(ABS_HAT0Y, 1);
+        assert!(pad.frame.button(ControllerButton::DpadDown));
     }
 
     #[test]

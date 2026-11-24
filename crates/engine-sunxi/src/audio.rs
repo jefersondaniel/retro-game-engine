@@ -43,6 +43,9 @@ const TARGET_QUEUE: f32 = 0.050;
 const FALLBACK_RATES: [u32; 3] = [48_000, 44_100, 32_000];
 /// `ESTRPIPE`: the stream was suspended.
 const SUSPENDED: i32 = 86;
+/// Pumps a device may stop at once after a restart before it is given up
+/// for the silent mixer: a seventh of a second at 60 frames a second.
+const STALLED_PUMPS: u32 = 8;
 
 const ACCESS_RW_INTERLEAVED: u32 = 3;
 const FORMAT_S16_LE: u32 = 2;
@@ -217,6 +220,9 @@ pub(crate) struct Pcm {
     /// The samples of `scratch` that are mixed and not yet written.
     pending: Range<usize>,
     underruns: u32,
+    /// Pumps in a row in which the device stopped again right after it was
+    /// started, taking nothing.
+    stalled: u32,
 }
 
 impl Pcm {
@@ -271,6 +277,7 @@ impl Pcm {
             scratch: vec![0; target * channels],
             pending: 0..0,
             underruns: 0,
+            stalled: 0,
         };
         pcm.prepare().context("could not prepare the device")?;
         log::info!(
@@ -323,10 +330,25 @@ impl Pcm {
             match (&self.file).write(bytes) {
                 // The device took whole frames, perhaps not all of them.
                 Ok(0) => return Ok(false),
-                Ok(written) => self.pending.start += written / size_of::<i16>(),
+                Ok(written) => {
+                    self.pending.start += written / size_of::<i16>();
+                    self.stalled = 0;
+                }
                 Err(error) if error.kind() == io::ErrorKind::WouldBlock => return Ok(false),
                 Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
-                Err(_) if restarted => return Ok(false),
+                Err(error) if restarted => {
+                    // Stopped again as soon as it was started. An error
+                    // that a restart does not answer ends it here; one that
+                    // it does is tried again next pump, a few times: the
+                    // samples wait meanwhile, and the mixer with them, so
+                    // this must not go on.
+                    self.stalled += 1;
+                    let over = self.restartable(&error).is_err() || self.stalled > STALLED_PUMPS;
+                    return match over {
+                        true => Err(error),
+                        false => Ok(false),
+                    };
+                }
                 Err(error) => {
                     self.restart(error)?;
                     restarted = true;
@@ -336,14 +358,22 @@ impl Pcm {
         Ok(true)
     }
 
+    /// Whether starting the device again answers `error`: it ran dry, or
+    /// the system suspended it. Anything else is the error returned.
+    fn restartable(&self, error: &io::Error) -> io::Result<bool> {
+        match error.raw_os_error() {
+            Some(libc::EPIPE) => Ok(true),
+            Some(SUSPENDED) => Ok(false),
+            // Unplugged, or a state nothing here expects.
+            _ => Err(io::Error::from(error.kind())),
+        }
+    }
+
     /// Start the device again after `error` stopped it. Running dry is
     /// counted; a device that cannot be started again is the error returned.
     fn restart(&mut self, error: io::Error) -> io::Result<()> {
-        match error.raw_os_error() {
-            Some(libc::EPIPE) => self.underruns += 1,
-            Some(SUSPENDED) => {}
-            // Unplugged, or a state nothing here expects.
-            _ => return Err(error),
+        if self.restartable(&error).map_err(|_| error)? {
+            self.underruns += 1;
         }
         self.prepare()
     }
