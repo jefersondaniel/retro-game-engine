@@ -6,6 +6,11 @@
 //! (`palette_rows.rs`); hosts draw it with a palette lookup on the GPU (ADR
 //! 0030), so nothing here converts pixels to RGBA. This module stays pure
 //! Rust; backend texture objects live in host crates.
+//!
+//! A caller hands an image's indices over owned (`IndexedImageData`) or lends
+//! them (`IndexedImageView`), and may give their largest index so creation
+//! need not read every pixel (ADR 0091). The renderer copies the indices
+//! either way: into an atlas page or into the image's own `Arc<[u8]>`.
 
 use std::fmt;
 use std::hash::{Hash, Hasher};
@@ -51,30 +56,36 @@ impl StoreHandle for IndexedImage {
     }
 }
 
+/// An indexed image's size and palette indices, one byte per pixel, row by
+/// row, owned. To create many indexed images from one buffer the caller
+/// keeps, use `IndexedImageView`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct IndexedImageData {
     width: u32,
     height: u32,
     indices: Vec<u8>,
+    /// The largest index, if the caller gave it (`with_largest_index`).
+    largest_index: Option<u8>,
 }
 
 impl IndexedImageData {
     pub fn new(width: u32, height: u32, indices: Vec<u8>) -> Result<Self> {
-        if width == 0 || height == 0 {
-            anyhow::bail!("indexed image width and height must be non-zero");
-        }
-        let expected_len = checked_pixel_len(width, height)?;
-        if indices.len() != expected_len {
-            anyhow::bail!(
-                "indexed image buffer has {} bytes, expected {expected_len} for {width}x{height}",
-                indices.len()
-            );
-        }
+        check_indexed_buffer(width, height, indices.len())?;
         Ok(Self {
             width,
             height,
             indices,
+            largest_index: None,
         })
+    }
+
+    /// The same image, with the largest index any of its pixels holds given
+    /// by a caller that knows it, so the renderer doesn't read every pixel to
+    /// find it. What a wrong value does is in
+    /// `IndexedImageView::with_largest_index`.
+    pub fn with_largest_index(mut self, largest_index: u8) -> Self {
+        self.largest_index = Some(largest_index);
+        self
     }
 
     pub fn width(&self) -> u32 {
@@ -94,7 +105,8 @@ impl IndexedImageData {
     /// Palette indices cannot be averaged, so each new pixel copies the
     /// original pixel at its center (like `ShrinkFilter::Nearest`). An image
     /// that already fits is returned unchanged. The engine never shrinks
-    /// images by itself.
+    /// images by itself. A largest index given with `with_largest_index`
+    /// stays: the copy's pixels are some of the original's.
     pub fn shrunk_to_fit(&self, max_side: u32) -> Result<Self> {
         if max_side == 0 {
             anyhow::bail!("cannot shrink an image to fit a maximum side of 0");
@@ -105,12 +117,122 @@ impl IndexedImageData {
             return Ok(self.clone());
         }
         let indices = crate::image::shrink::nearest(&self.indices, 1, size, target);
-        Self::new(target.0, target.1, indices)
+        Ok(Self {
+            largest_index: self.largest_index,
+            ..Self::new(target.0, target.1, indices)?
+        })
     }
 
-    pub(crate) fn into_parts(self) -> (u32, u32, Vec<u8>) {
-        (self.width, self.height, self.indices)
+    /// The image as a view, which every way of creating one goes through.
+    pub(crate) fn view(&self) -> IndexedImageView<'_> {
+        IndexedImageView {
+            width: self.width,
+            height: self.height,
+            indices: &self.indices,
+            largest_index: self.largest_index,
+        }
     }
+}
+
+/// An indexed image's size and palette indices in a buffer the caller keeps,
+/// for a caller that makes many indexed images in a row, such as one that
+/// decodes its own image format. `IndexedImageData` owns its indices, so each
+/// image needs a buffer of its own; with a view, the caller decodes every
+/// image into one buffer it reuses. `Renderer::create_indexed_image_from_view`
+/// and the atlas calls taking a view copy the indices, into a page of the
+/// atlas or a texture of the image's own, before they return, so the buffer
+/// is the caller's again as soon as the call ends. They create the same
+/// image as their `IndexedImageData` forms.
+///
+/// The indices are one byte per pixel, row by row, `width * height` of them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct IndexedImageView<'a> {
+    width: u32,
+    height: u32,
+    indices: &'a [u8],
+    largest_index: Option<u8>,
+}
+
+impl<'a> IndexedImageView<'a> {
+    /// A view of `indices` as a `width` x `height` image, checked as
+    /// `IndexedImageData::new` checks its buffer.
+    pub fn new(width: u32, height: u32, indices: &'a [u8]) -> Result<Self> {
+        check_indexed_buffer(width, height, indices.len())?;
+        Ok(Self {
+            width,
+            height,
+            indices,
+            largest_index: None,
+        })
+    }
+
+    /// The same view, with the largest index any of its pixels holds given
+    /// by a caller that knows it, such as a decoder that wrote every pixel.
+    /// Without it the renderer reads every pixel to find it when the image is
+    /// created.
+    ///
+    /// The largest index is what `Renderer::palette_variant` and
+    /// `update_palette_variant` check a palette against: it must have more
+    /// colors than the largest index, except that any palette goes with an
+    /// image whose largest index is 0 under `MaskPolicy::Index0Transparent`.
+    /// Nothing else reads it. So a wrong value does this:
+    ///
+    /// - **Too high:** the check is stricter. A palette that has a color for
+    ///   every index the image holds may be refused; nothing else changes.
+    /// - **Too low:** a palette too short for some pixels may be accepted.
+    ///   Those pixels draw as transparent black, which every palette row
+    ///   holds past its palette's end. Nothing reads outside a palette row,
+    ///   and nothing panics.
+    ///
+    /// The value is trusted in every build, so debug and release builds
+    /// draw a wrong value alike. A caller that wants it checked compares it
+    /// with its pixels in its own tests.
+    pub fn with_largest_index(mut self, largest_index: u8) -> Self {
+        self.largest_index = Some(largest_index);
+        self
+    }
+
+    /// The image's width in pixels.
+    pub fn width(&self) -> u32 {
+        self.width
+    }
+
+    /// The image's height in pixels.
+    pub fn height(&self) -> u32 {
+        self.height
+    }
+
+    /// The lent indices, one byte per pixel, row by row. They stay the
+    /// caller's: the renderer keeps a copy, so changing the buffer after a
+    /// create call returns changes no image.
+    pub fn indices(&self) -> &'a [u8] {
+        self.indices
+    }
+
+    /// The largest index palettes are checked against: the one given, or
+    /// the largest pixel when none was.
+    pub(crate) fn largest_index(&self) -> u8 {
+        self.largest_index
+            .unwrap_or_else(|| largest_pixel(self.indices))
+    }
+}
+
+/// Checks a buffer of `len` indices against a `width` x `height` image.
+fn check_indexed_buffer(width: u32, height: u32, len: usize) -> Result<()> {
+    if width == 0 || height == 0 {
+        anyhow::bail!("indexed image width and height must be non-zero");
+    }
+    let expected_len = checked_pixel_len(width, height)?;
+    if len != expected_len {
+        anyhow::bail!(
+            "indexed image buffer has {len} bytes, expected {expected_len} for {width}x{height}"
+        );
+    }
+    Ok(())
+}
+
+fn largest_pixel(indices: &[u8]) -> u8 {
+    indices.iter().copied().max().unwrap_or(0)
 }
 
 /// An ordered list of 1 to 256 finite colors for drawing indexed images.
@@ -278,7 +400,9 @@ pub(crate) struct IndexedImageState {
     pub(crate) texture_id: u64,
     pub(crate) width: u32,
     pub(crate) height: u32,
-    /// Largest index in the image, so palette checks don't rescan pixels.
+    /// Largest index in the image, so palette checks don't rescan pixels:
+    /// found when the image was created, or given by its creator, who may
+    /// have given a wrong one (`IndexedImageView::with_largest_index`).
     pub(crate) max_index: u8,
     pub(crate) storage: IndexStorage,
     /// The atlas the image belongs to and is freed with, if any. An image
@@ -348,8 +472,9 @@ pub(crate) fn check_palette_indices(
 }
 
 /// The RGBA8 texels of a palette row: the palette's colors with the mask
-/// applied, then transparent black up to 256 entries (never sampled, since
-/// `check_palette_indices` rejects indices past the palette).
+/// applied, then transparent black up to 256 entries. Those are sampled only
+/// by an image created with too low a largest index, as
+/// `check_palette_indices` otherwise rejects indices past the palette.
 pub(crate) fn palette_row_texels(palette: &Palette, policy: MaskPolicy) -> [u8; 1024] {
     let mut texels = [0u8; 1024];
     for (index, color) in palette.colors.iter().enumerate() {

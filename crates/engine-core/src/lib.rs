@@ -82,7 +82,7 @@ pub use renderer::{
     AtlasConfig, AtlasMemory, AtlasPageId, AtlasPageMemory, BitmapFontPageTexture, BlendMode,
     BlendWeight, ClearMode, ClipRect, Color, ColorTransform, FontMetrics, FrameImage,
     GlyphAtlasTexture, GpuCompletion, GpuSubmission, GrayscaleWeights, HandleKind,
-    ImageInstallStats, IndexTextureSnapshot, IndexedImage, IndexedImageData,
+    ImageInstallStats, IndexTextureSnapshot, IndexedImage, IndexedImageData, IndexedImageView,
     InvalidLogicalViewport, ItemClip, ItemId, LayerClip, LayerColor, LayerConfig, LayerId,
     MaskPolicy, MeshGeometry, MeshInit, MeshMutation, MeshSource, MeshVertex, MeshWrap, Palette,
     PaletteMemory, PalettePageTexture, PaletteVariant, PhysicalScissorRect, PointerProjectionInput,

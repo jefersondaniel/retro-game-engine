@@ -44,7 +44,7 @@ pub fn palette_image(ctx: &mut FrameContext<'_>) -> anyhow::Result<PaletteResour
 enum MaskPolicy
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/indexed.rs#L224)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/indexed.rs#L346)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -65,7 +65,7 @@ Index0Transparent
 
 Emits transparent pixels for index zero without a palette lookup. Every other index must still be within the palette.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/indexed.rs#L226)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/indexed.rs#L348)
 
 <a id="api-engine-3a-3aMaskPolicy-3a-3aOpaque"></a>
 
@@ -77,7 +77,7 @@ Opaque
 
 Converts every index through the palette, including zero. All referenced entries must exist.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/indexed.rs#L225)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/indexed.rs#L347)
 
 ### Trait implementation inventory
 

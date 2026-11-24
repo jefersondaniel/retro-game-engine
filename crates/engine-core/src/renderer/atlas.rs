@@ -30,7 +30,10 @@ use super::atlas_pages::{AtlasPages, ATLAS_PAGE_SIZE};
 use super::indexed::{IndexStorage, IndexedImageState};
 use super::layer_runs::Dependency;
 use super::texture_id::allocate_texture_id;
-use super::{IndexedImage, IndexedImageData, MeshSource, PaletteVariant, Renderer, SpriteSource};
+use super::{
+    IndexedImage, IndexedImageData, IndexedImageView, MeshSource, PaletteVariant, Renderer,
+    SpriteSource,
+};
 
 /// What an atlas takes in memory: its pages, whole, and the images too large
 /// for a page. A game that unloads images from an atlas during play can keep
@@ -193,24 +196,36 @@ impl Renderer {
         atlas: Atlas,
         data: IndexedImageData,
     ) -> Result<IndexedImage> {
-        match self.indexed_image_in_within(atlas, data, None)? {
-            AtlasAdmission::Created(image) => Ok(image),
-            AtlasAdmission::Full(_) => unreachable!("an atlas with no limit takes every image"),
+        self.create_indexed_image_in_from_view(atlas, data.view())
+    }
+
+    /// `create_indexed_image_in` from indices the caller keeps: they are
+    /// copied into a page, or into a texture of the image's own when it is
+    /// too large for one, before this returns (ADR 0091). The image is the
+    /// same as the one `IndexedImageData` with those indices makes.
+    pub fn create_indexed_image_in_from_view(
+        &mut self,
+        atlas: Atlas,
+        image: IndexedImageView<'_>,
+    ) -> Result<IndexedImage> {
+        match self.indexed_image_in_within(atlas, image, None)? {
+            Some(image) => Ok(image),
+            None => unreachable!("an atlas with no limit takes every image"),
         }
     }
 
-    /// `create_indexed_image_in` with at most `most_new_bytes` added to the
-    /// atlas (anything when `None`).
+    /// `create_indexed_image_in_from_view` with at most `most_new_bytes`
+    /// added to the atlas (anything when `None`). `None` when it would add
+    /// more, with nothing changed.
     pub(crate) fn indexed_image_in_within(
         &mut self,
         atlas: Atlas,
-        data: IndexedImageData,
+        image: IndexedImageView<'_>,
         most_new_bytes: Option<u64>,
-    ) -> Result<AtlasAdmission<IndexedImage, IndexedImageData>> {
+    ) -> Result<Option<IndexedImage>> {
         self.ensure_atlas_live(atlas)?;
         let texture_id = allocate_texture_id()?;
-        let (width, height) = (data.width(), data.height());
-        let max_index = data.indices().iter().copied().max().unwrap_or(0);
+        let (width, height) = (image.width(), image.height());
         let uses = &self.gpu_uses;
         let packed = self.owner.with_store_mut(|stores| {
             let pages = &mut stores
@@ -221,16 +236,16 @@ impl Renderer {
                 return Ok(None);
             }
             pages
-                .insert_within(width, height, data.indices(), most_new_bytes, uses)
+                .insert_within(width, height, image.indices(), most_new_bytes, uses)
                 .map(|slot| Some(slot.map(IndexStorage::Packed)))
         })?;
         let storage = match packed {
             Some(Some(storage)) => storage,
-            Some(None) => return Ok(AtlasAdmission::Full(data)),
+            Some(None) => return Ok(None),
             None => {
-                let bytes = data.indices().len() as u64;
+                let bytes = image.indices().len() as u64;
                 if most_new_bytes.is_some_and(|most| bytes > most) {
-                    return Ok(AtlasAdmission::Full(data));
+                    return Ok(None);
                 }
                 self.owner.with_store_mut(|stores| {
                     stores
@@ -238,10 +253,14 @@ impl Renderer {
                         .expect("the atlas was checked above")
                         .standalone_bytes += bytes;
                 });
-                let (_, _, indices) = data.into_parts();
-                IndexStorage::Own(std::sync::Arc::from(indices.into_boxed_slice()))
+                // Copied whether the indices were lent or owned, as an
+                // `Arc<[u8]>` keeps its counts before its bytes.
+                IndexStorage::Own(std::sync::Arc::from(image.indices()))
             }
         };
+        // Found only once the atlas has taken the image, so a refused one
+        // costs no scan.
+        let max_index = image.largest_index();
         self.pages_grew_in(atlas);
         let state = IndexedImageState {
             texture_id,
@@ -252,9 +271,9 @@ impl Renderer {
             atlas: Some(atlas),
             variants: Vec::new(),
         };
-        Ok(AtlasAdmission::Created(self.owner.with_store_mut(
-            |stores| stores.insert_indexed_image(state),
-        )))
+        Ok(Some(self.owner.with_store_mut(|stores| {
+            stores.insert_indexed_image(state)
+        })))
     }
 
     /// Unload every image in `atlas` (and images still loading into it),

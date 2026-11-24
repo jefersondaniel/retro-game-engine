@@ -46,6 +46,18 @@ these come next.
   - A page whose new revision does not fit a frame's upload budget is deferred (rare since region uploads are small), and every draw from that page (atlas page or palette page) is skipped for that frame, not only the draws of the image or palette that changed. Glyph atlas pages already behave this way (ADR 0020). Options: draw unchanged regions and rows from the stale resident, or grant revision uploads of pages drawn this frame ahead of first uses.
   - After a graphics reset lowers the maximum texture size below a page's size, the page takes no more images and its sprites draw through tiles until its images are unloaded; meshes on its images draw only if they need a standalone copy.
 
+### Cheaper Index Page Writes
+
+- Status: Open
+- Source: [ADR 0091](adr/0091-indexed-images-from-a-lent-buffer-with-a-known-largest-index.md), `crates/engine-core/src/renderer/atlas_pages.rs`
+- Deferred because: ADR 0091 removed the largest-index scan and the buffer per image from making many indexed images; the rest of the cost is the atlas page, measured with the same caller's decoder on ARMv7 phones and in a low-end browser.
+- Revisit when: Loading a large indexed set into an atlas is measured to take too long on the slowest devices.
+- Notes:
+  - Writing a cell makes two one-texel gutter copies per row: 6 to 18% of the write, 69% for images with short rows.
+  - A page is zero-filled and then copied by `Arc::from` when it is made or grown: 2.5 to 10 ns a pixel.
+  - A page a host still holds is copied whole on the next write (`AtlasPage::write`).
+  - `tools/indexed-image-bench` times creation per pixel, in an atlas and with textures of their own.
+
 ### Typed Errors For Pictures, Sounds And Fonts
 
 - Status: Open

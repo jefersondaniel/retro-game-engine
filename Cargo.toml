@@ -32,6 +32,7 @@ resolver = "2"
 # Measuring tools, each with its own workspace (see their READMEs).
 exclude = [
     "tools/frame-planning-bench",
+    "tools/indexed-image-bench",
     "tools/indexed-sprite-bench",
     "tools/palette-variant-bench",
 ]

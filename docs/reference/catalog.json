@@ -525,6 +525,16 @@
       "page": "indexed-image-data",
       "family": "Images"
     },
+    "engine::IndexedImageView": {
+      "audience": "game",
+      "page": "indexed-image-data",
+      "family": "Images",
+      "owner_operations": [
+        "engine::Renderer::create_indexed_image_from_view",
+        "engine::Renderer::create_indexed_image_in_from_view",
+        "engine::Renderer::try_create_indexed_image_in_from_view"
+      ]
+    },
     "engine::Atlas": {
       "audience": "game",
       "page": "atlas",

@@ -54,7 +54,9 @@ pub use draw_state::{
     BlendMode, BlendWeight, ClipRect, ItemClip, LayerClip, RenderClipRect, RenderPrimitiveState,
 };
 pub use gpu_uses::{GpuCompletion, GpuSubmission};
-pub use indexed::{IndexedImage, IndexedImageData, MaskPolicy, Palette, PaletteVariant};
+pub use indexed::{
+    IndexedImage, IndexedImageData, IndexedImageView, MaskPolicy, Palette, PaletteVariant,
+};
 pub use layer_runs::{RenderRun, RunExtraction, RunKey, RunStamp};
 pub use mesh::{
     MeshGeometry, MeshInit, MeshMutation, MeshSource, MeshVertex, MeshWrap, TextureWrap,

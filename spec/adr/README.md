@@ -71,7 +71,7 @@ that hold the full history.
 | [0027](0027-ios-app-host.md) | One `Game` implementation also runs as an iOS app | Accepted |
 | [0028](0028-external-dependencies.md) | External dependency set and policy (iOS host) | Superseded by 0031 |
 | [0029](0029-releases-and-docs-deploys.md) | Releases with release-please, and docs deployed per release | Accepted |
-| [0030](0030-gpu-palettes-atlases-and-large-images.md) | Indexed images draw with a GPU palette lookup, from atlases or tiles | Superseded by 0042 (who sets the resident budget only) and 0043 (image placement) |
+| [0030](0030-gpu-palettes-atlases-and-large-images.md) | Indexed images draw with a GPU palette lookup, from atlases or tiles | Superseded by 0042 (who sets the resident budget only) and 0043 (image placement); amended by 0091 (a caller may give the largest index) |
 | [0031](0031-android-api-22-and-opensl-es.md) | Android apps run from API 22, with OpenSL ES audio | Superseded by 0038 (dependency set only) |
 | [0032](0032-premultiplied-blending-and-color-transforms.md) | Premultiplied blending and palette-style color transforms | Accepted; amended by 0086 (untinted shader programs) |
 | [0033](0033-texture-prewarm.md) | Texture prewarm requests within the upload budget | Accepted |
@@ -132,3 +132,4 @@ that hold the full history.
 | [0088](0088-the-web-host-fences-only-submissions-a-placement-may-need.md) | The web host fences only the submissions a placement may need | Accepted |
 | [0089](0089-32-bit-arm-builds-assume-neon.md) | 32-bit ARM builds assume NEON | Accepted |
 | [0090](0090-symphonia-decodes-mp3-and-ogg-vorbis.md) | `symphonia` decodes MP3 and OGG Vorbis, resident and streamed | Accepted |
+| [0091](0091-indexed-images-from-a-lent-buffer-with-a-known-largest-index.md) | Indexed images from a lent buffer, with a largest index the caller knows | Accepted |
