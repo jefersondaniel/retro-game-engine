@@ -19,7 +19,8 @@ use std::time::Instant;
 use engine_core::host::RuntimeBuilder;
 use engine_core::{
     uvec2, vec2, BlendMode, Color, ColorTransform, ImageData, ItemId, LayerColor, LayerConfig,
-    LayerId, Renderer, RendererConfig, SpriteInit, SpriteMutation, SpriteSource, ViewportConfig,
+    LayerId, Renderer, RendererConfig, SpriteInit, SpriteMutation, SpriteRegionRect, SpriteSource,
+    Transform2D, ViewportConfig,
 };
 use engine_soft::{FrameBuffer, LastFrame, SoftRenderer};
 
@@ -222,6 +223,46 @@ fn main() {
         bench.add(&small, SpriteInit::new(bench.layer).position(position));
     }
     bench.run("200 sprites of 32x32, unscaled", |_, _| {});
+
+    // Two layers of 16x16 tiles cut from one sheet, 41 by 24 of them each so
+    // that a scroll never shows a gap: 1,968 quads, the whole screen twice.
+    for scrolls in [false, true] {
+        let mut bench = new_bench();
+        let sheet_image = bench.renderer.create_image(sprite(256, 256)).unwrap();
+        let sheet = bench.renderer.create_sprite_sheet(sheet_image).unwrap();
+        let layers = [
+            bench.layer,
+            bench.renderer.create_layer(LayerConfig::default()).unwrap(),
+        ];
+        for (depth, layer) in layers.into_iter().enumerate() {
+            for index in 0..41 * 24u32 {
+                let (column, row) = (index % 41, index / 41);
+                let cell = (index * 7 + depth as u32 * 3) % 256;
+                let rect = SpriteRegionRect::new(cell % 16 * 16, cell / 16 * 16, 16, 16).unwrap();
+                let region = bench.renderer.sprite_region(&sheet, rect).unwrap();
+                let position = vec2(column as f32 * 16.0, row as f32 * 16.0);
+                bench.add(
+                    &SpriteSource::SpriteRegion(region),
+                    SpriteInit::new(layer).position(position),
+                );
+            }
+        }
+        let name = if scrolls {
+            "two tile layers, scrolling"
+        } else {
+            "two tile layers, still"
+        };
+        bench.run(name, |renderer, frame| {
+            if scrolls {
+                for (speed, layer) in layers.into_iter().enumerate() {
+                    let across = -(((frame * (speed as u32 + 1)) % 16) as f32);
+                    renderer
+                        .set_layer_transform(layer, Transform2D::translation(vec2(across, 0.0)))
+                        .unwrap();
+                }
+            }
+        });
+    }
 
     let mut bench = new_bench();
     let tile = bench.image(64, 64);
