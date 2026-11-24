@@ -1,0 +1,183 @@
+//! One frame's drawing, in a form several threads can work on at once.
+//!
+//! A `Job` holds the frame's prepared quads, the bands they were sorted into,
+//! and the frame itself. `Job::run` takes bands one at a time until none are
+//! left, and any number of threads may call it together: each band goes to
+//! exactly one caller, with the frame rows it covers, so no two threads ever
+//! hold the same pixels. Which thread draws which band does not change the
+//! result, since a band's pixels depend only on its own quads, in their order.
+//!
+//! Bands are handed out top to bottom, one at a time, instead of giving each
+//! thread a fixed half of the frame: scenes are rarely balanced (a platform
+//! game has most of its pixels near the bottom), and this way a thread that
+//! gets cheap bands simply takes more of them.
+//!
+//! Each thread brings its own `Scratch`, the small buffers a band is drawn in,
+//! so they stay in that core's cache.
+
+use std::sync::Mutex;
+
+use engine_core::RenderPrimitive;
+
+use crate::bands::Bands;
+use crate::draw::{Drawn, Prepared, Rows};
+use crate::span;
+use crate::{Phases, Stopwatch};
+
+/// The buffers one thread draws with.
+#[derive(Default)]
+pub(crate) struct Scratch {
+    /// The band being drawn, rows packed.
+    band: Vec<u8>,
+    /// One scanline of texels on their way to the band.
+    texels: Vec<u8>,
+}
+
+/// What every thread drawing the frame needs to know.
+pub(crate) struct Job<'a> {
+    pub prepared: &'a [Prepared],
+    pub primitives: &'a [RenderPrimitive],
+    pub bands: &'a Bands,
+    /// The pixel a band starts from; without it, the frame's own pixels.
+    pub erase: Option<[u8; 4]>,
+    pub band_rows: u32,
+    /// Bytes of pixels in a frame row, and bytes from one row to the next.
+    pub row_bytes: usize,
+    pub stride: usize,
+    pub measure: bool,
+    next: Mutex<Remaining<'a>>,
+    done: Mutex<(Drawn, Phases)>,
+}
+
+/// The bands no thread has taken yet.
+struct Remaining<'a> {
+    band: usize,
+    /// The frame from that band's first row to the end.
+    pixels: &'a mut [u8],
+}
+
+impl<'a> Job<'a> {
+    /// A job over `frame`, whose rows are `stride` bytes apart.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn new(
+        prepared: &'a [Prepared],
+        primitives: &'a [RenderPrimitive],
+        bands: &'a Bands,
+        frame: &'a mut [u8],
+        erase: Option<[u8; 4]>,
+        band_rows: u32,
+        row_bytes: usize,
+        stride: usize,
+        measure: bool,
+    ) -> Self {
+        Self {
+            prepared,
+            primitives,
+            bands,
+            erase,
+            band_rows,
+            row_bytes,
+            stride,
+            measure,
+            next: Mutex::new(Remaining {
+                band: 0,
+                pixels: frame,
+            }),
+            done: Mutex::new((Drawn::default(), Phases::default())),
+        }
+    }
+
+    /// The next band to draw and its part of the frame, or `None` when every
+    /// band has been taken.
+    fn take(&self) -> Option<(usize, &'a mut [u8])> {
+        let mut next = self
+            .next
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        if next.pixels.is_empty() {
+            return None;
+        }
+        let pixels = std::mem::take(&mut next.pixels);
+        let split = (self.band_rows as usize * self.stride).min(pixels.len());
+        let (band, rest) = pixels.split_at_mut(split);
+        next.pixels = rest;
+        next.band += 1;
+        Some((next.band - 1, band))
+    }
+
+    /// Draw bands until none are left. Safe to call from several threads at
+    /// once; returns when this caller finds no band to take, which may be
+    /// before another caller has finished its last one.
+    pub(crate) fn run(&self, scratch: &mut Scratch) {
+        let mut watch = Stopwatch::start(self.measure);
+        let (mut drawn, mut phases) = (Drawn::default(), Phases::default());
+        scratch.texels.resize(self.row_bytes, 0);
+        while let Some((band, frame)) = self.take() {
+            // The last row of a frame may end at its pixels, without padding.
+            let rows = frame.len().div_ceil(self.stride);
+            let quads = self.bands.of(band);
+            if quads.is_empty() {
+                // Nothing to blend: the frame takes the clear colour directly.
+                if let Some(pixel) = self.erase {
+                    for row in frame.chunks_mut(self.stride) {
+                        span::fill(&mut row[..self.row_bytes], pixel);
+                    }
+                }
+                watch.lap(&mut phases.erase);
+                continue;
+            }
+            scratch.band.resize(rows * self.row_bytes, 0);
+            let pixels = &mut scratch.band[..];
+            match self.erase {
+                Some(pixel) => span::fill(pixels, pixel),
+                None => {
+                    let packed = pixels.chunks_exact_mut(self.row_bytes);
+                    for (row, kept) in packed.zip(frame.chunks(self.stride)) {
+                        row.copy_from_slice(&kept[..self.row_bytes]);
+                    }
+                }
+            }
+            watch.lap(&mut phases.erase);
+
+            let mut target = Rows {
+                pixels,
+                first_row: (band * self.band_rows as usize) as i32,
+                row_bytes: self.row_bytes,
+            };
+            for &index in quads {
+                let prepared = &self.prepared[index as usize];
+                if let RenderPrimitive::Quad(quad) = &self.primitives[prepared.primitive as usize] {
+                    prepared.draw(quad, &mut target, &mut scratch.texels, &mut drawn);
+                }
+            }
+            watch.lap(&mut phases.draw);
+
+            if self.stride == self.row_bytes {
+                frame.copy_from_slice(target.pixels);
+            } else {
+                let packed = target.pixels.chunks_exact(self.row_bytes);
+                for (row, finished) in frame.chunks_mut(self.stride).zip(packed) {
+                    row[..self.row_bytes].copy_from_slice(finished);
+                }
+            }
+            watch.lap(&mut phases.write);
+        }
+        let mut done = self
+            .done
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        done.0.spans += drawn.spans;
+        done.0.pixels += drawn.pixels;
+        done.1.erase += phases.erase;
+        done.1.draw += phases.draw;
+        done.1.write += phases.write;
+    }
+
+    /// What the threads that have returned from `run` did: their counts, and
+    /// the time each phase took summed over them, in nanoseconds.
+    pub(crate) fn finish(self) -> (Drawn, Phases) {
+        self.done
+            .into_inner()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+}

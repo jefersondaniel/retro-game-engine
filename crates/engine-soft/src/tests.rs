@@ -243,12 +243,14 @@ fn a_repeated_frame_writes_nothing_when_the_buffer_holds_the_last() {
 }
 
 /// Sprites that straddle band edges, one of them rotated, one mirrored, one
-/// tinted: the frame must not depend on how high the bands are.
+/// tinted: the frame must not depend on how high the bands are, or on how many
+/// threads draw them.
 #[test]
-fn the_frame_is_the_same_whatever_the_band_height() {
-    let draw_with = |band_rows: u32, clear_mode: ClearMode| {
+fn the_frame_is_the_same_whatever_the_band_height_and_thread_count() {
+    let draw_with = |band_rows: u32, threads: u32, clear_mode: ClearMode| {
         let mut scene = Scene::new();
         scene.soft = SoftRenderer::with_band_rows(band_rows);
+        assert_eq!(scene.soft.set_threads(threads), threads);
         scene.renderer.set_clear_mode(clear_mode);
         let image = scene.image(2, 2, four_texels());
         let back = scene
@@ -294,14 +296,19 @@ fn the_frame_is_the_same_whatever_the_band_height() {
         (scene.pixels, report.pixels, report.spans)
     };
     for clear_mode in [ClearMode::Always, ClearMode::Never] {
-        let whole = draw_with(HEIGHT, clear_mode);
+        let whole = draw_with(HEIGHT, 1, clear_mode);
         assert!(whole.1 > 60, "the scene should cover much of the frame");
         for band_rows in [1, 2, 3, 5] {
-            assert_eq!(
-                draw_with(band_rows, clear_mode),
-                whole,
-                "{band_rows} rows a band, {clear_mode:?}"
-            );
+            for threads in [1, 2] {
+                // Several times: which thread gets which band varies.
+                for _ in 0..if threads == 2 { 20 } else { 1 } {
+                    assert_eq!(
+                        draw_with(band_rows, threads, clear_mode),
+                        whole,
+                        "{band_rows} rows a band, {threads} threads, {clear_mode:?}"
+                    );
+                }
+            }
         }
     }
 }

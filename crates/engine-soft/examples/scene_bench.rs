@@ -1,7 +1,7 @@
 //! Times the CPU renderer on scenes built in memory, with no host: run it on
 //! the machine you want numbers for.
 //!
-//!     cargo run --release -p engine-soft --example scene_bench [frames] [band rows]
+//!     cargo run --release -p engine-soft --example scene_bench [frames] [band rows] [threads]
 //!
 //! Each line is one scene drawn `frames` times into a 640x360 frame: the mean
 //! and the worst milliseconds a frame, then where the renderer says the time
@@ -52,8 +52,9 @@ struct Bench {
 }
 
 impl Bench {
-    fn new(frames: u32, band_rows: u32) -> Self {
-        let soft = SoftRenderer::with_band_rows(band_rows);
+    fn new(frames: u32, band_rows: u32, threads: u32) -> Self {
+        let mut soft = SoftRenderer::with_band_rows(band_rows);
+        soft.set_threads(threads);
         let mut renderer = RuntimeBuilder::new()
             .unwrap()
             .take_renderer(RendererConfig {
@@ -142,12 +143,12 @@ fn main() {
             .and_then(|arg| arg.parse().ok())
             .unwrap_or(default)
     };
-    let (frames, band_rows) = (argument(1, 300), argument(2, 4));
+    let (frames, band_rows, threads) = (argument(1, 300), argument(2, 4), argument(3, 1));
     println!(
-        "{WIDTH}x{HEIGHT}, {frames} frames a scene, bands of {band_rows} rows, {}",
+        "{WIDTH}x{HEIGHT}, {frames} frames a scene, bands of {band_rows} rows, {threads} thread(s), {}",
         std::env::consts::ARCH
     );
-    let new_bench = || Bench::new(frames, band_rows);
+    let new_bench = || Bench::new(frames, band_rows, threads);
 
     new_bench().run("clear only", |_, _| {});
 

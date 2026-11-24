@@ -165,6 +165,15 @@ impl<G: Game> Session<G> {
         let stats = Stats::from_environment();
         let mut soft = soft;
         soft.measure_phases(stats.is_some());
+        // One thread unless asked: the second core has not been measured on
+        // the device yet.
+        let threads = std::env::var("ENGINE_SUNXI_THREADS")
+            .ok()
+            .and_then(|value| value.parse().ok())
+            .unwrap_or(1);
+        if soft.set_threads(threads) > 1 {
+            eprintln!("drawing with two threads");
+        }
         Ok(Self {
             adapter,
             assets,

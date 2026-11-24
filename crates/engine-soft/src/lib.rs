@@ -17,8 +17,9 @@
 //! pixels is 10 KiB and stays in the 32 KiB L1, however many quads draw over
 //! it; the frame itself is only ever written, in order. Bands share no pixels
 //! and each draws its quads in the core's order, so the result is the same
-//! frame as drawing quad by quad (ADR 0009), and bands are the unit two cores
-//! can share.
+//! frame as drawing quad by quad (ADR 0009). Bands are also the unit two cores
+//! share: with [`SoftRenderer::set_threads`] a second thread takes bands from
+//! the same queue (`job.rs`, `helper.rs`), and the frame is the same bytes.
 //!
 //! A quad's way to the frame: `draw.rs` prepares it once (`quad.rs` solves
 //! which pixels it covers and which texel each samples) and `bands.rs` notes
@@ -30,11 +31,13 @@
 //! Pixels are four bytes, R, G, B, A, premultiplied in the frame. Textures are
 //! read from the core's own snapshots, never copied.
 //!
-//! Not done yet: meshes, `TextureFilter::Linear` (drawn as nearest), the
-//! present colour, and using both cores.
+//! Not done yet: meshes, `TextureFilter::Linear` (drawn as nearest), and the
+//! present colour.
 
 mod bands;
 mod draw;
+mod helper;
+mod job;
 mod quad;
 mod shade;
 mod source;
@@ -48,7 +51,9 @@ use engine_core::{
 };
 
 use bands::Bands;
-use draw::{Drawn, Prepared, Rows, TargetMap};
+use draw::{Prepared, TargetMap};
+use helper::Helper;
+use job::{Job, Scratch};
 use quad::Area;
 
 /// The largest texture side the fixed-point texel stepping addresses with
@@ -97,32 +102,10 @@ impl<'a> FrameBuffer<'a> {
         self.width as usize * 4
     }
 
-    /// Frame row `y`, without the padding a stride adds.
-    fn row(&mut self, y: u32) -> &mut [u8] {
-        let start = y as usize * self.stride;
-        let row_bytes = self.row_bytes();
-        &mut self.pixels[start..start + row_bytes]
-    }
-
-    /// Write whole rows, packed in `rows`, starting at frame row `first`.
-    fn write_rows(&mut self, first: u32, rows: &[u8]) {
-        let row_bytes = self.row_bytes();
-        if self.stride == row_bytes {
-            let start = first as usize * self.stride;
-            self.pixels[start..start + rows.len()].copy_from_slice(rows);
-        } else {
-            for (y, row) in (first..).zip(rows.chunks_exact(row_bytes)) {
-                self.row(y).copy_from_slice(row);
-            }
-        }
-    }
-
-    /// Read whole rows into `rows`, starting at frame row `first`.
-    fn read_rows(&mut self, first: u32, rows: &mut [u8]) {
-        let row_bytes = self.row_bytes();
-        for (y, row) in (first..).zip(rows.chunks_exact_mut(row_bytes)) {
-            row.copy_from_slice(self.row(y));
-        }
+    /// The frame's bytes, from its first pixel to its last.
+    fn pixels(&mut self) -> &mut [u8] {
+        let end = self.stride * (self.height as usize - 1) + self.row_bytes();
+        &mut self.pixels[..end]
     }
 }
 
@@ -142,7 +125,8 @@ pub struct FrameReport {
     /// Meshes, which are not drawn yet.
     pub skipped_meshes: u32,
     /// Where the time went, when the renderer was asked to measure
-    /// ([`SoftRenderer::measure_phases`]); zero otherwise.
+    /// ([`SoftRenderer::measure_phases`]); zero otherwise. With two threads,
+    /// `erase`, `draw` and `write` are the two threads' times added up.
     pub phases: Phases,
 }
 
@@ -195,10 +179,10 @@ pub struct SoftRenderer {
     prepared: Vec<Prepared>,
     bands: Bands,
     band_rows: u32,
-    /// The band being drawn: `band_rows` frame rows.
-    band: Vec<u8>,
-    /// One scanline of texels on their way to the band.
-    texels: Vec<u8>,
+    /// The calling thread's band and scanline buffers.
+    scratch: Scratch,
+    /// A second thread to draw bands with, when asked for.
+    helper: Option<Helper>,
     measure: bool,
 }
 
@@ -223,10 +207,23 @@ impl SoftRenderer {
             prepared: Vec::new(),
             bands: Bands::default(),
             band_rows: band_rows.max(1),
-            band: Vec::new(),
-            texels: Vec::new(),
+            scratch: Scratch::default(),
+            helper: None,
             measure: false,
         }
+    }
+
+    /// Draw with `threads` threads: 1, the default, or 2, which starts a
+    /// helper thread that sleeps between frames. More than 2 counts as 2. The
+    /// frame drawn is the same bytes either way. Returns the number in use,
+    /// which is 1 if the system would not start a thread.
+    pub fn set_threads(&mut self, threads: u32) -> u32 {
+        if threads < 2 {
+            self.helper = None;
+        } else if self.helper.is_none() {
+            self.helper = Helper::start();
+        }
+        1 + self.helper.is_some() as u32
     }
 
     /// Fill [`FrameReport::phases`] from now on. Off by default: measuring
@@ -327,48 +324,30 @@ impl SoftRenderer {
         let band_count = frame.height.div_ceil(band_rows);
         self.bands
             .sort(&self.prepared, band_rows, band_count as usize);
-        let row_bytes = frame.row_bytes();
-        self.band.resize(band_rows as usize * row_bytes, 0);
-        self.texels.resize(row_bytes, 0);
-
         watch.lap(&mut report.phases.setup);
 
-        let mut drawn = Drawn::default();
-        for band in 0..band_count {
-            let first = band * band_rows;
-            let end = (first + band_rows).min(frame.height);
-            let quads = self.bands.of(band as usize);
-            if quads.is_empty() {
-                // Nothing to blend: the frame takes the clear colour directly.
-                if let Some(pixel) = erase {
-                    (first..end).for_each(|y| span::fill(frame.row(y), pixel));
-                }
-                watch.lap(&mut report.phases.erase);
-                continue;
-            }
-            let pixels = &mut self.band[..(end - first) as usize * row_bytes];
-            match erase {
-                Some(pixel) => span::fill(pixels, pixel),
-                None => frame.read_rows(first, pixels),
-            }
-            watch.lap(&mut report.phases.erase);
-            let mut rows = Rows {
-                pixels,
-                first_row: first as i32,
-                row_bytes,
-            };
-            for &index in quads {
-                let prepared = &self.prepared[index as usize];
-                if let RenderPrimitive::Quad(quad) = &primitives[prepared.primitive as usize] {
-                    prepared.draw(quad, &mut rows, &mut self.texels, &mut drawn);
-                }
-            }
-            watch.lap(&mut report.phases.draw);
-            frame.write_rows(first, rows.pixels);
-            watch.lap(&mut report.phases.write);
+        let (row_bytes, stride) = (frame.row_bytes(), frame.stride);
+        let job = Job::new(
+            &self.prepared,
+            primitives,
+            &self.bands,
+            frame.pixels(),
+            erase,
+            band_rows,
+            row_bytes,
+            stride,
+            self.measure,
+        );
+        match &self.helper {
+            Some(helper) => helper.share(&|scratch| job.run(scratch), &mut self.scratch),
+            None => job.run(&mut self.scratch),
         }
+        let (drawn, phases) = job.finish();
         report.spans = drawn.spans;
         report.pixels = drawn.pixels;
+        report.phases.erase = phases.erase;
+        report.phases.draw = phases.draw;
+        report.phases.write = phases.write;
     }
 }
 
