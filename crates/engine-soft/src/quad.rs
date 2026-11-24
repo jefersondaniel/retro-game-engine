@@ -558,9 +558,14 @@ impl Quad {
             true => (u, v),
             false => {
                 let centre_x = first as f64 + 0.5;
+                // With the tie rule of setup: where a coordinate falls, one
+                // exactly on a texel's edge is the texel below's.
+                let falls = |dx: f64, dy: f64| (dx < 0.0 || (dx == 0.0 && dy < 0.0)) as Fixed;
                 (
-                    to_fixed(u_line + centre_x * slanted.u_dx),
-                    to_fixed(v_line + centre_x * slanted.v_dx),
+                    to_fixed(u_line + centre_x * slanted.u_dx)
+                        .saturating_sub(falls(slanted.u_dx, slanted.u_dy)),
+                    to_fixed(v_line + centre_x * slanted.v_dx)
+                        .saturating_sub(falls(slanted.v_dx, slanted.v_dy)),
                 )
             }
         };
@@ -1289,15 +1294,20 @@ mod tests {
             (origin.0 + 1.0, origin.1 - 1.0),
             (origin.0 + 1024.0, origin.1 - 1024.0 + 1.0 / 128.0),
         ];
-        let quad = Quad::new(corners, source(4095, 1), clip).unwrap();
-        let mut middle = None;
-        quad.spans((0, 1026), |span| {
-            if span.y == 512 && span.x <= 512 && span.x + span.count as i32 > 512 {
-                middle = Some(span);
-            }
-        });
-        let span = middle.expect("the centre pixel is covered");
-        assert_eq!((span.x, span.count, span.inside), (512, 1, false));
-        assert_eq!(span.u >> FIXED_SHIFT, 2047);
+        // 4095 texels put the pixel's centre at 2047.5; 4096 put it exactly
+        // on the edge between 2047 and 2048, and the coordinate falls along
+        // the row, so the tie is 2047's.
+        for width in [4095, 4096] {
+            let quad = Quad::new(corners, source(width, 1), clip).unwrap();
+            let mut middle = None;
+            quad.spans((0, 1026), |span| {
+                if span.y == 512 && span.x <= 512 && span.x + span.count as i32 > 512 {
+                    middle = Some(span);
+                }
+            });
+            let span = middle.expect("the centre pixel is covered");
+            assert_eq!((span.x, span.count, span.inside), (512, 1, false));
+            assert_eq!(span.u >> FIXED_SHIFT, 2047, "{width} texels");
+        }
     }
 }

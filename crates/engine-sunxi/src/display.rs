@@ -262,11 +262,19 @@ const BUFFERS: usize = 3;
 /// Sets of buffers replaced by resizes that are kept while no frame is
 /// confirmed on screen.
 const RETIRED_SETS: usize = 2;
-/// Vsyncs waited for one update to be on screen before it is taken as such.
-const LATCH_WAITS: u32 = 3;
-/// How far after the interrupt a vsync's time can be: the blanking lines
-/// before the picture, well under a millisecond at any mode this drives.
-const HANDOVER: Duration = Duration::from_millis(1);
+/// Vsyncs waited for one update to be on screen before going on without
+/// knowing: each must have skipped it, one after another.
+const LATCH_WAITS: u32 = 6;
+/// How far after its interrupt a vsync's time can be: the blanking before
+/// the picture's first line. That is 0.67 ms at 1080p60 and 720p60, the
+/// modes with a refresh of 60 a second and 720 lines or more; up to 1.7 ms
+/// at the others HDMI has (0.8 at 1080p50, 1.4 at 480p60, 1.6 at 576p50,
+/// 1.7 at 1080p24). A frame handed over closer to the vsync than this waits
+/// for the next one, so it is not made longer than it must be.
+const HANDOVER_AT_60: Duration = Duration::from_millis(1);
+const HANDOVER: Duration = Duration::from_millis(2);
+/// A refresh shorter than this is 60 a second.
+const LONGEST_60TH: Duration = Duration::from_millis(18);
 /// The driver's status page. Among much else it has a line of counters,
 /// `err:0 skip:56 irq:269691 ...`, separated by tabs.
 const HEALTH: &str = "/sys/class/disp/disp/attr/sys";
@@ -305,6 +313,9 @@ pub(crate) struct Display {
     skips: Option<u64>,
     /// Whether the last update shown is known to be on screen.
     latched: bool,
+    /// The last vsync heard, and the time from the one before it to it.
+    heard: Option<Duration>,
+    period: Option<Duration>,
     /// Whether a frame from the current buffers has been handed to the
     /// display engine: until one has, none of them can be on screen.
     submitted: bool,
@@ -354,6 +365,8 @@ impl Display {
             health: File::open(HEALTH).ok(),
             skips: None,
             latched: false,
+            heard: None,
+            period: None,
             submitted: false,
         })
     }
@@ -474,36 +487,53 @@ impl Display {
     /// (`sync_event_proc` in the Tina kernel's `disp_display.c`):
     ///
     /// - The refresh interrupt arrived while the update was being handed
-    ///   over. The time a vsync carries is the interrupt's, moved to where
-    ///   the picture's first line is (by up to the blanking before it), so
-    ///   a vsync timed before the handover ended, or within `HANDOVER`
-    ///   after, may be that one.
+    ///   over.
     /// - The interrupt was served too late in the blanking to load the
-    ///   registers. Nothing about the vsync says so, but the driver counts
-    ///   these, and the count is read after each vsync.
+    ///   registers. The driver counts these, before it reports the vsync.
     ///
-    /// Either way the next refresh applies it, so the next vsync is waited
-    /// for and judged the same way. This is what lets a buffer be drawn
-    /// into again: the two others are the one now on screen and the one
-    /// before it.
-    fn wait_until_latched(&mut self, (asked, released): (Duration, Duration)) -> Option<Duration> {
+    /// So a vsync shows the update when its interrupt came after a moment
+    /// at which the handover was over and the count was known, and the
+    /// count has not moved since. A vsync's time is its interrupt's moved to
+    /// where the picture's first line is, at most `HANDOVER` later, so "its
+    /// interrupt came after" is "its time is more than `HANDOVER` after".
+    /// A vsync that fails either test (one that was already queued, one in
+    /// the handover, one that skipped) is passed over and the next judged
+    /// against a new moment and a new count.
+    ///
+    /// What ends this without an answer is no vsync at all, which is a
+    /// screen that is not being drawn, or a count that cannot be read; the
+    /// third buffer is for those. With vsyncs arriving, it ends unconfirmed
+    /// only after `LATCH_WAITS` refreshes in a row each skipped, and one in
+    /// some thousands does.
+    fn wait_until_latched(&mut self, (_, released): (Duration, Duration)) -> Option<Duration> {
         self.latched = false;
-        let mut after = asked;
-        for attempt in 0..LATCH_WAITS {
-            let vsync = self.wait_for_vsync_after(after)?;
-            let before = self.skips;
+        // The count as of the last frame will do for the first look: a skip
+        // since then makes this one wait a refresh more, no worse.
+        let mut known = match self.skips {
+            Some(count) => Some(count),
+            None => self.read_skips(),
+        };
+        let mut since = released;
+        let mut last = None;
+        let sixtieths = self.period.is_some_and(|period| period < LONGEST_60TH);
+        let handover = match sixtieths && self.screen.y >= 720 {
+            true => HANDOVER_AT_60,
+            false => HANDOVER,
+        };
+        for _ in 0..LATCH_WAITS {
+            let vsync = self.wait_for_vsync_after(since + handover)?;
             self.skips = self.read_skips();
-            let handed_over = attempt == 0 && vsync <= released + HANDOVER;
-            // A count that cannot be read proves nothing either way; the
-            // third buffer is what covers that.
-            let skipped = before.is_some() && before != self.skips;
-            if !handed_over && !skipped {
+            if known.is_none() || self.skips.is_none() {
+                // No count to go by: the time is all there is.
+                return Some(vsync);
+            }
+            if self.skips == known {
                 self.latched = true;
                 return Some(vsync);
             }
-            after = vsync;
+            (known, since, last) = (self.skips, monotonic_now(), Some(vsync));
         }
-        Some(after)
+        last
     }
 
     /// The driver's count of refreshes that skipped an update.
@@ -637,8 +667,15 @@ impl Display {
             }
             let message = &message[..received as usize];
             match vsync_time(message) {
-                Some(time) if time > after => return Some(time),
-                Some(_) => {}
+                Some(time) => {
+                    if let Some(before) = self.heard.filter(|before| *before < time) {
+                        self.period = Some(time - before);
+                    }
+                    self.heard = Some(time);
+                    if time > after {
+                        return Some(time);
+                    }
+                }
                 None => self.input_changed |= is_about_input(message),
             }
         }
