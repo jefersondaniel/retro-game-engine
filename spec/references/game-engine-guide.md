@@ -1371,6 +1371,10 @@ impl MeshGeometry {
         vertices: Vec<MeshVertex>,
         indices: Vec<u32>,
     ) -> anyhow::Result<MeshGeometry>;
+    // For hosts: a number that stands for the vertices and indices held.
+    // A new geometry gets a new one, an edit that changes the vertices
+    // another, a clone keeps it. Games have no use for it.
+    pub fn revision(&self) -> u64;
 }
 
 pub struct SpriteInit {
