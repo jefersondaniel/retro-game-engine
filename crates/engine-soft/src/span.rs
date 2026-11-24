@@ -399,17 +399,28 @@ fn over_indexed_stepped<const STRAIGHT: bool>(
 }
 
 /// How many pixels running each texel of an enlarged row is shown for: the
-/// same for every row of a quad, so it is worked out once and each row is
-/// then drawn a texel at a time, with no stepping between pixels.
+/// same for every row of a quad, so it is worked out once a quad and each row
+/// is then drawn a texel at a time, with no stepping between pixels.
 #[derive(Default)]
 pub(crate) struct Runs {
     /// The first column, the step and the pixel count these are for.
     of: Option<(i64, i64, usize)>,
+    /// The runs of an enlargement by a whole number, which is nearly every
+    /// enlargement there is: found without walking the row.
+    uniform: Option<Uniform>,
+    /// Every run's length, when they are not uniform.
     lengths: Vec<u16>,
-    /// The length of every run but the first and the last, when they are
-    /// all one length of two to four pixels: an enlargement by a whole
-    /// number, whose ends the frame or a clip may have cut.
-    uniform: Option<usize>,
+}
+
+/// Runs that are all `length` pixels but the first and the last, which the
+/// frame or a clip may have cut: `first` pixels, then `whole` runs, then
+/// `last` pixels (none when the row ends with a whole run).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+struct Uniform {
+    first: usize,
+    length: usize,
+    whole: usize,
+    last: usize,
 }
 
 impl Runs {
@@ -422,6 +433,10 @@ impl Runs {
         }
         self.of = Some((u, du, count));
         self.lengths.clear();
+        self.uniform = Self::uniform(u, du, count);
+        if self.uniform.is_some() {
+            return;
+        }
         let (mut at, mut column, mut length) = (u, u >> 32, 0u16);
         for _ in 0..count {
             if at >> 32 != column {
@@ -432,65 +447,65 @@ impl Runs {
             at = at.wrapping_add(du);
         }
         self.lengths.push(length);
-        self.uniform = match &self.lengths[..] {
-            [_, inner @ .., _] if !inner.is_empty() => {
-                let length = inner[0];
-                let same = (2..=4).contains(&length) && inner.iter().all(|run| *run == length);
-                same.then_some(length as usize)
-            }
-            _ => None,
+    }
+
+    /// The runs when they are uniform, from a few pixels: the first run and
+    /// the second are stepped through, and the rest follow if the last run
+    /// begins and ends where runs of the second's length would put it. That
+    /// is enough: where the column changes moves steadily along the row, so
+    /// a pattern that holds at both ends holds between them.
+    ///
+    /// This is what a quad pays in every band it is drawn in, so it must not
+    /// be a walk of the row: at two rows a band that walk cost half as much
+    /// again as drawing them.
+    fn uniform(u: i64, du: i64, count: usize) -> Option<Uniform> {
+        let column = |pixel: usize| u.wrapping_add(du.wrapping_mul(pixel as i64)) >> 32;
+        let texel = |run: usize| match du < 0 {
+            true => column(0) - run as i64,
+            false => column(0) + run as i64,
         };
+        // Few steps: a run is as long as the enlargement.
+        const LONGEST: usize = 64;
+        let first = (1..count.min(LONGEST)).find(|&pixel| column(pixel) != texel(0))?;
+        let second =
+            (first + 1..count.min(first + LONGEST)).find(|&pixel| column(pixel) != texel(1))?;
+        let length = second - first;
+        let (whole, last) = ((count - first) / length, (count - first) % length);
+        if column(first) != texel(1) || length < 2 || whole == 0 {
+            return None;
+        }
+        // The last whole run: its first pixel, the one before, its last.
+        let begins = first + (whole - 1) * length;
+        let ends = begins + length;
+        let whole_run = column(begins) == texel(whole)
+            && column(begins - 1) == texel(whole - 1)
+            && column(ends - 1) == texel(whole);
+        // The pixels after it are one more texel's, to the end of the row.
+        let rest = last == 0
+            || (column(ends) == texel(whole + 1) && column(count - 1) == texel(whole + 1));
+        (whole_run && rest).then_some(Uniform {
+            first,
+            length,
+            whole,
+            last,
+        })
     }
 }
 
-/// Indexed texels of one texture row, enlarged along it: each of `texels`,
-/// in the order they are shown, covers the next of `runs` pixels of `dst`.
-/// A texel is looked up once; its pixels are then stores, or nothing.
-#[inline(always)]
-fn over_indexed_runs<'a, const STRAIGHT: bool>(
-    dst: &mut [u8],
-    mut texels: impl Iterator<Item = &'a u8>,
-    palette: &Palette,
-    runs: &Runs,
-) {
-    let (frame, _) = dst.as_chunks_mut::<4>();
-    let (first, last) = match &runs.lengths[..] {
-        [first, .., last] => (*first as usize, *last as usize),
-        _ => (frame.len(), 0),
-    };
-    let (Some(uniform), true) = (runs.uniform, first + last <= frame.len()) else {
-        return over_runs::<STRAIGHT>(frame, texels, palette, &runs.lengths);
-    };
-    // The first and the last run as they come, and between them runs of
-    // one length, which need no count.
-    let (head, rest) = frame.split_at_mut(first);
-    let (middle, tail) = rest.split_at_mut(rest.len() - last);
-    over_runs::<STRAIGHT>(head, texels.by_ref().take(1), palette, &runs.lengths[..1]);
-    match uniform {
-        2 => over_uniform_runs::<STRAIGHT, 2>(middle, texels.by_ref(), palette),
-        3 => over_uniform_runs::<STRAIGHT, 3>(middle, texels.by_ref(), palette),
-        _ => over_uniform_runs::<STRAIGHT, 4>(middle, texels.by_ref(), palette),
-    }
-    over_runs::<STRAIGHT>(tail, texels, palette, &[last as u16]);
+/// What a run of pixels does with its texel's colour.
+trait Draw {
+    /// The colour is every pixel of `run`'s.
+    fn run(run: &mut [[u8; 4]], colour: u32);
+    /// The same for a run of a length known when compiling: no loop.
+    fn fixed<const N: usize>(run: &mut [[u8; 4]; N], colour: u32);
 }
 
-/// Runs of `lengths` pixels of `frame`, one for each of `texels`.
-#[inline(always)]
-fn over_runs<'a, const STRAIGHT: bool>(
-    frame: &mut [[u8; 4]],
-    texels: impl Iterator<Item = &'a u8>,
-    palette: &Palette,
-    lengths: &[u16],
-) {
-    let mut start = 0;
-    for (&index, &length) in texels.zip(lengths) {
-        let end = start + length as usize;
-        let Some(run) = frame.get_mut(start..end) else {
-            return;
-        };
-        start = end;
-        // As one word: the loop that matters is then a store a pixel.
-        let colour = u32::from_le_bytes(palette[index as usize]);
+/// Blend it over the frame; `STRAIGHT` as for `over_texel`.
+struct Over<const STRAIGHT: bool>;
+
+impl<const STRAIGHT: bool> Draw for Over<STRAIGHT> {
+    #[inline(always)]
+    fn run(run: &mut [[u8; 4]], colour: u32) {
         if colour >> 24 == 255 {
             for d in run {
                 *d = colour.to_le_bytes();
@@ -499,24 +514,98 @@ fn over_runs<'a, const STRAIGHT: bool>(
             blend_run::<STRAIGHT>(run, colour.to_le_bytes());
         }
     }
-}
 
-/// Runs of `N` pixels each: a texel is a lookup, a test and `N` stores.
-#[inline(always)]
-fn over_uniform_runs<'a, const STRAIGHT: bool, const N: usize>(
-    frame: &mut [[u8; 4]],
-    texels: impl Iterator<Item = &'a u8>,
-    palette: &Palette,
-) {
-    let (runs, _) = frame.as_chunks_mut::<N>();
-    // The runs first: when they end, no texel is taken that is not drawn.
-    for (run, &index) in runs.iter_mut().zip(texels) {
-        let colour = u32::from_le_bytes(palette[index as usize]);
+    #[inline(always)]
+    fn fixed<const N: usize>(run: &mut [[u8; 4]; N], colour: u32) {
         if colour >> 24 == 255 {
             *run = [colour.to_le_bytes(); N];
         } else if (STRAIGHT && colour >> 24 != 0) || (!STRAIGHT && colour != 0) {
             blend_run::<STRAIGHT>(run, colour.to_le_bytes());
         }
+    }
+}
+
+/// Store it: the row is being looked up, to be blended by another loop.
+struct Copy;
+
+impl Draw for Copy {
+    #[inline(always)]
+    fn run(run: &mut [[u8; 4]], colour: u32) {
+        for d in run {
+            *d = colour.to_le_bytes();
+        }
+    }
+
+    #[inline(always)]
+    fn fixed<const N: usize>(run: &mut [[u8; 4]; N], colour: u32) {
+        *run = [colour.to_le_bytes(); N];
+    }
+}
+
+/// Indexed texels of one texture row, enlarged along it: each of `texels`,
+/// in the order they are shown, covers the next of `runs` pixels of `dst`.
+/// A texel is looked up once; its pixels are then stores, or nothing.
+#[inline(always)]
+fn draw_runs<'a, D: Draw>(
+    dst: &mut [u8],
+    mut texels: impl Iterator<Item = &'a u8>,
+    palette: &Palette,
+    runs: &Runs,
+) {
+    let (frame, _) = dst.as_chunks_mut::<4>();
+    let colour = |index: &u8| u32::from_le_bytes(palette[*index as usize]);
+    let Some(uniform) = runs.uniform else {
+        let mut start = 0;
+        for (index, &length) in texels.zip(&runs.lengths) {
+            let end = start + length as usize;
+            let Some(run) = frame.get_mut(start..end) else {
+                return;
+            };
+            start = end;
+            D::run(run, colour(index));
+        }
+        return;
+    };
+    let Uniform {
+        first,
+        length,
+        whole,
+        last,
+    } = uniform;
+    if frame.len() != first + whole * length + last {
+        return;
+    }
+    let (head, rest) = frame.split_at_mut(first);
+    let (middle, tail) = rest.split_at_mut(whole * length);
+    if let Some(index) = texels.next() {
+        D::run(head, colour(index));
+    }
+    // The runs come first in each pair: when they end, no texel is taken
+    // that the last run still needs.
+    macro_rules! whole_runs {
+        ($length:literal) => {
+            for (run, index) in middle
+                .as_chunks_mut::<$length>()
+                .0
+                .iter_mut()
+                .zip(&mut texels)
+            {
+                D::fixed(run, colour(index));
+            }
+        };
+    }
+    match length {
+        2 => whole_runs!(2),
+        3 => whole_runs!(3),
+        4 => whole_runs!(4),
+        _ => {
+            for (run, index) in middle.chunks_exact_mut(length).zip(&mut texels) {
+                D::run(run, colour(index));
+            }
+        }
+    }
+    if let (true, Some(index)) = (last > 0, texels.next()) {
+        D::run(tail, colour(index));
     }
 }
 
@@ -541,10 +630,10 @@ pub(crate) fn indexed_over_straight_runs(
 ) {
     if reversed {
         let texels = row[..(first + 1).min(row.len())].iter().rev();
-        over_indexed_runs::<true>(dst, texels, palette, runs);
+        draw_runs::<Over<true>>(dst, texels, palette, runs);
     } else {
         let texels = row[first.min(row.len())..].iter();
-        over_indexed_runs::<true>(dst, texels, palette, runs);
+        draw_runs::<Over<true>>(dst, texels, palette, runs);
     }
 }
 
@@ -558,10 +647,29 @@ pub(crate) fn indexed_over_premultiplied_runs(
 ) {
     if reversed {
         let texels = row[..(first + 1).min(row.len())].iter().rev();
-        over_indexed_runs::<false>(dst, texels, palette, runs);
+        draw_runs::<Over<false>>(dst, texels, palette, runs);
     } else {
         let texels = row[first.min(row.len())..].iter();
-        over_indexed_runs::<false>(dst, texels, palette, runs);
+        draw_runs::<Over<false>>(dst, texels, palette, runs);
+    }
+}
+
+/// `look_up` of a texture row enlarged along it: the row of pixels another
+/// loop then blends, for the palettes and blends the single loops are not
+/// for.
+#[inline(never)]
+pub(crate) fn look_up_runs(
+    dst: &mut [u8],
+    (row, first, reversed): (&[u8], usize, bool),
+    palette: &Palette,
+    runs: &Runs,
+) {
+    if reversed {
+        let texels = row[..(first + 1).min(row.len())].iter().rev();
+        draw_runs::<Copy>(dst, texels, palette, runs);
+    } else {
+        let texels = row[first.min(row.len())..].iter();
+        draw_runs::<Copy>(dst, texels, palette, runs);
     }
 }
 
@@ -1047,5 +1155,71 @@ mod tests {
         let mut row = [0u8; 12];
         fill(&mut row, [1, 2, 3, 4]);
         assert_eq!(row, [1, 2, 3, 4, 1, 2, 3, 4, 1, 2, 3, 4]);
+    }
+}
+
+#[cfg(test)]
+mod run_tests {
+    use super::*;
+
+    /// The runs found from a few pixels are the runs walking the row finds,
+    /// for whole and fractional enlargements, both directions, any start.
+    #[test]
+    fn uniform_runs_are_the_runs_of_the_row() {
+        let walked = |u: i64, du: i64, count: usize| {
+            let mut lengths = vec![0usize];
+            let (mut at, mut column) = (u, u >> 32);
+            for _ in 0..count {
+                if at >> 32 != column {
+                    column = at >> 32;
+                    lengths.push(0);
+                }
+                *lengths.last_mut().unwrap() += 1;
+                at = at.wrapping_add(du);
+            }
+            lengths
+        };
+        let one = 1i64 << 32;
+        let mut seed = 0x9e37_79b9u32;
+        let mut random = |range: u32| {
+            seed ^= seed << 13;
+            seed ^= seed >> 17;
+            seed ^= seed << 5;
+            seed % range
+        };
+        let (mut uniform, mut whole_numbers) = (0, 0);
+        for case in 0..4000 {
+            // Steps of 1/2 to 1/9 exactly as fixed point holds them, a bit
+            // to either side of them, and anything under a texel.
+            let divisor = 2 + random(8) as i64;
+            let du = match case % 4 {
+                0 => one / divisor,
+                1 => one / divisor + random(5) as i64 - 2,
+                2 => (one as f64 / (divisor as f64 + random(1000) as f64 / 1000.0)) as i64,
+                _ => 1 + random(u32::MAX) as i64,
+            };
+            let du = if random(2) == 0 { du } else { -du };
+            let u = (1000i64 << 32) + ((random(u32::MAX) as i64) << 1) + random(3) as i64 - 1;
+            let count = 1 + random(1300) as usize;
+            let lengths = walked(u, du, count);
+            if let Some(found) = Runs::uniform(u, du, count) {
+                let mut expected = vec![found.first];
+                expected.extend(std::iter::repeat_n(found.length, found.whole));
+                if found.last > 0 {
+                    expected.push(found.last);
+                }
+                assert_eq!(expected, lengths, "u {u} du {du} count {count}");
+                uniform += 1;
+            }
+            // A whole-number enlargement of a row long enough is found.
+            if case % 4 == 0 && count > 4 * divisor as usize {
+                assert!(
+                    Runs::uniform(u, du, count).is_some(),
+                    "u {u} du {du} count {count}"
+                );
+                whole_numbers += 1;
+            }
+        }
+        assert!(uniform > 1000 && whole_numbers > 500);
     }
 }

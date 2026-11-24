@@ -754,6 +754,12 @@ impl Prepared {
                     return;
                 };
                 match read {
+                    Read::Stepped if enlarged => each_span!(|span, target| {
+                        runs.prepare(span.u, setup.du, span.count);
+                        let row = &mut scratch[..span.count * 4];
+                        span::look_up_runs(row, run_row(&span), palette, runs);
+                        span::over_straight(target, row);
+                    }),
                     Read::InPlace => each_span!(|span, target| {
                         let row = &mut scratch[..span.count * 4];
                         span::look_up(row, index_row(&span), palette);
@@ -773,6 +779,12 @@ impl Prepared {
                     return;
                 };
                 match read {
+                    Read::Stepped if enlarged => each_span!(|span, target| {
+                        runs.prepare(span.u, setup.du, span.count);
+                        let row = &mut scratch[..span.count * 4];
+                        span::look_up_runs(row, run_row(&span), palette, runs);
+                        span::combine_premultiplied(target, row, combine, false);
+                    }),
                     Read::InPlace => each_span!(|span, target| {
                         let row = &mut scratch[..span.count * 4];
                         span::look_up(row, index_row(&span), palette);
