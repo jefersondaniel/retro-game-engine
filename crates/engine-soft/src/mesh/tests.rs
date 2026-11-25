@@ -1,39 +1,38 @@
 //! A triangle's coverage and texels, against the rule tried a pixel at a
 //! time and against the arithmetic the shader does.
 
-use super::corner::FARTHEST;
 use super::edge::owns_ties;
 use super::*;
 
-const CLIP: Area = Area {
+pub(super) const CLIP: Area = Area {
     x0: 0,
     y0: 0,
     x1: 64,
     y1: 48,
 };
 
-fn random(seed: &mut u32, range: u32) -> u32 {
+pub(super) fn random(seed: &mut u32, range: u32) -> u32 {
     *seed ^= *seed << 13;
     *seed ^= *seed >> 17;
     *seed ^= *seed << 5;
     *seed % range
 }
 
-fn corner(at: (f64, f64), texel: (f64, f64), w: f64) -> Corner {
+pub(super) fn corner(at: (f64, f64), texel: (f64, f64), w: f64) -> Corner {
     Corner::new(at, texel, w, [1.0; 4]).unwrap()
 }
 
-fn whole(size: (u32, u32), repeats: (bool, bool)) -> Sampling {
+pub(super) fn whole(size: (u32, u32), repeats: (bool, bool)) -> Sampling {
     Sampling::new((0.0, 0.0, 1.0, 1.0), size, repeats).unwrap()
 }
 
-fn triangle(corners: [Corner; 3], sampling: &Sampling) -> Option<Triangle> {
+pub(super) fn triangle(corners: [Corner; 3], sampling: &Sampling) -> Option<Triangle> {
     held(&corners, CLIP, sampling, false).map(|(triangle, ..)| triangle)
 }
 
 /// A triangle, its colours as planes when asked for, and what it needs when
 /// it is worked out from its corners.
-fn held(
+pub(super) fn held(
     corners: &[Corner; 3],
     clip: Area,
     sampling: &Sampling,
@@ -48,7 +47,7 @@ fn held(
 
 /// The texel a pixel shows, by whichever way the triangle finds it; `None`
 /// for a pixel it does not cover.
-fn shown(
+pub(super) fn shown(
     (triangle, _, weighed): &(Triangle, Option<[Plane; 4]>, Vec<Weighed>),
     sampling: &Sampling,
     pixel: (i32, i32),
@@ -248,339 +247,6 @@ fn a_triangle_with_far_corners_covers_what_it_should() {
     assert_eq!(counts[0], 1, "the sliver covers the first pixel");
 }
 
-/// Each pixel's texel is the one the shader would work out, however the
-/// run finds it: stepped, stepped a row at a time in perspective, or a
-/// pixel at a time.
-#[test]
-fn a_run_finds_the_texel_each_pixel_maps_to() {
-    const SIZE: (u32, u32) = (8, 4);
-    let mut seed = 0x0bad_cafe;
-    let mut kinds = [0u32; 3];
-    for case in 0..900 {
-        let repeats = (case % 2 == 0, case % 4 >= 2);
-        let sampling = whole(SIZE, repeats);
-        let mut number = |range: u32| random(&mut seed, range * 64) as f64 / 64.0;
-        let at = [
-            (number(20), number(16)),
-            (30.0 + number(30), number(24)),
-            (number(40), 24.0 + number(20)),
-        ];
-        // Around the texture and past it; now and then, very far past.
-        let reach = match case % 7 {
-            6 => 3.0e9,
-            _ => 1.0,
-        };
-        let mut texel = || ((number(24) - 8.0) * reach, number(12) - 4.0);
-        let texel = [texel(), texel(), texel()];
-        // Flat, in perspective, and in perspective with a weight that
-        // changes down the frame alone.
-        let w = match case % 3 {
-            0 => [1.0; 3],
-            1 => [1.0, 1.0 + number(3), 1.0 + number(2)],
-            _ => {
-                let down = |y: f64| 1.0 / (1.0 + y / 40.0);
-                [down(at[0].1), down(at[1].1), down(at[2].1)]
-            }
-        };
-        let corners = [0, 1, 2].map(|index| corner(at[index], texel[index], w[index]));
-        let Some((triangle, _, weighed)) = held(&corners, CLIP, &sampling, false) else {
-            continue;
-        };
-        // What the shader works out, from the snapped corners.
-        let snapped = at.map(|(x, y)| (snap(x) as f64 / 256.0, snap(y) as f64 / 256.0));
-        let expected = |x: i32, y: i32| {
-            let point = (x as f64 + 0.5, y as f64 + 0.5);
-            let area = |a: (f64, f64), b: (f64, f64), c: (f64, f64)| {
-                (b.0 - a.0) * (c.1 - a.1) - (c.0 - a.0) * (b.1 - a.1)
-            };
-            let whole = area(snapped[0], snapped[1], snapped[2]);
-            let weights = [
-                area(point, snapped[1], snapped[2]) / whole / w[0],
-                area(snapped[0], point, snapped[2]) / whole / w[1],
-                area(snapped[0], snapped[1], point) / whole / w[2],
-            ];
-            let total: f64 = weights.iter().sum();
-            let of = |values: [f64; 3]| {
-                (0..3)
-                    .map(|index| values[index] * weights[index])
-                    .sum::<f64>()
-                    / total
-            };
-            (
-                of(texel.map(|texel| texel.0)),
-                of(texel.map(|texel| texel.1)),
-            )
-        };
-        let wrapped = |value: f64, size: u32, repeats: bool| match repeats {
-            true => (value.floor() as i64).rem_euclid(size as i64),
-            false => (value.floor() as i64).clamp(0, size as i64 - 1),
-        };
-        triangle.spans((0, CLIP.y1), |x, y, count| {
-            let mut found = vec![(0i64, 0i64); count];
-            match triangle.run(x, y) {
-                Run::Stepped { at, step } => {
-                    kinds[(w[0] != w[1]) as usize] += 1;
-                    for (pixel, found) in found.iter_mut().enumerate() {
-                        let along = |at: Fixed, step: Fixed| {
-                            at.wrapping_add(step.wrapping_mul(pixel as Fixed)) >> FIXED_SHIFT
-                        };
-                        let of = |texel: i64, size: u32, repeats: bool| match repeats {
-                            true => texel.rem_euclid(size as i64),
-                            false => texel.clamp(0, size as i64 - 1),
-                        };
-                        *found = (
-                            of(along(at.0, step.0), SIZE.0, repeats.0),
-                            of(along(at.1, step.1), SIZE.1, repeats.1),
-                        );
-                    }
-                }
-                Run::Each => {
-                    kinds[2] += 1;
-                    triangle.each_texel(
-                        &sampling,
-                        &weighed,
-                        (x, y, count),
-                        |pixel, column, row| {
-                            found[pixel] = (column as i64, row as i64);
-                        },
-                    );
-                }
-            }
-            for (pixel, found) in found.iter().enumerate() {
-                let (u, v) = expected(x + pixel as i32, y);
-                // A coordinate within a hair of a texel's edge may fall
-                // either side of it; anywhere else, the texel is known.
-                // (A hair is wider for the very large coordinates.)
-                let hair = 1.0 / 4096.0 * reach.max(1.0) / 1.0e3_f64.min(reach);
-                let near_edge = |value: f64| (value - value.round()).abs() < hair.max(1.0 / 4096.0);
-                if near_edge(u) || near_edge(v) {
-                    continue;
-                }
-                let column = wrapped(u, SIZE.0, repeats.0);
-                let row = wrapped(v, SIZE.1, repeats.1);
-                assert_eq!(
-                    *found,
-                    (column, row),
-                    "case {case}: pixel ({}, {y}) at texel ({u}, {v})",
-                    x + pixel as i32
-                );
-            }
-        });
-    }
-    // Every way of finding a run's texels was taken.
-    assert!(kinds.iter().all(|&taken| taken > 50), "{kinds:?}");
-}
-
-/// A coordinate exactly on the edge between two texels is the upper
-/// texel's, whichever way it runs: GL's rule for nearest sampling.
-#[test]
-fn a_coordinate_on_a_texel_edge_rounds_down() {
-    let sampling = whole((8, 1), (false, false));
-    // One texel a pixel, with pixel centres on texel edges, rising and
-    // falling along the row.
-    for (from, to) in [(0.5, 8.5), (8.5, 0.5)] {
-        let corners = [
-            corner((0.0, 0.0), (from, 0.5), 1.0),
-            corner((8.0, 0.0), (to, 0.5), 1.0),
-            corner((0.0, 8.0), (from, 0.5), 1.0),
-        ];
-        let triangle = triangle(corners, &sampling).unwrap();
-        let Run::Stepped { at, step } = triangle.run(0, 0) else {
-            panic!("a flat triangle is stepped");
-        };
-        let texels: Vec<i64> = (0..7)
-            .map(|pixel| (at.0 + step.0 * pixel) >> FIXED_SHIFT)
-            .collect();
-        let expected: Vec<i64> = match from < to {
-            true => (1..8).collect(),
-            false => (2..9).rev().collect(),
-        };
-        assert_eq!(texels, expected, "from {from} to {to}");
-    }
-}
-
-/// Hostile vertex data draws something or nothing, and never panics.
-#[test]
-fn extreme_corners_are_drawn_or_left_out_without_a_panic() {
-    let sampling = whole((1, 1), (true, false));
-    let huge = [1.0e30, -1.0e30, 3.0e9, -3.0e9, 0.0];
-    let weights = [1.0, 1.0e-38, 1.0e38];
-    let mut seed = 7;
-    for case in 0..400 {
-        let mut pick = |values: &[f64]| values[random(&mut seed, values.len() as u32) as usize];
-        let corners = [(3.0, 2.0), (50.0, 9.0), (20.0, 40.0)].map(|at| {
-            let at = match case % 5 {
-                0 => (at.0 * 1.0e9, at.1),
-                _ => at,
-            };
-            Corner::new(at, (pick(&huge), pick(&huge)), pick(&weights), [1.0; 4])
-        });
-        let [Some(a), Some(b), Some(c)] = corners else {
-            continue;
-        };
-        let Some((triangle, _, weighed)) = held(&[a, b, c], CLIP, &sampling, true) else {
-            continue;
-        };
-        triangle.spans((0, CLIP.y1), |x, y, count| {
-            if let Run::Each = triangle.run(x, y) {
-                triangle.each_texel(&sampling, &weighed, (x, y, count), |_, column, row| {
-                    assert_eq!((column, row), (0, 0));
-                });
-            }
-        });
-    }
-    assert!(Corner::new((f64::NAN, 0.0), (0.0, 0.0), 1.0, [1.0; 4]).is_none());
-    // Past the distance at which a position still says where something is.
-    assert!(Corner::new((FARTHEST * 2.0, 0.0), (0.0, 0.0), 1.0, [1.0; 4]).is_none());
-    assert!(Corner::new((FARTHEST, -FARTHEST), (0.0, 0.0), 1.0, [1.0; 4]).is_some());
-    assert!(Corner::new((0.0, 0.0), (f64::INFINITY, 0.0), 1.0, [1.0; 4]).is_none());
-    assert!(Corner::new((0.0, 0.0), (0.0, 0.0), 0.0, [1.0; 4]).is_none());
-}
-
-/// A clip does not change the texel of a pixel that stays visible: texels
-/// are counted from the triangle's own first pixel, wherever a clip starts
-/// a row or the triangle. Tried where it would show, with pixels whose
-/// coordinate is on a texel's edge or a hair below one.
-#[test]
-fn a_clip_does_not_move_a_texel() {
-    let hair = 1.0 / (1u32 << 18) as f64;
-    // A third of a texel a pixel: every third pixel is exactly on an edge,
-    // or a hair below it, where it is the texel below's.
-    let fixtures = [
-        (
-            (2, 1),
-            [0.0, 2.0, 0.0],
-            [Some(0), Some(0), Some(0), None, Some(1), Some(1)],
-        ),
-        (
-            (4, 1),
-            [1.0 - hair, 3.0 - hair, 1.0 - hair],
-            [Some(0), Some(1), Some(1), Some(1), Some(2), Some(2)],
-        ),
-    ];
-    for (size, across, expected) in fixtures {
-        let sampling = whole(size, (false, false));
-        let corners = [
-            corner((0.5, 0.5), (across[0], 0.5), 1.0),
-            corner((6.5, 0.5), (across[1], 0.5), 1.0),
-            corner((0.5, 6.5), (across[2], 0.5), 1.0),
-        ];
-        let whole = held(&corners, CLIP, &sampling, false).unwrap();
-        for y in 0..6 {
-            for x in 0..6 - y {
-                let uncut = shown(&whole, &sampling, (x, y)).expect("covered");
-                if let Some(column) = expected[x as usize] {
-                    assert_eq!(uncut.0, column, "pixel ({x}, {y}) of {across:?}");
-                }
-                // Cut at every column and row up to the pixel.
-                for (left, top) in (0..=x).flat_map(|left| (0..=y).map(move |top| (left, top))) {
-                    let clip = Area {
-                        x0: left,
-                        y0: top,
-                        ..CLIP
-                    };
-                    let cut = held(&corners, clip, &sampling, false).unwrap();
-                    assert_eq!(
-                        shown(&cut, &sampling, (x, y)),
-                        Some(uncut),
-                        "pixel ({x}, {y}) of {across:?}, cut at ({left}, {top})"
-                    );
-                }
-            }
-        }
-    }
-}
-
-/// A coordinate that is the same at every corner is that coordinate at
-/// every pixel, whatever the corners weigh: a hair below a texel's edge it
-/// is the texel below's, flat or in perspective, and exactly on one it is
-/// the texel above's, also when the weights are two million times apart.
-#[test]
-fn a_coordinate_all_corners_share_is_that_at_every_pixel() {
-    let sampling = whole((2, 1), (false, false));
-    let places = [(0.0, 0.0), (2.0, 0.0), (0.0, 3.0)];
-    let heavy = (1u32 << 21) as f64;
-    let cases = [
-        (1.0 - 1.0 / (1u32 << 19) as f64, [1.0, 1.0, 1.0], 0),
-        (1.0 - 1.0 / (1u32 << 19) as f64, [1.0, 2.0, 4.0], 0),
-        (1.0, [1.0, 1.0, 1.0], 1),
-        (1.0, [1.0, 2.0, 4.0], 1),
-        (1.0, [1.0, heavy, heavy], 1),
-    ];
-    for (texel, weights, column) in cases {
-        let corners = [0, 1, 2].map(|index| corner(places[index], (texel, 0.5), weights[index]));
-        let made = held(&corners, CLIP, &sampling, false).unwrap();
-        for pixel in [(0, 0), (1, 0), (0, 1)] {
-            assert_eq!(
-                shown(&made, &sampling, pixel),
-                Some((column, 0)),
-                "{texel} with weights {weights:?} at {pixel:?}"
-            );
-        }
-    }
-}
-
-/// A triangle whose planes cannot be trusted is worked out from its corners,
-/// which gives the pixels on an edge what the two corners of that edge
-/// give: a sliver 130,000 pixels long that crosses the frame, flat and in
-/// perspective, and weights 2^60 times apart.
-#[test]
-fn what_planes_would_lose_is_worked_out_from_the_corners() {
-    let one_pixel = Area {
-        x0: 0,
-        y0: 0,
-        x1: 1,
-        y1: 1,
-    };
-    // The pixel's centre is the middle of the edge between the second and
-    // third corners; the first is a pixel's width off that edge.
-    let sliver = [
-        (65_534.5, 65_533.5),
-        (-65_534.5, -65_533.5),
-        (65_535.5, 65_534.5),
-    ];
-    let near_tenth = 0.1f32 as f64 * 1024.0;
-    let cases = [
-        (1024, [near_tenth, 512.0, 512.0], [1.0, 1.0, 1.0], 512),
-        (4, [3.0, 1.5, 1.5], [1.0, 524_288.0, 524_288.0], 1),
-    ];
-    for (width, texels, weights, column) in cases {
-        let sampling = whole((width, 1), (false, false));
-        let corners =
-            [0, 1, 2].map(|index| corner(sliver[index], (texels[index], 0.5), weights[index]));
-        let made = held(&corners, one_pixel, &sampling, false).unwrap();
-        assert!(matches!(made.0.map, Map::Corners(_)), "{texels:?}");
-        assert_eq!(
-            shown(&made, &sampling, (0, 0)),
-            Some((column, 0)),
-            "{texels:?}"
-        );
-    }
-
-    let sampling = whole((4, 1), (false, false));
-    let heavy = (1u64 << 60) as f64;
-    let corners = [
-        corner((4.5, 0.5), (0.0, 0.5), 1.0),
-        corner((0.5, 0.5), (1.5, 0.5), heavy),
-        corner((0.5, 4.5), (1.5, 0.5), heavy),
-    ];
-    let made = held(&corners, CLIP, &sampling, true).unwrap();
-    assert!(matches!(made.0.map, Map::Corners(_)));
-    for y in 0..4 {
-        assert_eq!(shown(&made, &sampling, (0, y)), Some((1, 0)), "row {y}");
-        let tint = made.0.tints(made.1.as_ref().unwrap(), &made.2, (0, y))(0);
-        assert!(tint.iter().all(|channel| (channel - 1.0).abs() < 1.0e-6));
-    }
-    // An ordinary triangle is not one of these.
-    let corners = [
-        corner((4.5, 0.5), (0.0, 0.5), 1.0),
-        corner((0.5, 0.5), (1.5, 0.5), 2.0),
-        corner((0.5, 4.5), (1.5, 0.5), 3.0),
-    ];
-    let made = held(&corners, CLIP, &sampling, false).unwrap();
-    assert!(matches!(made.0.map, Map::Planes { .. }));
-}
-
 /// Two triangles are one rectangle only when the fourth corner's texel is
 /// exactly what the first's mapping gives: also when a large coordinate
 /// swallows a small one in the sum that says so.
@@ -708,4 +374,31 @@ fn the_fast_edge_test_is_the_exact_one_on_the_largest_frames() {
         decided > 100 && exact > 10,
         "{decided} decided, {exact} exact"
     );
+}
+
+/// A 64-bit integer made an `f64` in two halves is the `f64` the cast gives.
+#[test]
+fn an_integer_in_two_halves_is_the_cast() {
+    let narrow =
+        |value: i64| ((value >> 32) as i32 as f64) * FIXED_ONE as f64 + value as u32 as f64;
+    let mut seed = 99;
+    let mut values = vec![
+        0,
+        1,
+        -1,
+        i64::MAX,
+        i64::MIN,
+        1 << 53,
+        (1 << 53) + 1,
+        -(1 << 62) - 3,
+    ];
+    for _ in 0..2000 {
+        let high = random(&mut seed, u32::MAX) as i64;
+        let low = random(&mut seed, u32::MAX) as i64;
+        let value = (high << 32 | low) >> random(&mut seed, 60);
+        values.extend([value, -value]);
+    }
+    for value in values {
+        assert_eq!(narrow(value), value as f64, "{value}");
+    }
 }

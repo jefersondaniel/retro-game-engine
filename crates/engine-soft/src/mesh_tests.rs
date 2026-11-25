@@ -612,3 +612,63 @@ fn a_mesh_between_pixel_centres_is_not_a_draw() {
     assert_eq!((report.drawn_meshes, report.stats.draw_calls), (0, 0));
     assert_eq!((report.spans, report.pixels), (0, 0));
 }
+
+/// Where a pixel's coordinate is exactly on the edge between two texels
+/// and the step to it is not a number fixed point holds (a third of a texel
+/// a pixel), a mesh shows what a sprite of the same picture shows there.
+/// Which of the two texels that is, is within the millionth of a texel
+/// stepping is good to (`quad.rs`), for both.
+#[test]
+fn a_mesh_and_a_sprite_agree_on_a_texels_edge() {
+    let columns = |what: u8| {
+        let mut scene = Scene::new(3, 1);
+        let image = scene.image(2, 1, placed);
+        match what {
+            0 => {
+                let init = SpriteInit::new(scene.layer)
+                    .position(vec2(0.5, 2.0))
+                    .scale(vec2(3.0, 3.0));
+                scene
+                    .renderer
+                    .create_sprite(SpriteSource::Image(image), init)
+                    .unwrap();
+            }
+            1 => {
+                let init = MeshInit::new(
+                    scene.layer,
+                    MeshSource::Image(image),
+                    rectangle((6.0, 3.0), (0.0, 0.0), (1.0, 1.0)),
+                );
+                scene
+                    .renderer
+                    .create_mesh(init.position(vec2(0.5, 2.0)))
+                    .unwrap();
+            }
+            _ => {
+                for (x, from, to) in [(0.5, 0.0, 0.5), (3.5, 0.5, 1.0)] {
+                    let init = MeshInit::new(
+                        scene.layer,
+                        MeshSource::Image(image),
+                        rectangle((3.0, 3.0), (from, 0.0), (to, 1.0)),
+                    );
+                    scene
+                        .renderer
+                        .create_mesh(init.position(vec2(x, 2.0)))
+                        .unwrap();
+                }
+            }
+        }
+        scene.draw(None);
+        (0..8)
+            .map(|x| match scene.pixel(x, 3) {
+                pixel if pixel == placed(0, 0) => '0',
+                pixel if pixel == placed(1, 0) => '1',
+                _ => '.',
+            })
+            .collect::<String>()
+    };
+    let (sprite, mesh) = (columns(0), columns(1));
+    assert_eq!(sprite, mesh);
+    // Three pixels a texel but for the one on the edge.
+    assert!(mesh.starts_with("000") && mesh.ends_with("11.."), "{mesh}");
+}
