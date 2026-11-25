@@ -119,7 +119,8 @@ impl fmt::Debug for FileBytes {
 ///
 /// - an empty file is empty bytes, never mapped, since `mmap` refuses an
 ///   empty range and Windows an empty file;
-/// - a file larger than the address space fails;
+/// - a file larger than a slice can be (`isize::MAX` bytes: 2 GiB on a
+///   32-bit host) fails, without mapping or reading;
 /// - `map` maps it; when that fails for want of memory (on a 32-bit host,
 ///   most often address space), the load fails: reading the file to the
 ///   heap would need the same space;
@@ -136,7 +137,13 @@ pub fn map_or_read(
     if length == 0 {
         return Ok(FileBytes::default());
     }
-    let Ok(mapped_length) = usize::try_from(length) else {
+    // No slice is longer than `isize::MAX` bytes, so neither a mapping nor
+    // the buffer a read would fill can hold more: on a 32-bit host that is
+    // 2 GiB, half of what a `usize` counts.
+    let Some(mapped_length) = usize::try_from(length)
+        .ok()
+        .filter(|&bytes| isize::try_from(bytes).is_ok())
+    else {
         anyhow::bail!("asset {path:?} ({length} bytes) is larger than this host's address space");
     };
     match map(mapped_length) {
@@ -233,9 +240,12 @@ mod tests {
         assert_eq!(&bytes[..], [1, 2]);
     }
 
-    #[cfg(target_pointer_width = "32")]
     #[test]
-    fn a_file_larger_than_the_address_space_fails() {
-        assert!(map_or_read("huge", u64::MAX, |_| panic!(), unread).is_err());
+    fn a_file_longer_than_a_slice_can_be_fails_without_mapping_or_reading() {
+        let longest_slice = isize::MAX as u64;
+        for length in [longest_slice + 1, u64::MAX] {
+            let error = map_or_read("huge", length, |_| panic!("mapped"), unread).unwrap_err();
+            assert!(error.to_string().contains("larger than"), "{error:#}");
+        }
     }
 }
