@@ -28,8 +28,9 @@ comments and neither part of what a release promises:
   stepped in fixed point, which is every quad and nearly every mesh, the
   rounding of the step moves a coordinate by less than a millionth of a
   texel across the widest frame, and a coordinate nearer than that to the
-  edge between two texels may show either; a quad whose step is within that
-  of a whole texel is read a texel a pixel, which shows the same texels. The
+  edge between two texels may show either. An upright quad whose side is
+  within a 256th of a pixel of its texel count is read a texel a pixel,
+  where that shows the same texels as its true step. The
   few mesh triangles worked out a pixel at a time have limits of their own,
   recorded in `spec/backlog.md`. `TextureFilter::Linear` and the present
   colour are not implemented.
