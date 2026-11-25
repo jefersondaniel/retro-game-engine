@@ -91,6 +91,15 @@ mapping is asked for, read-only, and falls back to reading.
   bytes past a page mapped as 32,772 kB of `base.apk`, private clean.
 - In a browser a mapped load saves nothing: games read large files in
   ranges where `is_mapped()` is false.
+- A page not in memory is read from the disk when the game first reads it,
+  in whatever frame that is. So the host asks the system to read a mapped
+  file ahead as soon as it is mapped (`MADV_WILLNEED` on Unix): the pages
+  arrive without the game waiting, as a whole read left them, but as cache
+  the system can drop. Once it has dropped them under pressure, reading
+  them again waits for the disk; a game that decodes from a mapped file
+  during play should do it ahead of the frame that shows the result. Seen:
+  single frames of 37 to 80 ms decoding from a mapped file whose pages had
+  been dropped, against 7 ms with them in memory (desktop, an SSD).
 - A mapped file must stay as it is. Another program truncating it makes a
   read crash the game (`SIGBUS` on Unix); Windows refuses to delete or
   replace a file while any clone lives. Files the game rewrites, such as

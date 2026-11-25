@@ -33,8 +33,26 @@ pub fn map_file(file: &File, offset: u64, length: usize) -> std::io::Result<File
     // of `load_binary_mapped` (ADR 0098): only content that stays as it is
     // is mapped, and files the game rewrites are read with `load_binary`.
     let mapping = unsafe { MmapOptions::new().offset(offset).len(length).map(file)? };
+    read_ahead(&mapping);
     Ok(FileBytes::from_mapping(Arc::new(Mapping(mapping))))
 }
+
+/// Ask the system to start reading the mapped bytes in, without waiting for
+/// it. A load used to leave the whole file in memory; a mapping alone
+/// leaves it on the disk, so the first read of each page would wait for
+/// the disk in whatever frame decodes from it. Read ahead, the pages are in
+/// the system's cache by the time the game reads them, and stay ones it can
+/// drop when memory runs short. The request is advice: a system that
+/// refuses it changes nothing but when the pages arrive, so its error is
+/// not one. Windows has no call this simple, and reads pages as they are
+/// touched.
+#[cfg(unix)]
+fn read_ahead(mapping: &Mmap) {
+    let _ = mapping.advise(memmap2::Advice::WillNeed);
+}
+
+#[cfg(not(unix))]
+fn read_ahead(_mapping: &Mmap) {}
 
 /// A `DirectorySource` of `root` whose `read_mapped` maps with
 /// [`map_file`].
