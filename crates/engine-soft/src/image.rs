@@ -1,0 +1,162 @@
+//! The image a host keeps a game's picture in, when what it shows is a copy
+//! of that picture and not the buffer the renderer drew into: a window, or a
+//! frontend that is handed a frame.
+//!
+//! [`Image`] owns the pixels and remembers what they hold, so the host only
+//! says how large the picture is this frame and whether the engine's rules
+//! call for it to be kept (ADR 0060). From that it tells the renderer what is
+//! left of the last frame, which is the part that is easy to get wrong:
+//!
+//! - A picture of a new size starts from the clear colour.
+//! - A frame the game asks to repeat is not drawn while the pixels are still
+//!   those of the last frame.
+//! - A frame that is not cleared (`ClearMode::Never`) is drawn over the last
+//!   one only if that one was drawn as a kept image too. The first such frame
+//!   after frames that were cleared starts from the clear colour, as on the
+//!   GL hosts, which draw cleared frames straight to the output and have no
+//!   image of them.
+//!
+//! The pixels are also named to the renderer ([`FrameBuffer::kept_as`]), so
+//! bands that did not change are not drawn again, kept image or not.
+//!
+//! What belongs elsewhere: where the picture goes on the output and how it is
+//! scaled (`present.rs`), and choosing the picture's size, which is the
+//! host's reading of `RenderResolution` ([`Image::size_for`] helps).
+
+use anyhow::Result;
+use engine_core::{RenderResolution, Renderer, UVec2};
+
+use crate::{FrameBuffer, FrameReport, LastFrame, PixelOrder, SoftRenderer, MAX_SIDE};
+
+/// A game's picture, in memory the host owns.
+pub struct Image {
+    pixels: Vec<u8>,
+    size: UVec2,
+    order: PixelOrder,
+    /// The name the renderer knows these pixels by; a new one whenever they
+    /// stop being what it last drew into them.
+    key: u64,
+    last: LastFrame,
+}
+
+impl Image {
+    /// An image with no picture yet, whose pixels will be in `order`.
+    pub fn new(order: PixelOrder) -> Self {
+        Self {
+            pixels: Vec::new(),
+            size: UVec2::ZERO,
+            order,
+            key: 0,
+            last: LastFrame::Gone,
+        }
+    }
+
+    /// An image holding `pixels`, for tests of what is done with one.
+    #[cfg(test)]
+    pub(crate) fn holding(order: PixelOrder, size: UVec2, pixels: Vec<u8>) -> Self {
+        assert_eq!(pixels.len(), size.x as usize * size.y as usize * 4);
+        Self {
+            pixels,
+            size,
+            order,
+            key: 0,
+            last: LastFrame::Gone,
+        }
+    }
+
+    /// The size to draw the picture at for an output of `output` pixels, and
+    /// whether the engine's rules keep it between frames.
+    ///
+    /// The size is the one the GL hosts draw at: the part of the output the
+    /// viewport covers under `RenderResolution::Output`, the logical size
+    /// under `Logical`, the smaller of the two under `LogicalCapped`. A side
+    /// longer than the renderer can draw (4096 pixels) is shortened to that,
+    /// and the other with it, and the copy to the output scales it back.
+    pub fn size_for(
+        renderer: &Renderer,
+        resolution: RenderResolution,
+        output: UVec2,
+    ) -> (UVec2, bool) {
+        let viewport = renderer.viewport();
+        let kept = viewport
+            .offscreen_fit(resolution, renderer.required_frame_image(), output)
+            .is_some();
+        let size = viewport
+            .offscreen_fit(resolution, engine_core::FrameImage::Kept, output)
+            .map_or(viewport.size, |image| image.physical_output_size);
+        (within_the_renderer(size), kept)
+    }
+
+    /// Draw the renderer's scene as a picture of `size` pixels. `kept` says
+    /// the picture is one the engine's rules keep between frames
+    /// ([`Image::size_for`]).
+    ///
+    /// Allocates only when `size` changes.
+    pub fn draw(
+        &mut self,
+        soft: &mut SoftRenderer,
+        renderer: &mut Renderer,
+        size: UVec2,
+        kept: bool,
+    ) -> Result<FrameReport> {
+        if size != self.size {
+            self.pixels.clear();
+            self.pixels.resize(size.x as usize * size.y as usize * 4, 0);
+            self.size = size;
+            self.forget();
+        }
+        let last = match (self.last, kept) {
+            (LastFrame::Gone, _) => LastFrame::Gone,
+            (LastFrame::InFrame, true) => LastFrame::InFrame,
+            // The pixels are the last frame's, so a repeat need not be drawn,
+            // but they are not a picture to draw over.
+            _ => LastFrame::Shown,
+        };
+        let stride = size.x as usize * 4;
+        let mut frame = FrameBuffer::new(&mut self.pixels, size.x, size.y, stride)?
+            .in_order(self.order)
+            .kept_as(self.key);
+        let report = soft.render_image(renderer, &mut frame, last)?;
+        self.last = match kept {
+            true => LastFrame::InFrame,
+            false => LastFrame::Shown,
+        };
+        Ok(report)
+    }
+
+    /// Treat the pixels as holding nothing: the next frame is drawn whole,
+    /// from the clear colour. For a graphics reset the game asked for.
+    pub fn forget(&mut self) {
+        self.key = self.key.wrapping_add(1);
+        self.last = LastFrame::Gone;
+    }
+
+    pub fn size(&self) -> UVec2 {
+        self.size
+    }
+
+    pub fn order(&self) -> PixelOrder {
+        self.order
+    }
+
+    /// The picture's bytes, rows packed, four a pixel in [`Image::order`].
+    pub fn pixels(&self) -> &[u8] {
+        &self.pixels
+    }
+}
+
+/// `size`, shortened in proportion until neither side passes what the
+/// renderer draws.
+fn within_the_renderer(size: UVec2) -> UVec2 {
+    let longest = size.x.max(size.y);
+    if longest <= MAX_SIDE {
+        return size.max(UVec2::ONE);
+    }
+    let shorten =
+        |side: u32| ((side as u64 * MAX_SIDE as u64 + longest as u64 / 2) / longest as u64) as u32;
+    UVec2::new(shorten(size.x), shorten(size.y)).max(UVec2::ONE)
+}
+
+#[cfg(test)]
+#[path = "image_tests.rs"]
+mod tests;

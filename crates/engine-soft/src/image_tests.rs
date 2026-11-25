@@ -1,0 +1,176 @@
+//! What a host's kept image tells the renderer about the frame before, seen
+//! in the pixels that come out.
+
+use super::*;
+use engine_core::host::RuntimeBuilder;
+use engine_core::{
+    uvec2, vec2, ClearMode, Color, ImageData, ItemId, LayerConfig, Projection, RendererConfig,
+    SpriteInit, SpriteMutation, SpriteSource, ViewportConfig,
+};
+
+const SIZE: UVec2 = uvec2(8, 4);
+const CLEAR: [u8; 4] = [0, 0, 255, 255];
+const RED: [u8; 4] = [255, 0, 0, 255];
+
+struct Scene {
+    renderer: Renderer,
+    soft: SoftRenderer,
+    image: Image,
+    dot: ItemId,
+}
+
+impl Scene {
+    /// A blue viewport of 8x4 with one red pixel at (1, 1).
+    fn new() -> Self {
+        let soft = SoftRenderer::new();
+        let mut builder = RuntimeBuilder::new().unwrap();
+        let mut renderer = builder
+            .take_renderer(RendererConfig {
+                viewport: ViewportConfig {
+                    size: SIZE,
+                    projection: Projection::IntegerScale,
+                },
+                clear_color: Color::rgba(0.0, 0.0, 1.0, 1.0),
+                backend_caps: soft.backend_caps(),
+            })
+            .unwrap();
+        let red = renderer
+            .create_image(ImageData::rgba8(1, 1, RED.to_vec()).unwrap())
+            .unwrap();
+        let layer = renderer.create_layer(LayerConfig::default()).unwrap();
+        let dot = renderer
+            .create_sprite(
+                SpriteSource::Image(red),
+                SpriteInit::new(layer).position(vec2(1.0, 1.0)),
+            )
+            .unwrap();
+        Self {
+            renderer,
+            soft,
+            image: Image::new(PixelOrder::Rgba),
+            dot,
+        }
+    }
+
+    fn draw(&mut self, size: UVec2, kept: bool) -> FrameReport {
+        self.renderer.prepare().unwrap();
+        self.image
+            .draw(&mut self.soft, &mut self.renderer, size, kept)
+            .unwrap()
+    }
+
+    fn move_dot(&mut self, x: f32) {
+        self.renderer
+            .update_sprite(self.dot, SpriteMutation::new().position(vec2(x, 1.0)))
+            .unwrap();
+    }
+
+    fn pixel(&self, x: u32, y: u32) -> [u8; 4] {
+        let at = ((y * self.image.size().x + x) * 4) as usize;
+        self.image.pixels()[at..at + 4].try_into().unwrap()
+    }
+}
+
+#[test]
+fn the_viewport_covers_an_image_of_any_shape() {
+    let mut scene = Scene::new();
+    // Three times as wide, twice as high: a size the game's own projection
+    // (whole multiples, both ways alike) would put bars in.
+    scene.draw(uvec2(24, 8), false);
+    assert_eq!(scene.image.size(), uvec2(24, 8));
+    for (x, y) in [(3, 2), (5, 3)] {
+        assert_eq!(scene.pixel(x, y), RED);
+    }
+    for (x, y) in [(2, 2), (6, 2), (3, 1), (3, 4), (0, 0), (23, 7)] {
+        assert_eq!(scene.pixel(x, y), CLEAR);
+    }
+}
+
+#[test]
+fn a_frame_that_is_not_cleared_draws_over_a_kept_image_only() {
+    let mut scene = Scene::new();
+    // Cleared frames, not kept: the GL hosts draw these straight to the
+    // output and have no image of them.
+    scene.draw(SIZE, false);
+    scene.renderer.set_clear_mode(ClearMode::Never);
+    scene.move_dot(3.0);
+    // The first frame that is not cleared starts from the clear colour.
+    scene.draw(SIZE, true);
+    assert_eq!(scene.pixel(1, 1), CLEAR);
+    assert_eq!(scene.pixel(3, 1), RED);
+    // The next is drawn over it.
+    scene.move_dot(5.0);
+    scene.draw(SIZE, true);
+    assert_eq!(scene.pixel(3, 1), RED);
+    assert_eq!(scene.pixel(5, 1), RED);
+    // A frame that is not kept in between ends that.
+    scene.move_dot(6.0);
+    scene.draw(SIZE, false);
+    scene.draw(SIZE, true);
+    assert_eq!(scene.pixel(3, 1), CLEAR);
+    assert_eq!(scene.pixel(6, 1), RED);
+}
+
+#[test]
+fn a_repeated_frame_is_drawn_only_when_the_pixels_are_gone() {
+    let mut scene = Scene::new();
+    scene.renderer.repeat_frame();
+    // Nothing to repeat yet.
+    assert!(scene.draw(SIZE, false).drew);
+    for kept in [false, true, true, false] {
+        scene.renderer.repeat_frame();
+        assert!(!scene.draw(SIZE, kept).drew);
+    }
+    assert_eq!(scene.pixel(1, 1), RED);
+    // A new size is a new picture.
+    scene.renderer.repeat_frame();
+    assert!(scene.draw(uvec2(16, 8), true).drew);
+    assert_eq!(scene.pixel(2, 2), RED);
+    // And so is one the host forgot.
+    scene.image.forget();
+    scene.renderer.repeat_frame();
+    assert!(scene.draw(uvec2(16, 8), true).drew);
+}
+
+#[test]
+fn a_new_size_starts_from_the_clear_colour_and_keeps_no_band() {
+    let mut scene = Scene::new();
+    scene.renderer.set_clear_mode(ClearMode::Never);
+    scene.draw(SIZE, true);
+    scene.move_dot(3.0);
+    let report = scene.draw(uvec2(16, 8), true);
+    assert_eq!(report.kept_bands, 0);
+    // The dot's old place, at the new scale, was not carried over.
+    assert_eq!(scene.pixel(2, 2), CLEAR);
+    assert_eq!(scene.pixel(6, 2), RED);
+}
+
+#[test]
+fn a_still_picture_is_not_drawn_again() {
+    let mut scene = Scene::new();
+    scene.draw(SIZE, false);
+    let report = scene.draw(SIZE, false);
+    assert_eq!(report.kept_bands, report.bands);
+}
+
+#[test]
+fn the_size_follows_the_render_resolution() {
+    let scene = Scene::new();
+    let size = |resolution, output| Image::size_for(&scene.renderer, resolution, output).0;
+    // 8x4 in whole multiples on 30x20 is 24x12.
+    assert_eq!(size(RenderResolution::Output, uvec2(30, 20)), uvec2(24, 12));
+    assert_eq!(size(RenderResolution::Logical, uvec2(30, 20)), SIZE);
+    assert_eq!(size(RenderResolution::LogicalCapped, uvec2(30, 20)), SIZE);
+    // Cleared frames are kept only where the engine keeps an image of them.
+    let kept = |resolution| Image::size_for(&scene.renderer, resolution, uvec2(30, 20)).1;
+    assert!(!kept(RenderResolution::Output));
+    assert!(kept(RenderResolution::Logical));
+}
+
+#[test]
+fn a_picture_wider_than_the_renderer_draws_is_shortened_in_proportion() {
+    assert_eq!(within_the_renderer(uvec2(5120, 2880)), uvec2(4096, 2304));
+    assert_eq!(within_the_renderer(uvec2(2160, 8192)), uvec2(1080, 4096));
+    assert_eq!(within_the_renderer(uvec2(4096, 4096)), uvec2(4096, 4096));
+    assert_eq!(within_the_renderer(uvec2(100000, 1)), uvec2(4096, 1));
+}

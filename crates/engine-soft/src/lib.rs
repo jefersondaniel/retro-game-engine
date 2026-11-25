@@ -41,16 +41,25 @@
 //! Pixels are four bytes, R, G, B, A, premultiplied in the frame. Textures are
 //! read from the core's own snapshots, never copied.
 //!
-//! Not done yet: `TextureFilter::Linear` (drawn as nearest), and the present
-//! colour.
+//! A host that shows a copy of the picture (a window, a frontend handed a
+//! frame) keeps it in an [`Image`], which draws through
+//! [`SoftRenderer::render_image`] and knows what its pixels still hold, and
+//! copies it out with a [`Presenter`]: scaling, the bars around the picture
+//! and the present colour. A host whose display reads the buffer the renderer
+//! drew into calls `render` and does those itself.
+//!
+//! Not done yet: `TextureFilter::Linear` (drawn as nearest). The present
+//! colour is applied by `Presenter` and by nothing else.
 
 mod bands;
 mod draw;
 mod fingerprint;
 mod helper;
+mod image;
 mod job;
 mod mesh;
 mod meshes;
+mod present;
 mod quad;
 mod shade;
 mod source;
@@ -59,7 +68,7 @@ mod span;
 use anyhow::{ensure, Result};
 use engine_core::host::{self, RenderPrimitiveScratch, RendererOutputContext};
 use engine_core::{
-    uvec2, ClearMode, Color, ProjectionFit, RenderPrimitive, RenderStats, Renderer,
+    uvec2, ClearMode, Color, Projection, ProjectionFit, RenderPrimitive, RenderStats, Renderer,
     RendererBackendCaps, UVec2,
 };
 
@@ -67,7 +76,9 @@ use bands::{Bands, Item, PART};
 pub use draw::Census;
 use draw::{Palettes, Prepared, TargetMap};
 use helper::Helper;
+pub use image::Image;
 use job::{Job, Scratch};
+pub use present::{rgba8, Presenter};
 use quad::Area;
 
 /// The largest texture side the fixed-point texel stepping addresses with
@@ -386,11 +397,42 @@ impl SoftRenderer {
     /// things: whether a frame the game asked to repeat needs drawing at all,
     /// and whether a `ClearMode::Never` frame can draw over what is there
     /// (ADRs 0060, 0075).
+    ///
+    /// `frame` is the output: the game's projection decides where on it the
+    /// viewport lands, and the rest takes the clear colour.
     pub fn render(
         &mut self,
         renderer: &mut Renderer,
         frame: &mut FrameBuffer<'_>,
         last: LastFrame,
+    ) -> Result<FrameReport> {
+        let fit = renderer.viewport().fit_to_physical_output(frame.size());
+        self.render_fitted(renderer, frame, last, fit)
+    }
+
+    /// `render` into a frame that is a picture of the whole viewport, for
+    /// the host to place on its output: the viewport covers the frame from
+    /// edge to edge whatever its shape, and the projection is the host's to
+    /// apply (`ViewportConfig::offscreen_fit` is the GL hosts' equal).
+    pub fn render_image(
+        &mut self,
+        renderer: &mut Renderer,
+        frame: &mut FrameBuffer<'_>,
+        last: LastFrame,
+    ) -> Result<FrameReport> {
+        let fit = renderer
+            .viewport()
+            .with_projection(Projection::Stretch)
+            .fit_to_physical_output(frame.size());
+        self.render_fitted(renderer, frame, last, fit)
+    }
+
+    fn render_fitted(
+        &mut self,
+        renderer: &mut Renderer,
+        frame: &mut FrameBuffer<'_>,
+        last: LastFrame,
+        fit: ProjectionFit,
     ) -> Result<FrameReport> {
         let repeat = host::take_repeat_request(renderer);
         // Nothing is cached per texture, so there is nothing to free.
@@ -402,7 +444,6 @@ impl SoftRenderer {
             ..FrameReport::default()
         };
         let mut watch = Stopwatch::start(self.measure);
-        let fit = renderer.viewport().fit_to_physical_output(frame.size());
         let context = RendererOutputContext::from_projection_fit(fit);
         host::extract_render_primitives_into(renderer, context, &mut self.primitives);
         watch.lap(&mut report.phases.extract);
