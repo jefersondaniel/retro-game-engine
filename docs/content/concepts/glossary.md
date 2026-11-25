@@ -159,6 +159,11 @@ formats that say where their contents are. Some sources must fetch the whole
 file anyway; see
 [Reading part of a big file](/concepts/assets-loading/#reading-part-of-a-big-file).
 
+**Mapped load.** Loading a whole file with `load_binary_mapped`, so that where
+the platform can, its bytes are a memory mapping the system reads in and drops
+as needed, not part of the game's memory; see
+[Keeping big files out of memory](/concepts/assets-loading/#keeping-big-files-out-of-memory).
+
 **Loader.** Code that turns a file's bytes into data. The engine has loaders
 for images, sounds, and fonts; you can write your own for your file formats.
 See [Your own file formats](/advanced/custom-asset-pipelines/).

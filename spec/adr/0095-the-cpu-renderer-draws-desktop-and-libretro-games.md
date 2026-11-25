@@ -1,6 +1,6 @@
 # 0095. The CPU renderer draws desktop and libretro games, by choice and as a fallback
 
-- Status: Accepted
+- Status: Superseded by [0099](0099-engine-files-maps-files-with-memmap2.md) (its dependency set only)
 - Date: 2026-11-25
 - Supersedes: [0090](0090-symphonia-decodes-mp3-and-ogg-vorbis.md) (its dependency set only)
 

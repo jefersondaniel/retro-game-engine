@@ -555,6 +555,67 @@ Without this, reads still work on a well-behaved server, but `file_length` is
 wrong offset goes unnoticed. The engine does notice a wrong offset when it can
 read the header, and fails the load rather than hand your game the wrong bytes.
 
+## Keeping Big Files Out Of Memory
+
+A game that keeps a big file for a whole level, and reads pictures or sounds
+from it as it goes, holds the whole file in its memory with `load_binary`. On a
+phone with 1 GB of memory, a few such files are what gets a game closed.
+`load_binary_mapped` loads the whole file too, but where it can, the engine asks
+the system to *map* it instead: the file's bytes are read in when your game
+touches them, and the system can drop them again when memory runs short, since
+the file still has them. They don't count as your game's memory.
+
+```rust
+// Frame 1: ask for the file.
+self.archive = ctx.assets.load_binary_mapped("levels/castle.pak");
+
+// Later frames: the bytes, once they are there.
+if ctx.assets.binary_status(self.archive)? == ResourceStatus::Ready {
+    let bytes = ctx.assets.take_binary_mapped(self.archive)?; // FileBytes
+    let header = &bytes[..64]; // read it as a &[u8]
+    self.pack = Some(bytes);   // keep it, or clone it: clones share the bytes
+}
+```
+
+`FileBytes` reads like a `&[u8]`, clones cheaply, and can move to another
+thread. The mapping goes away with the last clone. `take_binary` and
+`take_binary_range` refuse a mapped load (`BinaryAssetMapped`), on every
+platform, so it is never copied into memory by mistake.
+
+### Where it maps
+
+| The file is | What you get |
+|---|---|
+| On disk (desktop, iOS, RetroArch), or in `user://` | A mapping |
+| In an APK, stored uncompressed | A mapping |
+| In an APK, compressed (the default) | A copy in memory, as `load_binary` makes |
+| In a browser | A copy in memory: a browser can't map files |
+| In a source you mounted, with no `read_mapped` of its own | A copy in memory |
+
+`bytes.is_mapped()` tells which one you got. Where it says `false`, the file is
+in your game's memory after all, so on the web and in a compressed APK a big file
+is better [read in parts](#reading-part-of-a-big-file). On Android, store the
+file uncompressed to have it mapped, as for ranged reads
+([above](#android-store-these-files-uncompressed)):
+
+```bash
+scripts/android/build_apk.sh -p my-game --assets assets --no-compress pak
+```
+
+### Only for files that stay as they are
+
+A mapped file must not change while your game holds it. If another program cuts
+it short, your game crashes the next time it reads the missing part (on Linux,
+macOS, Android and iOS), and Windows won't let anyone delete or replace the file
+while it is mapped. That is fine for the game's own content. Load files your
+game writes itself, such as a player's edited files in `user://`, with
+`load_binary`.
+
+On a 32-bit device a mapping still takes address space: a few hundred megabytes
+of mapped files fit, but drop the last level's `FileBytes` before mapping the
+next level's. A mapping refused for want of address space fails the load rather
+than read the whole file into the same space.
+
 ## Your Own Archives: Mounting A Source
 
 The engine reads no archive or compression format. If your game keeps
@@ -687,6 +748,10 @@ Some details:
   file each time. Override it when your format can fetch just those bytes, such
   as an uncompressed entry you can seek into, and answer with
   `BinaryRange::new(range.start, bytes)`.
+- **Mapped reads.** A fifth, `read_mapped(path)`, answers `load_binary_mapped`
+  and is optional too: by default it calls `read`, and the game gets those
+  bytes in memory. A source keeping the file in memory already can return
+  them as `FileBytes::from(bytes)`.
 - **Speed.** Sources run on load threads (and on the browser's main thread),
   so keep each call quick: build indexes in `open`, as above, not on every
   call.

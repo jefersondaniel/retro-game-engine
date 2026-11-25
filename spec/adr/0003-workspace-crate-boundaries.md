@@ -1,6 +1,6 @@
 # 0003. Workspace crate boundaries
 
-- Status: Accepted
+- Status: Accepted; amended by [0099](0099-engine-files-maps-files-with-memmap2.md) (`engine-files` maps files for the native hosts)
 - Date: 2026-10-29
 - Origin: [0001](../archive/plans/0001-html5-bootstrap.md), [0008](../archive/plans/0008-renderer-quad-batching.md), [0027](../archive/plans/0027-shared-opengl-family-backend-foundation.md), [0036.01](../archive/plans/0036.01-shared-gl-executor.md), [0036.02](../archive/plans/0036.02-shared-software-audio.md)
 

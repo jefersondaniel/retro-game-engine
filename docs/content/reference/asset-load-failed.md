@@ -55,7 +55,7 @@ pub fn report_resource_error(error: &anyhow::Error) {
 struct AssetLoadFailed
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading.rs#L67)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading.rs#L71)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -81,7 +81,7 @@ asset_type_name: &'static str
 
 Diagnostic Rust name of the requested payload, useful when an extension is registered for more than one output type.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading.rs#L71)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading.rs#L75)
 
 <a id="api-engine-3a-3aAssetLoadFailed-3a-3afield-3a-3aid"></a>
 
@@ -93,7 +93,7 @@ id: u64
 
 Load request ID for correlating this error with host diagnostics in the current runtime. It is not a persistent asset identifier.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading.rs#L68)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading.rs#L72)
 
 <a id="api-engine-3a-3aAssetLoadFailed-3a-3afield-3a-3akind"></a>
 
@@ -105,7 +105,7 @@ kind: engine::AssetKind
 
 The request's settlement category, distinguishing generic payloads from subsystem-installable resources.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading.rs#L70)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading.rs#L74)
 
 <a id="api-engine-3a-3aAssetLoadFailed-3a-3afield-3a-3aloader-5fname"></a>
 
@@ -117,7 +117,7 @@ loader_name: core::option::Option<&'static str>
 
 Optional implementation name of the selected loader. It adds parser context without replacing the underlying source failure.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading.rs#L73)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading.rs#L77)
 
 <a id="api-engine-3a-3aAssetLoadFailed-3a-3afield-3a-3apath"></a>
 
@@ -129,7 +129,7 @@ path: alloc::string::String
 
 The asset path associated with this failure. Use it to repair content or report context; it is not permission to bypass the portable asset root.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading.rs#L69)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading.rs#L73)
 
 <a id="api-engine-3a-3aAssetLoadFailed-3a-3afield-3a-3aroute"></a>
 
@@ -141,7 +141,7 @@ route: engine::LoaderRoute
 
 Selected loader routing class, including builtin, custom and binary cases. Browser MP3 optimization depends on selection identity rather than extension alone.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading.rs#L72)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading.rs#L76)
 
 <a id="api-engine-3a-3aAssetLoadFailed-3a-3afield-3a-3asource"></a>
 
@@ -153,7 +153,7 @@ source: anyhow::Error
 
 The original anyhow error from transport/decoding or installation context. Inspect its error chain when application-specific recovery is needed.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading.rs#L75)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading.rs#L79)
 
 ### Trait implementation inventory
 

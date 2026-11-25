@@ -85,6 +85,7 @@ each call short: decompress or index up front, not per read.
 | [engine::AssetSource::list](#api-engine-3a-3aAssetSource-3a-3alist) | <code>fn list(&amp;self, path: &amp;str) -&gt; engine::Result&lt;alloc::vec::Vec&lt;engine::AssetEntry&gt;&gt;</code> | The entries directly inside directory `path`. A missing directory is an `AssetNotFound` error. |
 | [engine::AssetSource::probe](#api-engine-3a-3aAssetSource-3a-3aprobe) | <code>fn probe(&amp;self, path: &amp;str) -&gt; engine::Result&lt;core::option::Option&lt;engine::AssetEntry&gt;&gt;</code> | The entry at `path`, or `None` when there is nothing there. |
 | [engine::AssetSource::read](#api-engine-3a-3aAssetSource-3a-3aread) | <code>fn read(&amp;self, path: &amp;str) -&gt; engine::Result&lt;alloc::vec::Vec&lt;u8&gt;&gt;</code> | The whole file. A missing file is an `AssetNotFound` error. |
+| [engine::AssetSource::read_mapped](#api-engine-3a-3aAssetSource-3a-3aread-5fmapped) | <code>fn read_mapped(&amp;self, path: &amp;str) -&gt; engine::Result&lt;engine::FileBytes&gt;</code> | The whole file, as a read-only memory mapping where the source can map it; answers `Assets::load_binary_mapped` (ADR 0098). A missing file is an `AssetNotFound` error. |
 | [engine::AssetSource::read_range](#api-engine-3a-3aAssetSource-3a-3aread-5frange) | <code>fn read_range(&amp;self, path: &amp;str, range: core::ops::Range&lt;u64&gt;) -&gt; engine::Result&lt;engine::BinaryRange&gt;</code> | Bytes covering `range` of the file, shortened at its end; answers `Assets::load_binary_range`. The answer may cover more than the range. A range starting past the end is an `AssetRangePastEnd` error, and one starting exactly at the end is empty. |
 
 <a id="api-engine-3a-3aAssetSource-3a-3alist"></a>
@@ -98,7 +99,7 @@ fn list(&self, path: &str) -> engine::Result<alloc::vec::Vec<engine::AssetEntry>
 The entries directly inside directory `path`. A missing directory is
 an `AssetNotFound` error.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L356)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L367)
 
 <a id="api-engine-3a-3aAssetSource-3a-3aprobe"></a>
 
@@ -110,7 +111,7 @@ fn probe(&self, path: &str) -> engine::Result<core::option::Option<engine::Asset
 
 The entry at `path`, or `None` when there is nothing there.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L352)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L363)
 
 <a id="api-engine-3a-3aAssetSource-3a-3aread"></a>
 
@@ -123,6 +124,24 @@ fn read(&self, path: &str) -> engine::Result<alloc::vec::Vec<u8>>
 The whole file. A missing file is an `AssetNotFound` error.
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L335)
+
+<a id="api-engine-3a-3aAssetSource-3a-3aread-5fmapped"></a>
+
+#### `engine::AssetSource::read_mapped`
+
+```rust
+fn read_mapped(&self, path: &str) -> engine::Result<engine::FileBytes>
+```
+
+The whole file, as a read-only memory mapping where the source can
+map it; answers `Assets::load_binary_mapped` (ADR 0098). A missing
+file is an `AssetNotFound` error.
+
+The default reads the file with `read` and keeps those bytes on the
+heap. A source holding a file that is already in memory, or one
+that wraps another source, overrides it to hand over what it has.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L358)
 
 <a id="api-engine-3a-3aAssetSource-3a-3aread-5frange"></a>
 

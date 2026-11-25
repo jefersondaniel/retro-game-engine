@@ -39,9 +39,23 @@ pub fn was_already_taken(error: &anyhow::Error) -> bool {
 struct BinaryAssetData
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/generic_assets.rs#L138)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/generic_assets.rs#L151)
 
 Available in the checked configurations: libretro, native, wasm.
+
+What a binary load holds until it is taken.
+
+Which `take_*` hands it over, for each way it was loaded (ADR 0098):
+
+| Loaded with | `take_binary` | `take_binary_range` | `take_binary_mapped` |
+|---|---|---|---|
+| `load_binary` | the bytes, moved | the whole file, moved | the bytes, moved, on the heap |
+| `load_binary_range` | the range | what was fetched | the range, as `take_binary` |
+| `load_binary_mapped` | `BinaryAssetMapped` | `BinaryAssetMapped` | the mapping |
+
+A mapped load refuses the first two, on every host and whether or not
+it could map, rather than copy a large file to the heap; the refusal
+leaves it in place for `take_binary_mapped`.
 
 ### Members
 
@@ -65,7 +79,7 @@ impl engine::BinaryAssetData
 
 Takes ownership of a byte vector for later one-shot consumption through Assets::take_binary. This constructs data only; it does not reserve a loading handle.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/generic_assets.rs#L157)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/generic_assets.rs#L177)
 
 ### Engine trait implementations
 
@@ -91,7 +105,7 @@ impl core::fmt::Debug for engine::BinaryAssetData
 
 [Trait documentation: `core::fmt::Debug`](https://doc.rust-lang.org/stable/core/fmt/trait.Debug.html)
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/generic_assets.rs#L151)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/generic_assets.rs#L171)
 
 ### Trait implementation inventory
 

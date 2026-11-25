@@ -49,7 +49,7 @@ pub fn game_loaders() -> Vec<BoxedLoader> {
 type StreamPayload = alloc::boxed::Box<dyn engine::ReadSeek + core::marker::Send + 'static>
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading.rs#L46)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading.rs#L50)
 
 Available in the checked configurations: libretro, native, wasm.
 

@@ -4,7 +4,7 @@ title = "BinaryAsset"
 
 `BinaryAsset` is the raw-byte convenience handle for one-shot consumption. Its underlying entry is the same one used by `Handle<BinaryAssetData>` for the same normalized path, unlike the separate generic and dedicated image routes.
 
-Call `take_binary` only when ready; it moves the loaded bytes out as a `Vec<u8>`, without copying them. Every copied alias observes that the payload has been taken. Unload the entry when its bookkeeping is no longer needed; the returned bytes are yours independently. A load of a missing file fails with [AssetNotFound](/reference/asset-not-found/). After `load_binary_range`, `take_binary_range` is the other way to take the bytes: it returns a [BinaryRange](/reference/binary-range/) with everything that was fetched. Taking either way counts as the one take.
+Call `take_binary` only when ready; it moves the loaded bytes out as a `Vec<u8>`, without copying them. Every copied alias observes that the payload has been taken. Unload the entry when its bookkeeping is no longer needed; the returned bytes are yours independently. A load of a missing file fails with [AssetNotFound](/reference/asset-not-found/). After `load_binary_range`, `take_binary_range` is the other way to take the bytes: it returns a [BinaryRange](/reference/binary-range/) with everything that was fetched. After `load_binary_mapped`, `take_binary_mapped` takes the file as [FileBytes](/reference/file-bytes/), mapped where the platform can map it, and `take_binary` and `take_binary_range` refuse with [BinaryAssetMapped](/reference/binary-asset-mapped/). Taking any way counts as the one take.
 
 ## Use it
 
