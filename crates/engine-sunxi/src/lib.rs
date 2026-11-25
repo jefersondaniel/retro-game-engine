@@ -1,10 +1,11 @@
 //! A host for Allwinner sticks with no GPU: the game draws on the CPU and the
 //! display engine scales the frame to the television.
 //!
-//! EXPERIMENT (issue 107). Written for and tried on one device: an H133 HDMI
-//! game stick (two Cortex-A7 cores, 256 MiB, Allwinner's Tina Linux 5.4
-//! kernel). It runs as an ordinary program with the screen to itself: no
-//! window system, no GL.
+//! A device host beside the engine's five (ADR 0092). Written for and
+//! verified on one device: an H133 HDMI game stick (two Cortex-A7 cores,
+//! 256 MiB, Allwinner's Tina Linux 5.4 kernel); another Allwinner board is
+//! likely to need work in `display.rs`. It runs as an ordinary program with
+//! the screen to itself: no window system, no GL.
 //!
 //! Entry point: [`run`], called from a `main` with the game's type; the
 //! launchers under `examples/` do that for two of the example games, and

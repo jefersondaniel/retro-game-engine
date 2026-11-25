@@ -39,6 +39,7 @@ themselves. Each has an API that lets the same code handle all of them:
 | No gamepads yet | iOS | Offer touch controls |
 | Apps should not quit themselves | iOS | Do not show a Quit option there |
 | The game is always fullscreen | Android, iOS, RetroArch | Fullscreen requests are ignored |
+| OpenGL is missing or broken | Desktop, RetroArch | Nothing: the game draws on the processor instead and tells the player. Linear filtering is not applied there ([The CPU renderer](/advanced/cpu-renderer/)) |
 | `println!` output is lost | Browser, Android | Log with `engine::log` ([Logging](/concepts/frame-context/#logging)) |
 | `std::time::Instant` and `SystemTime` crash | Browser | Use `ctx.time` instead |
 | Reading part of a file can fetch all of it | A web server that ignores `Range`; slow for compressed Android assets | Keep what `take_binary_range` returns; store those files uncompressed on Android ([Assets and loading](/concepts/assets-loading/#reading-part-of-a-big-file)) |

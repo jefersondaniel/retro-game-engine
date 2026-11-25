@@ -1,6 +1,6 @@
 # 0030. Indexed images draw with a GPU palette lookup, from atlases or tiles
 
-- Status: Superseded by [0042](0042-game-set-texture-budgets.md) (who sets the resident budget only) and [0043](0043-explicit-atlases.md) (where indexed images are placed); amended by [0091](0091-indexed-images-from-a-lent-buffer-with-a-known-largest-index.md) (a caller may give the largest index); the rest stands
+- Status: Superseded by [0042](0042-game-set-texture-budgets.md) (who sets the resident budget only) and [0043](0043-explicit-atlases.md) (where indexed images are placed); amended by [0091](0091-indexed-images-from-a-lent-buffer-with-a-known-largest-index.md) (a caller may give the largest index); the rest stands; amended by [0096](0096-an-indexed-image-takes-its-palette-where-it-is-drawn.md) (the lookup is where the image is drawn, which may be the CPU)
 - Date: 2026-10-30
 - Supersedes: [0012](0012-indexed-images-cpu-palettes.md)
 

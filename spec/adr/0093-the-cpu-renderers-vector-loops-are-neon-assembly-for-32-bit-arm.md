@@ -6,7 +6,7 @@
 
 ## Context
 
-`engine-soft` ([ADR 0092](0092-an-experimental-cpu-renderer-and-a-host-for-gpu-less-sticks.md))
+`engine-soft` ([ADR 0092](0092-a-cpu-renderer-and-a-host-for-gpu-less-sticks.md))
 spends its time in a few pixel loops, and the processor it was written for
 is a 32-bit Cortex-A7. Stable Rust has no NEON intrinsics for 32-bit ARM and
 never sets `cfg(target_feature = "neon")` there
@@ -26,16 +26,16 @@ premultiplied Over, Add, Subtract and Multiply, each plain and clamped.
 (Replace stays in portable Rust.) They are built only for `thumbv7neon-*`
 targets: `build.rs` sets `cfg(engine_soft_neon)` from the target's name,
 which is the one thing that says NEON may be assumed, and the code selects
-on that. Each has a portable Rust twin that every other target runs, and
-that gives the same bytes; tests compare the two.
+on that. Each has a single-pixel function in portable Rust that defines its
+bytes and finishes a row after the last whole block; tests compare the two.
 
 ## Consequences
 
-Only 32-bit ARM gets vector loops written for it. 64-bit ARM, x86-64 and
-wasm run the portable loops, vectorised or not as the compiler sees fit,
-which has not been measured on any of them: 64-bit ARM cannot assemble this
-file, and those targets have stable intrinsics and need no assembly. The
-comparison of a vector loop with its twin only runs the vector one on the
-processor it is for, so these tests mean something only when run on a
-device. Both are in `spec/backlog.md` ("Software Renderer Vector Loops For
-Other Processors").
+This assembly is for 32-bit ARM alone. 64-bit ARM has NEON but cannot
+assemble this file: the instruction syntax differs. What every other
+processor runs is
+[ADR 0097](0097-vector-loops-for-other-processors-are-the-compilers.md). The
+comparison of the assembly with the single-pixel functions only runs the
+assembly on the processor it is for, so those tests mean something only when
+run on a device. Three definitions of one arithmetic (the single-pixel
+functions, this assembly, and the loops of 0097) have to be kept alike.

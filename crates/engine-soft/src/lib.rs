@@ -1,8 +1,10 @@
 //! A CPU renderer: draws the engine's retained scene into a pixel buffer.
 //!
-//! EXPERIMENT (issue 107): written for a host with no GPU, an Allwinner H133
-//! stick with two Cortex-A7 cores, where the host shows the buffer through the
-//! display hardware. It is not wired into any released host.
+//! The desktop and libretro hosts draw with it when the person running the
+//! game asks, and when OpenGL is not there to use (ADR 0095). It was written
+//! for a host with no GPU at all, an Allwinner H133 stick with two Cortex-A7
+//! cores (`engine-sunxi`, ADR 0092), and much of what follows is shaped by
+//! that processor.
 //!
 //! Entry points: [`SoftRenderer::render`] draws one frame into a
 //! [`FrameBuffer`]. It asks the core for the frame's primitives in draw order,

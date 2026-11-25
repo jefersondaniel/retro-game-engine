@@ -1047,6 +1047,7 @@ The reference host runner (plan 0036, implementation under review):
 - Uses a `.rge` marker's parent as asset root, or `system_directory/retro-game-engine` without content. Marker contents are ignored. The current transport uses std filesystem access on two load threads joined on unload; VFS-only frontends remain deferred.
 - Pumps bounded load requests between frames, calls prepare/install stages, then drives one game frame per `retro_run` at the advertised 60 Hz cadence. A single synchronous decode can still delay a frame.
 - Maps RetroPad ports/buttons/sticks and available pointer input into portable snapshots, and drives rumble through the frontend's rumble interface, ending each rumble on the frame clock. Raw keyboard callbacks remain deferred.
+- Draws with the CPU renderer (`engine-soft`) when the frontend refuses every GL context request or the core option "Renderer" says so (ADR 0095): the session then starts in `retro_load_game`, hands the frontend an XRGB8888 frame, sends a duplicate when the picture and its presentation did not change, and ignores the hardware-context callbacks.
 - Uses `engine-glow` for desktop GL 2.1 compatibility and GLES2/GLES3 baseline execution, reasserts frontend-shared state, and queries the current framebuffer each frame (including valid default framebuffer zero). Desktop core GL and non-GL APIs remain unsupported.
 - Reports logical geometry, with a 2048-pixel maximum per axis subject to hardware capability validation. Final presentation scaling belongs to the frontend.
 - Uses `engine-audio` for resident PCM/OGG and streamed MP3/OGG. Mono/stereo configuration is converted to stereo frontend samples; fractional per-frame sample counts and silence preserve audio pacing.
@@ -1054,6 +1055,18 @@ The reference host runner (plan 0036, implementation under review):
 - Keeps runtime in owner-thread TLS behind a Send proxy. Wrong-thread calls fail with diagnostics rather than moving engine objects. Std filesystem access and OS threads are required; std-less/threadless frontends remain future work.
 
 **Result:** Your game works with `FrameContext`, asset handles, retained renderer primitives, and direct-call audio — nothing else.
+
+### CPU Rendering (Hidden from Game Code)
+
+Desktop and libretro can draw a game with `engine-soft`, a CPU renderer, in place of OpenGL (ADR 0095). Game code is the same and is not told which renderer runs.
+
+- Chosen once at start by the person running the game: `--renderer <auto|opengl|software>` or `RGE_RENDERER` on desktop, the core option "Renderer" on libretro. `opengl` and `software` are strict. `auto` is OpenGL, and the CPU renderer when OpenGL is not there to use; a fallback is announced (window title and standard error, or a frontend message).
+- The picture is the same scene in the same order. `TextureFilter::Linear` and `PresentFilter::Linear` are drawn as nearest; images and viewports are limited to 4096 pixels a side.
+- `RenderResolution`, `ClearMode`, `FrameImage`, `repeat_frame` and the present color behave as on the GL hosts: the picture is drawn at the same size, and only a kept image holds the frame before.
+- `RenderStats::draw_calls` is what was drawn again this frame (zero for a still frame), and off-screen quads are counted in `culled_items`.
+- The desktop shows the picture with `softbuffer` in a plain window; no OpenGL is loaded on that path.
+- Its pixel loops are NEON assembly on 32-bit ARM and compiler-vectorised elsewhere, with AVX2 chosen at run time on x86-64 (ADRs 0093, 0097).
+- `engine-sunxi`, a host for GPU-less Allwinner sticks, always draws with the same renderer. It is a device host beside the five: a game ships for it with a launcher that calls `engine_sunxi::run` (ADR 0092).
 
 ### Android Integration (Hidden from Game Code)
 

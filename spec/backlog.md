@@ -133,7 +133,7 @@ these come next.
 ### Software Renderer Mesh Follow-ups
 
 - Status: Open
-- Source: `crates/engine-soft/src/mesh.rs`, `crates/engine-soft/src/meshes.rs`, [ADR 0092](adr/0092-an-experimental-cpu-renderer-and-a-host-for-gpu-less-sticks.md), [ADR 0094](adr/0094-a-meshs-geometry-has-a-revision.md)
+- Source: `crates/engine-soft/src/mesh.rs`, `crates/engine-soft/src/meshes.rs`, [ADR 0092](adr/0092-a-cpu-renderer-and-a-host-for-gpu-less-sticks.md), [ADR 0094](adr/0094-a-meshs-geometry-has-a-revision.md), [ADR 0095](adr/0095-the-cpu-renderer-draws-desktop-and-libretro-games.md)
 - Deferred because: Meshes are drawn exactly, and the cases games draw most (flat meshes, upright strips and rectangles) at about the cost of sprites; the rest is correct and slow, and nothing measured needs it yet.
 - Revisit when: A game draws one of these often enough to cost frames on a CPU-rendered device.
 - Notes:
@@ -148,14 +148,31 @@ these come next.
 ### Software Renderer Vector Loops For Other Processors
 
 - Status: Open
-- Source: `crates/engine-soft/src/span/neon.rs`, `crates/engine-soft/build.rs`, [ADR 0093](adr/0093-the-cpu-renderers-vector-loops-are-neon-assembly-for-32-bit-arm.md), [ADR 0089](adr/0089-32-bit-arm-builds-assume-neon.md)
-- Deferred because: The CPU renderer's hand-written vector loops (the straight-alpha blend, the tinted blend, the fixed-point colour stage, the premultiplied blend modes) are Thumb-2 NEON assembly, built for the `thumbv7neon-*` targets alone. That was the processor it was written and measured on.
-- Revisit when: The renderer is to run where frame time matters on another processor: 64-bit ARM, x86-64, RISC-V, or wasm.
+- Source: `crates/engine-soft/src/span/wide.rs`, `crates/engine-soft/src/span/levels.rs`, `crates/engine-soft/src/span/x86.rs`, `crates/engine-soft/src/span/neon.rs`, [ADR 0093](adr/0093-the-cpu-renderers-vector-loops-are-neon-assembly-for-32-bit-arm.md), [ADR 0097](adr/0097-vector-loops-for-other-processors-are-the-compilers.md)
+- Deferred because: 32-bit ARM has its loops in NEON assembly and x86-64 has loops the compiler vectorises, with AVX2 chosen at run time and the colour stage in AVX2 intrinsics. What is left was not needed by a machine anyone has measured on.
+- Revisit when: The renderer is to run where frame time matters on 64-bit ARM, RISC-V or wasm, or on an x86-64 processor without AVX2 (older and low-power ones, which are the likeliest to have no working OpenGL).
 - Notes:
-  - Every other target, 64-bit ARM included, runs the portable Rust loops, which give the same bytes; the compiler may vectorise them, and how well has not been measured on any target. On 32-bit ARM the compiler's version of the blend measured three to five times slower than the assembly.
-  - 64-bit ARM has NEON but cannot assemble this file: the instruction syntax differs. Its NEON intrinsics are stable Rust, as are x86's SSE2/AVX2 and wasm's `simd128`, so those targets need no assembly; 32-bit ARM's intrinsics are not stable, which is why it has it.
-  - The tests compare each vector loop with its portable twin, and only a run on the processor exercises the vector one. A new set of loops needs the same comparison run on its processor.
+  - The colour stage (`Recolour`) without AVX2 is the compiler's, at 3 to 5 ns a pixel on a 13th-gen Core i5 against 0.4 to 0.7 with AVX2: it multiplies in 32 bits because it does not find `pmulhrsw`, which SSE2 lacks anyway. Written by hand for SSE2 it would need that multiply built from `pmulhw` and `pmullw`.
+  - 64-bit ARM and wasm run `wide.rs` as their compilers vectorise it, which has not been measured on either. `cargo run --release -p engine-soft --example kernel_bench` on the machine gives a number for each loop beside a pixel at a time; a loop no faster than that is one the compiler left scalar. 64-bit ARM cannot assemble `neon.rs` (the syntax differs) and has stable intrinsics. Wasm has no run-time detection: `simd128` is a build setting, and the web host is not required to have it.
+  - The palette loops (`look_up`, the indexed blends) are lookups a pixel at a time on every processor.
+  - A compiler update can turn a loop scalar without failing a test. Run `kernel_bench` when the toolchain changes.
+  - The tests compare each copy of each loop with its single-pixel function, and only a processor that has a level runs that level: AVX2 on an x86-64 machine with it, the NEON assembly on an ARM device.
   - Tuned to the Cortex-A7 and not tied to it: the band size (a 32 KiB data cache) and the float-to-fixed conversions that avoid library calls on ARMv7.
+
+### CPU Renderer Follow-ups
+
+- Status: Open
+- Source: `crates/engine-native/src/app/graphics.rs`, `crates/engine-native/src/app/soft.rs`, `crates/engine-libretro/src/soft.rs`, `crates/engine-soft/src/present.rs`, [ADR 0095](adr/0095-the-cpu-renderer-draws-desktop-and-libretro-games.md)
+- Deferred because: The CPU renderer draws desktop and libretro games by the person's choice and when OpenGL is missing, which is what was asked for. The rest is either wider than that or was not run.
+- Revisit when: A game needs one of these, or the CPU renderer is to be relied on somewhere listed as not run.
+- Notes:
+  - A game cannot ask for a renderer or refuse the fallback. SDL lets the application name its driver; a game that depends on linear filtering has a reason to refuse, and one made for weak machines a reason to prefer the CPU. When it comes, name the choice by intent (hardware or software), not by graphics API, and decide whether a game wants a renderer or a capability such as filtering: those are different APIs.
+  - Not filtered: `TextureFilter::Linear` draws as nearest and `PresentFilter::Linear` scales as nearest.
+  - The web, Android and iOS hosts are OpenGL only. The web would show the frame with a 2D canvas.
+  - The desktop copies the whole picture to the window every frame, changed or not. `softbuffer` reports a buffer's age, which would let a still frame be skipped once pacing does not depend on presenting.
+  - Not run: X11, Windows and macOS (compiled for Linux only); a window minimised or hidden on Wayland, where no frame callback arrives and the frame loop waits as it does with OpenGL; a real libretro frontend (the path is tested against a scripted one); a frontend that refuses XRGB8888.
+  - The desktop host presents with a timer where there is no compositor callback, so a frame can be shown twice or skipped against the display's own refresh.
+  - `frame-stages` records nothing of the CPU renderer's own stages, which are `FrameReport::phases`.
 
 ## Text
 

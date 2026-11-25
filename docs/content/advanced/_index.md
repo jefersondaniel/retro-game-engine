@@ -28,4 +28,5 @@ you know the [Concepts](/concepts/).
 10. [iOS](/advanced/ios/): app bundles, the Simulator, signing for a device, and the iOS lifecycle.
 11. [Windows](/advanced/windows/): building on Windows or from Linux and macOS, and release builds without a console window.
 12. [Libretro](/advanced/libretro/): ship the game as a core for RetroArch and other frontends.
-13. [Project layout and custom hosts](/advanced/host-integration/): how a game project is organized, where each platform reads its files, what to commit, and what a new platform needs.
+13. [The CPU renderer](/advanced/cpu-renderer/): draw without a graphics driver, on machines where OpenGL does not work, and to try a game for a device with no graphics chip.
+14. [Project layout and custom hosts](/advanced/host-integration/): how a game project is organized, where each platform reads its files, what to commit, and what a new platform needs.

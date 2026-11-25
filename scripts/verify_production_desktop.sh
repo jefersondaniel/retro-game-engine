@@ -677,7 +677,8 @@ rg -n "native runtime rejected game internal resolution" crates/engine-native/sr
 rg -n "event_loop_exited_before_runtime_started" crates/engine-native/src/app/runtime.rs
 rg -n "native event loop exited before desktop runtime started" crates/engine-native/src/app/runtime.rs
 rg -n "event_loop_exit_before_runtime_start_is_an_error" crates/engine-native/src/app/runtime.rs
-rg -n "native window/OpenGL startup failed" crates/engine-native/src/app/runtime.rs
+rg -n "native window/OpenGL startup failed" crates/engine-native/src/app/graphics.rs
+rg -n "native CPU renderer startup failed" crates/engine-native/src/app/graphics.rs
 rg -n "native audio startup failed" crates/engine-native/src/app/runtime.rs
 rg -n "native input startup failed" crates/engine-native/src/app/runtime.rs
 rg -n "native game construction failed" crates/engine-native/src/app/runtime.rs
@@ -686,8 +687,8 @@ rg -n "native frame \\{\\} renderer asset prepare failed" crates/engine-native/s
 rg -n "native frame \\{\\} audio asset prepare failed" crates/engine-native/src/app/runtime.rs
 rg -n "native frame \\{\\} game frame failed" crates/engine-native/src/app/runtime.rs
 rg -n "native frame \\{\\} audio pump failed" crates/engine-native/src/app/runtime.rs
-rg -n "native frame \\{\\} OpenGL render failed" crates/engine-native/src/app/runtime.rs
-rg -n "native frame \\{\\} buffer swap failed" crates/engine-native/src/app/runtime.rs
+rg -n "native frame \\{\\} render failed" crates/engine-native/src/app/runtime.rs
+rg -n "native frame \\{\\} presentation failed" crates/engine-native/src/app/runtime.rs
 rg -n "native graphics reset rejected refreshed renderer capabilities" crates/engine-native/src/app/runtime.rs
 rg -n "native game graphics-reset callback failed" crates/engine-native/src/app/runtime.rs
 '
@@ -707,7 +708,7 @@ rg -n "fn checked_capture_rgba8_len\\(size: UVec2\\) -> anyhow::Result<usize>" c
 rg -n "OpenGL capture read_pixels" crates/engine-glow/src/capture.rs
 rg -n "flip_rgba8_rows_to_top_left_origin\\(&mut pixels, size\\)\\?" crates/engine-glow/src/capture.rs
 rg -n "fn flip_rgba8_rows_to_top_left_origin\\(pixels: &mut \\[u8\\], size: UVec2\\) -> anyhow::Result<\\(\\)>" crates/engine-glow/src/capture.rs
-rg -n "native frame \\{\\} OpenGL capture failed" crates/engine-native/src/app/runtime.rs
+rg -n "native frame \\{\\} capture failed" crates/engine-native/src/app/runtime.rs
 rg -n "capture_byte_lengths_are_checked" crates/engine-native/src/app/smoke.rs
 rg -n "capture_rgba8_byte_length_is_checked" crates/engine-glow/src/capture.rs
 rg -n "capture_rgba8_rows_are_flipped_to_top_left_origin" crates/engine-glow/src/capture.rs
@@ -722,7 +723,7 @@ run_source_check \
     "$log_dir/source_native_output_scale_routing.log" \
     '
 set -euo pipefail
-rg -n "let physical_output_size = self\\.windowed\\.physical_size\\(\\)" crates/engine-native/src/app/runtime.rs
+rg -n "let physical_output_size = self\\.graphics\\.physical_size\\(\\)" crates/engine-native/src/app/runtime.rs
 rg -n "render\\(&mut self\\.renderer, physical_output_size\\)" crates/engine-native/src/app/runtime.rs
 rg -n "\\.fit_to_physical_output\\(physical_output_size\\)" crates/engine-glow/src/lib.rs
 rg -n "RendererOutputContext::from_projection_fit\\(fit\\)" crates/engine-glow/src/lib.rs
