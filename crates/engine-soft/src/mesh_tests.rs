@@ -553,3 +553,62 @@ fn a_mesh_on_part_of_a_sheet_never_shows_its_neighbour() {
     assert_eq!(scene.pixel(20, 2), placed(2, 0));
     assert_eq!(scene.pixel(21, 2), placed(1, 0));
 }
+
+/// Two triangles are drawn as one rectangle only when the fourth corner
+/// shows exactly what the first triangle's mapping gives it: the nearest
+/// number below it is another mapping, and can be another texel. Far along
+/// a repeating texture, where a number's neighbours are further apart, it
+/// is one.
+#[test]
+fn a_rectangle_whose_halves_differ_is_two_triangles() {
+    // The start of a texel, 500 repeats of two columns along.
+    const START: f32 = 500.5;
+    let draw = |fourth: f32| {
+        let mut scene = Scene::new(3, 1);
+        let image = scene.image(2, 1, placed);
+        // Split from the top right to the bottom left; the first triangle
+        // shows that one place throughout.
+        let corners = vec![
+            vertex(0.0, 0.0, START, 0.5),
+            vertex(2.0, 0.0, START, 0.5),
+            vertex(0.0, 2.0, START, 0.5),
+            vertex(2.0, 2.0, fourth, 0.5),
+        ];
+        let geometry = MeshGeometry::indexed_triangles(corners, vec![0, 1, 2, 1, 3, 2]).unwrap();
+        let init = MeshInit::new(scene.layer, MeshSource::Image(image), geometry)
+            .wrap(MeshWrap::new(TextureWrap::Repeat, TextureWrap::ClampToEdge));
+        scene
+            .renderer
+            .create_mesh(init.position(vec2(4.0, 4.0)))
+            .unwrap();
+        let report = scene.draw(None);
+        (report.mesh_triangles, scene.pixel(5, 5))
+    };
+    assert_eq!(draw(START), (1, placed(1, 0)));
+    // The pixel in the second triangle is then short of that texel.
+    let below = f32::from_bits(START.to_bits() - 1);
+    assert_eq!(draw(below), (2, placed(0, 0)));
+}
+
+/// A mesh none of whose triangles holds a pixel centre is a primitive, and
+/// not a draw call.
+#[test]
+fn a_mesh_between_pixel_centres_is_not_a_draw() {
+    let mut scene = Scene::new(3, 1);
+    let image = scene.image(2, 2, placed);
+    let corners = vec![
+        vertex(0.0, 0.125, 0.0, 0.0),
+        vertex(2.0, 2.125, 1.0, 0.0),
+        vertex(2.0, 2.25, 1.0, 1.0),
+    ];
+    let geometry = MeshGeometry::indexed_triangles(corners, vec![0, 1, 2]).unwrap();
+    let init = MeshInit::new(scene.layer, MeshSource::Image(image), geometry);
+    scene
+        .renderer
+        .create_mesh(init.position(vec2(3.0, 3.0)))
+        .unwrap();
+    let report = scene.draw(None);
+    assert_eq!(report.stats.primitive_counts.meshes, 1);
+    assert_eq!((report.drawn_meshes, report.stats.draw_calls), (0, 0));
+    assert_eq!((report.spans, report.pixels), (0, 0));
+}

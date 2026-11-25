@@ -1,6 +1,7 @@
 //! A triangle's coverage and texels, against the rule tried a pixel at a
 //! time and against the arithmetic the shader does.
 
+use super::corner::FARTHEST;
 use super::*;
 
 const CLIP: Area = Area {
@@ -30,7 +31,7 @@ fn triangle(corners: [Corner; 3], sampling: &Sampling) -> Option<Triangle> {
     Triangle::new([a, b, c], CLIP, sampling, false, false).map(|(triangle, _)| triangle)
 }
 
-fn covered(triangle: Option<Triangle>, rows: (i32, i32), counts: &mut [u32]) {
+fn covered(triangle: Option<&Triangle>, rows: (i32, i32), counts: &mut [u32]) {
     let Some(triangle) = triangle else {
         return;
     };
@@ -76,13 +77,13 @@ fn triangles_that_share_edges_cover_each_pixel_once() {
             let corners = [middle, from, to].map(|at| corner(at, (0.0, 0.0), 1.0));
             let near = triangle(corners, &sampling);
             // In two bands, as the frame is drawn.
-            covered(near, (0, 17), &mut counts);
-            covered(near, (17, CLIP.y1), &mut counts);
+            covered(near.as_ref(), (0, 17), &mut counts);
+            covered(near.as_ref(), (17, CLIP.y1), &mut counts);
             let far = near.map(|triangle| Triangle {
                 far: true,
                 ..triangle
             });
-            covered(far, (0, CLIP.y1), &mut far_counts);
+            covered(far.as_ref(), (0, CLIP.y1), &mut far_counts);
         }
         assert_eq!(counts, far_counts, "case {case}");
         for y in 0..CLIP.y1 {
@@ -125,8 +126,8 @@ fn coverage_is_the_exact_rule_at_every_pixel() {
             continue;
         };
         let mut counts = vec![0u32; (CLIP.x1 * CLIP.y1) as usize];
-        covered(Some(triangle), (0, 23), &mut counts);
-        covered(Some(triangle), (23, CLIP.y1), &mut counts);
+        covered(Some(&triangle), (0, 23), &mut counts);
+        covered(Some(&triangle), (23, CLIP.y1), &mut counts);
         // The snapped corners, wound so that the inside is positive.
         let mut steps = at.map(|(x, y)| (snap(x) as i128, snap(y) as i128));
         let cross = |a: (i128, i128), b: (i128, i128), c: (i128, i128)| {
@@ -165,9 +166,9 @@ fn a_triangle_with_far_corners_covers_what_it_should() {
     let corners = [(-far, -far), (far, -far), (10.25, 20.0)];
     let corners = corners.map(|at| corner(at, (0.0, 0.0), 1.0));
     let triangle_ = triangle(corners, &sampling);
-    assert!(triangle_.is_some_and(|triangle| triangle.far));
+    assert!(triangle_.as_ref().is_some_and(|triangle| triangle.far));
     let mut counts = vec![0u32; (CLIP.x1 * CLIP.y1) as usize];
-    covered(triangle_, (0, CLIP.y1), &mut counts);
+    covered(triangle_.as_ref(), (0, CLIP.y1), &mut counts);
     // Its sides fall a pixel across for each pixel down, to the point
     // at (10.25, 20): a row's centre line is inside for as far either
     // side of 10.25 as the point is below it, and no row is from it on.
@@ -189,7 +190,7 @@ fn a_triangle_with_far_corners_covers_what_it_should() {
     let corners = [(large, large - 0.25), (0.0, 0.0), (1.0, 1.0)];
     let sliver = triangle(corners.map(|at| corner(at, (0.0, 0.0), 1.0)), &sampling);
     let mut counts = vec![0u32; (CLIP.x1 * CLIP.y1) as usize];
-    covered(sliver, (0, CLIP.y1), &mut counts);
+    covered(sliver.as_ref(), (0, CLIP.y1), &mut counts);
     assert_eq!(counts[0], 1, "the sliver covers the first pixel");
 }
 
@@ -375,4 +376,162 @@ fn extreme_corners_are_drawn_or_left_out_without_a_panic() {
     assert!(Corner::new((FARTHEST, -FARTHEST), (0.0, 0.0), 1.0, [1.0; 4]).is_some());
     assert!(Corner::new((0.0, 0.0), (f64::INFINITY, 0.0), 1.0, [1.0; 4]).is_none());
     assert!(Corner::new((0.0, 0.0), (0.0, 0.0), 0.0, [1.0; 4]).is_none());
+}
+
+/// A clip does not change the texel of a pixel that stays visible, and a
+/// coordinate exactly on a texel's edge is the texel above's wherever the
+/// steps to it began. A picture enlarged three times with a corner on a
+/// pixel's centre puts every third pixel exactly on an edge.
+#[test]
+fn a_clip_does_not_move_a_texel() {
+    let sampling = whole((2, 1), (false, false));
+    let column_at = |clip: Area, pixel: i32| {
+        let corners = [
+            corner((0.5, 0.5), (0.0, 0.5), 1.0),
+            corner((6.5, 0.5), (2.0, 0.5), 1.0),
+            corner((0.5, 6.5), (0.0, 0.5), 1.0),
+        ];
+        let [a, b, c] = &corners;
+        let (triangle, _) = Triangle::new([a, b, c], clip, &sampling, false, false).unwrap();
+        let mut found = None;
+        triangle.spans((0, 1), |x, y, count| {
+            let Run::Stepped { at, step } = triangle.run(x, y, count) else {
+                panic!("a flat triangle is stepped");
+            };
+            found = Some((at.0 + step.0 * (pixel - x) as Fixed) >> FIXED_SHIFT);
+        });
+        found.unwrap()
+    };
+    for pixel in 0..6 {
+        // A third of a texel a pixel: pixel 3 is exactly at texel 1.
+        let expected = (pixel / 3) as i64;
+        assert_eq!(column_at(CLIP, pixel), expected, "pixel {pixel}");
+        for left in 1..=pixel {
+            let cut = Area { x0: left, ..CLIP };
+            assert_eq!(
+                column_at(cut, pixel),
+                expected,
+                "pixel {pixel}, cut at {left}"
+            );
+        }
+    }
+}
+
+/// Weights very far apart: along the edge between two corners that weigh
+/// 2^60 times the third, the third counts for nothing, and the pixels on
+/// that edge show what those two do.
+#[test]
+fn weights_far_apart_keep_the_corners_they_weigh() {
+    let sampling = whole((4, 1), (false, false));
+    let heavy = (1u64 << 60) as f64;
+    let corners = [
+        corner((4.5, 0.5), (0.0, 0.5), 1.0),
+        corner((0.5, 0.5), (1.5, 0.5), heavy),
+        corner((0.5, 4.5), (1.5, 0.5), heavy),
+    ];
+    let [a, b, c] = &corners;
+    let (triangle, colours) = Triangle::new([a, b, c], CLIP, &sampling, true, false).unwrap();
+    let mut rows = 0;
+    triangle.spans((0, 4), |x, y, count| {
+        assert!(matches!(triangle.run(x, y, count), Run::Each));
+        triangle.each_texel(&sampling, (x, y, count), |pixel, column, _| {
+            if pixel == 0 {
+                assert_eq!((x, column), (0, 1), "row {y}");
+                rows += 1;
+            }
+        });
+        let tint = triangle.tints(colours.as_ref().unwrap(), (x, y))(0);
+        assert!(tint.iter().all(|channel| (channel - 1.0).abs() < 1.0e-6));
+    });
+    assert_eq!(rows, 4);
+}
+
+/// The crossing that decides a row gives the pixels the exact test gives,
+/// where its error has room to show: frames 4,096 rows tall, corners up to
+/// the furthest that are near, edges close to level and close to upright.
+#[test]
+fn the_fast_edge_test_is_the_exact_one_on_the_largest_frames() {
+    let clip = Area {
+        x0: 0,
+        y0: 0,
+        x1: 4096,
+        y1: 4096,
+    };
+    let sampling = whole((4, 4), (false, false));
+    let mut seed = 0x7f4a_7c15;
+    let (mut rows_compared, mut decided, mut exact) = (0u64, 0, 0);
+    for case in 0..160 {
+        let reach = match case % 4 {
+            0 => 4096.0,
+            1 => 65_536.0,
+            _ => NEAR,
+        };
+        let place = |seed: &mut u32| {
+            let along = random(seed, 1 << 20) as f64 / (1 << 20) as f64;
+            let at = (along * 2.0 - 1.0) * reach;
+            // On the grid, on half pixels, anywhere.
+            match case % 3 {
+                0 => at.round(),
+                1 => (at * 2.0).round() / 2.0,
+                _ => at,
+            }
+        };
+        // Two corners anywhere, and one in or near the frame so that the
+        // triangle is often in it.
+        let near = (
+            random(&mut seed, 4096) as f64,
+            random(&mut seed, 4096) as f64 + 0.5,
+        );
+        let first = (place(&mut seed), place(&mut seed));
+        let second = (place(&mut seed), place(&mut seed));
+        // Now and then an edge so close to level that where it crosses a
+        // row is too far off to hold, and every row is put to the test.
+        let at = match case % 5 {
+            0 => {
+                let lift = random(&mut seed, 512) as f64 / 256.0 - 1.0;
+                [
+                    (first.0, near.1 - 0.75),
+                    (second.0, near.1 + lift),
+                    (near.0, near.1 + 300.0),
+                ]
+            }
+            _ => [first, second, near],
+        };
+        let corners = at.map(|at| corner(at, (0.0, 0.0), 1.0));
+        let [a, b, c] = &corners;
+        let Some((fast, _)) = Triangle::new([a, b, c], clip, &sampling, false, false) else {
+            continue;
+        };
+        for crossing in &fast.crossing {
+            match crossing.how {
+                Edge::Ends | Edge::Starts => decided += 1,
+                Edge::Exact => exact += 1,
+                Edge::Level => {}
+            }
+        }
+        // The same triangle with every row put to the exact test, in the
+        // 128 bits that need no estimate.
+        let mut slow = Triangle {
+            far: true,
+            ..fast.clone()
+        };
+        for crossing in &mut slow.crossing {
+            if crossing.how != Edge::Level {
+                crossing.how = Edge::Exact;
+            }
+        }
+        let spans = |triangle: &Triangle| {
+            let mut spans = Vec::new();
+            triangle.spans((0, 4096), |x, y, count| spans.push((y, x, count)));
+            spans
+        };
+        let (found, expected) = (spans(&fast), spans(&slow));
+        rows_compared += expected.len() as u64;
+        assert!(found == expected, "case {case}: {at:?}");
+    }
+    assert!(rows_compared > 50_000, "{rows_compared}");
+    assert!(
+        decided > 100 && exact > 10,
+        "{decided} decided, {exact} exact"
+    );
 }

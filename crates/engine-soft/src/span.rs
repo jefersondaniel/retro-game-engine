@@ -452,18 +452,22 @@ impl Stepped {
             true => !fraction,
             false => fraction,
         };
-        // `ceil((2^32 - phase) / step)`, in 32 bits.
+        // `ceil((2^32 - phase) / step)`, from a division in 32 bits.
         let first = (!phase / step) as u64 + 1;
         let over = (phase as u64 + first * step as u64 - (1u64 << 32)) as u32;
         // 2^32 divided by the step, from the division of 2^32 - 1.
-        let (whole, rest) = (u32::MAX / step, u32::MAX % step);
+        let (whole, rest) = ((u32::MAX / step) as u64, u32::MAX % step);
         let (long, short_by) = match rest + 1 == step {
             true => (whole + 1, 0),
             false => (whole, rest + 1),
         };
+        // A step of one unit makes runs of 2^32 pixels, which a `usize` of
+        // 32 bits does not hold: a run is cut at the span's length before
+        // it is narrowed, which is where the span would end it anyway.
+        let cut = |pixels: u64| pixels.min(count.max(1) as u64) as usize;
         Self {
-            first: first as usize,
-            long: long as usize,
+            first: cut(first),
+            long: cut(long),
             step,
             short_by,
             over,
@@ -1243,6 +1247,42 @@ mod tests {
 mod run_tests {
     use super::*;
 
+    /// The smallest step there is makes runs of 2^32 pixels, more than a
+    /// `usize` of 32 bits holds: the span's length cuts them, and every
+    /// pixel is still drawn. From a texel's very start the whole row is
+    /// that texel; from its last unit, forwards, one pixel and then the next.
+    #[test]
+    fn the_smallest_step_draws_the_whole_row() {
+        let runs = |u: i64, du: i64, count: usize| {
+            let mut left = count;
+            let mut runs = Vec::new();
+            for length in Stepped::of(u, du, count).lengths() {
+                let run = length.min(left);
+                runs.push(run);
+                left -= run;
+                if left == 0 {
+                    break;
+                }
+                assert!(run > 0, "a run of no pixels never ends the row");
+            }
+            runs
+        };
+        let start = 7i64 << 32;
+        for count in [1, 4, 1280] {
+            assert_eq!(runs(start, 1, count), [count]);
+            assert_eq!(runs(start + 5, 1, count), [count]);
+            // Falling from five units in: six pixels are still that texel.
+            let mut falling = vec![count.min(6)];
+            falling.extend((count > 6).then(|| count - 6));
+            assert_eq!(runs(start + 5, -1, count), falling);
+            // Backwards from a texel's start: that pixel, then the one below.
+            let mut two = vec![1];
+            two.extend((count > 1).then_some(count - 1));
+            assert_eq!(runs(start, -1, count), two);
+            assert_eq!(runs(start + u32::MAX as i64, 1, count), two);
+        }
+    }
+
     /// The runs found from a few pixels, and the runs worked out one at a
     /// time, are the runs walking the row finds: for whole and fractional
     /// enlargements, both directions, any start.
@@ -1298,6 +1338,13 @@ mod run_tests {
                 assert_eq!(expected, lengths, "u {u} du {du} count {count}");
                 uniform += 1;
             }
+            // Now and then the smallest step there is, either way, which
+            // makes one run of the whole row.
+            let du = match case % 97 {
+                0 => du.signum(),
+                _ => du,
+            };
+            let lengths = walked(u, du, count);
             // Whatever the step, the runs worked out one at a time are the
             // row's, the last of them cut where the row ends.
             let mut left = count;
@@ -1313,7 +1360,7 @@ mod run_tests {
             // A whole-number enlargement of a row long enough is found. (Not
             // from a texel's very edge: a third is not a whole number of
             // units, and there the one left over makes one run longer.)
-            if case % 4 == 0 && case % 5 != 0 && count > 4 * divisor as usize {
+            if case % 4 == 0 && case % 5 != 0 && case % 97 != 0 && count > 4 * divisor as usize {
                 assert!(
                     Runs::uniform(u, du, count).is_some(),
                     "u {u} du {du} count {count}"

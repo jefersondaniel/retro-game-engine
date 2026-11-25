@@ -23,6 +23,8 @@
 //! What belongs elsewhere: which pixels a triangle covers and where their
 //! texels are (`mesh.rs`), the paths and pixel loops (`draw.rs`, `span.rs`).
 
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use engine_core::{Color, RenderMesh, RenderPrimitive, RenderTexture, TextureWrap};
 
 use crate::bands::{Item, PART};
@@ -43,6 +45,9 @@ struct Shared {
     /// Which of the frame's drawn primitives the mesh is.
     primitive: u32,
     sampling: Sampling,
+    /// Whether a run of its pixels was drawn this frame, by any thread: a
+    /// triangle can have rows to look at and no pixel centre in them.
+    drawn: AtomicBool,
 }
 
 /// How a part's colours are made, and where its pixels are counted.
@@ -89,6 +94,12 @@ impl Meshes {
 
     pub(crate) fn primitive_of(&self, part: u32) -> u32 {
         self.shared[self.mesh_of(part) as usize].primitive
+    }
+
+    /// How many meshes had a run of pixels drawn, once the frame is.
+    pub(crate) fn drawn(&self) -> u32 {
+        let drawn = |shared: &&Shared| shared.drawn.load(Ordering::Relaxed);
+        self.shared.iter().filter(drawn).count() as u32
     }
 
     /// Add what draws `mesh`: an item in `order` for each triangle that
@@ -275,6 +286,7 @@ impl Meshes {
             shared.push(Shared {
                 primitive,
                 sampling,
+                drawn: AtomicBool::new(false),
             });
         }
     }
@@ -333,11 +345,18 @@ impl Meshes {
             lines,
             census,
         };
+        let before = *spans;
         part.triangle.spans(rows.range(), |x, y, count| {
             *spans += 1;
             *pixels += count as u64;
             reader.run(rows.run(x, y, count), (x, y));
         });
+        // Read first: most parts find it set, and a store would take the
+        // line from the other thread.
+        let drawn = &self.shared[part.shared as usize].drawn;
+        if *spans != before && !drawn.load(Ordering::Relaxed) {
+            drawn.store(true, Ordering::Relaxed);
+        }
     }
 }
 

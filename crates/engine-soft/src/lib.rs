@@ -163,7 +163,8 @@ pub struct FrameReport {
     /// primitive that reached the pixel loops.
     pub drawn_quads: u32,
     pub drawn_meshes: u32,
-    /// The triangles those meshes were drawn as.
+    /// The triangles and rectangles of meshes that had rows in a band that
+    /// was drawn.
     pub mesh_triangles: u32,
     /// Bands left alone because the buffer already held their pixels, out of
     /// `bands`.
@@ -509,23 +510,14 @@ impl SoftRenderer {
                     .any(|band| keep.get(band as usize) != Some(&true))
             }
         };
-        // A mesh's parts lie together in the order, so a mesh is counted
-        // when its first drawn part is met.
-        let (mut quads, mut triangles, mut meshes, mut last_mesh) = (0, 0, 0, None);
+        let (mut quads, mut triangles) = (0, 0);
         for item in self.order.iter().filter(drawn) {
-            if item.what & PART == 0 {
-                quads += 1;
-                continue;
-            }
-            triangles += 1;
-            let mesh = self.meshes.mesh_of(item.what & !PART);
-            if last_mesh != Some(mesh) {
-                meshes += 1;
-                last_mesh = Some(mesh);
+            match item.what & PART {
+                0 => quads += 1,
+                _ => triangles += 1,
             }
         }
         report.drawn_quads = quads;
-        report.drawn_meshes = meshes;
         report.mesh_triangles = triangles;
         watch.lap(&mut report.phases.setup);
 
@@ -547,6 +539,9 @@ impl SoftRenderer {
             None => job.run(&mut self.scratch),
         }
         let (drawn, phases) = job.finish();
+        // A mesh is drawn when a run of its pixels was: a triangle can have
+        // rows in a band and no pixel centre in them.
+        report.drawn_meshes = self.meshes.drawn();
         if let Some(kept) = drawing {
             if self.remembered.len() == REMEMBERED_BUFFERS {
                 self.remembered.remove(0);
