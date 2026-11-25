@@ -4,7 +4,8 @@
 //! 0039), so a large read or decode never stalls `retro_run`; the session
 //! joins them on unload. The game's content is the directory holding the
 //! `.rge` marker (or the frontend's system directory without content),
-//! served by `DirectorySource`. `user://` is `<system dir>/<storage id>/`,
+//! served by `DirectorySource`, which maps files for `load_binary_mapped`
+//! (`engine_files`, ADR 0098). `user://` is `<system dir>/<storage id>/`,
 //! where players put their own content; games without a storage id have
 //! none. A core is one library with nothing shipped beside it, so there is
 //! no `app://` (ADR 0074): such a request fails with
@@ -14,8 +15,8 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use engine_core::host::load_workers::HostSources;
-use engine_core::host::sources::DirectorySource;
 use engine_core::AssetPathCase;
+use engine_files::directory_source;
 
 pub(crate) fn host_sources(
     root: PathBuf,
@@ -23,9 +24,9 @@ pub(crate) fn host_sources(
     case: AssetPathCase,
 ) -> HostSources {
     HostSources {
-        content: Arc::new(DirectorySource::new(root, case)),
+        content: Arc::new(directory_source(root, case)),
         user: user_root.map(|root| {
-            Arc::new(DirectorySource::new(root, case)) as Arc<dyn engine_core::AssetSource>
+            Arc::new(directory_source(root, case)) as Arc<dyn engine_core::AssetSource>
         }),
         app: None,
     }
@@ -135,6 +136,39 @@ mod conformance_tests {
         renderer.prepare()?;
         assert_eq!(renderer.image_status(image)?, ResourceStatus::Ready);
         assert_eq!(assets.take_binary(binary)?, b"dependency");
+        Ok(())
+    }
+
+    #[test]
+    fn mapped_loads_of_content_and_user_files_are_mappings() -> anyhow::Result<()> {
+        let root = FixtureRoot::new();
+        let user = FixtureRoot::new();
+        std::fs::write(root.0.join("scene/archive.bin"), b"content")?;
+        std::fs::write(user.0.join("scene/archive.bin"), b"player")?;
+        let mut builder = RuntimeBuilder::new()?;
+        let mut assets = builder.take_assets()?;
+        let channels = assets.load_channels().unwrap();
+        let content = assets.load_binary_mapped("scene/archive.bin");
+        let players = assets.load_binary_mapped("user://scene/archive.bin");
+        let _pool = LoadWorkerPool::start(
+            "test",
+            channels.requests,
+            channels.completions,
+            assets.dependency_requester(),
+            host_sources(root.0.clone(), Some(user.0.clone()), AssetPathCase::Exact),
+        )?;
+        frames_until(&mut assets, |assets| {
+            [content, players]
+                .iter()
+                .all(|binary| assets.binary_status(*binary).unwrap() == ResourceStatus::Ready)
+        });
+        let content = assets.take_binary_mapped(content)?;
+        let players = assets.take_binary_mapped(players)?;
+        assert!(content.is_mapped() && players.is_mapped());
+        assert_eq!(
+            (&content[..], &players[..]),
+            (&b"content"[..], &b"player"[..])
+        );
         Ok(())
     }
 

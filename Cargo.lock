@@ -548,6 +548,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "engine-files"
+version = "0.7.0"
+dependencies = [
+ "engine-core",
+ "memmap2",
+]
+
+[[package]]
 name = "engine-gl"
 version = "0.7.0"
 dependencies = [
@@ -574,6 +582,7 @@ dependencies = [
  "anyhow",
  "engine-audio",
  "engine-core",
+ "engine-files",
  "engine-gl",
  "engine-glow",
  "engine-soft",
@@ -590,6 +599,7 @@ dependencies = [
  "cpal",
  "engine-audio",
  "engine-core",
+ "engine-files",
  "engine-gl",
  "engine-glow",
  "engine-soft",
@@ -626,6 +636,7 @@ dependencies = [
  "clear-color",
  "engine-audio",
  "engine-core",
+ "engine-files",
  "engine-soft",
  "libc",
  "platform-scene",

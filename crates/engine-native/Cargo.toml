@@ -23,6 +23,8 @@ platform-scene = { path = "../../examples/platform-scene" }
 
 # Desktop, Android, and iOS share the winit/glow runtime (ADR 0027).
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+# Maps plain files and stored APK assets for mapped loads (ADR 0098).
+engine-files.workspace = true
 engine-gl.workspace = true
 engine-glow.workspace = true
 engine-audio.workspace = true
