@@ -133,3 +133,6 @@ that hold the full history.
 | [0089](0089-32-bit-arm-builds-assume-neon.md) | 32-bit ARM builds assume NEON | Accepted |
 | [0090](0090-symphonia-decodes-mp3-and-ogg-vorbis.md) | `symphonia` decodes MP3 and OGG Vorbis, resident and streamed | Accepted |
 | [0091](0091-indexed-images-from-a-lent-buffer-with-a-known-largest-index.md) | Indexed images from a lent buffer, with a largest index the caller knows | Accepted |
+| [0092](0092-an-experimental-cpu-renderer-and-a-host-for-gpu-less-sticks.md) | An experimental CPU renderer (`engine-soft`) and a host for GPU-less sticks (`engine-sunxi`), outside the five hosts | Accepted |
+| [0093](0093-the-cpu-renderers-vector-loops-are-neon-assembly-for-32-bit-arm.md) | The CPU renderer's vector loops are NEON assembly for 32-bit ARM, with portable twins | Accepted |
+| [0094](0094-a-meshs-geometry-has-a-revision.md) | A mesh's geometry has a revision that changes with its vertices | Accepted |

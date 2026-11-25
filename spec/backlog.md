@@ -133,7 +133,7 @@ these come next.
 ### Software Renderer Mesh Follow-ups
 
 - Status: Open
-- Source: `crates/engine-soft/src/mesh.rs`, `crates/engine-soft/src/meshes.rs`
+- Source: `crates/engine-soft/src/mesh.rs`, `crates/engine-soft/src/meshes.rs`, [ADR 0092](adr/0092-an-experimental-cpu-renderer-and-a-host-for-gpu-less-sticks.md), [ADR 0094](adr/0094-a-meshs-geometry-has-a-revision.md)
 - Deferred because: Meshes are drawn exactly, and the cases games draw most (flat meshes, upright strips and rectangles) at about the cost of sprites; the rest is correct and slow, and nothing measured needs it yet.
 - Revisit when: A game draws one of these often enough to cost frames on a CPU-rendered device.
 - Notes:
@@ -144,12 +144,11 @@ these come next.
   - Corners further than 2^40 pixels from the frame are not drawn, and linear filtering is not implemented, for meshes as for quads.
   - The test that says a triangle's planes can be trusted allows for sixteen roundings where nine can happen, so it sends some triangles to the slow corner path that did not need it: one reviewer's case is a ribbon 2,000 pixels long and one wide along the frame's diagonal with 64 repeats of a 1,024-texel texture. `FrameReport::mesh_triangles_from_corners` counts them.
   - A triangle worked out from its corners adds them up in `f64`. When its corners are too far apart along a repeating texture to be brought near zero together (one 2^54 texels from the others), a pixel is placed only as finely as an `f64` holds a number that size. A reviewer's case: corners at -2^54, -2^54 + 2^30 and 1.5 texels of a two-column texture; a pixel a third of the way along the edge between the first two is at 1⅓ once wrapped, column 1, and shows column 0. Exact there would take the repeats counted in integers at every pixel. The other reviewer found nothing blocking; no mesh a game draws has an edge of a billion repeats.
-  - An ADR for `MeshGeometry::revision` is owed.
 
 ### Software Renderer Vector Loops For Other Processors
 
 - Status: Open
-- Source: `crates/engine-soft/src/span/neon.rs`, `crates/engine-soft/build.rs`, [ADR 0089](adr/0089-32-bit-arm-builds-assume-neon.md)
+- Source: `crates/engine-soft/src/span/neon.rs`, `crates/engine-soft/build.rs`, [ADR 0093](adr/0093-the-cpu-renderers-vector-loops-are-neon-assembly-for-32-bit-arm.md), [ADR 0089](adr/0089-32-bit-arm-builds-assume-neon.md)
 - Deferred because: The CPU renderer's hand-written vector loops (the straight-alpha blend, the tinted blend, the fixed-point colour stage, the premultiplied blend modes) are Thumb-2 NEON assembly, built for the `thumbv7neon-*` targets alone. That was the processor it was written and measured on.
 - Revisit when: The renderer is to run where frame time matters on another processor: 64-bit ARM, x86-64, RISC-V, or wasm.
 - Notes:

@@ -41,8 +41,8 @@
 //! Pixels are four bytes, R, G, B, A, premultiplied in the frame. Textures are
 //! read from the core's own snapshots, never copied.
 //!
-//! Not done yet: meshes, `TextureFilter::Linear` (drawn as nearest), and the
-//! present colour.
+//! Not done yet: `TextureFilter::Linear` (drawn as nearest), and the present
+//! colour.
 
 mod bands;
 mod draw;

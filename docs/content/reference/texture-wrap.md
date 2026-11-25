@@ -50,7 +50,7 @@ pub fn triangle(
 enum TextureWrap
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L165)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L198)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -73,7 +73,7 @@ ClampToEdge
 
 Clamps sampling to texture edges; this is the default and the only supported sprite-region wrap behavior.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L166)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L199)
 
 <a id="api-engine-3a-3aTextureWrap-3a-3aRepeat"></a>
 
@@ -85,7 +85,7 @@ Repeat
 
 Repeats the whole source image across UV intervals. Sprite-region meshes reject this mode to prevent sampling adjacent sheet content.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L167)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L200)
 
 ### Engine trait implementations
 
@@ -111,7 +111,7 @@ impl core::convert::From<engine::TextureWrap> for engine::MeshWrap
 
 [Trait documentation: `core::convert::From`](https://doc.rust-lang.org/stable/core/convert/trait.From.html)
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L208)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L241)
 
 ### Trait implementation inventory
 
@@ -252,7 +252,7 @@ impl<T> core::convert::From<T> for T
 struct MeshWrap
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L175)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L208)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -289,7 +289,7 @@ impl engine::MeshWrap
 
 Clamped both ways, the default.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L184)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L217)
 
 <a id="api-engine-3a-3aMeshWrap-3a-3aREPEAT"></a>
 
@@ -307,7 +307,7 @@ impl engine::MeshWrap
 
 Repeating both ways.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L186)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L219)
 
 <a id="api-engine-3a-3aMeshWrap-3a-3aboth"></a>
 
@@ -325,7 +325,7 @@ impl engine::MeshWrap
 
 The same along both axes.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L197)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L230)
 
 <a id="api-engine-3a-3aMeshWrap-3a-3afield-3a-3ahorizontal"></a>
 
@@ -337,7 +337,7 @@ horizontal: engine::TextureWrap
 
 Along `u`, across the texture: a floor strip repeats this way.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L177)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L210)
 
 <a id="api-engine-3a-3aMeshWrap-3a-3afield-3a-3avertical"></a>
 
@@ -349,7 +349,7 @@ vertical: engine::TextureWrap
 
 Along `v`, down the texture.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L179)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L212)
 
 <a id="api-engine-3a-3aMeshWrap-3a-3anew"></a>
 
@@ -367,7 +367,7 @@ impl engine::MeshWrap
 
 A wrap across (`horizontal`) and one down (`vertical`).
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L189)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L222)
 
 <a id="api-engine-3a-3aMeshWrap-3a-3arepeats"></a>
 
@@ -385,7 +385,7 @@ impl engine::MeshWrap
 
 Whether either axis repeats.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L202)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L235)
 
 ### Engine trait implementations
 
@@ -411,7 +411,7 @@ impl core::convert::From<engine::TextureWrap> for engine::MeshWrap
 
 [Trait documentation: `core::convert::From`](https://doc.rust-lang.org/stable/core/convert/trait.From.html)
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L208)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L241)
 
 ### Trait implementation inventory
 

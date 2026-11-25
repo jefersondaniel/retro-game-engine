@@ -29,7 +29,7 @@
 //! What a game does not get here: the present colour; a present filter (the
 //! display engine's scaler always smooths) and a render resolution other than
 //! the logical size (both settings are kept for the game to read back, and
-//! change nothing); meshes and linear filtering (see `engine_soft`); a
+//! change nothing); linear filtering (see `engine_soft`); a
 //! keyboard or pointer; rumble; and the `user://` and `app://` asset roots.
 //! The screen around a frame that does not fill it is asked to take the clear
 //! colour and has only been seen black (`display.rs`).
