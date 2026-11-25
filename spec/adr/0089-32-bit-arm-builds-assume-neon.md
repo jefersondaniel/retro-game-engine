@@ -1,6 +1,6 @@
 # 0089. 32-bit ARM builds assume NEON
 
-- Status: Accepted
+- Status: Accepted; amended by [0093](0093-the-cpu-renderers-vector-loops-are-neon-assembly-for-32-bit-arm.md) (the experimental CPU renderer holds NEON assembly, selected by the target's name)
 - Date: 2026-11-23
 
 ## Context

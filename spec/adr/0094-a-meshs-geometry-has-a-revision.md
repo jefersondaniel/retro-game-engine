@@ -9,10 +9,11 @@ A host that keeps something made from a mesh from one frame to the next has
 to know whether the mesh is the one it saw. The CPU renderer
 ([ADR 0092](0092-an-experimental-cpu-renderer-and-a-host-for-gpu-less-sticks.md))
 keeps whole bands of a frame and must not redraw them for a mesh that did
-not change. The extracted primitive carried the vertices and nothing else:
-where they are stored says nothing, since a mesh edited in place swaps
-between two buffers, so the only test was to read up to 16,384 vertices a
-mesh a frame. Textures answer the same question with a revision
+not change. The extracted primitive carried the geometry, vertices and
+indices, and nothing that says whether it changed: where the vertices are
+stored says nothing, since a mesh edited in place swaps between two buffers,
+so the only test was to read every vertex and every index, up to 16,384
+vertices a mesh a frame. Textures answer the same question with a revision
 ([ADR 0045](0045-region-texture-uploads.md)). Other engines mark the change
 where it is made and never compare contents: LÖVE keeps the range of
 modified vertex data (`Mesh::setVertexDataModified`, `Mesh.cpp`, ef388d4),

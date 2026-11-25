@@ -390,31 +390,42 @@ fn an_edge_through_a_centre_on_the_last_row_is_decided_exactly() {
                 let (fast, ..) = held(&corners, frame, &sampling, false).unwrap();
                 rows_as_the_exact_test_gives(&fast, &format!("{at:?}"));
                 cases += 1;
-                // Whether the crossing of the last row is one it cannot call.
-                for crossing in &fast.crossing {
-                    if !matches!(crossing.how, Edge::Ends | Edge::Starts) {
-                        continue;
-                    }
-                    let down = (4095 - fast.area.y0) as Fixed;
-                    let crosses = crossing
-                        .at_first_row
-                        .wrapping_add(crossing.a_row.wrapping_mul(down));
-                    let past = crosses as u32;
-                    match past <= crossing.doubt || past >= u32::MAX - crossing.doubt {
-                        true => doubted += 1,
-                        false => decided += 1,
-                    }
+                // The made edge, wherever the winding put it, and whether
+                // its crossing of the last row is one it cannot call: it is
+                // through the centre exactly when the bottom corner is.
+                let ends = [
+                    (snap(at[0].0), snap(at[0].1)),
+                    (snap(at[1].0), snap(at[1].1)),
+                ];
+                let edge = (0..3)
+                    .find(|&edge| {
+                        let pair = [fast.at[edge], fast.at[(edge + 1) % 3]];
+                        pair == ends || pair == [ends[1], ends[0]]
+                    })
+                    .unwrap();
+                let crossing = &fast.crossing[edge];
+                assert!(
+                    matches!(crossing.how, Edge::Ends | Edge::Starts),
+                    "{at:?}: in fixed point"
+                );
+                let down = (4095 - fast.area.y0) as Fixed;
+                let crosses = crossing
+                    .at_first_row
+                    .wrapping_add(crossing.a_row.wrapping_mul(down));
+                let past = crosses as u32;
+                let cannot_say = past <= crossing.doubt || past >= u32::MAX - crossing.doubt;
+                assert_eq!(cannot_say, bottom == 0.0, "{at:?}");
+                match cannot_say {
+                    true => doubted += 1,
+                    false => decided += 1,
                 }
             }
         }
     }
     assert_eq!(cases, 90);
-    // Edges through the centre were left to the exact test, and those a
-    // 256th of a pixel off it were called.
-    assert!(
-        doubted >= 18 && decided >= 60,
-        "{doubted} doubted, {decided} decided"
-    );
+    // Edges through the centre are left to the exact test, and those a
+    // 256th of a pixel off it are called.
+    assert_eq!((doubted, decided), (36, 54));
 }
 
 /// The crossing that decides a row gives the pixels the exact test gives,

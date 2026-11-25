@@ -10,7 +10,7 @@ sticks built on Allwinner's H133 have two Cortex-A7 cores, a display engine
 that scales one image to the television, and nothing that runs GLES. The core
 already hands a host its frame as backend-neutral primitives
 (`engine_core::host::extract_render_primitives_into`) with textures as CPU
-snapshots, and GL knowledge is confined to `engine-gl` and `engine-glow`
+snapshots, and the core knows nothing of GL
 ([ADR 0003](0003-workspace-crate-boundaries.md)). Issue 107 asks for a CPU
 renderer on those grounds; this is the experiment it called for, built on
 the one device where there was no other way to draw.
@@ -21,11 +21,16 @@ Two crates join the workspace, both marked as experiments in their `//!`
 comments and neither part of what a release promises:
 
 - `engine-soft` draws the retained scene into a caller's RGBA8 buffer
-  (`SoftRenderer::render` into a `FrameBuffer`). It depends on `engine-core`
-  alone, builds for every target, and draws quads and meshes in the core's
-  order with every blend mode, colour transform, palette and clip. Sampling
-  is nearest, good to a millionth of a texel; `TextureFilter::Linear` and
-  the present colour are not implemented.
+  (`SoftRenderer::render` into a `FrameBuffer`). Of the engine's crates it
+  depends on `engine-core` alone, builds for every target, and draws quads
+  and meshes in the core's order with every blend mode, colour transform,
+  palette and clip. Sampling is nearest. Where texture coordinates are
+  stepped in fixed point, which is every quad and nearly every mesh, they
+  are good to a millionth of a texel, and a coordinate nearer than that to
+  the edge between two texels may show either; the few mesh triangles
+  worked out a pixel at a time have limits of their own, recorded in
+  `spec/backlog.md`. `TextureFilter::Linear` and the present colour are not
+  implemented.
 - `engine-sunxi` is a host for such sticks on Linux: ION buffers shown as a
   display-engine layer, HDMI PCM sound, gamepads from `/dev/input`. It is
   compiled on Linux only and is not reached from `engine::run!`. It adds no
