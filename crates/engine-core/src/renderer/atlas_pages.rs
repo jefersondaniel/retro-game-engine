@@ -502,10 +502,7 @@ impl AtlasPages {
                 state.allocator.deallocate(allocation.id);
                 return Ok(None);
             }
-            if let Err(error) = state.grow(bytes_per_texel, grown) {
-                state.allocator.deallocate(allocation.id);
-                return Err(error);
-            }
+            state.grow(bytes_per_texel, grown);
             self.grown.push(state.texture_id);
         }
         Ok(Some(Cell {
@@ -526,15 +523,12 @@ impl AtlasPages {
     fn add_page(&mut self, first_height: u32) -> Result<u32> {
         let height = grown_height(MIN_PAGE_HEIGHT, first_height, self.page_size);
         let bytes = self.page_size as usize * height as usize * self.bytes_per_texel;
-        let mut pixels = Vec::new();
-        pixels.try_reserve_exact(bytes)?;
-        pixels.resize(bytes, 0);
         let page = AtlasPage {
             texture_id: allocate_texture_id()?,
             revision: 0,
             size: self.page_size,
             height,
-            pixels: Arc::from(pixels.into_boxed_slice()),
+            pixels: zeroed_pixels(bytes),
             changes: TextureChanges::none(),
             allocator: AtlasAllocator::new(cell_size(self.page_size, self.page_size)),
             images: 0,
@@ -559,17 +553,16 @@ impl AtlasPage {
     }
 
     /// Add zeroed rows at the bottom. Rows are whole, so the texels already
-    /// written keep their offsets.
-    fn grow(&mut self, texel: usize, height: u32) -> Result<()> {
+    /// written keep their offsets. The taller page is a new buffer, so a
+    /// snapshot a host holds keeps the old one.
+    fn grow(&mut self, texel: usize, height: u32) {
         let bytes = self.size as usize * height as usize * texel;
-        let mut pixels = Vec::new();
-        pixels.try_reserve_exact(bytes)?;
-        pixels.extend_from_slice(&self.pixels);
-        pixels.resize(bytes, 0);
-        self.pixels = Arc::from(pixels.into_boxed_slice());
+        let mut pixels = zeroed_pixels(bytes);
+        Arc::get_mut(&mut pixels).expect("a new buffer has no other owner")[..self.pixels.len()]
+            .copy_from_slice(&self.pixels);
+        self.pixels = pixels;
         self.height = height;
         self.revision += 1;
-        Ok(())
     }
 
     /// Write an image into the cell at (`x`, `y`) with its gutter.
@@ -577,8 +570,9 @@ impl AtlasPage {
         let stride = self.size as usize * texel;
         let (x, y, width, height) = (x as usize, y as usize, width as usize, height as usize);
         if Arc::get_mut(&mut self.pixels).is_none() {
-            // A host may still hold last frame's snapshot; copy only then.
-            self.pixels = Arc::from(self.pixels.to_vec().into_boxed_slice());
+            // A host may still hold last frame's snapshot; copy only then,
+            // straight into the new shared buffer.
+            self.pixels = Arc::from(&self.pixels[..]);
         }
         let pixels = Arc::get_mut(&mut self.pixels).expect("pixels were just made unique");
         let row = width * texel;
@@ -611,6 +605,19 @@ impl AtlasPage {
             },
         );
     }
+}
+
+/// `bytes` zeroed bytes in the shared buffer snapshots clone, allocated once.
+///
+/// Building a `Vec` and converting it would allocate the page twice, since
+/// an `Arc<[u8]>` keeps its counts before its bytes: twice the page at the
+/// peak, and in WebAssembly, whose memory never shrinks, for good (ADR
+/// 0083). Like any `Arc` allocation this one cannot fail softly: a host out
+/// of memory aborts, as it did on the copy that followed the fallible
+/// reserve before.
+fn zeroed_pixels(bytes: usize) -> Arc<[u8]> {
+    // SAFETY: zeroed bytes are valid `u8`s.
+    unsafe { Arc::<[u8]>::new_zeroed_slice(bytes).assume_init() }
 }
 
 /// The allocator's size of a cell or page. Pages are at most
@@ -1096,6 +1103,68 @@ mod tests {
         let before = Arc::as_ptr(&pages.page_texture(0).unwrap().pixels);
         pages.insert(4, 4, &[1; 16]).unwrap();
         assert_eq!(Arc::as_ptr(&pages.page_texture(0).unwrap().pixels), before);
+    }
+
+    #[test]
+    fn a_page_is_allocated_once_when_it_opens_grows_or_is_copied() {
+        use crate::allocation_counter::count_allocations_of_at_least;
+        let mut pages = pages(ATLAS_PAGE_SIZE);
+        let wide = vec![3; 2000 * 1000];
+        // The first image opens a page of 1024 rows.
+        let opened = count_allocations_of_at_least(2 << 20, || {
+            pages.insert(2000, 1000, &wide).unwrap();
+        });
+        assert_eq!(pages.page_texture(0).unwrap().pixels.len(), 2 << 20);
+        assert_eq!(opened, 1, "a new page is one buffer, not a Vec and a copy");
+        // The second needs the whole page, which doubles once.
+        let held = pages.page_texture(0).unwrap();
+        let grown = count_allocations_of_at_least(2 << 20, || {
+            pages.insert(2000, 1000, &wide).unwrap();
+        });
+        assert_eq!(pages.page_texture(0).unwrap().pixels.len(), 4 << 20);
+        assert_eq!(grown, 1, "a taller page is one buffer");
+        drop(held);
+        // A write while a host holds the page copies it, once.
+        let held = pages.page_texture(0).unwrap();
+        let copied = count_allocations_of_at_least(4 << 20, || {
+            pages.insert(1, 1, &[9]).unwrap();
+        });
+        assert_eq!(
+            copied, 1,
+            "a page a host holds is copied straight into its new buffer"
+        );
+        drop(held);
+    }
+
+    #[test]
+    fn growing_keeps_the_texels_and_leaves_a_held_snapshot_as_it_was() {
+        let mut atlas = pages(256);
+        atlas.insert(200, 60, &[1; 12_000]).unwrap();
+        let before = atlas.page_texture(0).unwrap();
+        assert_eq!(before.height, MIN_PAGE_HEIGHT);
+        let held: Vec<u8> = before.pixels.to_vec();
+        let second = atlas.insert(200, 60, &[2; 12_000]).unwrap();
+        let after = atlas.page_texture(0).unwrap();
+        assert_eq!(after.height, 2 * MIN_PAGE_HEIGHT);
+        assert_eq!(
+            &before.pixels[..],
+            &held[..],
+            "the held snapshot did not change"
+        );
+        assert!(
+            second.rect.y >= MIN_PAGE_HEIGHT,
+            "the second image needed new rows"
+        );
+        assert_eq!(
+            &after.pixels[..held.len()],
+            &held[..],
+            "the old rows are kept"
+        );
+        assert_eq!(atlas.copy_out(second).unwrap(), [2; 12_000]);
+        // Below the second image's cell and its gutter, the new rows are zero.
+        let row = after.width as usize;
+        let below = (second.rect.y + second.rect.height + 1) as usize * row;
+        assert!(after.pixels[below..].iter().all(|&texel| texel == 0));
     }
 
     #[test]
