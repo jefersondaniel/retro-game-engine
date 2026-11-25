@@ -67,7 +67,11 @@ CPU renderer takes over only when OpenGL is not there to use:
 - on desktop, when no OpenGL context can be created for the window, or the
   one created does not have what the engine needs;
 - in a libretro core, when the frontend refuses every OpenGL context the
-  core asks for, as a frontend built without OpenGL does.
+  core asks for. RetroArch under a video driver that is not OpenGL, such as
+  `vulkan`, does one of two things. If it may switch drivers for a core
+  (`driver_switch_enable = "true"` in its configuration), it switches to
+  OpenGL and the core draws with OpenGL. If it may not, it refuses, and the
+  core draws on the CPU.
 
 The game tells the person this happened, because the CPU renderer is slower
 and nothing else would explain it: on desktop the window's title ends in
