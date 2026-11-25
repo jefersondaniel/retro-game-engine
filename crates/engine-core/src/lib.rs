@@ -51,7 +51,8 @@ pub use generic_assets::GenericHandleKey;
 #[doc(hidden)]
 pub use generic_assets::HeldFile;
 pub use generic_assets::{
-    Asset, AssetRead, AssetReadiness, BinaryAsset, BinaryAssetData, BinaryAssetTaken, Handle,
+    Asset, AssetRead, AssetReadiness, BinaryAsset, BinaryAssetData, BinaryAssetMapped,
+    BinaryAssetTaken, Handle,
 };
 pub use glam::{uvec2, vec2, UVec2, Vec2};
 pub use image::{AlphaMode, Image, ImageData, ImageSnapshot, ShrinkFilter};
@@ -65,12 +66,14 @@ pub use input::{
     MAX_ACTIONS, MAX_ACTION_BINDINGS, MAX_CONTROLLERS, MAX_INPUT_EVENTS, MAX_KEYBOARD_BINDINGS,
     MAX_PLAYERS, MAX_RUMBLE_DURATION,
 };
+#[doc(hidden)]
+pub use loading::MappedFile;
 pub use loading::{
     decode_font_data, decode_image_data, decode_load_request, decode_load_request_with_deps,
     decode_sound_data, AssetEntry, AssetEntryKind, AssetKind, AssetListing, AssetLoadFailed,
     AssetNotFound, AssetPath, AssetPathCase, AssetProbe, AssetRangePastEnd, AssetSource,
     AssetSourceUnavailable, BinaryRange, BoxedLoader, CompletedLoad, CompletedLoadTx,
-    DecoderRegistry, DuplicateLoaderRegistration, InvalidAssetPath, LoadChannels,
+    DecoderRegistry, DuplicateLoaderRegistration, FileBytes, InvalidAssetPath, LoadChannels,
     LoadDependencyRequester, LoadDeps, LoadOperation, LoadRequest, LoadRequestRx, LoadedAsset,
     Loader, LoaderRoute, MissingLoader, ReadSeek, RequestSource, StreamPayload,
 };

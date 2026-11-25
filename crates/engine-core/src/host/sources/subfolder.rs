@@ -4,7 +4,9 @@
 use std::ops::Range;
 use std::sync::Arc;
 
-use crate::{AssetEntry, AssetNotFound, AssetRangePastEnd, AssetSource, BinaryRange, Result};
+use crate::{
+    AssetEntry, AssetNotFound, AssetRangePastEnd, AssetSource, BinaryRange, FileBytes, Result,
+};
 
 /// The files under `folder` of `inner`, by paths relative to that folder.
 /// A missing file and a range past a file's end are reported with the path
@@ -60,6 +62,14 @@ impl AssetSource for SubfolderSource {
             .map_err(|error| self.as_asked(path, error))
     }
 
+    /// The inner source's answer, so a source that maps keeps mapping
+    /// under the folder.
+    fn read_mapped(&self, path: &str) -> Result<FileBytes> {
+        self.inner
+            .read_mapped(&self.inner_path(path))
+            .map_err(|error| self.as_asked(path, error))
+    }
+
     fn probe(&self, path: &str) -> Result<Option<AssetEntry>> {
         self.inner.probe(&self.inner_path(path))
     }
@@ -95,6 +105,12 @@ mod tests {
             BinaryRange::from_slice(path, bytes, range)
         }
 
+        /// As a host that maps: the bytes, marked mapped.
+        fn read_mapped(&self, path: &str) -> Result<FileBytes> {
+            let bytes = self.read(path)?;
+            Ok(FileBytes::from_mapping(Arc::new(Mapped(bytes))))
+        }
+
         fn probe(&self, path: &str) -> Result<Option<AssetEntry>> {
             Ok(self
                 .0
@@ -104,6 +120,14 @@ mod tests {
 
         fn list(&self, path: &str) -> Result<Vec<AssetEntry>> {
             Err(AssetNotFound::new(path).into())
+        }
+    }
+
+    struct Mapped(Vec<u8>);
+
+    impl crate::MappedFile for Mapped {
+        fn bytes(&self) -> &[u8] {
+            &self.0
         }
     }
 
@@ -119,6 +143,16 @@ mod tests {
     fn paths_are_read_inside_the_folder() {
         assert_eq!(source().read("fonts/face.ttf").unwrap(), b"face");
         assert!(source().probe("fonts/face.ttf").unwrap().is_some());
+    }
+
+    #[test]
+    fn a_mapped_read_passes_through_and_stays_mapped() {
+        let bytes = source().read_mapped("fonts/face.ttf").unwrap();
+        assert!(bytes.is_mapped(), "not read again to the heap");
+        assert_eq!(&bytes[..], b"face");
+        let error = source().read_mapped("fonts/other.ttf").unwrap_err();
+        let missing = error.downcast_ref::<AssetNotFound>().expect("not found");
+        assert_eq!(missing.path, "fonts/other.ttf");
     }
 
     #[test]
