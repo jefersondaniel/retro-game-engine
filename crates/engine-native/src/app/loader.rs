@@ -15,8 +15,8 @@
 //! `assets/app/` folder.
 //!
 //! Plain files map for `Assets::load_binary_mapped` (ADR 0098): every
-//! `DirectorySource` here is `engine_files::directory_source`. Android's
-//! APK `assets/` is read, not mapped.
+//! `DirectorySource` here is `engine_files::directory_source`. The APK maps
+//! an asset stored uncompressed and reads a compressed one.
 //!
 //! `user://` is a directory the player can copy files into: desktop
 //! `--user-content <dir>` / `RGE_USER_CONTENT`, else `user-content/` in the
@@ -350,9 +350,11 @@ fn content_source(case: AssetPathCase) -> anyhow::Result<Arc<dyn AssetSource>> {
 #[cfg(target_os = "android")]
 mod apk {
     use engine_core::host::sources::{AssetIndex, ASSET_INDEX_FILE};
-    use engine_core::{AssetEntry, AssetPathCase, AssetSource, BinaryRange};
+    use engine_core::{AssetEntry, AssetPathCase, AssetSource, BinaryRange, FileBytes};
 
-    use crate::app::android::{apk_asset_len, apk_dir_files, read_apk_asset, read_apk_asset_range};
+    use crate::app::android::{
+        apk_asset_len, apk_dir_files, read_apk_asset, read_apk_asset_mapped, read_apk_asset_range,
+    };
 
     /// The APK `assets/` directory. Names are relative to it.
     pub(super) struct ApkSource {
@@ -396,6 +398,10 @@ mod apk {
             range: std::ops::Range<u64>,
         ) -> anyhow::Result<BinaryRange> {
             read_apk_asset_range(&self.stored_path(path)?, path, range)
+        }
+
+        fn read_mapped(&self, path: &str) -> anyhow::Result<FileBytes> {
+            read_apk_asset_mapped(&self.stored_path(path)?)
         }
 
         fn probe(&self, path: &str) -> anyhow::Result<Option<AssetEntry>> {
