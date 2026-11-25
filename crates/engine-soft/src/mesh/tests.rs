@@ -154,6 +154,46 @@ fn triangles_that_share_edges_cover_each_pixel_once() {
     }
 }
 
+/// Check a triangle made from corners at `at` against the rule tried a pixel
+/// at a time over the clip, in integers wide enough for any corner: a pixel
+/// is covered when its centre is inside all three edges, or on one that owns
+/// it. `None` must be a triangle that covers nothing. How many it covers.
+fn against_the_rule(at: [(f64, f64); 3], triangle: Option<&Triangle>, case: usize) -> u32 {
+    let mut counts = vec![0u32; (CLIP.x1 * CLIP.y1) as usize];
+    // In two bands, as the frame is drawn.
+    covered(triangle, (0, 23), &mut counts);
+    covered(triangle, (23, CLIP.y1), &mut counts);
+    // The snapped corners, wound so that the inside is positive.
+    let mut steps = at.map(|(x, y)| (snap(x) as i128, snap(y) as i128));
+    let cross = |a: (i128, i128), b: (i128, i128), c: (i128, i128)| {
+        (b.0 - a.0) * (c.1 - a.1) - (b.1 - a.1) * (c.0 - a.0)
+    };
+    let area = cross(steps[0], steps[1], steps[2]);
+    if area < 0 {
+        steps.swap(1, 2);
+    }
+    let mut drawn = 0;
+    for y in 0..CLIP.y1 {
+        for x in 0..CLIP.x1 {
+            let centre = (x as i128 * 256 + 128, y as i128 * 256 + 128);
+            let inside = area != 0
+                && (0..3).all(|edge| {
+                    let (from, to) = (steps[edge], steps[(edge + 1) % 3]);
+                    let side = cross(from, to, centre);
+                    let owns = owns_ties((to.0 - from.0) as i64, (to.1 - from.1) as i64);
+                    side > 0 || (side == 0 && owns)
+                });
+            assert_eq!(
+                counts[(y * CLIP.x1 + x) as usize],
+                inside as u32,
+                "case {case}: pixel ({x}, {y}) of {at:?}"
+            );
+            drawn += inside as u32;
+        }
+    }
+    drawn
+}
+
 /// Every pixel is covered or not as the exact rule says, tried a pixel
 /// at a time: its centre inside all three edges, or on one that owns it.
 /// Corners on whole and half pixels put many centres exactly on edges.
@@ -175,39 +215,51 @@ fn coverage_is_the_exact_rule_at_every_pixel() {
             (place(64), place(48)),
             (place(64), place(48)),
         ];
-        let Some(triangle) = triangle(at.map(|at| corner(at, (0.0, 0.0), 1.0)), &sampling) else {
-            continue;
-        };
-        let mut counts = vec![0u32; (CLIP.x1 * CLIP.y1) as usize];
-        covered(Some(&triangle), (0, 23), &mut counts);
-        covered(Some(&triangle), (23, CLIP.y1), &mut counts);
-        // The snapped corners, wound so that the inside is positive.
-        let mut steps = at.map(|(x, y)| (snap(x) as i128, snap(y) as i128));
-        let cross = |a: (i128, i128), b: (i128, i128), c: (i128, i128)| {
-            (b.0 - a.0) * (c.1 - a.1) - (b.1 - a.1) * (c.0 - a.0)
-        };
-        if cross(steps[0], steps[1], steps[2]) < 0 {
-            steps.swap(1, 2);
-        }
-        for y in 0..CLIP.y1 {
-            for x in 0..CLIP.x1 {
-                let centre = (x as i128 * 256 + 128, y as i128 * 256 + 128);
-                let inside = (0..3).all(|edge| {
-                    let (from, to) = (steps[edge], steps[(edge + 1) % 3]);
-                    let side = cross(from, to, centre);
-                    let owns = owns_ties((to.0 - from.0) as i64, (to.1 - from.1) as i64);
-                    side > 0 || (side == 0 && owns)
-                });
-                assert_eq!(
-                    counts[(y * CLIP.x1 + x) as usize],
-                    inside as u32,
-                    "case {case}: pixel ({x}, {y}) of {at:?}"
-                );
-                drawn += inside as u32;
-            }
-        }
+        let made = triangle(at.map(|at| corner(at, (0.0, 0.0), 1.0)), &sampling);
+        drawn += against_the_rule(at, made.as_ref(), case);
     }
     assert!(drawn > 100_000, "{drawn}");
+}
+
+/// The same for triangles with corners far from the frame, up to tens of
+/// billions of pixels off, whose edges are tested in 128 bits: against the
+/// rule itself and not against another way through the same code.
+#[test]
+fn far_triangles_are_covered_as_the_exact_rule_says() {
+    let sampling = whole((4, 4), (false, false));
+    let mut seed = 0x0f0f_1234;
+    let (mut drawn, mut partly, mut far) = (0, 0, 0);
+    for case in 0..1500 {
+        // In or about the frame: on whole pixels, on halves, anywhere.
+        let close = |seed: &mut u32| {
+            let place = |seed: &mut u32, range: u32| match case % 3 {
+                0 => random(seed, range) as f64,
+                1 => random(seed, range * 2) as f64 / 2.0,
+                _ => random(seed, range * 256) as f64 / 256.0,
+            };
+            (place(seed, 80) - 8.0, place(seed, 64) - 8.0)
+        };
+        let reach = [5.0e6, 1.0e9, 6.0e10][case % 3];
+        let off = |seed: &mut u32| {
+            let along = |seed: &mut u32| random(seed, 2_000_001) as f64 / 1.0e6 - 1.0;
+            (along(seed) * reach, along(seed) * reach)
+        };
+        // One far corner or two.
+        let at = match case % 2 {
+            0 => [close(&mut seed), off(&mut seed), off(&mut seed)],
+            _ => [close(&mut seed), close(&mut seed), off(&mut seed)],
+        };
+        let made = triangle(at.map(|at| corner(at, (0.0, 0.0), 1.0)), &sampling);
+        far += made.as_ref().is_some_and(|triangle| triangle.far) as u32;
+        let covers = against_the_rule(at, made.as_ref(), case);
+        drawn += covers;
+        partly += (covers > 0 && covers < (CLIP.x1 * CLIP.y1) as u32) as u32;
+    }
+    // Not all of the frame or none of it: edges crossed it.
+    assert!(
+        drawn > 100_000 && partly > 200 && far > 500,
+        "{drawn} drawn, {partly} partly, {far} far"
+    );
 }
 
 /// Corners far from the frame: a triangle that reaches it is drawn, one
@@ -278,6 +330,91 @@ fn a_rectangle_is_made_only_of_halves_that_agree() {
     // the fourth corner is right, and `2^53 + 3` is not a number to say so.
     let big = (1u64 << 53) as f64;
     assert!(!pair(1.0, big, 3.0, big + 2.0));
+}
+
+/// Check that `fast` draws the runs it would with every row put to the exact
+/// test, in the 128 bits that need no estimate. How many runs.
+fn rows_as_the_exact_test_gives(fast: &Triangle, what: &str) -> u64 {
+    let mut slow = Triangle { far: true, ..*fast };
+    for crossing in &mut slow.crossing {
+        if crossing.how != Edge::Level {
+            crossing.how = Edge::Exact;
+        }
+    }
+    let spans = |triangle: &Triangle| {
+        let mut spans = Vec::new();
+        triangle.spans((0, 4096), |x, y, count| spans.push((y, x, count)));
+        spans
+    };
+    let (found, expected) = (spans(fast), spans(&slow));
+    assert!(found == expected, "{what}");
+    expected.len() as u64
+}
+
+/// An edge made to pass through a pixel's centre on the last row of the
+/// tallest frame, or a 256th of a pixel to either side of it, after 4,095
+/// rows of steps: where the crossing worked out in fixed point is furthest
+/// from the true one, and must know that it cannot say.
+#[test]
+fn an_edge_through_a_centre_on_the_last_row_is_decided_exactly() {
+    let frame = Area {
+        x0: 0,
+        y0: 0,
+        x1: 4096,
+        y1: 4096,
+    };
+    let sampling = whole((4, 4), (false, false));
+    let hair = 1.0 / 256.0;
+    let (mut cases, mut doubted, mut decided) = (0, 0, 0);
+    // How many columns the edge moves in its 4,095 rows: none, one, a
+    // third of a column a row, a column a row, and the same leftwards.
+    for moves in [
+        0.0, 1.0, 3.0, 1365.0, 2047.0, 4095.0, -1.0, -1365.0, -4095.0,
+    ] {
+        let left = 2048.0 - (moves / 2.0f64).floor();
+        for (top, bottom) in [
+            (0.0, 0.0),
+            (hair, 0.0),
+            (0.0, hair),
+            (0.0, -hair),
+            (-hair, hair),
+        ] {
+            for side in [-1.0, 1.0] {
+                let at = [
+                    (left + 0.5 + top, 0.5),
+                    (left + moves + 0.5 + bottom, 4095.5),
+                    // Below the frame, so that the last row is in the triangle.
+                    (left + moves / 2.0 + side * 1500.25, 4200.5),
+                ];
+                let corners = at.map(|at| corner(at, (0.0, 0.0), 1.0));
+                let (fast, ..) = held(&corners, frame, &sampling, false).unwrap();
+                rows_as_the_exact_test_gives(&fast, &format!("{at:?}"));
+                cases += 1;
+                // Whether the crossing of the last row is one it cannot call.
+                for crossing in &fast.crossing {
+                    if !matches!(crossing.how, Edge::Ends | Edge::Starts) {
+                        continue;
+                    }
+                    let down = (4095 - fast.area.y0) as Fixed;
+                    let crosses = crossing
+                        .at_first_row
+                        .wrapping_add(crossing.a_row.wrapping_mul(down));
+                    let past = crosses as u32;
+                    match past <= crossing.doubt || past >= u32::MAX - crossing.doubt {
+                        true => doubted += 1,
+                        false => decided += 1,
+                    }
+                }
+            }
+        }
+    }
+    assert_eq!(cases, 90);
+    // Edges through the centre were left to the exact test, and those a
+    // 256th of a pixel off it were called.
+    assert!(
+        doubted >= 18 && decided >= 60,
+        "{doubted} doubted, {decided} decided"
+    );
 }
 
 /// The crossing that decides a row gives the pixels the exact test gives,
@@ -352,22 +489,7 @@ fn the_fast_edge_test_is_the_exact_one_on_the_largest_frames() {
                 Edge::Level => {}
             }
         }
-        // The same triangle with every row put to the exact test, in the
-        // 128 bits that need no estimate.
-        let mut slow = Triangle { far: true, ..fast };
-        for crossing in &mut slow.crossing {
-            if crossing.how != Edge::Level {
-                crossing.how = Edge::Exact;
-            }
-        }
-        let spans = |triangle: &Triangle| {
-            let mut spans = Vec::new();
-            triangle.spans((0, 4096), |x, y, count| spans.push((y, x, count)));
-            spans
-        };
-        let (found, expected) = (spans(&fast), spans(&slow));
-        rows_compared += expected.len() as u64;
-        assert!(found == expected, "case {case}: {at:?}");
+        rows_compared += rows_as_the_exact_test_gives(&fast, &format!("case {case}: {at:?}"));
     }
     assert!(rows_compared > 50_000, "{rows_compared}");
     assert!(
