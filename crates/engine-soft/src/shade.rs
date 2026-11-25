@@ -326,6 +326,37 @@ fn to_byte(value: f32) -> u8 {
 mod tests {
     use super::*;
 
+    /// The row loops multiply in Q15 by an instruction that gives the wrong
+    /// answer for one pair of numbers, the most negative one times itself
+    /// (`span/wide.rs`). Every multiplier a stage holds stays clear of it.
+    #[test]
+    fn a_recolour_has_no_multiplier_of_the_one_value_that_would_differ() {
+        let extremes = [-1.0f32, 0.0, 1.0];
+        for multiply in [0.0f32, 1.0] {
+            for &add in &extremes {
+                for invert in [false, true] {
+                    for desaturate in [0.0f32, 1.0] {
+                        let mut transform =
+                            ColorTransform::grayscale(desaturate).add(Color::rgb(add, add, add));
+                        if invert {
+                            transform = transform.with_invert();
+                        }
+                        let stage = Recolour::of(
+                            Color::rgba(multiply, multiply, multiply, multiply),
+                            transform,
+                            AlphaMode::Straight,
+                            BlendMode::alpha_src_dst(1.0, 0.0).unwrap(),
+                        )
+                        .expect("a stage that fits");
+                        for word in &stage.words[..9] {
+                            assert_ne!(*word, i16::MIN, "{stage:?}");
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     fn shade(
         color_mod: Color,
         transform: ColorTransform,

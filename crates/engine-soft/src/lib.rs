@@ -80,6 +80,8 @@ pub use image::Image;
 use job::{Job, Scratch};
 pub use present::{rgba8, Presenter};
 use quad::Area;
+#[doc(hidden)]
+pub use span::bench as kernel_bench;
 
 /// The largest texture side the fixed-point texel stepping addresses with
 /// room to spare, and the largest frame.
