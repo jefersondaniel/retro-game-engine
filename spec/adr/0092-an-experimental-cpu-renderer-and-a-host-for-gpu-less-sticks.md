@@ -25,12 +25,14 @@ comments and neither part of what a release promises:
   depends on `engine-core` alone, builds for every target, and draws quads
   and meshes in the core's order with every blend mode, colour transform,
   palette and clip. Sampling is nearest. Where texture coordinates are
-  stepped in fixed point, which is every quad and nearly every mesh, they
-  are good to a millionth of a texel, and a coordinate nearer than that to
-  the edge between two texels may show either; the few mesh triangles
-  worked out a pixel at a time have limits of their own, recorded in
-  `spec/backlog.md`. `TextureFilter::Linear` and the present colour are not
-  implemented.
+  stepped in fixed point, which is every quad and nearly every mesh, the
+  rounding of the step moves a coordinate by less than a millionth of a
+  texel across the widest frame, and a coordinate nearer than that to the
+  edge between two texels may show either; a quad whose step is within that
+  of a whole texel is read a texel a pixel, which shows the same texels. The
+  few mesh triangles worked out a pixel at a time have limits of their own,
+  recorded in `spec/backlog.md`. `TextureFilter::Linear` and the present
+  colour are not implemented.
 - `engine-sunxi` is a host for such sticks on Linux: ION buffers shown as a
   display-engine layer, HDMI PCM sound, gamepads from `/dev/input`. It is
   compiled on Linux only and is not reached from `engine::run!`. It adds no

@@ -23,7 +23,7 @@ Thumb-2 NEON with `core::arch::asm!`, in `crates/engine-soft/src/span/neon.rs`:
 the straight-alpha blend, forwards and reversed; the tinted blend; the
 fixed-point colour stage, with and without desaturation; and the
 premultiplied Over, Add, Subtract and Multiply, each plain and clamped.
-(Replace is a copy and stays Rust.) They are built only for `thumbv7neon-*`
+(Replace stays in portable Rust.) They are built only for `thumbv7neon-*`
 targets: `build.rs` sets `cfg(engine_soft_neon)` from the target's name,
 which is the one thing that says NEON may be assumed, and the code selects
 on that. Each has a portable Rust twin that every other target runs, and
