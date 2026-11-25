@@ -5,7 +5,8 @@
 //! finds its texels. Reading them, colouring them and blending them is
 //! `meshes.rs`'s. A triangle's corners, and when two triangles are one
 //! rectangle, are `mesh/corner.rs`'s; which texel a coordinate shows is
-//! `mesh/sampling.rs`'s.
+//! `mesh/sampling.rs`'s; the exact test of a row against an edge is
+//! `mesh/edge.rs`'s.
 //!
 //! Coverage follows the rule GPUs use, so a mesh looks the same on every
 //! host, and triangles that share an edge share no pixel and leave none out:
@@ -22,20 +23,31 @@
 //! GL's rule for nearest sampling and not the one quads have for a
 //! coordinate exactly between two texels; the two differ only there.
 //!
+//! A pixel shows the same texel whatever the clip: coordinates are counted
+//! from the first pixel of the triangle's field, which is the pixels it could
+//! cover in the largest frame there is, and never from where a clip happens
+//! to start a row.
+//!
 //! What it costs. A triangle whose corners share one `w`, which is every
 //! flat mesh, steps through the texture in fixed point, as a quad does. One
 //! seen in perspective whose `1 / w` does not change along a row (a floor, a
 //! card turned about a horizontal axis) divides once a row and then steps
-//! the same way. Any other divides at every pixel, in floating point:
-//! exact, and slow.
+//! the same way. Any other divides at every pixel, in floating point. And
+//! one whose planes cannot be trusted to a millionth of a texel (a sliver
+//! with a corner far off the frame, weights very far apart) is interpolated
+//! from its corners at every pixel, in the edge tests' own integers: slow,
+//! and rare.
 
 use crate::quad::{step_to_fixed, to_fixed, Area};
 use crate::source::{Fixed, FIXED_ONE, FIXED_SHIFT};
+use crate::MAX_SIDE;
 
 mod corner;
+mod edge;
 mod sampling;
 
 pub(crate) use corner::{make_a_rectangle, Corner};
+use edge::{within, within_far};
 pub(crate) use sampling::Sampling;
 
 /// Steps a pixel that corners are snapped to, and the centre of a pixel.
@@ -47,26 +59,18 @@ const NEAR: f64 = (1u32 << 22) as f64;
 /// Texel coordinates below this are stepped in fixed point; a triangle that
 /// reaches further is worked out a pixel at a time in floating point.
 const STEPPED_BELOW: f64 = (1u32 << 30) as f64;
-/// What a stepped coordinate is raised by, in units of 2^-32 texel: more
-/// than its steps can have lost by the end of the longest row and the last
-/// row of the tallest triangle (under 2^-20 texel).
-///
-/// A coordinate that is exactly on a texel's edge, which is every third
-/// pixel of a picture enlarged three times and placed on a half pixel, is
-/// the texel above's, as rounding down makes it. Stepped, it arrives a few
-/// units short and would be the texel below's, or not, by where the steps
-/// began, which a clip moves. Raised by this it is always the texel above's,
-/// at the cost of a coordinate within a quarter of a millionth of a texel
-/// below an edge counting as on it.
-const TIE: Fixed = 1 << 14;
-/// Corners whose weights differ by more than this many times are
-/// interpolated from the edge tests' own integers (`Map::Weighed`): through
-/// planes, the small weights would be lost in the rounding of the large.
-const WEIGHTS_APART: f64 = (1u32 << 20) as f64;
+/// The most a coordinate found through planes may be off by, in texels: a
+/// millionth, about what stepping across the widest frame loses. A triangle
+/// whose planes cannot promise it is interpolated from its corners at every
+/// pixel instead (`Map::Corners`).
+const PLANES_WITHIN: f64 = 1.0 / (1u32 << 20) as f64;
+/// What rounding can do to a value that a few `f64` operations made, as a
+/// part of the size of what went into it.
+const ROUNDING: f64 = 4.0 / (1u64 << 52) as f64;
 
-/// A value that changes steadily across the frame: `at` at the centre of a
-/// triangle's first pixel (the top left of its area), `dx` more a pixel to
-/// the right, `dy` more a pixel down.
+/// A value that changes steadily across the frame: `at` at the centre of
+/// the first pixel of a triangle's field (`Triangle::origin`), `dx` more a
+/// pixel to the right, `dy` more a pixel down.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Plane {
     at: f64,
@@ -114,11 +118,11 @@ enum Edge {
 }
 
 /// How a triangle's pixels find their texels.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Copy)]
 enum Map {
-    /// In fixed point: the coordinate at the first pixel, and its change a
-    /// pixel right and a pixel down. A flat triangle whose coordinates are
-    /// of ordinary size.
+    /// In fixed point: the coordinate at the field's first pixel, and its
+    /// change a pixel right and a pixel down. A flat triangle whose
+    /// coordinates are of ordinary size.
     Stepped {
         at: (Fixed, Fixed),
         right: (Fixed, Fixed),
@@ -131,21 +135,23 @@ enum Map {
         v: Plane,
         over_w: Option<Plane>,
     },
-    /// For weights very far apart: each corner's coordinates and colour
-    /// divided by its weight, and one over its weight, in the order of
-    /// `Triangle::at`. A pixel weighs them by how far it is inside the edge
-    /// opposite each corner, which the exact edge test gives as an integer:
-    /// on an edge, the corner across from it counts for exactly nothing.
-    ///
-    /// Kept apart from the triangle: it is the rarest of them and the
-    /// largest, and inside, it made every triangle a hundred bytes longer,
-    /// which a thousand of them paid for in each band they were drawn in.
-    Weighed(Box<Weighed>),
+    /// From the corners themselves, for a triangle whose planes would be
+    /// off by more than `PLANES_WITHIN`: which `Weighed` of the frame's.
+    Corners(u32),
 }
 
-/// What `Map::Weighed` holds.
-#[derive(Debug, Clone)]
-struct Weighed {
+/// What `Map::Corners` works a pixel out from: each corner's coordinates and
+/// colour divided by its weight, and one over its weight, in the order of
+/// `Triangle::at`. A pixel weighs them by how far it is inside the edge
+/// opposite each corner, which the exact edge test gives as an integer: on
+/// an edge, the corner across from it counts for exactly nothing.
+///
+/// Kept by `Meshes` and not in the triangle: it is the rarest of the three
+/// and the largest, and inside, it made every triangle a hundred bytes
+/// longer, which a thousand of them paid for in each band they were drawn
+/// in.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Weighed {
     texel: [(f64, f64); 3],
     colour: [[f64; 4]; 3],
     over_w: [f64; 3],
@@ -164,7 +170,7 @@ pub(crate) enum Run {
 }
 
 /// A triangle set up for scanning.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Copy)]
 pub(crate) struct Triangle {
     /// The pixels that may be covered: those whose centre is in the corners'
     /// bounding box and the clip.
@@ -182,6 +188,13 @@ pub(crate) struct Triangle {
     /// Every pixel of the area is covered: the triangle stands for an
     /// upright rectangle (`make_a_rectangle`), and no edge is tested.
     boxed: bool,
+    /// The first pixel of the triangle's field, and how many columns the
+    /// field has after its first. The field is the pixels the triangle could
+    /// cover in the largest frame there is, whatever the clip. Texels are
+    /// counted from its first pixel, so a clip changes which pixels are
+    /// drawn and never what one of them shows.
+    origin: (i32, i32),
+    wide: i32,
     map: Map,
 }
 
@@ -189,13 +202,16 @@ impl Triangle {
     /// `None` when the triangle covers no pixel centre inside `clip` or has
     /// no area. With `coloured`, the second value is the corners' colours as
     /// planes, for `tints`. With `boxed`, the triangle is half of an upright
-    /// rectangle and what is set up draws the whole of it.
+    /// rectangle and what is set up draws the whole of it. A triangle that
+    /// must be worked out from its corners adds what that takes to
+    /// `weighed`, which `each_texel` and `tints` are then to be given.
     pub(crate) fn new(
         corners: [&Corner; 3],
         clip: Area,
         sampling: &Sampling,
         coloured: bool,
         boxed: bool,
+        weighed: &mut Vec<Weighed>,
     ) -> Option<(Self, Option<[Plane; 4]>)> {
         let mut at = corners.map(|corner| corner.at);
         let far = corners.iter().any(|corner| corner.far);
@@ -205,55 +221,63 @@ impl Triangle {
         // both ends: a centre at the largest coordinate is on a right or a
         // bottom edge, or at the corner between two, which own no ties.
         let first = |low: i64| (low - CENTRE + STEPS - 1) >> 8;
+        let low = (
+            first(across[0].min(across[1]).min(across[2])),
+            first(down[0].min(down[1]).min(down[2])),
+        );
+        let high = (
+            first(across[0].max(across[1]).max(across[2])),
+            first(down[0].max(down[1]).max(down[2])),
+        );
         let bound = |value: i64, low: i32, high: i32| value.clamp(low as i64, high as i64) as i32;
-        let area = Area {
-            x0: bound(
-                first(across[0].min(across[1]).min(across[2])),
-                clip.x0,
-                clip.x1,
-            ),
-            y0: bound(first(down[0].min(down[1]).min(down[2])), clip.y0, clip.y1),
-            x1: bound(
-                first(across[0].max(across[1]).max(across[2])),
-                clip.x0,
-                clip.x1,
-            ),
-            y1: bound(first(down[0].max(down[1]).max(down[2])), clip.y0, clip.y1),
+        let inside = |limits: Area| Area {
+            x0: bound(low.0, limits.x0, limits.x1),
+            y0: bound(low.1, limits.y0, limits.y1),
+            x1: bound(high.0, limits.x0, limits.x1),
+            y1: bound(high.1, limits.y0, limits.y1),
         };
+        let area = inside(clip);
         if area.is_empty() {
             return None;
         }
+        let field = inside(Area {
+            x0: 0,
+            y0: 0,
+            x1: MAX_SIDE as i32,
+            y1: MAX_SIDE as i32,
+        });
         // Twice the triangle's area in steps, exactly: its sign is which way
         // the corners turn, and it divides every plane below.
         let cross = |from: (i64, i64), to: (i64, i64), point: (i64, i64)| {
             (to.0 - from.0) as i128 * (point.1 - from.1) as i128
                 - (to.1 - from.1) as i128 * (point.0 - from.0) as i128
         };
+        // The same for near corners, which differ by less than 2^31 steps:
+        // it fits 64 bits.
+        let cross_near = |from: (i64, i64), to: (i64, i64), point: (i64, i64)| {
+            (to.0 - from.0) * (point.1 - from.1) - (to.1 - from.1) * (point.0 - from.0)
+        };
         let doubled_area = match far {
             true => cross(at[0], at[1], at[2]),
-            // Near corners differ by less than 2^31 steps: it fits 64 bits.
-            false => {
-                let (ab, ac) = (
-                    (at[1].0 - at[0].0, at[1].1 - at[0].1),
-                    (at[2].0 - at[0].0, at[2].1 - at[0].1),
-                );
-                (ab.0 * ac.1 - ab.1 * ac.0) as i128
-            }
+            false => cross_near(at[0], at[1], at[2]) as i128,
         };
         if doubled_area == 0 {
             return None;
         }
 
         // Everything interpolated is a plane through its three corner values
-        // over the snapped positions, so a texel moves with its pixel. The
-        // positions are taken from the centre of the area's first pixel, so
-        // that what is added along the way stays small.
-        let anchor = (
-            area.x0 as i64 * STEPS + CENTRE,
-            area.y0 as i64 * STEPS + CENTRE,
-        );
+        // over the snapped positions, so a texel moves with its pixel. A
+        // plane is anchored at the centre of the field's first pixel: near
+        // the pixels drawn, so that what is added along the way stays small,
+        // and the same whatever the clip.
+        let centre = |pixel: (i32, i32)| {
+            (
+                pixel.0 as i64 * STEPS + CENTRE,
+                pixel.1 as i64 * STEPS + CENTRE,
+            )
+        };
         let steps = STEPS as f64;
-        let from_anchor = |corner: (i64, i64)| match far {
+        let from = |anchor: (i64, i64), corner: (i64, i64)| match far {
             true => (
                 (corner.0 - anchor.0) as f64 / steps,
                 (corner.1 - anchor.1) as f64 / steps,
@@ -264,7 +288,8 @@ impl Triangle {
                 (corner.1 - anchor.1) as i32 as f64 / steps,
             ),
         };
-        let [a, b, c] = at.map(from_anchor);
+        let anchor = centre((field.x0, field.y0));
+        let [a, b, c] = at.map(|corner| from(anchor, corner));
         let (abx, aby, acx, acy) = (b.0 - a.0, b.1 - a.1, c.0 - a.0, c.1 - a.1);
         // The 128-bit conversion is a library call, and is kept out of the
         // way of triangles that do not need it.
@@ -273,21 +298,47 @@ impl Triangle {
         fn wide(value: i128) -> f64 {
             value as f64
         }
-        let per_area = (steps * steps)
-            / match far {
-                true => wide(doubled_area),
-                false => doubled_area as i64 as f64,
-            };
+        let area_in_steps = match far {
+            true => wide(doubled_area),
+            false => doubled_area as i64 as f64,
+        };
+        let per_area = (steps * steps) / area_in_steps;
+        // How much of the second corner and of the third the anchor is, from
+        // products that are whole numbers and exact. Worked out from the
+        // slopes instead, as `dx * a.0 + dy * a.1`, a sliver's two huge
+        // terms cancel and leave their rounding behind.
+        let share = match far {
+            true => (
+                wide(cross(at[0], anchor, at[2])),
+                wide(cross(at[0], at[1], anchor)),
+            ),
+            false => (
+                cross_near(at[0], anchor, at[2]) as f64,
+                cross_near(at[0], at[1], anchor) as f64,
+            ),
+        };
+        let share = (share.0 / area_in_steps, share.1 / area_in_steps);
         let plane = |values: [f64; 3]| {
             let (to_b, to_c) = (values[1] - values[0], values[2] - values[0]);
-            let dx = (to_b * acy - to_c * aby) * per_area;
-            let dy = (to_c * abx - to_b * acx) * per_area;
             Plane {
-                at: values[0] - dx * a.0 - dy * a.1,
-                dx,
-                dy,
+                at: values[0] + to_b * share.0 + to_c * share.1,
+                dx: (to_b * acy - to_c * aby) * per_area,
+                dy: (to_c * abx - to_b * acx) * per_area,
             }
         };
+        // How far off a plane can be anywhere in the field, for each unit
+        // its corners' values differ by: the rounding of its start, and of
+        // its slopes over the pixels they are carried.
+        let reach = (
+            (field.x1 - field.x0 - 1).max(0) as f64,
+            (field.y1 - field.y0 - 1).max(0) as f64,
+        );
+        let carried = (acy.abs() + aby.abs()) * reach.0 + (abx.abs() + acx.abs()) * reach.1;
+        let spread = ROUNDING * (share.0.abs() + share.1.abs() + carried * per_area.abs());
+        let loss = |values: [f64; 3]| {
+            spread * ((values[1] - values[0]).abs() + (values[2] - values[0]).abs())
+        };
+
         let flat = corners[0].w == corners[1].w && corners[1].w == corners[2].w;
         // Interpolated divided by `w`, and divided back at each pixel. Only
         // the weights' ratios matter, so they are taken against the least:
@@ -297,38 +348,60 @@ impl Triangle {
             true => 1.0,
             false => least / corner.w,
         };
-        let each = |value: &dyn Fn(&Corner) -> f64| {
-            plane(corners.map(|corner| value(corner) * over_w(corner)))
-        };
-        let mut u = each(&|corner| corner.texel.0);
-        let mut v = each(&|corner| corner.texel.1);
-        let greatest = corners[0].w.max(corners[1].w).max(corners[2].w);
-        // In the order `at` will have once it is turned to face one way.
-        let turned = match doubled_area < 0 {
-            true => [corners[0], corners[2], corners[1]],
-            false => corners,
-        };
-        let weighed = (greatest > least * WEIGHTS_APART).then(|| {
-            Map::Weighed(Box::new(Weighed {
-                texel: turned.map(|corner| {
-                    let over_w = over_w(corner);
-                    (corner.texel.0 * over_w, corner.texel.1 * over_w)
-                }),
-                colour: turned
-                    .map(|corner| corner.colour.map(|channel| channel as f64 * over_w(corner))),
-                over_w: turned.map(over_w),
-            }))
-        });
-        let colours = coloured
-            .then(|| [0, 1, 2, 3].map(|channel| each(&|corner| corner.colour[channel] as f64)));
-
-        let reach = (
-            (area.x1 - area.x0 - 1) as f64,
-            (area.y1 - area.y0 - 1) as f64,
+        let each =
+            |value: &dyn Fn(&Corner) -> f64| corners.map(|corner| value(corner) * over_w(corner));
+        let (us, vs, ws) = (
+            each(&|corner| corner.texel.0),
+            each(&|corner| corner.texel.1),
+            corners.map(over_w),
         );
-        let map = match (weighed, flat) {
-            (Some(weighed), _) => weighed,
-            (None, true) => {
+        let (mut u, mut v) = (plane(us), plane(vs));
+        let colours = coloured.then(|| {
+            [0, 1, 2, 3].map(|channel| plane(each(&|corner| corner.colour[channel] as f64)))
+        });
+        // Whether the planes give every pixel its coordinates to within
+        // `PLANES_WITHIN`. Written so that a loss that is not a number fails.
+        let trusted = match flat {
+            true => loss(us).max(loss(vs)) <= PLANES_WITHIN,
+            // A coordinate is its plane over the weight's: off by what
+            // either is, over the least the weight's can be in the triangle.
+            false => {
+                let lightest = least / corners[0].w.max(corners[1].w).max(corners[2].w);
+                let weight = loss(ws) + ROUNDING;
+                let most = |texel: &dyn Fn(&Corner) -> f64| {
+                    corners
+                        .iter()
+                        .fold(0.0f64, |most, corner| most.max(texel(corner).abs()))
+                };
+                let off = |values: [f64; 3], most: f64| loss(values) + (ROUNDING + weight) * most;
+                let (off_u, off_v) = (
+                    off(us, most(&|corner| corner.texel.0)),
+                    off(vs, most(&|corner| corner.texel.1)),
+                );
+                off_u.max(off_v) <= PLANES_WITHIN * lightest
+            }
+        };
+
+        let map = match (trusted, flat) {
+            (false, _) => {
+                // In the order `at` will have once it is turned to face one
+                // way.
+                let turned = match doubled_area < 0 {
+                    true => [0, 2, 1],
+                    false => [0, 1, 2],
+                };
+                weighed.push(Weighed {
+                    texel: turned.map(|corner| (us[corner], vs[corner])),
+                    colour: turned.map(|corner| {
+                        corners[corner]
+                            .colour
+                            .map(|channel| channel as f64 * ws[corner])
+                    }),
+                    over_w: turned.map(|corner| ws[corner]),
+                });
+                Map::Corners(weighed.len() as u32 - 1)
+            }
+            (true, true) => {
                 // A repeating coordinate is the same a whole number of
                 // repeats away: taken near zero, where fixed point holds it.
                 let near_zero = |plane: &mut Plane, size: u32, repeats: bool| {
@@ -339,7 +412,7 @@ impl Triangle {
                 };
                 near_zero(&mut u, sampling.width, sampling.repeats.0);
                 near_zero(&mut v, sampling.height, sampling.repeats.1);
-                // A plane is largest at a corner of the area.
+                // A plane is largest at a corner of the field.
                 let small = |plane: &Plane| {
                     [(0.0, 0.0), (reach.0, 0.0), (0.0, reach.1), reach]
                         .iter()
@@ -347,17 +420,17 @@ impl Triangle {
                 };
                 match small(&u) && small(&v) {
                     true => Map::Stepped {
-                        at: (to_fixed(u.at) + TIE, to_fixed(v.at) + TIE),
+                        at: (to_fixed(u.at), to_fixed(v.at)),
                         right: (step_to_fixed(u.dx), step_to_fixed(v.dx)),
                         down: (step_to_fixed(u.dy), step_to_fixed(v.dy)),
                     },
                     false => Map::Planes { u, v, over_w: None },
                 }
             }
-            (None, false) => Map::Planes {
+            (true, false) => Map::Planes {
                 u,
                 v,
-                over_w: Some(plane(corners.map(over_w))),
+                over_w: Some(plane(ws)),
             },
         };
 
@@ -366,9 +439,12 @@ impl Triangle {
             at.swap(1, 2);
         }
         let rows = (area.y1 - area.y0) as f64;
+        // Crossings are counted from the area's first pixel: they only say
+        // which pixels are inside, which is decided exactly either way.
+        let corner_of_area = centre((area.x0, area.y0));
         let crossing = [0, 1, 2].map(|edge| {
             let (start, end) = (at[edge], at[(edge + 1) % 3]);
-            let (from, to) = (from_anchor(start), from_anchor(end));
+            let (from, to) = (from(corner_of_area, start), from(corner_of_area, end));
             let how = match end.1 - start.1 {
                 0 => Edge::Level,
                 down if down > 0 => Edge::Ends,
@@ -403,6 +479,8 @@ impl Triangle {
             crossing,
             far,
             boxed,
+            origin: (field.x0, field.y0),
+            wide: reach.0 as i32,
             map,
         };
         Some((triangle, colours))
@@ -466,47 +544,56 @@ impl Triangle {
         }
     }
 
-    /// How the run of `count` pixels from `(x, y)` finds its texels.
-    pub(crate) fn run(&self, x: i32, y: i32, count: usize) -> Run {
-        let (right, down) = (x - self.area.x0, y - self.area.y0);
+    /// How the run of pixels from `(x, y)` finds its texels.
+    pub(crate) fn run(&self, x: i32, y: i32) -> Run {
+        let (right, down) = (x - self.origin.0, y - self.origin.1);
+        let from = |at: Fixed, across: Fixed, below: Fixed| {
+            at.wrapping_add(across.wrapping_mul(right as Fixed))
+                .wrapping_add(below.wrapping_mul(down as Fixed))
+        };
         match &self.map {
             Map::Stepped {
                 at,
                 right: across,
                 down: below,
-            } => {
-                let from = |at: Fixed, across: Fixed, below: Fixed| {
-                    at.wrapping_add(across.wrapping_mul(right as Fixed))
-                        .wrapping_add(below.wrapping_mul(down as Fixed))
-                };
-                Run::Stepped {
-                    at: (from(at.0, across.0, below.0), from(at.1, across.1, below.1)),
-                    step: *across,
-                }
-            }
+            } => Run::Stepped {
+                at: (from(at.0, across.0, below.0), from(at.1, across.1, below.1)),
+                step: *across,
+            },
             // One `w` for the whole row: the row is flat, at that weight.
+            // It is stepped from the field's first column, as a flat
+            // triangle is, and not from where this run begins, which a clip
+            // decides. Divided, and not multiplied by one over the weight:
+            // a coordinate that is the same at every corner then comes out
+            // as exactly that.
             Map::Planes {
                 u,
                 v,
                 over_w: Some(over_w),
             } if over_w.dx == 0.0 => {
-                let (right, down) = (right as f64, down as f64);
-                let w = 1.0 / over_w.at(right, down);
-                let reach = (count - 1) as f64;
-                let start = (u.at(right, down) * w, v.at(right, down) * w);
-                let step = (u.dx * w, v.dx * w);
+                let down = down as f64;
+                let w = over_w.at(0.0, down);
+                let start = (u.at(0.0, down) / w, v.at(0.0, down) / w);
+                let step = (u.dx / w, v.dx / w);
+                let reach = self.wide as f64;
                 let small = |start: f64, step: f64| {
                     start.abs() < STEPPED_BELOW && (start + step * reach).abs() < STEPPED_BELOW
                 };
                 match small(start.0, step.0) && small(start.1, step.1) {
-                    true => Run::Stepped {
-                        at: (to_fixed(start.0) + TIE, to_fixed(start.1) + TIE),
-                        step: (step_to_fixed(step.0), step_to_fixed(step.1)),
-                    },
+                    true => {
+                        let step = (step_to_fixed(step.0), step_to_fixed(step.1));
+                        Run::Stepped {
+                            at: (
+                                from(to_fixed(start.0), step.0, 0),
+                                from(to_fixed(start.1), step.1, 0),
+                            ),
+                            step,
+                        }
+                    }
                     false => Run::Each,
                 }
             }
-            Map::Planes { .. } | Map::Weighed(_) => Run::Each,
+            Map::Planes { .. } | Map::Corners(_) => Run::Each,
         }
     }
 
@@ -528,16 +615,20 @@ impl Triangle {
 
     /// The texel of each of the `count` pixels from `(x, y)`, as
     /// `put(pixel, column, row)` in the sampled part: for `Run::Each`.
+    /// `weighed` is what `Triangle::new` added to.
     pub(crate) fn each_texel(
         &self,
         sampling: &Sampling,
+        weighed: &[Weighed],
         (x, y, count): (i32, i32, usize),
         mut put: impl FnMut(usize, usize, usize),
     ) {
         let (u, v, over_w) = match &self.map {
             Map::Planes { u, v, over_w } => (u, v, over_w),
-            Map::Weighed(weighed) => {
-                let Weighed { texel, over_w, .. } = &**weighed;
+            Map::Corners(index) => {
+                let Some(Weighed { texel, over_w, .. }) = weighed.get(*index as usize) else {
+                    return;
+                };
                 for pixel in 0..count {
                     let inside = self.inside(x + pixel as i32, y);
                     let sum = |of: &dyn Fn(usize) -> f64| {
@@ -545,52 +636,55 @@ impl Triangle {
                             .map(|corner| inside[corner] * of(corner))
                             .sum::<f64>()
                     };
-                    let w = 1.0 / sum(&|corner| over_w[corner]);
+                    let w = sum(&|corner| over_w[corner]);
                     put(
                         pixel,
-                        sampling.column(sum(&|corner| texel[corner].0) * w),
-                        sampling.row(sum(&|corner| texel[corner].1) * w),
+                        sampling.column(sum(&|corner| texel[corner].0) / w),
+                        sampling.row(sum(&|corner| texel[corner].1) / w),
                     );
                 }
                 return;
             }
             Map::Stepped { .. } => return,
         };
-        let (right, down) = ((x - self.area.x0) as f64, (y - self.area.y0) as f64);
+        let (right, down) = ((x - self.origin.0) as f64, (y - self.origin.1) as f64);
         for pixel in 0..count {
             let right = right + pixel as f64;
-            let w = match over_w {
-                Some(over_w) => 1.0 / over_w.at(right, down),
-                None => 1.0,
-            };
-            put(
-                pixel,
-                sampling.column(u.at(right, down) * w),
-                sampling.row(v.at(right, down) * w),
-            );
+            let (mut u, mut v) = (u.at(right, down), v.at(right, down));
+            // Divided, as in `run`.
+            if let Some(over_w) = over_w {
+                let w = over_w.at(right, down);
+                (u, v) = (u / w, v / w);
+            }
+            put(pixel, sampling.column(u), sampling.row(v));
         }
     }
 
     /// The colour of each of the `count` pixels from `(x, y)`, interpolated
     /// from the corners' through `planes`, as `tint(pixel)`'s result.
+    /// `weighed` is what `Triangle::new` added to.
     pub(crate) fn tints<'a>(
         &'a self,
         planes: &'a [Plane; 4],
+        weighed: &'a [Weighed],
         (x, y): (i32, i32),
     ) -> impl Fn(usize) -> [f32; 4] + 'a {
-        let (right, down) = ((x - self.area.x0) as f64, (y - self.area.y0) as f64);
+        let (right, down) = ((x - self.origin.0) as f64, (y - self.origin.1) as f64);
+        let corners = match self.map {
+            Map::Corners(index) => weighed.get(index as usize),
+            _ => None,
+        };
         move |pixel| {
-            if let Map::Weighed(weighed) = &self.map {
-                let Weighed { colour, over_w, .. } = &**weighed;
+            if let Some(Weighed { colour, over_w, .. }) = corners {
                 let inside = self.inside(x + pixel as i32, y);
                 let sum = |of: &dyn Fn(usize) -> f64| {
                     (0..3)
                         .map(|corner| inside[corner] * of(corner))
                         .sum::<f64>()
                 };
-                let w = 1.0 / sum(&|corner| over_w[corner]);
+                let w = sum(&|corner| over_w[corner]);
                 return [0, 1, 2, 3]
-                    .map(|channel| (sum(&|corner| colour[corner][channel]) * w) as f32);
+                    .map(|channel| (sum(&|corner| colour[corner][channel]) / w) as f32);
             }
             let right = right + pixel as f64;
             let w = match &self.map {
@@ -615,91 +709,6 @@ fn snap(pixels: f64) -> i64 {
     // not a library call; it truncates, so step down for a negative one.
     let truncated = steps as i32;
     (truncated - (truncated as f64 > steps) as i32) as i64
-}
-
-/// Whether an edge that runs `(dx, dy)` with the inside on its positive side
-/// owns the pixel centres exactly on it: a left edge, which runs up the
-/// frame, or a top edge, which runs right.
-fn owns_ties(dx: i64, dy: i64) -> bool {
-    dy < 0 || (dy == 0 && dx > 0)
-}
-
-/// The pixels of `run` (a half-open range of columns of row `y`) whose
-/// centres are on the inside of the edge from `from` to `to`, or on it when
-/// the edge owns its ties. `estimate` is about where the edge crosses the
-/// row; the answer does not depend on it, only how fast it is found.
-///
-/// For corners within `NEAR`: every product fits 64 bits. This is the test
-/// that decides; `Triangle::spans` calls it for the rows a crossing in
-/// floating point leaves in doubt, and for horizontal edges.
-#[inline(never)]
-fn within(
-    from: (i64, i64),
-    to: (i64, i64),
-    y: i32,
-    estimate: i32,
-    (low, high): (i32, i32),
-) -> (i32, i32) {
-    let (dx, dy) = (to.0 - from.0, to.1 - from.1);
-    let centre = y as i64 * STEPS + CENTRE;
-    // Inside is `dx * (centre - from.1) - dy * (x - from.0) >= 0`, or `> 0`
-    // for an edge that does not own its ties.
-    let most = dx * (centre - from.1) - !owns_ties(dx, dy) as i64;
-    if dy == 0 {
-        return match most >= 0 {
-            true => (low, high),
-            false => (low, low),
-        };
-    }
-    let inside = |x: i32| dy * (x as i64 * STEPS + CENTRE - from.0) <= most;
-    if dy > 0 {
-        // Inside up to some column.
-        let mut last = estimate.clamp(low - 1, high - 1);
-        while last + 1 < high && inside(last + 1) {
-            last += 1;
-        }
-        while last >= low && !inside(last) {
-            last -= 1;
-        }
-        (low, last + 1)
-    } else {
-        // Inside from some column on.
-        let mut first = estimate.clamp(low, high);
-        while first > low && inside(first - 1) {
-            first -= 1;
-        }
-        while first < high && !inside(first) {
-            first += 1;
-        }
-        (first, high)
-    }
-}
-
-/// `within` for corners that are far: in 128 bits, and solved by division,
-/// since no estimate in floating point is near enough to start from.
-fn within_far(from: (i64, i64), to: (i64, i64), y: i32, (low, high): (i32, i32)) -> (i32, i32) {
-    let (dx, dy) = (to.0 - from.0, to.1 - from.1);
-    let centre = y as i64 * STEPS + CENTRE;
-    let most = dx as i128 * (centre - from.1) as i128 - !owns_ties(dx, dy) as i128;
-    if dy == 0 {
-        return match most >= 0 {
-            true => (low, high),
-            false => (low, low),
-        };
-    }
-    // Inside is `dy * (x * STEPS + CENTRE - from.0) <= most`.
-    let offset = (from.0 - CENTRE) as i128;
-    let column = |steps: i128| steps.clamp(i32::MIN as i128, i32::MAX as i128) as i32;
-    if dy > 0 {
-        // Up to the last column at or before `most / dy`, rounded down.
-        let last = (most.div_euclid(dy as i128) + offset).div_euclid(STEPS as i128);
-        (low, column(last + 1).clamp(low, high))
-    } else {
-        // From the first column at or after `most / dy`, rounded up.
-        let reach = -most.div_euclid(-dy as i128);
-        let first = -(-(reach + offset)).div_euclid(STEPS as i128);
-        (column(first).clamp(low, high), high)
-    }
 }
 
 #[cfg(test)]

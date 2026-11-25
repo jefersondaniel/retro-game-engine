@@ -31,7 +31,7 @@ use crate::bands::{Item, PART};
 use crate::draw::{
     colour_kind, combine_of, path_of, Census, Drawn, Lines, Palettes, Path, Rows, TargetMap,
 };
-use crate::mesh::{make_a_rectangle, Corner, Plane, Run, Sampling, Triangle};
+use crate::mesh::{make_a_rectangle, Corner, Plane, Run, Sampling, Triangle, Weighed};
 use crate::shade::Shade;
 use crate::source::{Fixed, Texels, FIXED_ONE, FIXED_SHIFT};
 use crate::span::{self, Combine, Palette};
@@ -76,6 +76,9 @@ pub(crate) struct Meshes {
     parts: Vec<Part>,
     looks: Vec<Look>,
     colours: Vec<[Plane; 4]>,
+    /// What the few triangles that are worked out from their corners need
+    /// (`mesh::Weighed`).
+    weighed: Vec<Weighed>,
 }
 
 impl Meshes {
@@ -84,6 +87,7 @@ impl Meshes {
         self.parts.clear();
         self.looks.clear();
         self.colours.clear();
+        self.weighed.clear();
     }
 
     /// Which of the frame's meshes a part belongs to, counted from 0, and
@@ -100,6 +104,11 @@ impl Meshes {
     pub(crate) fn drawn(&self) -> u32 {
         let drawn = |shared: &&Shared| shared.drawn.load(Ordering::Relaxed);
         self.shared.iter().filter(drawn).count() as u32
+    }
+
+    /// How many of the frame's triangles are worked out from their corners.
+    pub(crate) fn worked_from_corners(&self) -> u32 {
+        self.weighed.len() as u32
     }
 
     /// Add what draws `mesh`: an item in `order` for each triangle that
@@ -183,6 +192,7 @@ impl Meshes {
             parts,
             looks,
             colours,
+            weighed,
         } = self;
         let (blend, alpha) = (mesh.state.blend, mesh.texture.alpha_mode());
         let fingerprint = match fingerprinted {
@@ -218,7 +228,7 @@ impl Meshes {
             let boxed = three(number).is_some_and(|next| make_a_rectangle([a, b, c], next));
             number += boxed as usize;
             let Some((triangle, planes)) =
-                Triangle::new([a, b, c], clip, &sampling, coloured, boxed)
+                Triangle::new([a, b, c], clip, &sampling, coloured, boxed, weighed)
             else {
                 continue;
             };
@@ -342,6 +352,7 @@ impl Meshes {
             colour: look.colour,
             triangle: &part.triangle,
             planes: self.colours.get(part.colours as usize),
+            weighed: &self.weighed,
             lines,
             census,
         };
@@ -397,6 +408,7 @@ struct Reader<'a> {
     colour: u8,
     triangle: &'a Triangle,
     planes: Option<&'a [Plane; 4]>,
+    weighed: &'a [Weighed],
     lines: &'a mut Lines,
     census: &'a mut Census,
 }
@@ -413,7 +425,7 @@ impl Reader<'_> {
         if count == 0 {
             return;
         }
-        match self.triangle.run(at.0, at.1, count) {
+        match self.triangle.run(at.0, at.1) {
             Run::Stepped { at: texel, step } => self.stepped(target, texel, step, at),
             Run::Each => {
                 let (sampling, width) = (self.sampling, self.texels.size().0 as usize);
@@ -425,15 +437,20 @@ impl Reader<'_> {
                 match self.lookup {
                     Some(_) => {
                         let picked = &mut self.lines.indices[..count];
-                        triangle.each_texel(&sampling, span, |pixel, column, row| {
+                        triangle.each_texel(&sampling, self.weighed, span, |pixel, column, row| {
                             picked[pixel] = texels.index(place(column, row));
                         });
                     }
                     None => {
                         let (row, _) = self.lines.texels[..count * 4].as_chunks_mut::<4>();
-                        triangle.each_texel(&sampling, span, |pixel, column, line| {
-                            row[pixel] = texels.texel(place(column, line));
-                        });
+                        triangle.each_texel(
+                            &sampling,
+                            self.weighed,
+                            span,
+                            |pixel, column, line| {
+                                row[pixel] = texels.texel(place(column, line));
+                            },
+                        );
                     }
                 }
                 self.finish(target, at);
@@ -714,7 +731,7 @@ impl Reader<'_> {
             }
             Path::Varying(shade, combine) => {
                 if let Some(planes) = self.planes {
-                    shade.apply_each(row, &self.triangle.tints(planes, at));
+                    shade.apply_each(row, &self.triangle.tints(planes, self.weighed, at));
                     span::combine_premultiplied(target, row, combine, false);
                 }
             }

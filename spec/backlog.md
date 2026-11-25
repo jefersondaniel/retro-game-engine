@@ -137,7 +137,7 @@ these come next.
 - Deferred because: Meshes are drawn exactly, and the cases games draw most (flat meshes, upright strips and rectangles) at about the cost of sprites; the rest is correct and slow, and nothing measured needs it yet.
 - Revisit when: A game draws one of these often enough to cost frames on a CPU-rendered device.
 - Notes:
-  - Perspective whose weight changes along a row divides at every pixel: about 150 ns a pixel on a Cortex-A7. Subdividing rows was left out because a small error picks another texel, which with a palette is another colour; it would have to be shown to pick the same ones.
+  - Perspective whose weight changes along a row divides twice at every pixel, so that a coordinate all corners share comes out as exactly that: about 165 ns a pixel on a Cortex-A7. Subdividing rows was left out because a small error picks another texel, which with a palette is another colour; it would have to be shown to pick the same ones.
   - Corners of different colours go through the floating-point colour stage, a row at a time. An integer loop for the common case (straight alpha, alpha blend, no colour transform) is the first step.
   - Setup is 2 to 3 µs a triangle, every frame, also for a mesh that did not change; `MeshGeometry::revision` would let it be kept.
   - A triangle that is not half of an upright rectangle tests its edges every row and has a run of pixels of its own.

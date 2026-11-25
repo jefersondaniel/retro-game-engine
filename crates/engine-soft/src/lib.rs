@@ -72,7 +72,7 @@ use quad::Area;
 
 /// The largest texture side the fixed-point texel stepping addresses with
 /// room to spare, and the largest frame.
-const MAX_SIDE: u32 = 4096;
+pub(crate) const MAX_SIDE: u32 = 4096;
 
 /// The pixels a frame is drawn into: `height` rows of `width` pixels, each
 /// row `stride` bytes after the one before.
@@ -166,6 +166,11 @@ pub struct FrameReport {
     /// The triangles and rectangles of meshes that had rows in a band that
     /// was drawn.
     pub mesh_triangles: u32,
+    /// The mesh triangles set up this frame that are worked out from their
+    /// corners at every pixel, the slowest way there is: slivers with a
+    /// corner far off the frame, and weights very far apart. A mesh that is
+    /// slow for no visible reason has some.
+    pub mesh_triangles_from_corners: u32,
     /// Bands left alone because the buffer already held their pixels, out of
     /// `bands`.
     pub kept_bands: u32,
@@ -542,6 +547,7 @@ impl SoftRenderer {
         // A mesh is drawn when a run of its pixels was: a triangle can have
         // rows in a band and no pixel centre in them.
         report.drawn_meshes = self.meshes.drawn();
+        report.mesh_triangles_from_corners = self.meshes.worked_from_corners();
         if let Some(kept) = drawing {
             if self.remembered.len() == REMEMBERED_BUFFERS {
                 self.remembered.remove(0);

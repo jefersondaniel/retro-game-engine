@@ -91,9 +91,19 @@ pub(crate) fn make_a_rectangle(first: [&Corner; 3], second: [&Corner; 3]) -> boo
     // with the corner it must equal, with no arithmetic to round.
     let agrees = |of: &dyn Fn(&Corner) -> f64, fourth: f64| {
         let (square, up, across) = (of(square), of(up), of(across));
-        (up == square && fourth == across)
-            || (across == square && fourth == up)
-            || fourth == up + across - square
+        if up == square {
+            return fourth == across;
+        }
+        if across == square {
+            return fourth == up;
+        }
+        // Sheared in its texture: `up + across - square`, and only when
+        // neither step rounded, which each is shown by undoing it. A large
+        // number can swallow a small one and leave a sum that looks right.
+        let sum = up + across;
+        let shown = sum - square;
+        let exactly = sum - up == across && sum - across == up;
+        exactly && shown + square == sum && sum - shown == square && fourth == shown
     };
     let mut found = [false; 3];
     for corner in second {
