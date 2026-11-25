@@ -37,15 +37,19 @@ pub fn map_file(file: &File, offset: u64, length: usize) -> std::io::Result<File
     Ok(FileBytes::from_mapping(Arc::new(Mapping(mapping))))
 }
 
-/// Ask the system to start reading the mapped bytes in, without waiting for
-/// it. A load used to leave the whole file in memory; a mapping alone
-/// leaves it on the disk, so the first read of each page would wait for
-/// the disk in whatever frame decodes from it. Read ahead, the pages are in
-/// the system's cache by the time the game reads them, and stay ones it can
-/// drop when memory runs short. The request is advice: a system that
-/// refuses it changes nothing but when the pages arrive, so its error is
-/// not one. Windows has no call this simple, and reads pages as they are
-/// touched.
+/// Ask the system to read the mapped bytes in ahead of the game. A load
+/// used to leave the whole file in memory; a mapping alone leaves it on the
+/// disk, so the first read of each page would wait for the disk in whatever
+/// frame decodes from it. Read ahead, the pages are in the system's cache
+/// by the time the game reads them, and stay ones it can drop when memory
+/// runs short.
+///
+/// The call is made where the file is mapped, on a load worker, never in a
+/// frame; the system may make that worker wait while it queues the reads,
+/// and a file larger than the memory left is read all the same, pushing
+/// out other cache. The request is advice: a system that refuses it
+/// changes nothing but when the pages arrive, so its error is not one.
+/// Windows has no call this simple, and reads pages as they are touched.
 #[cfg(unix)]
 fn read_ahead(mapping: &Mmap) {
     let _ = mapping.advise(memmap2::Advice::WillNeed);

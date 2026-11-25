@@ -95,7 +95,10 @@ mapping is asked for, read-only, and falls back to reading.
   in whatever frame that is. So the host asks the system to read a mapped
   file ahead as soon as it is mapped (`MADV_WILLNEED` on Unix): the pages
   arrive without the game waiting, as a whole read left them, but as cache
-  the system can drop. Once it has dropped them under pressure, reading
+  the system can drop. The load worker that maps the file may wait while
+  the system queues the reads, and a file larger than the memory left is
+  read all the same, pushing other cache out: on a host with little memory
+  that is the price of the first read not waiting in a frame. Once it has dropped them under pressure, reading
   them again waits for the disk; a game that decodes from a mapped file
   during play should do it ahead of the frame that shows the result. Seen:
   single frames of 37 to 80 ms decoding from a mapped file whose pages had
