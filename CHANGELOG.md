@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.7.0](https://github.com/jefersondaniel/retro-game-engine/compare/v0.6.0...v0.7.0) (2026-11-25)
+
+
+### Features
+
+* a CPU renderer for desktop and libretro games, and a host for GPU-less sticks ([#109](https://github.com/jefersondaniel/retro-game-engine/issues/109)) ([0e3f83f](https://github.com/jefersondaniel/retro-game-engine/commit/0e3f83f238585682bcb469edb92750ae8305af51))
+* **renderer:** indexed images from a lent buffer, with a largest index the caller knows ([#106](https://github.com/jefersondaniel/retro-game-engine/issues/106)) ([41150e6](https://github.com/jefersondaniel/retro-game-engine/commit/41150e6ae3cf6501fd7fa7e6e64f7ce745163d56))
+
 ## [0.6.0](https://github.com/jefersondaniel/retro-game-engine/compare/v0.5.0...v0.6.0) (2026-11-24)
 
 
