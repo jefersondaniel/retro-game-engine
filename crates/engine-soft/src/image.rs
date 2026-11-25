@@ -27,10 +27,26 @@
 //! scaled (`present.rs`), and choosing the picture's size, which is the
 //! host's reading of `RenderResolution` ([`Image::size_for`] helps).
 
-use anyhow::Result;
+use std::sync::atomic::{AtomicU64, Ordering};
+
+use anyhow::{ensure, Result};
 use engine_core::{RenderResolution, Renderer, UVec2};
 
 use crate::{FrameBuffer, FrameReport, LastFrame, PixelOrder, SoftRenderer, MAX_SIDE};
+
+/// A name no image's pixels have had before, in this process.
+///
+/// A renderer remembers what it drew under a name and leaves alone a band
+/// that would come out the same. Were two images to share a name, the second
+/// would be taken to hold the first one's picture and be left blank; so
+/// would an image and what it held before [`Image::forget`]. A counter
+/// shared by all of them rules both out, whichever renderer draws which.
+/// It starts high to stay clear of the small numbers a host gives buffers
+/// it names itself ([`FrameBuffer::kept_as`]).
+fn fresh_key() -> u64 {
+    static NEXT: AtomicU64 = AtomicU64::new(1 << 32);
+    NEXT.fetch_add(1, Ordering::Relaxed)
+}
 
 /// A game's picture, in memory the host owns.
 pub struct Image {
@@ -52,7 +68,7 @@ impl Image {
             words: Vec::new(),
             size: UVec2::ZERO,
             order,
-            key: 0,
+            key: fresh_key(),
             last: LastFrame::Gone,
         }
     }
@@ -66,7 +82,7 @@ impl Image {
             words: pixels.chunks_exact(4).map(word).collect(),
             size,
             order,
-            key: 0,
+            key: fresh_key(),
             last: LastFrame::Gone,
         }
     }
@@ -98,7 +114,9 @@ impl Image {
     /// the picture is one the engine's rules keep between frames
     /// ([`Image::size_for`]).
     ///
-    /// Allocates only when `size` changes.
+    /// Allocates only when `size` changes. A size the renderer cannot draw
+    /// (a side of nothing, or longer than 4096 pixels) is an error that
+    /// leaves the image as it was.
     pub fn draw(
         &mut self,
         soft: &mut SoftRenderer,
@@ -107,6 +125,14 @@ impl Image {
         kept: bool,
     ) -> Result<FrameReport> {
         if size != self.size {
+            // Before anything is given up or asked for: the size is the
+            // caller's, and the memory for a wrong one may not exist.
+            ensure!(
+                (1..=MAX_SIDE).contains(&size.x) && (1..=MAX_SIDE).contains(&size.y),
+                "a picture must be between 1 and {MAX_SIDE} pixels a side, not {}x{}",
+                size.x,
+                size.y
+            );
             self.words.clear();
             self.words.resize(size.x as usize * size.y as usize, 0);
             self.size = size;
@@ -132,7 +158,7 @@ impl Image {
     /// Treat the pixels as holding nothing: the next frame is drawn whole,
     /// from the clear colour. For a graphics reset the game asked for.
     pub fn forget(&mut self) {
-        self.key = self.key.wrapping_add(1);
+        self.key = fresh_key();
         self.last = LastFrame::Gone;
     }
 

@@ -23,6 +23,7 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 use anyhow::Context as _;
 use engine_core::{RenderStats, Renderer, RendererBackendCaps, UVec2};
 use winit::event_loop::ActiveEventLoop;
@@ -106,7 +107,9 @@ pub(crate) fn draws_on_the_cpu() -> bool {
 struct OpenGlStartError {
     error: anyhow::Error,
     /// OpenGL is not there to use on this machine, as opposed to there and
-    /// failing: only the first is a reason to draw another way.
+    /// failing: only the first is a reason to draw another way. Not read
+    /// where there is no other way.
+    #[cfg_attr(any(target_os = "android", target_os = "ios"), allow(dead_code))]
     unavailable: bool,
 }
 

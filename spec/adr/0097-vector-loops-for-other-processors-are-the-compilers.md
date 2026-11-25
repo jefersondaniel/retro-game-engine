@@ -19,7 +19,7 @@ assumed at build time without refusing to start on the rest.
 - The row loops are written once more in a form the compiler vectorises
   (`engine-soft/src/span/wide.rs`): blocks of 16 pixels in fixed arrays, the
   same arithmetic on every byte, no vector instruction in the source. Every
-  target but 32-bit ARM runs them.
+  build runs them but those for `thumbv7neon-*`, which have the assembly.
 - On x86-64 each is compiled twice, for the baseline and for AVX2, and the
   copy is chosen at run time with `is_x86_feature_detected!` (`levels.rs`).
   No level in between, no dependency, no build flag for a game to set.
@@ -29,16 +29,18 @@ assumed at build time without refusing to start on the rest.
   instruction that is its multiply.
 - The single-pixel functions define every loop. Each copy must give their
   bytes, and tests run every copy the processor has against them.
-- Whether a loop is vectorised is a measurement: `kernel_bench` times each
-  loop at each level beside a pixel at a time.
+- Whether a loop is vectorised is a measurement: `kernel_bench` times the
+  loops at each level beside a pixel at a time (not the reversed and
+  in-place forms, which share their block code with the ones it times).
 
 ## Consequences
 
 On a 13th-gen Core i5 the loops run 3 to 12 times faster than a pixel at a
 time and the slowest full frames went from 7 to 9 ms to about 1 ms. A
 compiler update can turn a loop scalar without failing a test; only the
-benchmark shows it. The NEON assembly, the AVX2 colour stage and the
-single-pixel stage are three definitions of one arithmetic to keep alike.
+benchmark shows it. The colour stage now has four definitions of one
+arithmetic to keep alike: the single-pixel function, the NEON assembly, the
+compiler's blocks and the AVX2 intrinsics.
 Left as it is: the colour stage without AVX2 (3 to 5 ns a pixel), and 64-bit
 ARM and wasm, which get the same source and were not measured
 (`spec/backlog.md`, "Software Renderer Vector Loops For Other Processors").

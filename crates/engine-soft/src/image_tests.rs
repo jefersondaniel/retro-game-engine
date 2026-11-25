@@ -202,3 +202,57 @@ fn a_picture_wider_than_the_renderer_draws_is_shortened_in_proportion() {
     assert_eq!(within_the_renderer(uvec2(4096, 4096)), uvec2(4096, 4096));
     assert_eq!(within_the_renderer(uvec2(100000, 1)), uvec2(4096, 1));
 }
+
+/// A renderer that drew one image must not take another for it: the second
+/// starts with nothing and is drawn whole, also when the first is gone and
+/// when the scene, the size and the byte order are all the same.
+#[test]
+fn a_second_image_is_not_taken_for_the_first() {
+    let mut scene = Scene::new();
+    scene.draw(SIZE, true);
+    assert_eq!(scene.pixel(1, 1), RED);
+
+    scene.image = Image::new(PixelOrder::Rgba);
+    let report = scene.draw(SIZE, true);
+    assert_eq!(report.kept_bands, 0);
+    assert!(!report.unchanged());
+    assert_eq!(scene.pixel(1, 1), RED);
+    assert_eq!(scene.pixel(0, 0), CLEAR);
+
+    // And two alive at once, drawn in turn, each keep their own picture.
+    let mut other = Image::new(PixelOrder::Rgba);
+    scene.renderer.prepare().unwrap();
+    let first = other
+        .draw(&mut scene.soft, &mut scene.renderer, SIZE, true)
+        .unwrap();
+    assert_eq!(first.kept_bands, 0);
+    assert_eq!(&other.pixels()[(SIZE.x as usize + 1) * 4..][..4], &RED);
+}
+
+/// A size the renderer cannot draw is refused before the picture held is
+/// given up, and before memory is asked for that may not exist.
+#[test]
+fn a_size_that_cannot_be_drawn_leaves_the_image_as_it_was() {
+    let mut scene = Scene::new();
+    scene.draw(SIZE, true);
+    let before = scene.image.pixels().to_vec();
+
+    scene.renderer.prepare().unwrap();
+    for size in [
+        uvec2(8192, 8192),
+        uvec2(u32::MAX, u32::MAX),
+        uvec2(0, 4),
+        uvec2(8, 0),
+        uvec2(MAX_SIDE + 1, 1),
+    ] {
+        let refused = scene
+            .image
+            .draw(&mut scene.soft, &mut scene.renderer, size, true);
+        assert!(refused.is_err(), "{size:?}");
+        assert_eq!(scene.image.size(), SIZE);
+        assert_eq!(scene.image.pixels(), before);
+    }
+    // And it is still the kept picture: nothing needs drawing again.
+    let report = scene.draw(SIZE, true);
+    assert!(report.unchanged());
+}

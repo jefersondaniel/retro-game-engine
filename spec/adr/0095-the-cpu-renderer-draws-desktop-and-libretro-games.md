@@ -24,7 +24,9 @@ an environment variable.
   cannot. The person running the game chooses, once, at start:
   `--renderer <auto|opengl|software>` or `RGE_RENDERER` on desktop, the core
   option "Renderer" on libretro. `opengl` and `software` are strict: one that
-  cannot start is an error. A wrong value is an error.
+  cannot start is an error. On desktop a value that is none of the three is
+  an error; a core reads one as `auto`, since a frontend offers only the
+  three and may hold a value saved by another version of the core.
 - `auto`, the default, is OpenGL, and the CPU renderer when OpenGL is not
   there to use: on desktop no display configuration, context or surface, or
   a context the GL renderer marks unsupported
@@ -37,7 +39,8 @@ an environment variable.
   renderer runs.
 - The desktop shows the picture with `softbuffer` 0.4 (rust-windowing, with
   winit and glutin; its X11 and Wayland backends only), in a plain window.
-  libretro hands the frontend the frame as XRGB8888.
+  libretro hands the frontend the frame as XRGB8888, which a core of this
+  engine already required of its frontend.
 - The picture's size and what is kept between frames follow the rules the
   GL hosts follow ([ADR 0060](0060-clear-mode-keeps-the-frame-in-an-offscreen-image.md)); a side
   past the 4096 pixels the renderer draws is drawn smaller and scaled.

@@ -33,7 +33,10 @@ would otherwise go through it.
 
 ## Consequences
 
-Swapping or animating a palette stays as cheap on the CPU renderer as on
-OpenGL: nothing stored depends on the palette. A future renderer is held to
-the same rule. The principle no longer names a processor, so a reader must
+Swapping or animating a palette converts and stores nothing on either
+renderer: nothing stored depends on the palette. What a changed palette
+costs a frame differs. On the CPU the bands that show it are drawn again,
+and a palette taken through a colour stage is made again in each frame, and
+each time a draw with another palette or stage comes between two that share
+one. A future renderer is held to the same rule. The principle no longer names a processor, so a reader must
 not take "the GPU" for granted when a rule is about memory or load time.

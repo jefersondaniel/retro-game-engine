@@ -37,5 +37,5 @@ processor runs is
 [ADR 0097](0097-vector-loops-for-other-processors-are-the-compilers.md). The
 comparison of the assembly with the single-pixel functions only runs the
 assembly on the processor it is for, so those tests mean something only when
-run on a device. Three definitions of one arithmetic (the single-pixel
-functions, this assembly, and the loops of 0097) have to be kept alike.
+run on a device. The single-pixel functions, this assembly and the loops of
+0097 are definitions of one arithmetic that have to be kept alike.

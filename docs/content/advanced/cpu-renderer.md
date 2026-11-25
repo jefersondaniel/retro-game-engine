@@ -56,8 +56,12 @@ A core has an option, **Renderer**, in the frontend's core options (in
 RetroArch: Quick Menu > Core Options): Auto, OpenGL or CPU. It is read when
 content is loaded, so change it and load the game again.
 
-Set to CPU, the core asks the frontend for no graphics context and works
-with any video driver.
+Set to CPU, the core asks the frontend for no graphics context, so the
+frontend's video driver does not matter. Like every core made with this
+engine it needs a frontend that takes 32-bit frames (XRGB8888).
+
+A frontend offers only these three values. A value that is none of them,
+such as one saved by another version of your game, is read as Auto.
 
 ## When It Turns Itself On
 
@@ -96,7 +100,7 @@ captured frames are identical, byte for byte, to OpenGL's. The differences:
 | `TextureFilter::Linear` | Smooths a scaled or rotated image | Shows the nearest pixel, as `Nearest` does |
 | `PresentFilter::Linear` | Smooths the picture when it is scaled to the window | Scales with the nearest pixel |
 | Edges of rotated and scaled sprites, and of meshes | The graphics chip's rule | The same rule computed exactly; a pixel on an edge can differ |
-| The largest image and the largest viewport | What the graphics chip allows | 4096 pixels a side |
+| The largest image and the largest viewport | What the graphics chip allows | 4096 pixels a side. A libretro core's viewport is limited to 2048 with either renderer |
 | A window larger than 4096 pixels a side under `RenderResolution::Output` | Drawn at the window's size | Drawn at 4096 on the longer side and scaled up |
 
 If your game depends on linear filtering to look right, check it once with

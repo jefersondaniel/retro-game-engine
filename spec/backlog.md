@@ -170,9 +170,10 @@ these come next.
   - Not filtered: `TextureFilter::Linear` draws as nearest and `PresentFilter::Linear` scales as nearest.
   - The web, Android and iOS hosts are OpenGL only. The web would show the frame with a 2D canvas.
   - The desktop copies the whole picture to the window every frame, changed or not. `softbuffer` reports a buffer's age, which would let a still frame be skipped once pacing does not depend on presenting.
-  - Not run: X11, Windows and macOS (compiled for Linux only); a window minimised or hidden on Wayland, where no frame callback arrives and the frame loop waits as it does with OpenGL; a libretro frontend other than RetroArch on Linux (1.22.2, under its `gl` and `vulkan` drivers); a frontend that refuses XRGB8888.
+  - Not run: X11 and macOS; Windows itself (the MSVC build passes the desktop smoke under Wine); a window minimised or hidden on Wayland. There no frame callback arrives, winit holds back the redraw, and the frame loop, which is also what refills the sound, waits: read from the source, not seen. a libretro frontend other than RetroArch on Linux (1.22.2, under its `gl` and `vulkan` drivers); a frontend that refuses XRGB8888.
   - The desktop host presents with a timer where there is no compositor callback, so a frame can be shown twice or skipped against the display's own refresh.
   - `frame-stages` records nothing of the CPU renderer's own stages, which are `FrameReport::phases`.
+  - A display that offers no OpenGL configuration is known by a panic caught on the way out of `glutin-winit`'s picker, which has no other way to say so. A program built with `panic = "abort"` ends there, with either renderer chosen as `auto` or `opengl`, as it did before there was a fallback. Choosing the configuration without that picker would remove the panic.
 
 ## Text
 

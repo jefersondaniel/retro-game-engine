@@ -1001,9 +1001,12 @@ pub(crate) fn recolour_in_place(row: &mut [u8], stage: &Recolour) {
     let row = {
         let blocks = row.len() / (neon::BLOCK_PIXELS * 4);
         let (head, tail) = row.split_at_mut(blocks * neon::BLOCK_PIXELS * 4);
+        // One pointer for both: a second one taken from `head` to read
+        // through would end the first one's right to write.
+        let blocks_at = head.as_mut_ptr();
         // SAFETY: `head` is `blocks` whole blocks, read and written a block
         // at a time, each read whole before the write that replaces it.
-        unsafe { recolour_blocks(head.as_mut_ptr(), head.as_ptr(), blocks, stage) };
+        unsafe { recolour_blocks(blocks_at, blocks_at, blocks, stage) };
         tail
     };
     let level = Level::best();
