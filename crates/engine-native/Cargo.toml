@@ -42,8 +42,12 @@ glutin.workspace = true
 glutin-winit.workspace = true
 
 # gilrs has no Android or iOS backend; Android reads its input queue (ADR 0054).
+# The CPU renderer and the window presentation it needs are for desktops,
+# where OpenGL can be missing; Android and iOS always have it (ADR 0095).
 [target.'cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))'.dependencies]
+engine-soft.workspace = true
 gilrs = "0.11.2"
+softbuffer.workspace = true
 
 # Opens libdbus at run time to keep the screen on (ADR 0050): the same unix
 # set as the runtime's freedesktop path, and already in the tree through glutin.

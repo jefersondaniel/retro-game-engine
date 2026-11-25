@@ -7,12 +7,12 @@
 //! identity costs a pass: the picture is copied through it into a second
 //! buffer, and that is sent.
 //!
-//! A frame that was not drawn (the game asked for a repeat) is sent as a
-//! duplicate, which a frontend shows without a copy, but only when what it
-//! last received is still what should be on screen: the same size and the
-//! same present colour. What the renderer last drew and what the frontend
-//! was last handed are different things, and a fade over a still picture is
-//! the case that tells them apart.
+//! A frame whose picture did not change (a still scene, or a repeat the game
+//! asked for) is sent as a duplicate, which a frontend shows without a copy,
+//! but only when what it last received is still what should be on screen: the
+//! same size and the same present colour. What the renderer last drew and
+//! what the frontend was last handed are different things, and a fade over a
+//! still picture is the case that tells them apart.
 //!
 //! What belongs elsewhere: choosing this backend (`core.rs`), and the frame's
 //! order of input, game, audio and effects (`runtime.rs`), which is the same
@@ -90,7 +90,7 @@ impl SoftOutput {
         let colour = renderer.present_color();
         let unchanged = self.sent == Some((size, colour));
         let pitch = size.x as usize * 4;
-        if !report.drew && unchanged && self.duplicates(rt) {
+        if report.unchanged() && unchanged && self.duplicates(rt) {
             rt.video_refresh_dupe(size.x, size.y);
         } else if colour.is_identity() {
             rt.video_refresh_frame(self.image.words(), size.x, size.y, pitch);

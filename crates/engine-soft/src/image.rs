@@ -8,16 +8,20 @@
 //! left of the last frame, which is the part that is easy to get wrong:
 //!
 //! - A picture of a new size starts from the clear colour.
-//! - A frame the game asks to repeat is not drawn while the pixels are still
-//!   those of the last frame.
-//! - A frame that is not cleared (`ClearMode::Never`) is drawn over the last
-//!   one only if that one was drawn as a kept image too. The first such frame
-//!   after frames that were cleared starts from the clear colour, as on the
-//!   GL hosts, which draw cleared frames straight to the output and have no
-//!   image of them.
+//! - Only a kept image holds the frame before. The GL hosts draw a cleared
+//!   frame straight to the output where the rules keep no image, and have
+//!   nothing of it afterwards; here the pixels are still in memory, and they
+//!   are treated as gone all the same, so the picture is the one GL shows.
+//! - So a frame the game asks to repeat is left as it is only in a kept
+//!   image; anywhere else it is drawn, and shows what changed.
+//! - And a frame that is not cleared (`ClearMode::Never`) is drawn over the
+//!   last one only if that one was a kept image too: the first such frame
+//!   after cleared ones starts from the clear colour.
 //!
-//! The pixels are also named to the renderer ([`FrameBuffer::kept_as`]), so
-//! bands that did not change are not drawn again, kept image or not.
+//! None of this costs drawing: the pixels are named to the renderer
+//! ([`FrameBuffer::kept_as`]), so a band that would come out the same is not
+//! drawn again, kept image or not. A host that wants to know whether the
+//! picture changed at all asks [`FrameReport::unchanged`].
 //!
 //! What belongs elsewhere: where the picture goes on the output and how it is
 //! scaled (`present.rs`), and choosing the picture's size, which is the
@@ -108,12 +112,9 @@ impl Image {
             self.size = size;
             self.forget();
         }
-        let last = match (self.last, kept) {
-            (LastFrame::Gone, _) => LastFrame::Gone,
-            (LastFrame::InFrame, true) => LastFrame::InFrame,
-            // The pixels are the last frame's, so a repeat need not be drawn,
-            // but they are not a picture to draw over.
-            _ => LastFrame::Shown,
+        let last = match kept {
+            true => self.last,
+            false => LastFrame::Gone,
         };
         let stride = size.x as usize * 4;
         let (order, key) = (self.order, self.key);
@@ -123,7 +124,7 @@ impl Image {
         let report = soft.render_image(renderer, &mut frame, last)?;
         self.last = match kept {
             true => LastFrame::InFrame,
-            false => LastFrame::Shown,
+            false => LastFrame::Gone,
         };
         Ok(report)
     }

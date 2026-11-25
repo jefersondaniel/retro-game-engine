@@ -191,6 +191,15 @@ impl<'a> FrameBuffer<'a> {
     }
 }
 
+impl FrameReport {
+    /// Whether the call left every pixel of the frame as it was: the frame
+    /// was not drawn, or every band of it was found to be what the buffer
+    /// already held. A host that hands frames on can say "the same again".
+    pub fn unchanged(&self) -> bool {
+        !self.drew || self.kept_bands == self.bands
+    }
+}
+
 /// What one `render` call did, beyond the engine's own statistics.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct FrameReport {

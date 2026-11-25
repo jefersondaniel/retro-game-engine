@@ -112,24 +112,52 @@ fn a_frame_that_is_not_cleared_draws_over_a_kept_image_only() {
 }
 
 #[test]
-fn a_repeated_frame_is_drawn_only_when_the_pixels_are_gone() {
+fn a_repeated_frame_is_left_alone_only_in_a_kept_image() {
     let mut scene = Scene::new();
-    scene.renderer.repeat_frame();
-    // Nothing to repeat yet.
-    assert!(scene.draw(SIZE, false).drew);
-    for kept in [false, true, true, false] {
+    // (kept, the repeat is honoured): an image that is not kept holds no
+    // frame to repeat, and neither does the first kept one after it.
+    for (kept, repeated) in [
+        (false, false),
+        (false, false),
+        (true, false),
+        (true, true),
+        (true, true),
+        (false, false),
+        (true, false),
+    ] {
         scene.renderer.repeat_frame();
-        assert!(!scene.draw(SIZE, kept).drew);
+        assert_eq!(!scene.draw(SIZE, kept).drew, repeated);
     }
     assert_eq!(scene.pixel(1, 1), RED);
-    // A new size is a new picture.
+    // A repeat that is drawn shows what changed, as it does on GL.
+    scene.move_dot(4.0);
+    scene.renderer.repeat_frame();
+    scene.draw(SIZE, false);
+    assert_eq!(scene.pixel(4, 1), RED);
+    assert_eq!(scene.pixel(1, 1), CLEAR);
+    // One that is honoured does not.
+    scene.draw(SIZE, true);
+    scene.move_dot(6.0);
+    scene.renderer.repeat_frame();
+    assert!(scene.draw(SIZE, true).unchanged());
+    assert_eq!(scene.pixel(4, 1), RED);
+    // A new size is a new picture, drawn as the scene now is.
     scene.renderer.repeat_frame();
     assert!(scene.draw(uvec2(16, 8), true).drew);
-    assert_eq!(scene.pixel(2, 2), RED);
+    assert_eq!(scene.pixel(12, 2), RED);
     // And so is one the host forgot.
     scene.image.forget();
     scene.renderer.repeat_frame();
     assert!(scene.draw(uvec2(16, 8), true).drew);
+}
+
+#[test]
+fn a_drawn_frame_that_changed_nothing_says_so() {
+    let mut scene = Scene::new();
+    assert!(!scene.draw(SIZE, false).unchanged());
+    assert!(scene.draw(SIZE, false).unchanged());
+    scene.move_dot(3.0);
+    assert!(!scene.draw(SIZE, false).unchanged());
 }
 
 #[test]

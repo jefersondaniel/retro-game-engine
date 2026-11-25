@@ -14,8 +14,12 @@ fn main() -> anyhow::Result<()> {
             max_frames: 6_000,
         },
         |stats| {
-            stats.primitive_counts.quads >= 55
-                && stats.draw_calls >= 2
+            // 55 quads make the scene. The CPU renderer counts the four that
+            // lie off the screen as culled, and its draw calls are what it
+            // drew again this frame, which is not a sign of a settled scene.
+            let cpu = engine_native::smoke::draws_on_the_cpu();
+            stats.primitive_counts.quads + stats.culled_items >= 55
+                && (cpu || stats.draw_calls >= 2)
                 && stats.texture_uploads == 0
         },
     )?;
@@ -84,7 +88,7 @@ fn validate_capture(capture: &engine_native::smoke::Capture) -> anyhow::Result<(
             capture.stats.render.primitive_counts.quads
         );
     }
-    if capture.stats.render.draw_calls < 2 {
+    if !engine_native::smoke::draws_on_the_cpu() && capture.stats.render.draw_calls < 2 {
         anyhow::bail!(
             "shared platform-scene example should emit at least two draw calls, got {}",
             capture.stats.render.draw_calls
