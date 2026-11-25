@@ -408,8 +408,81 @@ pub(crate) struct Runs {
     /// The runs of an enlargement by a whole number, which is nearly every
     /// enlargement there is: found without walking the row.
     uniform: Option<Uniform>,
-    /// Every run's length, when they are not uniform.
-    lengths: Vec<u16>,
+    /// Any other enlargement's runs, which are worked out as they are drawn.
+    stepped: Stepped,
+}
+
+/// The runs of an enlargement by any amount, a run at a time, with no pass
+/// over the row to find them and nothing stored for it.
+///
+/// With a step of `step` units of 2^-32 texel a pixel, a run that begins
+/// `over` units into its texel (always less than a step) lasts
+/// `ceil((2^32 - over) / step)` pixels. Writing 2^32 as `long * step +
+/// short_by`, that is `long` pixels, and one more when `over < short_by`;
+/// and the next run begins `over - short_by` units in, plus a step when
+/// that went below nothing. So a run costs a compare and an addition.
+///
+/// A step that falls along the row is the same with the row read backwards
+/// and the first run's start mirrored within its texel, which keeps a
+/// coordinate exactly on a texel's edge in the texel it is in.
+#[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
+struct Stepped {
+    /// The first run's pixels, before the span's end cuts it.
+    first: usize,
+    long: usize,
+    step: u32,
+    short_by: u32,
+    /// How far into its texel the second run begins.
+    over: u32,
+}
+
+impl Stepped {
+    fn of(u: i64, du: i64, count: usize) -> Self {
+        // A step of a texel or more is no enlargement; of nothing, one run.
+        let step = u32::try_from(du.unsigned_abs()).unwrap_or(0);
+        if step == 0 {
+            return Self {
+                first: count,
+                long: count,
+                ..Self::default()
+            };
+        }
+        let fraction = u as u32;
+        let phase = match du < 0 {
+            true => !fraction,
+            false => fraction,
+        };
+        // `ceil((2^32 - phase) / step)`, in 32 bits.
+        let first = (!phase / step) as u64 + 1;
+        let over = (phase as u64 + first * step as u64 - (1u64 << 32)) as u32;
+        // 2^32 divided by the step, from the division of 2^32 - 1.
+        let (whole, rest) = (u32::MAX / step, u32::MAX % step);
+        let (long, short_by) = match rest + 1 == step {
+            true => (whole + 1, 0),
+            false => (whole, rest + 1),
+        };
+        Self {
+            first: first as usize,
+            long: long as usize,
+            step,
+            short_by,
+            over,
+        }
+    }
+
+    /// The length of each run in turn: the first, then every one after it.
+    fn lengths(self) -> impl Iterator<Item = usize> {
+        let mut over = self.over;
+        let after = std::iter::repeat_with(move || {
+            let longer = over < self.short_by;
+            over = match longer {
+                true => over + (self.step - self.short_by),
+                false => over - self.short_by,
+            };
+            self.long + longer as usize
+        });
+        std::iter::once(self.first).chain(after)
+    }
 }
 
 /// Runs that are all `length` pixels but the first and the last, which the
@@ -432,21 +505,10 @@ impl Runs {
             return;
         }
         self.of = Some((u, du, count));
-        self.lengths.clear();
         self.uniform = Self::uniform(u, du, count);
-        if self.uniform.is_some() {
-            return;
+        if self.uniform.is_none() {
+            self.stepped = Stepped::of(u, du, count);
         }
-        let (mut at, mut column, mut length) = (u, u >> 32, 0u16);
-        for _ in 0..count {
-            if at >> 32 != column {
-                self.lengths.push(length);
-                (column, length) = (at >> 32, 0);
-            }
-            length = length.saturating_add(1);
-            at = at.wrapping_add(du);
-        }
-        self.lengths.push(length);
     }
 
     /// The runs when they are uniform, from a few pixels: the first run and
@@ -542,6 +604,32 @@ impl Draw for Copy {
     }
 }
 
+/// `draw_runs` for runs that are not all one length, which are worked out
+/// as they are drawn (`Stepped`). Apart, so that the loop for runs of one
+/// length, which is nearly every enlarged row, is compiled as it was
+/// without this one beside it: together they measured a sixth slower.
+#[inline(never)]
+fn draw_stepped_runs<'a, D: Draw, T: Iterator<Item = &'a u8>>(
+    frame: &mut [[u8; 4]],
+    texels: T,
+    palette: &Palette,
+    stepped: Stepped,
+) {
+    let mut start = 0usize;
+    for (index, length) in texels.zip(stepped.lengths()) {
+        // The span's end cuts its last run.
+        let end = start.saturating_add(length).min(frame.len());
+        D::run(
+            &mut frame[start..end],
+            u32::from_le_bytes(palette[*index as usize]),
+        );
+        if end == frame.len() {
+            return;
+        }
+        start = end;
+    }
+}
+
 /// Indexed texels of one texture row, enlarged along it: each of `texels`,
 /// in the order they are shown, covers the next of `runs` pixels of `dst`.
 /// A texel is looked up once; its pixels are then stores, or nothing.
@@ -555,16 +643,9 @@ fn draw_runs<'a, D: Draw>(
     let (frame, _) = dst.as_chunks_mut::<4>();
     let colour = |index: &u8| u32::from_le_bytes(palette[*index as usize]);
     let Some(uniform) = runs.uniform else {
-        let mut start = 0;
-        for (index, &length) in texels.zip(&runs.lengths) {
-            let end = start + length as usize;
-            let Some(run) = frame.get_mut(start..end) else {
-                return;
-            };
-            start = end;
-            D::run(run, colour(index));
-        }
-        return;
+        // Handed over whole: lending it would keep it in memory for the
+        // loops below too, which read it once a texel.
+        return draw_stepped_runs::<D, _>(frame, texels, palette, runs.stepped);
     };
     let Uniform {
         first,
@@ -1162,10 +1243,11 @@ mod tests {
 mod run_tests {
     use super::*;
 
-    /// The runs found from a few pixels are the runs walking the row finds,
-    /// for whole and fractional enlargements, both directions, any start.
+    /// The runs found from a few pixels, and the runs worked out one at a
+    /// time, are the runs walking the row finds: for whole and fractional
+    /// enlargements, both directions, any start.
     #[test]
-    fn uniform_runs_are_the_runs_of_the_row() {
+    fn runs_are_the_runs_of_the_row() {
         let walked = |u: i64, du: i64, count: usize| {
             let mut lengths = vec![0usize];
             let (mut at, mut column) = (u, u >> 32);
@@ -1199,7 +1281,12 @@ mod run_tests {
                 _ => 1 + random(u32::MAX) as i64,
             };
             let du = if random(2) == 0 { du } else { -du };
-            let u = (1000i64 << 32) + ((random(u32::MAX) as i64) << 1) + random(3) as i64 - 1;
+            // Anywhere in a texel; now and then exactly on a texel's edge,
+            // or a unit to either side of one.
+            let u = match case % 5 {
+                0 => (1000i64 << 32) + random(3) as i64 - 1,
+                _ => (1000i64 << 32) + ((random(u32::MAX) as i64) << 1) + random(3) as i64 - 1,
+            };
             let count = 1 + random(1300) as usize;
             let lengths = walked(u, du, count);
             if let Some(found) = Runs::uniform(u, du, count) {
@@ -1211,8 +1298,22 @@ mod run_tests {
                 assert_eq!(expected, lengths, "u {u} du {du} count {count}");
                 uniform += 1;
             }
-            // A whole-number enlargement of a row long enough is found.
-            if case % 4 == 0 && count > 4 * divisor as usize {
+            // Whatever the step, the runs worked out one at a time are the
+            // row's, the last of them cut where the row ends.
+            let mut left = count;
+            let stepped: Vec<usize> = Stepped::of(u, du, count)
+                .lengths()
+                .map_while(|length| {
+                    let run = length.min(left);
+                    left -= run;
+                    (run > 0).then_some(run)
+                })
+                .collect();
+            assert_eq!(stepped, lengths, "u {u} du {du} count {count}");
+            // A whole-number enlargement of a row long enough is found. (Not
+            // from a texel's very edge: a third is not a whole number of
+            // units, and there the one left over makes one run longer.)
+            if case % 4 == 0 && case % 5 != 0 && count > 4 * divisor as usize {
                 assert!(
                     Runs::uniform(u, du, count).is_some(),
                     "u {u} du {du} count {count}"

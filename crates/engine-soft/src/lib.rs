@@ -499,13 +499,15 @@ impl SoftRenderer {
         report.kept_bands = self.keep.iter().filter(|&&keep| keep).count() as u32;
         // What is drawn: an item whose every band is kept is not.
         let keep = &self.keep;
+        let all = report.kept_bands == 0;
         let drawn = |item: &&Item| {
-            let (first, end) = item.rows;
-            let bands = first.max(0) as u32 / band_rows..=(end - 1).max(0) as u32 / band_rows;
-            report.kept_bands == 0
-                || bands
-                    .into_iter()
+            // Divisions, which a frame with nothing kept does not need.
+            all || {
+                let (first, end) = item.rows;
+                let last = (end - 1).max(0) as u32 / band_rows;
+                (first.max(0) as u32 / band_rows..=last)
                     .any(|band| keep.get(band as usize) != Some(&true))
+            }
         };
         // A mesh's parts lie together in the order, so a mesh is counted
         // when its first drawn part is met.

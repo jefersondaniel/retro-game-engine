@@ -36,7 +36,13 @@ const CENTRE: i64 = STEPS / 2;
 /// Corners within this many pixels of the frame's origin are tested in
 /// 64-bit integers, which is every mesh on or near the screen.
 const NEAR: f64 = (1u32 << 22) as f64;
-/// Corners farther than this are not drawn: the test would overflow.
+/// Corners farther than this are not drawn, and neither is a triangle that
+/// has one. A vertex position is an `f32`, which at this distance is good
+/// to 131,072 pixels: there is no shape left to draw exactly, and the
+/// 128-bit test holds every corner nearer than this. Cutting such triangles
+/// at a guard band instead was considered and left out: it is code that
+/// almost never runs, and two triangles cut apart can disagree about the
+/// edge they share.
 const FARTHEST: f64 = (1u64 << 40) as f64;
 /// Texel coordinates below this are stepped in fixed point; a triangle that
 /// reaches further is worked out a pixel at a time in floating point.

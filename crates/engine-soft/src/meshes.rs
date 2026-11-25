@@ -100,6 +100,14 @@ impl Meshes {
     /// the part of it one repeat covers (`RenderMesh::repeat_rect`); any
     /// other draws from its part of a texture it may share
     /// (`RenderMesh::uv_rect`).
+    ///
+    /// One difference from those hosts, on purpose: a coordinate at the very
+    /// end of a mesh's part of an atlas (`u` exactly 1) shows the part's
+    /// last texel here, as a quad's does, where a GPU's nearest sampling
+    /// shows the first texel of whatever image lies beside it. The core
+    /// never hands over coordinates past the part (a mesh whose UVs leave
+    /// 0 to 1 gets a texture of its own), so this is the one place the two
+    /// can differ, and showing a neighbour is not something to copy.
     pub(crate) fn add(
         &mut self,
         primitive: u32,

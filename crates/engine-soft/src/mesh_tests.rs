@@ -511,3 +511,45 @@ fn meshes_are_drawn_the_same_in_any_bands_and_kept_when_unchanged() {
     );
     assert!(kept != whole);
 }
+
+/// A mesh drawing one image of a sheet stays inside it: a coordinate at the
+/// very end of its part shows the part's last texel, never the first texel
+/// of the image beside it.
+#[test]
+fn a_mesh_on_part_of_a_sheet_never_shows_its_neighbour() {
+    use engine_core::SpriteRegionRect;
+    let mut scene = Scene::new(3, 1);
+    // Four columns that say which they are; the mesh draws the middle two.
+    let sheet_image = scene.image(4, 2, placed);
+    let sheet = scene.renderer.create_sprite_sheet(sheet_image).unwrap();
+    let rect = SpriteRegionRect::new(1, 0, 2, 2).unwrap();
+    let region = scene.renderer.sprite_region(&sheet, rect).unwrap();
+    // Every corner at the end of the part across, and at its end down.
+    let init = MeshInit::new(
+        scene.layer,
+        MeshSource::SpriteRegion(region),
+        rectangle((6.0, 4.0), (1.0, 1.0), (1.0, 1.0)),
+    );
+    scene
+        .renderer
+        .create_mesh(init.position(vec2(3.0, 2.0)))
+        .unwrap();
+    // And one drawn as it is, mirrored, whose first pixel is at that end.
+    let init = MeshInit::new(
+        scene.layer,
+        MeshSource::SpriteRegion(region),
+        rectangle((2.0, 2.0), (1.0, 0.0), (0.0, 1.0)),
+    );
+    scene
+        .renderer
+        .create_mesh(init.position(vec2(20.0, 2.0)))
+        .unwrap();
+    scene.draw(None);
+    for y in 0..4 {
+        for x in 0..6 {
+            assert_eq!(scene.pixel(3 + x, 2 + y), placed(2, 1), "({x}, {y})");
+        }
+    }
+    assert_eq!(scene.pixel(20, 2), placed(2, 0));
+    assert_eq!(scene.pixel(21, 2), placed(1, 0));
+}

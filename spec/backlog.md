@@ -130,6 +130,20 @@ these come next.
   - One item changing on a layer of 8,000 still costs 30 to 45 ms on our low-end devices, most of it extraction, not upload ([measurements](references/layer-rebuild-measurements.md)). [Issue #43](https://github.com/jefersondaniel/retro-game-engine/issues/43) tracks the next steps: primitives that share their texture, then splitting a large layer's run into pieces.
   - A per-frame budget on geometry looks unnecessary: uploading was at most 7% of those frames. Textures of unloaded images and destroyed atlases are deleted in the next frame ([ADR 0043](adr/0043-explicit-atlases.md)); the resident byte budget covers the rest ([ADR 0030](adr/0030-gpu-palettes-atlases-and-large-images.md)).
 
+### Software Renderer Mesh Follow-ups
+
+- Status: Open
+- Source: `crates/engine-soft/src/mesh.rs`, `crates/engine-soft/src/meshes.rs`
+- Deferred because: Meshes are drawn exactly, and the cases games draw most (flat meshes, upright strips and rectangles) at about the cost of sprites; the rest is correct and slow, and nothing measured needs it yet.
+- Revisit when: A game draws one of these often enough to cost frames on a CPU-rendered device.
+- Notes:
+  - Perspective whose weight changes along a row divides at every pixel: about 150 ns a pixel on a Cortex-A7. Subdividing rows was left out because a small error picks another texel, which with a palette is another colour; it would have to be shown to pick the same ones.
+  - Corners of different colours go through the floating-point colour stage, a row at a time. An integer loop for the common case (straight alpha, alpha blend, no colour transform) is the first step.
+  - Setup is 2 to 3 µs a triangle, every frame, also for a mesh that did not change; `MeshGeometry::revision` would let it be kept.
+  - A triangle that is not half of an upright rectangle tests its edges every row and has a run of pixels of its own.
+  - Corners further than 2^40 pixels from the frame are not drawn, and linear filtering is not implemented, for meshes as for quads.
+  - An ADR for `MeshGeometry::revision` is owed.
+
 ### Software Renderer Vector Loops For Other Processors
 
 - Status: Open
