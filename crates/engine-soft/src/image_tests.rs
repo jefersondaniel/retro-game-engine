@@ -283,3 +283,31 @@ fn an_image_drawn_by_another_renderer_is_drawn_again() {
     assert_eq!(report.kept_bands, 0);
     assert_eq!((scene.pixel(1, 1), scene.pixel(5, 1)), (RED, CLEAR));
 }
+
+/// A change of renderer does not undo what the image holds: a frame the game
+/// asks to repeat is still the picture in a kept image, whoever drew it.
+#[test]
+fn a_kept_image_still_holds_its_frame_for_another_renderer() {
+    let mut scene = Scene::new();
+    scene.draw(SIZE, true);
+    assert_eq!(scene.pixel(1, 1), RED);
+
+    let mut other = SoftRenderer::new();
+    scene.move_dot(5.0);
+    scene.renderer.repeat_frame();
+    scene.renderer.prepare().unwrap();
+    let repeated = scene
+        .image
+        .draw(&mut other, &mut scene.renderer, SIZE, true)
+        .unwrap();
+    assert!(!repeated.drew);
+    assert_eq!((scene.pixel(1, 1), scene.pixel(5, 1)), (RED, CLEAR));
+
+    // And the next frame it draws is drawn whole: it knows no band of it.
+    let drawn = scene
+        .image
+        .draw(&mut other, &mut scene.renderer, SIZE, true)
+        .unwrap();
+    assert_eq!(drawn.kept_bands, 0);
+    assert_eq!((scene.pixel(1, 1), scene.pixel(5, 1)), (CLEAR, RED));
+}

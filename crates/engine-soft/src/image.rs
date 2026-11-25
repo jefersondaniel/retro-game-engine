@@ -147,12 +147,14 @@ impl Image {
         }
         // Another renderer than the one that drew these pixels knows
         // nothing of them, and the one that did would know them wrongly
-        // when it next draws: they get a new name, and start again.
+        // when it next draws: they get a new name, so that no band is
+        // taken as drawn. The picture itself is as real as before, whoever
+        // drew it: a kept image still holds the last frame.
         if self
             .drawn_by
             .is_some_and(|renderer| renderer != soft.identity())
         {
-            self.forget();
+            self.key = fresh_key();
         }
         self.drawn_by = Some(soft.identity());
         let last = match kept {

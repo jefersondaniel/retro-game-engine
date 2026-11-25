@@ -175,6 +175,10 @@ impl<'a> FrameBuffer<'a> {
     /// then holds the frame before last, and the renderer remembers them
     /// apart. Use a new key for a buffer that was reallocated, resized or
     /// written by anything else. Without this call every band is drawn.
+    ///
+    /// Keys are per renderer, and an [`Image`] takes its own from 2^32
+    /// upwards: a host that names buffers here and also draws an `Image`
+    /// with the same renderer keeps its keys below that.
     pub fn kept_as(mut self, key: u64) -> Self {
         self.kept_as = Some(key);
         self

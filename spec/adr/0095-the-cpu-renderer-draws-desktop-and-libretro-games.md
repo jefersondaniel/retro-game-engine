@@ -56,8 +56,9 @@ desktop. What differs from OpenGL is written for game authors in the docs
 a few mesh cases are slower or less exact (`spec/backlog.md`). A fallback
 can be many times slower than OpenGL and still looks like the game working,
 which is why it is announced, and why the desktop smoke and the RetroArch
-legs of the libretro smoke name their renderer and check which one drew.
-(The GLES harness of the libretro smoke leaves the option alone and
-asserts on the frames OpenGL drew.) Left for later, in `spec/backlog.md` ("CPU Renderer
+legs of the libretro smoke name their renderer, a strict choice that cannot
+fall back; the RetroArch legs also check in the log which one drew. (The
+GLES harness of the libretro smoke leaves the option alone and asserts on
+the frames OpenGL drew.) Left for later, in `spec/backlog.md` ("CPU Renderer
 Follow-ups"): a game-facing preference, which SDL's precedent supports and
 no game has needed; the other three hosts; linear filtering.
