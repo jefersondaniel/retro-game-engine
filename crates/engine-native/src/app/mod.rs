@@ -16,11 +16,14 @@ mod frame_pacing;
 #[cfg(feature = "frame-stages")]
 mod frame_stages;
 mod gl;
+mod graphics;
 mod input;
 mod keep_screen_on;
 mod loader;
 mod logging;
 mod runtime;
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+mod soft;
 mod storage;
 
 #[cfg(all(feature = "smoke", not(any(target_os = "android", target_os = "ios"))))]

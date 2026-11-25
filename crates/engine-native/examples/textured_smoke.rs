@@ -98,13 +98,16 @@ fn checker_rgba() -> Vec<u8> {
 
 #[cfg(feature = "smoke")]
 fn validate_capture(capture: &engine_native::smoke::Capture) -> anyhow::Result<()> {
-    if capture.stats.render.draw_calls != 1 {
+    // Draw calls and batches are the OpenGL renderer's; the CPU renderer
+    // draws nothing again on a frame that did not change.
+    let submitted = !engine_native::smoke::draws_on_the_cpu();
+    if submitted && capture.stats.render.draw_calls != 1 {
         anyhow::bail!(
             "expected one draw call on warm textured frame, got {}",
             capture.stats.render.draw_calls
         );
     }
-    if capture.stats.render.batches != 1 {
+    if submitted && capture.stats.render.batches != 1 {
         anyhow::bail!(
             "expected one batch on warm textured frame, got {}",
             capture.stats.render.batches

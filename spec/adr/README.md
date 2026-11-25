@@ -71,7 +71,7 @@ that hold the full history.
 | [0027](0027-ios-app-host.md) | One `Game` implementation also runs as an iOS app | Accepted |
 | [0028](0028-external-dependencies.md) | External dependency set and policy (iOS host) | Superseded by 0031 |
 | [0029](0029-releases-and-docs-deploys.md) | Releases with release-please, and docs deployed per release | Accepted |
-| [0030](0030-gpu-palettes-atlases-and-large-images.md) | Indexed images draw with a GPU palette lookup, from atlases or tiles | Superseded by 0042 (who sets the resident budget only) and 0043 (image placement); amended by 0091 (a caller may give the largest index) |
+| [0030](0030-gpu-palettes-atlases-and-large-images.md) | Indexed images draw with a GPU palette lookup, from atlases or tiles | Superseded by 0042 (who sets the resident budget only) and 0043 (image placement); amended by 0091 (a caller may give the largest index) and 0096 (the lookup is where the image is drawn) |
 | [0031](0031-android-api-22-and-opensl-es.md) | Android apps run from API 22, with OpenSL ES audio | Superseded by 0038 (dependency set only) |
 | [0032](0032-premultiplied-blending-and-color-transforms.md) | Premultiplied blending and palette-style color transforms | Accepted; amended by 0086 (untinted shader programs) |
 | [0033](0033-texture-prewarm.md) | Texture prewarm requests within the upload budget | Accepted |
@@ -130,6 +130,12 @@ that hold the full history.
 | [0086](0086-untinted-shader-programs.md) | Batches with no tint draw with untinted shader programs | Accepted |
 | [0087](0087-a-frame-visits-the-layers-that-changed.md) | A frame visits the layers that changed, not every layer | Accepted |
 | [0088](0088-the-web-host-fences-only-submissions-a-placement-may-need.md) | The web host fences only the submissions a placement may need | Accepted |
-| [0089](0089-32-bit-arm-builds-assume-neon.md) | 32-bit ARM builds assume NEON | Accepted |
-| [0090](0090-symphonia-decodes-mp3-and-ogg-vorbis.md) | `symphonia` decodes MP3 and OGG Vorbis, resident and streamed | Accepted |
+| [0089](0089-32-bit-arm-builds-assume-neon.md) | 32-bit ARM builds assume NEON | Accepted; amended by 0093 (the CPU renderer holds NEON assembly) |
+| [0090](0090-symphonia-decodes-mp3-and-ogg-vorbis.md) | `symphonia` decodes MP3 and OGG Vorbis, resident and streamed | Accepted; dependency set superseded by 0095 |
 | [0091](0091-indexed-images-from-a-lent-buffer-with-a-known-largest-index.md) | Indexed images from a lent buffer, with a largest index the caller knows | Accepted |
+| [0092](0092-a-cpu-renderer-and-a-host-for-gpu-less-sticks.md) | A CPU renderer (`engine-soft`) and a host for GPU-less sticks (`engine-sunxi`), a device host beside the five | Accepted |
+| [0093](0093-the-cpu-renderers-vector-loops-are-neon-assembly-for-32-bit-arm.md) | The CPU renderer's vector loops for 32-bit ARM are NEON assembly | Accepted |
+| [0094](0094-a-meshs-geometry-has-a-revision.md) | A mesh's geometry has a revision that changes with its vertices | Accepted |
+| [0095](0095-the-cpu-renderer-draws-desktop-and-libretro-games.md) | The CPU renderer draws desktop and libretro games, chosen by the person running them and as a fallback from OpenGL; `softbuffer` shows it | Accepted |
+| [0096](0096-an-indexed-image-takes-its-palette-where-it-is-drawn.md) | An indexed image takes its palette where it is drawn, GPU or CPU; no host keeps an RGBA copy | Accepted |
+| [0097](0097-vector-loops-for-other-processors-are-the-compilers.md) | The CPU renderer's loops for other processors are written for the compiler to vectorise, with AVX2 chosen at run time and one loop in intrinsics | Accepted |

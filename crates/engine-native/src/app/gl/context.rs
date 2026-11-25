@@ -18,8 +18,7 @@
 
 use std::ffi::CString;
 use std::num::NonZeroU32;
-use std::panic::{self, catch_unwind, AssertUnwindSafe, PanicHookInfo};
-use std::thread;
+use std::panic::{self, catch_unwind, AssertUnwindSafe};
 use std::time::Duration;
 
 use engine_core::UVec2;
@@ -239,12 +238,12 @@ pub(crate) fn create_windowed_context(
     let template = ConfigTemplateBuilder::new()
         .with_alpha_size(8)
         .with_transparency(false);
-    let display_build = with_suppressed_config_picker_panic(|| {
+    let display_build = unless_no_configuration(|| {
         DisplayBuilder::new()
             .with_window_attributes(Some(window_attributes))
             .build(event_loop, template, choose_config)
     })
-    .map_err(|_| {
+    .map_err(|NoConfiguration| {
         native_display_startup_error(
             "OpenGL display configuration selection",
             "no compatible OpenGL configurations were reported",
@@ -321,14 +320,35 @@ fn choose_config(configs: Box<dyn Iterator<Item = Config> + '_>) -> Config {
             let alpha_bonus = i32::from(config.supports_transparency().unwrap_or(false));
             (config.num_samples() as i32, -alpha_bonus)
         })
-        .expect("glutin provided no native OpenGL configurations")
+        // The picker must return a configuration and there is none. This
+        // is the one way out. `resume_unwind` and not `panic!`: it unwinds
+        // without calling the panic hook, so nothing is printed for what
+        // is not a defect, and no hook has to be replaced to keep it quiet.
+        .unwrap_or_else(|| panic::resume_unwind(Box::new(NoConfiguration)))
 }
 
-fn with_suppressed_config_picker_panic<R>(f: impl FnOnce() -> R) -> thread::Result<R> {
-    let guard = PanicHookGuard::replace(Box::new(|_| {}));
-    let result = catch_unwind(AssertUnwindSafe(f));
-    drop(guard);
-    result
+/// What `choose_config` unwinds with when the display offers no OpenGL
+/// configuration: a machine without usable OpenGL, not a defect.
+struct NoConfiguration;
+
+/// Run `f`, turning the unwind of `choose_config` finding no configuration
+/// into an error.
+///
+/// Every other panic is left exactly as it was: the panic hook has already
+/// reported it, and it goes on unwinding. That matters since a start-up
+/// error from here can mean the game is drawn on the CPU instead (ADR 0095):
+/// a defect in window creation relabelled "no configuration" would be
+/// hidden behind a game that seems to work.
+///
+/// In a program built with `panic = "abort"` nothing unwinds: a display
+/// with no configuration ends the process here, as it always has.
+fn unless_no_configuration<R>(f: impl FnOnce() -> R) -> Result<R, NoConfiguration> {
+    catch_unwind(AssertUnwindSafe(f)).map_err(|payload| {
+        match payload.downcast::<NoConfiguration>() {
+            Ok(_) => NoConfiguration,
+            Err(other) => panic::resume_unwind(other),
+        }
+    })
 }
 
 fn native_display_startup_error(action: &str, detail: impl std::fmt::Display) -> anyhow::Error {
@@ -344,28 +364,6 @@ fn swap_interval_warning(detail: impl std::fmt::Display) -> String {
     )
 }
 
-struct PanicHookGuard {
-    previous_hook: Option<Box<dyn Fn(&PanicHookInfo<'_>) + Sync + Send + 'static>>,
-}
-
-impl PanicHookGuard {
-    fn replace(hook: Box<dyn Fn(&PanicHookInfo<'_>) + Sync + Send + 'static>) -> Self {
-        let previous_hook = panic::take_hook();
-        panic::set_hook(hook);
-        Self {
-            previous_hook: Some(previous_hook),
-        }
-    }
-}
-
-impl Drop for PanicHookGuard {
-    fn drop(&mut self) {
-        if let Some(previous_hook) = self.previous_hook.take() {
-            panic::set_hook(previous_hook);
-        }
-    }
-}
-
 fn physical_size_to_uvec2(size: PhysicalSize<u32>) -> UVec2 {
     UVec2::new(size.width.max(1), size.height.max(1))
 }
@@ -378,28 +376,76 @@ mod tests {
 
     static PANIC_HOOK_TEST_LOCK: Mutex<()> = Mutex::new(());
 
+    /// A hook that counts the panics reported to it, until dropped.
+    struct CountingHook {
+        reported: Arc<AtomicUsize>,
+        previous: Option<Box<dyn Fn(&panic::PanicHookInfo<'_>) + Sync + Send>>,
+    }
+
+    impl CountingHook {
+        fn install() -> Self {
+            let reported = Arc::new(AtomicUsize::new(0));
+            let counted = Arc::clone(&reported);
+            let previous = panic::take_hook();
+            panic::set_hook(Box::new(move |_| {
+                counted.fetch_add(1, Ordering::SeqCst);
+            }));
+            Self {
+                reported,
+                previous: Some(previous),
+            }
+        }
+
+        fn reported(&self) -> usize {
+            self.reported.load(Ordering::SeqCst)
+        }
+    }
+
+    impl Drop for CountingHook {
+        fn drop(&mut self) {
+            if let Some(previous) = self.previous.take() {
+                panic::set_hook(previous);
+            }
+        }
+    }
+
     #[test]
-    fn suppressed_config_picker_panic_restores_previous_hook_after_catch() {
+    fn a_display_with_no_configuration_is_an_error_and_is_not_reported() {
         let _lock = PANIC_HOOK_TEST_LOCK.lock().unwrap();
-        let observed = Arc::new(AtomicUsize::new(0));
-        let observed_by_hook = Arc::clone(&observed);
-        let _restore = PanicHookGuard::replace(Box::new(move |_| {
-            observed_by_hook.fetch_add(1, Ordering::SeqCst);
-        }));
+        let hook = CountingHook::install();
 
-        let suppressed = with_suppressed_config_picker_panic(|| -> () {
-            panic!("suppressed config picker panic");
+        let none = unless_no_configuration(|| {
+            choose_config(Box::new(std::iter::empty()));
         });
+        assert!(none.is_err());
+        assert_eq!(hook.reported(), 0);
+        assert!(unless_no_configuration(|| 7).is_ok_and(|value| value == 7));
 
-        assert!(suppressed.is_err());
-        assert_eq!(observed.load(Ordering::SeqCst), 0);
-
+        // The hook that was there is back, and hears the next panic.
         let visible = catch_unwind(AssertUnwindSafe(|| {
             panic!("visible panic after hook restore");
         }));
-
         assert!(visible.is_err());
-        assert_eq!(observed.load(Ordering::SeqCst), 1);
+        assert_eq!(hook.reported(), 1);
+    }
+
+    /// Any other panic is a defect: it is reported as it would have been
+    /// and goes on unwinding with what it carried, so that it cannot be
+    /// mistaken for a machine without OpenGL.
+    #[test]
+    fn another_panic_is_reported_and_goes_on_unwinding() {
+        let _lock = PANIC_HOOK_TEST_LOCK.lock().unwrap();
+        let hook = CountingHook::install();
+
+        let unwound = catch_unwind(AssertUnwindSafe(|| {
+            let _ = unless_no_configuration(|| -> () { panic!("a defect in window creation") });
+        }));
+        let payload = unwound.expect_err("the panic goes on unwinding");
+        assert_eq!(
+            payload.downcast_ref::<&str>().copied(),
+            Some("a defect in window creation")
+        );
+        assert_eq!(hook.reported(), 1);
     }
 
     #[test]

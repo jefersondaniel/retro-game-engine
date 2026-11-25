@@ -1,0 +1,19 @@
+[package]
+name = "engine-sunxi"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+engine-core.workspace = true
+engine-audio.workspace = true
+engine-soft.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+libc = "0.2"
+
+# The example games, for the launchers under examples/.
+[dev-dependencies]
+clear-color = { path = "../../examples/clear-color" }
+platform-scene = { path = "../../examples/platform-scene" }

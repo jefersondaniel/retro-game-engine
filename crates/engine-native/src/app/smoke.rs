@@ -2,8 +2,9 @@
 //!
 //! These helpers are feature-gated so examples and game-facing APIs do not grow
 //! desktop-only test hooks. They run the same runtime as `engine::run!`, capture
-//! a warm drawable through `glReadPixels`, normalize it to top-left image row
-//! order, and then exit the event loop.
+//! a warm frame as the window shows it (through `glReadPixels` on OpenGL, from
+//! the presented picture on the CPU renderer), in top-left image row order,
+//! and then exit the event loop.
 
 use std::path::Path;
 use std::thread;
@@ -122,6 +123,19 @@ pub struct GlCaptureStats {
     pub state_commands: u32,
     pub effective_state_changes: u32,
     pub attribute_pointer_applications: u32,
+}
+
+/// Whether the window of this run is drawn by the CPU renderer
+/// (`--renderer software`, or a fallback from OpenGL), once it has opened.
+///
+/// A smoke example checks the picture on either renderer. What it checks of
+/// the work behind the picture differs: draw calls and batches are what the
+/// OpenGL renderer submitted, and the CPU renderer has neither. It reports as
+/// draw calls the quads and meshes it drew again this frame, which on a
+/// still scene is none, and it leaves out of its quad count the ones off the
+/// screen, which it reports as culled.
+pub fn draws_on_the_cpu() -> bool {
+    super::graphics::draws_on_the_cpu()
 }
 
 pub fn run_capture<G: Game>(options: SmokeOptions) -> anyhow::Result<Capture> {

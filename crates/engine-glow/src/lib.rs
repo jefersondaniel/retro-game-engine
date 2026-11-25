@@ -102,6 +102,25 @@ pub struct GlowRenderer {
     _thread_affinity: std::marker::PhantomData<std::rc::Rc<()>>,
 }
 
+/// Marks a `GlowRenderer::new` error that says the context itself cannot run
+/// the renderer: the wrong version or profile, or limits below what the
+/// renderer needs. Found with `error.downcast_ref::<ContextUnsupported>()`.
+///
+/// A host with another way to draw may take this as "no usable OpenGL here"
+/// and use it. Errors without the mark, a shader that does not compile on a
+/// context that passed these checks, say, are defects to report, not a
+/// reason to draw some other way.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ContextUnsupported;
+
+impl std::fmt::Display for ContextUnsupported {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("this OpenGL context cannot run the renderer")
+    }
+}
+
+impl std::error::Error for ContextUnsupported {}
+
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct GlDiagnostics {
     pub draw_calls: u32,
@@ -135,7 +154,8 @@ impl GlowRenderer {
         ownership: ContextOwnership,
         max_output_size: UVec2,
     ) -> anyhow::Result<Self> {
-        let driver = DriverContext::new(&gl, context, ownership, max_output_size)?;
+        let driver = DriverContext::new(&gl, context, ownership, max_output_size)
+            .map_err(|error| error.context(ContextUnsupported))?;
         let capabilities = GlCapabilities::libretro(context, GlLimits::baseline_2d());
         let mut program = ShaderPrograms::new(&gl, driver.dialect())?;
         let mut buffers = match GlBuffers::new(&gl, driver.needs_owned_vertex_array()) {

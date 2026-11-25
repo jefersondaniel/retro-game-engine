@@ -130,6 +130,51 @@ these come next.
   - One item changing on a layer of 8,000 still costs 30 to 45 ms on our low-end devices, most of it extraction, not upload ([measurements](references/layer-rebuild-measurements.md)). [Issue #43](https://github.com/jefersondaniel/retro-game-engine/issues/43) tracks the next steps: primitives that share their texture, then splitting a large layer's run into pieces.
   - A per-frame budget on geometry looks unnecessary: uploading was at most 7% of those frames. Textures of unloaded images and destroyed atlases are deleted in the next frame ([ADR 0043](adr/0043-explicit-atlases.md)); the resident byte budget covers the rest ([ADR 0030](adr/0030-gpu-palettes-atlases-and-large-images.md)).
 
+### Software Renderer Mesh Follow-ups
+
+- Status: Open
+- Source: `crates/engine-soft/src/mesh.rs`, `crates/engine-soft/src/meshes.rs`, [ADR 0092](adr/0092-a-cpu-renderer-and-a-host-for-gpu-less-sticks.md), [ADR 0094](adr/0094-a-meshs-geometry-has-a-revision.md), [ADR 0095](adr/0095-the-cpu-renderer-draws-desktop-and-libretro-games.md)
+- Deferred because: Meshes are drawn exactly, and the cases games draw most (flat meshes, upright strips and rectangles) at about the cost of sprites; the rest is correct and slow, and nothing measured needs it yet.
+- Revisit when: A game draws one of these often enough to cost frames on a CPU-rendered device.
+- Notes:
+  - Perspective whose weight changes along a row divides twice at every pixel, so that a coordinate all corners share comes out as exactly that: about 165 ns a pixel on a Cortex-A7. Subdividing rows was left out because a small error picks another texel, which with a palette is another colour; it would have to be shown to pick the same ones.
+  - Corners of different colours go through the floating-point colour stage, a row at a time. An integer loop for the common case (straight alpha, alpha blend, no colour transform) is the first step.
+  - Setup is 2 to 3 µs a triangle, every frame, also for a mesh that did not change; `MeshGeometry::revision` would let it be kept.
+  - A triangle that is not half of an upright rectangle tests its edges every row and has a run of pixels of its own.
+  - Corners further than 2^40 pixels from the frame are not drawn, and linear filtering is not implemented, for meshes as for quads.
+  - The test that says a triangle's planes can be trusted allows for sixteen roundings where nine can happen, so it sends some triangles to the slow corner path that did not need it: one reviewer's case is a ribbon 2,000 pixels long and one wide along the frame's diagonal with 64 repeats of a 1,024-texel texture. `FrameReport::mesh_triangles_from_corners` counts them.
+  - A triangle worked out from its corners adds them up in `f64`. When its corners are too far apart along a repeating texture to be brought near zero together (one 2^54 texels from the others), a pixel is placed only as finely as an `f64` holds a number that size. A reviewer's case: corners at -2^54, -2^54 + 2^30 and 1.5 texels of a two-column texture; a pixel a third of the way along the edge between the first two is at 1⅓ once wrapped, column 1, and shows column 0. Exact there would take the repeats counted in integers at every pixel. The other reviewer found nothing blocking; no mesh a game draws has an edge of a billion repeats.
+
+### Software Renderer Vector Loops For Other Processors
+
+- Status: Open
+- Source: `crates/engine-soft/src/span/wide.rs`, `crates/engine-soft/src/span/levels.rs`, `crates/engine-soft/src/span/x86.rs`, `crates/engine-soft/src/span/neon.rs`, [ADR 0093](adr/0093-the-cpu-renderers-vector-loops-are-neon-assembly-for-32-bit-arm.md), [ADR 0097](adr/0097-vector-loops-for-other-processors-are-the-compilers.md)
+- Deferred because: 32-bit ARM has its loops in NEON assembly and x86-64 has loops the compiler vectorises, with AVX2 chosen at run time and the colour stage in AVX2 intrinsics. What is left was not needed by a machine anyone has measured on.
+- Revisit when: The renderer is to run where frame time matters on 64-bit ARM, RISC-V or wasm, or on an x86-64 processor without AVX2 (older and low-power ones, which are the likeliest to have no working OpenGL).
+- Notes:
+  - The colour stage (`Recolour`) without AVX2 is the compiler's, at 3 to 5 ns a pixel on a 13th-gen Core i5 against 0.4 to 0.7 with AVX2: it multiplies in 32 bits because it does not find `pmulhrsw`, which SSE2 lacks anyway. Written by hand for SSE2 it would need that multiply built from `pmulhw` and `pmullw`.
+  - 64-bit ARM and wasm run `wide.rs` as their compilers vectorise it, which has not been measured on either. `cargo run --release -p engine-soft --example kernel_bench` on the machine gives a number for each loop beside a pixel at a time; a loop no faster than that is one the compiler left scalar. 64-bit ARM cannot assemble `neon.rs` (the syntax differs) and has stable intrinsics. Wasm has no run-time detection: `simd128` is a build setting, and the web host is not required to have it.
+  - The palette loops (`look_up`, the indexed blends) are lookups a pixel at a time on every processor.
+  - A compiler update can turn a loop scalar without failing a test. Run `kernel_bench` when the toolchain changes.
+  - The tests compare each copy of each loop with its single-pixel function, and only a processor that has a level runs that level: AVX2 on an x86-64 machine with it, the NEON assembly on an ARM device.
+  - Tuned to the Cortex-A7 and not tied to it: the band size (a 32 KiB data cache) and the float-to-fixed conversions that avoid library calls on ARMv7.
+
+### CPU Renderer Follow-ups
+
+- Status: Open
+- Source: `crates/engine-native/src/app/graphics.rs`, `crates/engine-native/src/app/soft.rs`, `crates/engine-libretro/src/soft.rs`, `crates/engine-soft/src/present.rs`, [ADR 0095](adr/0095-the-cpu-renderer-draws-desktop-and-libretro-games.md)
+- Deferred because: The CPU renderer draws desktop and libretro games by the person's choice and when OpenGL is missing, which is what was asked for. The rest is either wider than that or was not run.
+- Revisit when: A game needs one of these, or the CPU renderer is to be relied on somewhere listed as not run.
+- Notes:
+  - A game cannot ask for a renderer or refuse the fallback. SDL lets the application name its driver; a game that depends on linear filtering has a reason to refuse, and one made for weak machines a reason to prefer the CPU. When it comes, name the choice by intent (hardware or software), not by graphics API, and decide whether a game wants a renderer or a capability such as filtering: those are different APIs.
+  - Not filtered: `TextureFilter::Linear` draws as nearest and `PresentFilter::Linear` scales as nearest.
+  - The web, Android and iOS hosts are OpenGL only. The web would show the frame with a 2D canvas.
+  - The desktop copies the whole picture to the window every frame, changed or not. `softbuffer` reports a buffer's age, which would let a still frame be skipped once pacing does not depend on presenting.
+  - Not run: X11 and macOS; Windows itself (the MSVC build passes the desktop smoke under Wine); a window minimised or hidden on Wayland. There no frame callback arrives, winit holds back the redraw, and the frame loop, which is also what refills the sound, waits: read from the source, not seen. a libretro frontend other than RetroArch on Linux (1.22.2, under its `gl` and `vulkan` drivers); a frontend that refuses XRGB8888.
+  - The desktop host presents with a timer where there is no compositor callback, so a frame can be shown twice or skipped against the display's own refresh.
+  - `frame-stages` records nothing of the CPU renderer's own stages, which are `FrameReport::phases`.
+  - A display that offers no OpenGL configuration is known by a panic caught on the way out of `glutin-winit`'s picker, which has no other way to say so. A program built with `panic = "abort"` ends there, with either renderer chosen as `auto` or `opengl`, as it did before there was a fallback. Choosing the configuration without that picker would remove the panic.
+
 ## Text
 
 ### Advanced Text Rendering

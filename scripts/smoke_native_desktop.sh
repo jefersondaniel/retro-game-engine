@@ -11,6 +11,20 @@ use_xvfb="${NATIVE_DESKTOP_SMOKE_USE_XVFB:-auto}"
 capture_dir="${NATIVE_DESKTOP_SMOKE_CAPTURE_DIR:-/tmp}"
 log_dir="${NATIVE_DESKTOP_SMOKE_LOG_DIR:-/tmp/retro-game-engine-native-smoke-logs}"
 report_path="${NATIVE_DESKTOP_SMOKE_REPORT:-$log_dir/native_desktop_smoke_report.tsv}"
+# What draws the visual captures: opengl (the default) or software, the CPU
+# renderer (ADR 0095). Named, never left to the host's own choice: left on
+# auto, a broken OpenGL setup would fall back to the CPU renderer and this
+# script would pass without having drawn one frame with OpenGL.
+smoke_renderer="${NATIVE_DESKTOP_SMOKE_RENDERER:-opengl}"
+case "$smoke_renderer" in
+    opengl|software)
+        export RGE_RENDERER="$smoke_renderer"
+        ;;
+    *)
+        echo "NATIVE_DESKTOP_SMOKE_RENDERER must be opengl or software; got '$smoke_renderer'." >&2
+        exit 1
+        ;;
+esac
 
 mkdir -p "$capture_dir" "$log_dir" || exit 1
 
@@ -231,7 +245,7 @@ native_example_packages() {
 display_unavailable() {
     local log="$1"
     if grep -Eiq \
-        'native desktop event loop creation failed|native window/OpenGL startup failed|Run native desktop games inside a graphical desktop session' \
+        'native desktop event loop creation failed|native window/OpenGL startup failed|native CPU renderer startup failed|Run native desktop games inside a graphical desktop session' \
         "$log"; then
         return 0
     fi

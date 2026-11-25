@@ -16741,9 +16741,19 @@
       "kind": "struct",
       "signature": "struct MeshGeometry",
       "docs": "",
-      "source": "crates/engine-core/src/renderer/mesh.rs#L64",
+      "source": "crates/engine-core/src/renderer/mesh.rs#L65",
       "dependency": false,
       "members": [
+        {
+          "hidden": false,
+          "impl_context": "impl core::cmp::PartialEq for engine::MeshGeometry",
+          "symbol": "engine::MeshGeometry::impl::core::cmp::PartialEq::eq",
+          "kind": "trait_function",
+          "signature": "fn eq(&self, other: &Self) -> bool",
+          "docs": "",
+          "source": "crates/engine-core/src/renderer/mesh.rs#L80",
+          "links": {}
+        },
         {
           "hidden": false,
           "impl_context": "impl engine::MeshGeometry",
@@ -16751,7 +16761,7 @@
           "kind": "function",
           "signature": "fn indexed_triangles(vertices: alloc::vec::Vec<engine::MeshVertex>, indices: alloc::vec::Vec<u32>) -> engine::Result<Self>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/mesh.rs#L75",
+          "source": "crates/engine-core/src/renderer/mesh.rs#L93",
           "links": {}
         },
         {
@@ -16761,7 +16771,17 @@
           "kind": "function",
           "signature": "fn indices(&self) -> &[u32]",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/mesh.rs#L116",
+          "source": "crates/engine-core/src/renderer/mesh.rs#L135",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::MeshGeometry",
+          "symbol": "engine::MeshGeometry::revision",
+          "kind": "function",
+          "signature": "fn revision(&self) -> u64",
+          "docs": "A number that stands for the vertices and indices held: two\ngeometries with the same revision hold the same ones. A new geometry\ngets a new number, an edit of a mesh's vertices that changes them\ngets another, and a clone keeps its number.\n\nFor a host that keeps something derived from a mesh from frame to\nframe, as textures have revisions for the same use (ADR 0045): it can\ntell that a mesh is the one it saw without reading its vertices.\nWhere the vertices are stored says nothing: a mesh edited in place\nswaps between two buffers.",
+          "source": "crates/engine-core/src/renderer/mesh.rs#L149",
           "links": {}
         },
         {
@@ -16771,7 +16791,7 @@
           "kind": "function",
           "signature": "fn vertices(&self) -> &[engine::MeshVertex]",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/mesh.rs#L112",
+          "source": "crates/engine-core/src/renderer/mesh.rs#L131",
           "links": {}
         }
       ],
@@ -16813,7 +16833,6 @@
       },
       "compiler_trait_exclusions": {
         "impl core::marker::Freeze for engine::MeshGeometry": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
-        "impl core::marker::StructuralPartialEq for engine::MeshGeometry": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
         "impl core::marker::UnsafeUnpin for engine::MeshGeometry": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
         "impl<T> core::clone::CloneToUninit for T where T: core::clone::Clone": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
         "impl<T> core::io::size_hint::SizeHint for T where T: ?core::marker::Sized": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
@@ -16834,7 +16853,7 @@
       "kind": "struct",
       "signature": "struct MeshInit",
       "docs": "",
-      "source": "crates/engine-core/src/renderer/mesh.rs#L221",
+      "source": "crates/engine-core/src/renderer/mesh.rs#L254",
       "dependency": false,
       "members": [
         {
@@ -16844,7 +16863,7 @@
           "kind": "function",
           "signature": "fn blend(self, blend: engine::BlendMode) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/mesh.rs#L323",
+          "source": "crates/engine-core/src/renderer/mesh.rs#L356",
           "links": {}
         },
         {
@@ -16854,7 +16873,7 @@
           "kind": "function",
           "signature": "fn clear_clip(self) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/mesh.rs#L338",
+          "source": "crates/engine-core/src/renderer/mesh.rs#L371",
           "links": {}
         },
         {
@@ -16864,7 +16883,7 @@
           "kind": "function",
           "signature": "fn clear_color_transform(self) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/mesh.rs#L318",
+          "source": "crates/engine-core/src/renderer/mesh.rs#L351",
           "links": {}
         },
         {
@@ -16874,7 +16893,7 @@
           "kind": "function",
           "signature": "fn clip(self, clip: engine::ItemClip) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/mesh.rs#L328",
+          "source": "crates/engine-core/src/renderer/mesh.rs#L361",
           "links": {}
         },
         {
@@ -16884,7 +16903,7 @@
           "kind": "function",
           "signature": "fn color_mod(self, color: engine::Color) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/mesh.rs#L308",
+          "source": "crates/engine-core/src/renderer/mesh.rs#L341",
           "links": {}
         },
         {
@@ -16894,7 +16913,7 @@
           "kind": "function",
           "signature": "fn color_transform(self, color_transform: engine::ColorTransform) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/mesh.rs#L313",
+          "source": "crates/engine-core/src/renderer/mesh.rs#L346",
           "links": {}
         },
         {
@@ -16904,7 +16923,7 @@
           "kind": "field",
           "signature": "blend: engine::BlendMode",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/mesh.rs#L234",
+          "source": "crates/engine-core/src/renderer/mesh.rs#L267",
           "links": {}
         },
         {
@@ -16914,7 +16933,7 @@
           "kind": "field",
           "signature": "clip: core::option::Option<engine::ItemClip>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/mesh.rs#L235",
+          "source": "crates/engine-core/src/renderer/mesh.rs#L268",
           "links": {}
         },
         {
@@ -16924,7 +16943,7 @@
           "kind": "field",
           "signature": "color_mod: engine::Color",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/mesh.rs#L232",
+          "source": "crates/engine-core/src/renderer/mesh.rs#L265",
           "links": {}
         },
         {
@@ -16934,7 +16953,7 @@
           "kind": "field",
           "signature": "color_transform: engine::ColorTransform",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/mesh.rs#L233",
+          "source": "crates/engine-core/src/renderer/mesh.rs#L266",
           "links": {}
         },
         {
@@ -16944,7 +16963,7 @@
           "kind": "field",
           "signature": "geometry: engine::MeshGeometry",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/mesh.rs#L224",
+          "source": "crates/engine-core/src/renderer/mesh.rs#L257",
           "links": {}
         },
         {
@@ -16954,7 +16973,7 @@
           "kind": "field",
           "signature": "layer: engine::LayerId",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/mesh.rs#L222",
+          "source": "crates/engine-core/src/renderer/mesh.rs#L255",
           "links": {}
         },
         {
@@ -16964,7 +16983,7 @@
           "kind": "field",
           "signature": "local_transform: engine::Transform2D",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/mesh.rs#L231",
+          "source": "crates/engine-core/src/renderer/mesh.rs#L264",
           "links": {}
         },
         {
@@ -16974,7 +16993,7 @@
           "kind": "field",
           "signature": "origin: engine::Vec2",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/mesh.rs#L230",
+          "source": "crates/engine-core/src/renderer/mesh.rs#L263",
           "links": {}
         },
         {
@@ -16984,7 +17003,7 @@
           "kind": "field",
           "signature": "position: engine::Vec2",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/mesh.rs#L227",
+          "source": "crates/engine-core/src/renderer/mesh.rs#L260",
           "links": {}
         },
         {
@@ -16994,7 +17013,7 @@
           "kind": "field",
           "signature": "rotation: f32",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/mesh.rs#L229",
+          "source": "crates/engine-core/src/renderer/mesh.rs#L262",
           "links": {}
         },
         {
@@ -17004,7 +17023,7 @@
           "kind": "field",
           "signature": "scale: engine::Vec2",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/mesh.rs#L228",
+          "source": "crates/engine-core/src/renderer/mesh.rs#L261",
           "links": {}
         },
         {
@@ -17014,7 +17033,7 @@
           "kind": "field",
           "signature": "source: engine::MeshSource",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/mesh.rs#L223",
+          "source": "crates/engine-core/src/renderer/mesh.rs#L256",
           "links": {}
         },
         {
@@ -17024,7 +17043,7 @@
           "kind": "field",
           "signature": "visible: bool",
           "docs": "Whether the item draws. A hidden item keeps its place in the draw\norder and costs nothing to draw; showing it draws it there again.",
-          "source": "crates/engine-core/src/renderer/mesh.rs#L238",
+          "source": "crates/engine-core/src/renderer/mesh.rs#L271",
           "links": {}
         },
         {
@@ -17034,7 +17053,7 @@
           "kind": "field",
           "signature": "wrap: engine::MeshWrap",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/mesh.rs#L225",
+          "source": "crates/engine-core/src/renderer/mesh.rs#L258",
           "links": {}
         },
         {
@@ -17044,7 +17063,7 @@
           "kind": "field",
           "signature": "z: i32",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/mesh.rs#L226",
+          "source": "crates/engine-core/src/renderer/mesh.rs#L259",
           "links": {}
         },
         {
@@ -17054,7 +17073,7 @@
           "kind": "function",
           "signature": "fn local_transform(self, transform: engine::Transform2D) -> Self",
           "docs": "An extra transform applied to the item's local coordinates after the\norigin offset and before scale, flips, rotation, and position: for\nexample `Transform2D::skew` for a leaning shadow, or a first scale and\nflip stage under the item's own. Identity by default.",
-          "source": "crates/engine-core/src/renderer/mesh.rs#L303",
+          "source": "crates/engine-core/src/renderer/mesh.rs#L336",
           "links": {}
         },
         {
@@ -17064,7 +17083,7 @@
           "kind": "function",
           "signature": "fn new(layer: engine::LayerId, source: engine::MeshSource, geometry: engine::MeshGeometry) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/mesh.rs#L242",
+          "source": "crates/engine-core/src/renderer/mesh.rs#L275",
           "links": {}
         },
         {
@@ -17074,7 +17093,7 @@
           "kind": "function",
           "signature": "fn origin(self, origin: engine::Vec2) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/mesh.rs#L294",
+          "source": "crates/engine-core/src/renderer/mesh.rs#L327",
           "links": {}
         },
         {
@@ -17084,7 +17103,7 @@
           "kind": "function",
           "signature": "fn position(self, position: engine::Vec2) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/mesh.rs#L274",
+          "source": "crates/engine-core/src/renderer/mesh.rs#L307",
           "links": {}
         },
         {
@@ -17094,7 +17113,7 @@
           "kind": "function",
           "signature": "fn rotation(self, radians: f32) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/mesh.rs#L289",
+          "source": "crates/engine-core/src/renderer/mesh.rs#L322",
           "links": {}
         },
         {
@@ -17104,7 +17123,7 @@
           "kind": "function",
           "signature": "fn scale(self, scale: engine::Vec2) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/mesh.rs#L279",
+          "source": "crates/engine-core/src/renderer/mesh.rs#L312",
           "links": {}
         },
         {
@@ -17114,7 +17133,7 @@
           "kind": "function",
           "signature": "fn scale_uniform(self, scale: f32) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/mesh.rs#L284",
+          "source": "crates/engine-core/src/renderer/mesh.rs#L317",
           "links": {}
         },
         {
@@ -17124,7 +17143,7 @@
           "kind": "function",
           "signature": "fn visible(self, visible: bool) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/mesh.rs#L333",
+          "source": "crates/engine-core/src/renderer/mesh.rs#L366",
           "links": {}
         },
         {
@@ -17134,7 +17153,7 @@
           "kind": "function",
           "signature": "fn wrap(self, wrap: impl core::convert::Into<engine::MeshWrap>) -> Self",
           "docs": "How the mesh samples past its texture's edges: a `TextureWrap` for\nboth axes, or a `MeshWrap` for each.",
-          "source": "crates/engine-core/src/renderer/mesh.rs#L264",
+          "source": "crates/engine-core/src/renderer/mesh.rs#L297",
           "links": {}
         },
         {
@@ -17144,7 +17163,7 @@
           "kind": "function",
           "signature": "fn z(self, z: i32) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/mesh.rs#L269",
+          "source": "crates/engine-core/src/renderer/mesh.rs#L302",
           "links": {}
         }
       ],
@@ -17207,7 +17226,7 @@
       "kind": "struct",
       "signature": "struct MeshMutation",
       "docs": "",
-      "source": "crates/engine-core/src/renderer/mesh.rs#L345",
+      "source": "crates/engine-core/src/renderer/mesh.rs#L378",
       "dependency": false,
       "members": [
         {
@@ -17217,7 +17236,7 @@
           "kind": "function",
           "signature": "fn blend(self, blend: engine::BlendMode) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/mesh.rs#L436",
+          "source": "crates/engine-core/src/renderer/mesh.rs#L469",
           "links": {}
         },
         {
@@ -17227,7 +17246,7 @@
           "kind": "function",
           "signature": "fn clear_clip(self) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/mesh.rs#L451",
+          "source": "crates/engine-core/src/renderer/mesh.rs#L484",
           "links": {}
         },
         {
@@ -17237,7 +17256,7 @@
           "kind": "function",
           "signature": "fn clear_color_transform(self) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/mesh.rs#L431",
+          "source": "crates/engine-core/src/renderer/mesh.rs#L464",
           "links": {}
         },
         {
@@ -17247,7 +17266,7 @@
           "kind": "function",
           "signature": "fn clip(self, clip: engine::ItemClip) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/mesh.rs#L441",
+          "source": "crates/engine-core/src/renderer/mesh.rs#L474",
           "links": {}
         },
         {
@@ -17257,7 +17276,7 @@
           "kind": "function",
           "signature": "fn color_mod(self, color: engine::Color) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/mesh.rs#L421",
+          "source": "crates/engine-core/src/renderer/mesh.rs#L454",
           "links": {}
         },
         {
@@ -17267,7 +17286,7 @@
           "kind": "function",
           "signature": "fn color_transform(self, color_transform: engine::ColorTransform) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/mesh.rs#L426",
+          "source": "crates/engine-core/src/renderer/mesh.rs#L459",
           "links": {}
         },
         {
@@ -17277,7 +17296,7 @@
           "kind": "function",
           "signature": "fn geometry(self, geometry: engine::MeshGeometry) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/mesh.rs#L372",
+          "source": "crates/engine-core/src/renderer/mesh.rs#L405",
           "links": {}
         },
         {
@@ -17287,7 +17306,7 @@
           "kind": "function",
           "signature": "fn local_transform(self, transform: engine::Transform2D) -> Self",
           "docs": "An extra transform applied to the item's local coordinates after the\norigin offset and before scale, flips, rotation, and position: for\nexample `Transform2D::skew` for a leaning shadow, or a first scale and\nflip stage under the item's own. Identity by default.",
-          "source": "crates/engine-core/src/renderer/mesh.rs#L416",
+          "source": "crates/engine-core/src/renderer/mesh.rs#L449",
           "links": {}
         },
         {
@@ -17297,7 +17316,7 @@
           "kind": "function",
           "signature": "fn new() -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/mesh.rs#L363",
+          "source": "crates/engine-core/src/renderer/mesh.rs#L396",
           "links": {}
         },
         {
@@ -17307,7 +17326,7 @@
           "kind": "function",
           "signature": "fn origin(self, origin: engine::Vec2) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/mesh.rs#L407",
+          "source": "crates/engine-core/src/renderer/mesh.rs#L440",
           "links": {}
         },
         {
@@ -17317,7 +17336,7 @@
           "kind": "function",
           "signature": "fn position(self, position: engine::Vec2) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/mesh.rs#L387",
+          "source": "crates/engine-core/src/renderer/mesh.rs#L420",
           "links": {}
         },
         {
@@ -17327,7 +17346,7 @@
           "kind": "function",
           "signature": "fn rotation(self, radians: f32) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/mesh.rs#L402",
+          "source": "crates/engine-core/src/renderer/mesh.rs#L435",
           "links": {}
         },
         {
@@ -17337,7 +17356,7 @@
           "kind": "function",
           "signature": "fn scale(self, scale: engine::Vec2) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/mesh.rs#L392",
+          "source": "crates/engine-core/src/renderer/mesh.rs#L425",
           "links": {}
         },
         {
@@ -17347,7 +17366,7 @@
           "kind": "function",
           "signature": "fn scale_uniform(self, scale: f32) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/mesh.rs#L397",
+          "source": "crates/engine-core/src/renderer/mesh.rs#L430",
           "links": {}
         },
         {
@@ -17357,7 +17376,7 @@
           "kind": "function",
           "signature": "fn source(self, source: engine::MeshSource) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/mesh.rs#L367",
+          "source": "crates/engine-core/src/renderer/mesh.rs#L400",
           "links": {}
         },
         {
@@ -17367,7 +17386,7 @@
           "kind": "function",
           "signature": "fn visible(self, visible: bool) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/mesh.rs#L446",
+          "source": "crates/engine-core/src/renderer/mesh.rs#L479",
           "links": {}
         },
         {
@@ -17377,7 +17396,7 @@
           "kind": "function",
           "signature": "fn wrap(self, wrap: impl core::convert::Into<engine::MeshWrap>) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/mesh.rs#L377",
+          "source": "crates/engine-core/src/renderer/mesh.rs#L410",
           "links": {}
         },
         {
@@ -17387,7 +17406,7 @@
           "kind": "function",
           "signature": "fn z(self, z: i32) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/mesh.rs#L382",
+          "source": "crates/engine-core/src/renderer/mesh.rs#L415",
           "links": {}
         }
       ],
@@ -17449,7 +17468,7 @@
       "kind": "enum",
       "signature": "enum MeshSource",
       "docs": "",
-      "source": "crates/engine-core/src/renderer/mesh.rs#L214",
+      "source": "crates/engine-core/src/renderer/mesh.rs#L247",
       "dependency": false,
       "members": [
         {
@@ -17459,7 +17478,7 @@
           "kind": "variant",
           "signature": "Image(engine::Image)",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/mesh.rs#L215",
+          "source": "crates/engine-core/src/renderer/mesh.rs#L248",
           "links": {}
         },
         {
@@ -17469,7 +17488,7 @@
           "kind": "field",
           "signature": "0: engine::Image",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/mesh.rs#L215",
+          "source": "crates/engine-core/src/renderer/mesh.rs#L248",
           "links": {}
         },
         {
@@ -17479,7 +17498,7 @@
           "kind": "variant",
           "signature": "PaletteVariant(engine::PaletteVariant)",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/mesh.rs#L217",
+          "source": "crates/engine-core/src/renderer/mesh.rs#L250",
           "links": {}
         },
         {
@@ -17489,7 +17508,7 @@
           "kind": "field",
           "signature": "0: engine::PaletteVariant",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/mesh.rs#L217",
+          "source": "crates/engine-core/src/renderer/mesh.rs#L250",
           "links": {}
         },
         {
@@ -17499,7 +17518,7 @@
           "kind": "variant",
           "signature": "SpriteRegion(engine::SpriteRegion)",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/mesh.rs#L216",
+          "source": "crates/engine-core/src/renderer/mesh.rs#L249",
           "links": {}
         },
         {
@@ -17509,7 +17528,7 @@
           "kind": "field",
           "signature": "0: engine::SpriteRegion",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/mesh.rs#L216",
+          "source": "crates/engine-core/src/renderer/mesh.rs#L249",
           "links": {}
         }
       ],
@@ -17580,7 +17599,7 @@
       "kind": "struct",
       "signature": "struct MeshVertex",
       "docs": "",
-      "source": "crates/engine-core/src/renderer/mesh.rs#L33",
+      "source": "crates/engine-core/src/renderer/mesh.rs#L34",
       "dependency": false,
       "members": [
         {
@@ -17590,7 +17609,7 @@
           "kind": "field",
           "signature": "color: engine::Color",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/mesh.rs#L36",
+          "source": "crates/engine-core/src/renderer/mesh.rs#L37",
           "links": {}
         },
         {
@@ -17600,7 +17619,7 @@
           "kind": "field",
           "signature": "position: engine::Vec2",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/mesh.rs#L34",
+          "source": "crates/engine-core/src/renderer/mesh.rs#L35",
           "links": {}
         },
         {
@@ -17610,7 +17629,7 @@
           "kind": "field",
           "signature": "uv: engine::Vec2",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/mesh.rs#L35",
+          "source": "crates/engine-core/src/renderer/mesh.rs#L36",
           "links": {}
         },
         {
@@ -17620,7 +17639,7 @@
           "kind": "field",
           "signature": "w: f32",
           "docs": "Homogeneous weight, greater than 0; 1 for flat drawing. For a surface\nseen in perspective, the vertex's depth over the depth at which it is\ndrawn at its size: UVs and colors are interpolated perspective-correct by\nit, as the GPU interpolates by clip-space `w`.",
-          "source": "crates/engine-core/src/renderer/mesh.rs#L41",
+          "source": "crates/engine-core/src/renderer/mesh.rs#L42",
           "links": {}
         },
         {
@@ -17630,7 +17649,7 @@
           "kind": "function",
           "signature": "fn new(position: engine::Vec2, uv: engine::Vec2, color: engine::Color) -> Self",
           "docs": "A vertex at `position` sampling `uv`, tinted `color`, drawn flat (`w` 1).",
-          "source": "crates/engine-core/src/renderer/mesh.rs#L46",
+          "source": "crates/engine-core/src/renderer/mesh.rs#L47",
           "links": {}
         },
         {
@@ -17640,7 +17659,7 @@
           "kind": "function",
           "signature": "fn w(self, w: f32) -> Self",
           "docs": "The same vertex with homogeneous weight `w`, for perspective-correct\ninterpolation; see [`MeshVertex::w`](MeshVertex#structfield.w).",
-          "source": "crates/engine-core/src/renderer/mesh.rs#L57",
+          "source": "crates/engine-core/src/renderer/mesh.rs#L58",
           "links": {
             "MeshVertex#structfield.w": "engine::MeshVertex"
           }
@@ -17709,7 +17728,7 @@
       "kind": "struct",
       "signature": "struct MeshWrap",
       "docs": "How a mesh samples past its texture's edges, along each axis: across\n(`u`) and down (`v`), as GL's `S` and `T` wrap modes and Bevy's\n`address_mode_u` and `address_mode_v` do. A `TextureWrap` converts into\none that wraps both ways.",
-      "source": "crates/engine-core/src/renderer/mesh.rs#L175",
+      "source": "crates/engine-core/src/renderer/mesh.rs#L208",
       "dependency": false,
       "members": [
         {
@@ -17719,7 +17738,7 @@
           "kind": "assoc_const",
           "signature": "const CLAMP_TO_EDGE: Self",
           "docs": "Clamped both ways, the default.",
-          "source": "crates/engine-core/src/renderer/mesh.rs#L184",
+          "source": "crates/engine-core/src/renderer/mesh.rs#L217",
           "links": {}
         },
         {
@@ -17729,7 +17748,7 @@
           "kind": "assoc_const",
           "signature": "const REPEAT: Self",
           "docs": "Repeating both ways.",
-          "source": "crates/engine-core/src/renderer/mesh.rs#L186",
+          "source": "crates/engine-core/src/renderer/mesh.rs#L219",
           "links": {}
         },
         {
@@ -17739,7 +17758,7 @@
           "kind": "function",
           "signature": "const fn both(wrap: engine::TextureWrap) -> Self",
           "docs": "The same along both axes.",
-          "source": "crates/engine-core/src/renderer/mesh.rs#L197",
+          "source": "crates/engine-core/src/renderer/mesh.rs#L230",
           "links": {}
         },
         {
@@ -17749,7 +17768,7 @@
           "kind": "field",
           "signature": "horizontal: engine::TextureWrap",
           "docs": "Along `u`, across the texture: a floor strip repeats this way.",
-          "source": "crates/engine-core/src/renderer/mesh.rs#L177",
+          "source": "crates/engine-core/src/renderer/mesh.rs#L210",
           "links": {}
         },
         {
@@ -17759,7 +17778,7 @@
           "kind": "field",
           "signature": "vertical: engine::TextureWrap",
           "docs": "Along `v`, down the texture.",
-          "source": "crates/engine-core/src/renderer/mesh.rs#L179",
+          "source": "crates/engine-core/src/renderer/mesh.rs#L212",
           "links": {}
         },
         {
@@ -17769,7 +17788,7 @@
           "kind": "trait_function",
           "signature": "fn from(wrap: engine::TextureWrap) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/mesh.rs#L208",
+          "source": "crates/engine-core/src/renderer/mesh.rs#L241",
           "links": {}
         },
         {
@@ -17779,7 +17798,7 @@
           "kind": "function",
           "signature": "const fn new(horizontal: engine::TextureWrap, vertical: engine::TextureWrap) -> Self",
           "docs": "A wrap across (`horizontal`) and one down (`vertical`).",
-          "source": "crates/engine-core/src/renderer/mesh.rs#L189",
+          "source": "crates/engine-core/src/renderer/mesh.rs#L222",
           "links": {}
         },
         {
@@ -17789,7 +17808,7 @@
           "kind": "function",
           "signature": "fn repeats(self) -> bool",
           "docs": "Whether either axis repeats.",
-          "source": "crates/engine-core/src/renderer/mesh.rs#L202",
+          "source": "crates/engine-core/src/renderer/mesh.rs#L235",
           "links": {}
         }
       ],
@@ -28886,7 +28905,7 @@
       "kind": "enum",
       "signature": "enum TextureWrap",
       "docs": "What sampling does past a texture's edge along one axis.",
-      "source": "crates/engine-core/src/renderer/mesh.rs#L165",
+      "source": "crates/engine-core/src/renderer/mesh.rs#L198",
       "dependency": false,
       "members": [
         {
@@ -28896,7 +28915,7 @@
           "kind": "variant",
           "signature": "ClampToEdge",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/mesh.rs#L166",
+          "source": "crates/engine-core/src/renderer/mesh.rs#L199",
           "links": {}
         },
         {
@@ -28906,7 +28925,7 @@
           "kind": "variant",
           "signature": "Repeat",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/mesh.rs#L167",
+          "source": "crates/engine-core/src/renderer/mesh.rs#L200",
           "links": {}
         },
         {
@@ -28916,7 +28935,7 @@
           "kind": "trait_function",
           "signature": "fn from(wrap: engine::TextureWrap) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/mesh.rs#L208",
+          "source": "crates/engine-core/src/renderer/mesh.rs#L241",
           "links": {}
         }
       ],

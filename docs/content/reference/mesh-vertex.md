@@ -52,7 +52,7 @@ pub fn triangle(
 struct MeshVertex
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L33)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L34)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -77,7 +77,7 @@ color: engine::Color
 
 Per-vertex straight-alpha color modulation, combined with the mesh's item-wide modulation. White preserves the sampled texture color.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L36)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L37)
 
 <a id="api-engine-3a-3aMeshVertex-3a-3afield-3a-3aposition"></a>
 
@@ -89,7 +89,7 @@ position: engine::Vec2
 
 Vertex position in mesh-local logical units, transformed by the mesh and then its layer. Values must be finite.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L34)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L35)
 
 <a id="api-engine-3a-3aMeshVertex-3a-3afield-3a-3auv"></a>
 
@@ -101,7 +101,7 @@ uv: engine::Vec2
 
 Normalized texture coordinate. Sprite-region sources require coordinates in zero through one; whole images can use repeated sampling where configured.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L35)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L36)
 
 <a id="api-engine-3a-3aMeshVertex-3a-3afield-3a-3aw"></a>
 
@@ -118,7 +118,7 @@ it, as the GPU interpolates by clip-space `w`.
 
 Homogeneous weight, greater than zero; 1 draws flat. For a surface seen in perspective, give each vertex its depth relative to the depth drawn at its size: the GPU then interpolates UVs and colors perspective-correct across each triangle. It never moves the vertex; position stays the projected position.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L41)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L42)
 
 <a id="api-engine-3a-3aMeshVertex-3a-3anew"></a>
 
@@ -138,7 +138,7 @@ A vertex at `position` sampling `uv`, tinted `color`, drawn flat (`w` 1).
 
 Creates a vertex at a position, sampling a texture coordinate, tinted by a color, drawn flat with w 1. Geometry validation still happens when MeshGeometry is built.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L46)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L47)
 
 <a id="api-engine-3a-3aMeshVertex-3a-3aw"></a>
 
@@ -159,7 +159,7 @@ interpolation; see [`MeshVertex::w`](MeshVertex#structfield.w).
 
 Returns the vertex with another homogeneous weight, for perspective-correct texture mapping. MeshGeometry rejects a weight that is not finite and greater than zero.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L57)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L58)
 
 ### Trait implementation inventory
 

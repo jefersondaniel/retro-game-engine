@@ -1,6 +1,6 @@
 # 0090. `symphonia` decodes MP3 and OGG Vorbis, resident and streamed
 
-- Status: Accepted
+- Status: Superseded by [0095](0095-the-cpu-renderer-draws-desktop-and-libretro-games.md) (its dependency set only)
 - Date: 2026-11-23
 - Supersedes: [0035](0035-audio-formats-streaming-and-pcm-streams.md) (its decoders only; formats, budget, streaming and PCM streams stand), [0068](0068-atlases-reuse-freed-space-and-free-what-nothing-draws.md) and [0072](0072-truetype-outlines-read-when-drawn.md) (their dependency set only)
 

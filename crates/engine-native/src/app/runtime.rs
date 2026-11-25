@@ -1,8 +1,8 @@
 //! Native frame loop for desktop, Android, and iOS.
 //!
 //! This module wires the shared `Game` contract to winit events, asset loading,
-//! the native audio backend, portable input resolution, and the native
-//! OpenGL renderer. On Android, `suspended`/`resumed` drop and rebuild the
+//! the native audio backend, portable input resolution, and what draws the
+//! frame (`graphics.rs`: OpenGL, or on desktop the CPU renderer). On Android, `suspended`/`resumed` drop and rebuild the
 //! window surface (the GL context survives), pause the audio stream, and stop
 //! frames until the activity is visible again. Keep the per-frame ordering aligned with the wasm runtime:
 //! sample input, prepare loads/subsystems, collect worker replies, call
@@ -35,7 +35,8 @@ use super::frame_pacing::{NativeFrameDriver, NativeFrameLimiter};
 use super::frame_stages::{
     AudioRefill, FrameFlags, FrameStageRecord, FrameStageRecorder, HostStage,
 };
-use super::gl::{create_windowed_context, NativeGl, NativeGlDiagnostics, WindowedContext};
+use super::gl::NativeGlDiagnostics;
+use super::graphics::Graphics;
 use super::input::NativeInput;
 use super::keep_screen_on::KeepScreenOn;
 use super::storage::{start_storage, EXIT_FLUSH_TIMEOUT};
@@ -251,9 +252,9 @@ impl<G: Game> ApplicationHandler for NativeApp<G> {
                 self.exit(event_loop);
             }
             event if should_resize_surface_for_window_event(&event) => {
-                state.windowed.resize();
+                state.graphics.resize();
             }
-            WindowEvent::RedrawRequested if !state.windowed.has_surface() => {}
+            WindowEvent::RedrawRequested if !state.graphics.has_surface() => {}
             WindowEvent::RedrawRequested => match state.tick(event_loop, self.options) {
                 Ok(capture) => {
                     if self.capture.is_none() {
@@ -273,7 +274,7 @@ impl<G: Game> ApplicationHandler for NativeApp<G> {
         if let Some(state) = self.state.as_mut() {
             #[cfg(target_os = "android")]
             state.input_collector.end_loop_iteration();
-            if state.windowed.has_surface()
+            if state.graphics.has_surface()
                 && should_request_redraw(self.error.is_some(), state.stopped)
             {
                 // An Android app covered by another window (a screensaver,
@@ -281,7 +282,7 @@ impl<G: Game> ApplicationHandler for NativeApp<G> {
                 // redraws and `suspended` never comes. Asking again at once
                 // would spin a core until the app is uncovered.
                 if state.redraw_pending {
-                    state.windowed.request_redraw();
+                    state.graphics.request_redraw();
                     event_loop.set_control_flow(ControlFlow::WaitUntil(
                         Instant::now() + UNDELIVERED_REDRAW_RECHECK,
                     ));
@@ -289,13 +290,13 @@ impl<G: Game> ApplicationHandler for NativeApp<G> {
                 }
                 // Without vsync, wait for the next display interval instead
                 // of spinning.
-                let interval = state.windowed.frame_limit();
+                let interval = state.graphics.frame_limit();
                 match state.frame_limiter.wait_until(interval, Instant::now()) {
                     Some(deadline) => event_loop.set_control_flow(ControlFlow::WaitUntil(deadline)),
                     None => {
                         event_loop.set_control_flow(ControlFlow::Poll);
                         state.redraw_pending = true;
-                        state.windowed.request_redraw();
+                        state.graphics.request_redraw();
                     }
                 }
             }
@@ -339,8 +340,7 @@ struct NativeRuntime<G: Game> {
     rumble: Rumble,
     host_effects: Vec<HostEffect>,
     render_stats: RenderStats,
-    gl: NativeGl,
-    windowed: WindowedContext,
+    graphics: Graphics,
     keep_screen_on: KeepScreenOn,
     frame_driver: NativeFrameDriver,
     frame_limiter: NativeFrameLimiter,
@@ -366,12 +366,8 @@ impl<G: Game> NativeRuntime<G> {
             .input
             .validate()
             .context("native runtime rejected input config")?;
-        let (windowed, gl_context, context_kind) =
-            create_windowed_context(event_loop, config.title, size)
-                .context("native window/OpenGL startup failed")?;
-        let gl = NativeGl::new(gl_context, context_kind)
-            .context("native OpenGL renderer initialization failed")?;
-        let backend_caps = gl.backend_caps();
+        let graphics = Graphics::start(event_loop, config.title, size)?;
+        let backend_caps = graphics.backend_caps();
 
         let mut runtime_builder =
             RuntimeBuilder::new().context("native runtime failed to allocate resource owner")?;
@@ -452,7 +448,7 @@ impl<G: Game> NativeRuntime<G> {
 
         // Schedule the first frame immediately; some desktop compositors do not
         // deliver an initial redraw without an explicit request after startup.
-        windowed.request_redraw();
+        graphics.request_redraw();
         request_full_screen();
 
         Ok(Self {
@@ -476,8 +472,7 @@ impl<G: Game> NativeRuntime<G> {
             rumble,
             host_effects,
             render_stats: RenderStats::default(),
-            gl,
-            windowed,
+            graphics,
             keep_screen_on: KeepScreenOn::new(config.title),
             frame_driver,
             frame_limiter: NativeFrameLimiter::default(),
@@ -491,12 +486,12 @@ impl<G: Game> NativeRuntime<G> {
     }
 
     fn window_id(&self) -> WindowId {
-        self.windowed.window_id()
+        self.graphics.window_id()
     }
 
     /// Android pause: the native window is about to be destroyed.
     fn suspend(&mut self) -> anyhow::Result<()> {
-        if !self.windowed.has_surface() {
+        if !self.graphics.has_surface() {
             return Ok(());
         }
         if let Some(output) = &self.audio_output {
@@ -505,7 +500,7 @@ impl<G: Game> NativeRuntime<G> {
         self.focused = false;
         self.input_collector
             .handle_window_event(&WindowEvent::Focused(false));
-        self.windowed
+        self.graphics
             .suspend_surface()
             .context("native runtime could not release the window surface on suspend")
     }
@@ -513,10 +508,10 @@ impl<G: Game> NativeRuntime<G> {
     /// Android resume after a pause; a no-op on desktop, where the surface
     /// never goes away.
     fn resume_after_suspend(&mut self) -> anyhow::Result<()> {
-        if self.windowed.has_surface() {
+        if self.graphics.has_surface() {
             return Ok(());
         }
-        self.windowed
+        self.graphics
             .resume_surface()
             .context("native runtime could not rebuild the window surface on resume")?;
         if let Some(output) = &self.audio_output {
@@ -524,7 +519,7 @@ impl<G: Game> NativeRuntime<G> {
         }
         self.focused = true;
         request_full_screen();
-        self.windowed.request_redraw();
+        self.graphics.request_redraw();
         Ok(())
     }
 
@@ -570,7 +565,7 @@ impl<G: Game> NativeRuntime<G> {
             }
         }
 
-        let physical_output_size = self.windowed.physical_size();
+        let physical_output_size = self.graphics.physical_size();
         self.input_collector.sample_into_for_viewport(
             self.renderer.viewport(),
             physical_output_size,
@@ -586,7 +581,7 @@ impl<G: Game> NativeRuntime<G> {
             )
         })?;
         // Images placed from here on may go on pages the GPU finished with.
-        self.gl.poll_gpu_completion(&mut self.renderer);
+        self.graphics.poll_gpu_completion(&mut self.renderer);
         self.assets
             .prepare_renderer(&mut self.renderer)
             .with_context(|| {
@@ -674,28 +669,28 @@ impl<G: Game> NativeRuntime<G> {
             }
         }
         self.render_stats = self
-            .gl
+            .graphics
             .render(&mut self.renderer, physical_output_size)
-            .with_context(|| format!("native frame {} OpenGL render failed", frame_step.frame))?;
+            .with_context(|| format!("native frame {} render failed", frame_step.frame))?;
         with_frame_stages! {
             let stage_start = stage_record.end_host_stage(HostStage::Render, stage_start);
             stage_record.render = self.render_stats;
-            stage_record.set_renderer(self.gl.renderer_stages());
+            stage_record.set_renderer(self.graphics.renderer_stages());
         }
-        let capture =
-            if options.should_capture(frame_step.frame, self.render_stats) {
-                Some(FrameCapture {
-                    frame: frame_step.frame,
-                    size: physical_output_size,
-                    pixels_rgba8: self.gl.capture_rgba8(physical_output_size).with_context(
-                        || format!("native frame {} OpenGL capture failed", frame_step.frame),
-                    )?,
-                    render_stats: self.render_stats,
-                    diagnostics: self.gl.diagnostics(),
-                })
-            } else {
-                None
-            };
+        let capture = if options.should_capture(frame_step.frame, self.render_stats) {
+            Some(FrameCapture {
+                frame: frame_step.frame,
+                size: physical_output_size,
+                pixels_rgba8: self
+                    .graphics
+                    .capture_rgba8(physical_output_size)
+                    .with_context(|| format!("native frame {} capture failed", frame_step.frame))?,
+                render_stats: self.render_stats,
+                diagnostics: self.graphics.diagnostics(),
+            })
+        } else {
+            None
+        };
         with_frame_stages! {
             // The read-back of a capture falls in the remainder.
             let stage_start = if capture.is_some() {
@@ -705,9 +700,9 @@ impl<G: Game> NativeRuntime<G> {
                 stage_start
             };
         }
-        self.windowed
-            .swap_buffers()
-            .with_context(|| format!("native frame {} buffer swap failed", frame_step.frame))?;
+        self.graphics
+            .present()
+            .with_context(|| format!("native frame {} presentation failed", frame_step.frame))?;
         with_frame_stages! {
             let stage_start = stage_record.end_host_stage(HostStage::Swap, stage_start);
         }
@@ -762,7 +757,7 @@ impl<G: Game> NativeRuntime<G> {
                     self.stopped = true;
                 }
                 NativeHostEffectAction::RequestOutputSize(size) => {
-                    if let Some(applied) = self.windowed.request_inner_size(size) {
+                    if let Some(applied) = self.graphics.request_inner_size(size) {
                         if let Some(message) = output_size_request_report(size, applied) {
                             if report_limiter.record() {
                                 eprintln!("native host report at frame {frame}: {message}");
@@ -771,7 +766,7 @@ impl<G: Game> NativeRuntime<G> {
                     }
                 }
                 NativeHostEffectAction::SetWindowTitle(title) => {
-                    self.windowed.set_title(&title);
+                    self.graphics.set_title(&title);
                 }
                 NativeHostEffectAction::ReportError(message) => {
                     if report_limiter.record() {
@@ -782,10 +777,10 @@ impl<G: Game> NativeRuntime<G> {
                     self.pending_graphics_reset = true;
                 }
                 NativeHostEffectAction::SetFullscreen(fullscreen) => {
-                    self.windowed.set_fullscreen(fullscreen);
+                    self.graphics.set_fullscreen(fullscreen);
                 }
                 NativeHostEffectAction::SetCursorVisible(visible) => {
-                    self.windowed.set_cursor_visible(visible);
+                    self.graphics.set_cursor_visible(visible);
                 }
                 NativeHostEffectAction::SetKeepScreenOn(on) => {
                     self.keep_screen_on.set(on);
@@ -814,8 +809,8 @@ impl<G: Game> NativeRuntime<G> {
         event_loop: &ActiveEventLoop,
         frame: u64,
     ) -> anyhow::Result<()> {
-        self.gl.reset_cached_gpu_state();
-        refresh_renderer_backend_caps_for_reset(&mut self.renderer, self.gl.backend_caps())
+        self.graphics.reset();
+        refresh_renderer_backend_caps_for_reset(&mut self.renderer, self.graphics.backend_caps())
             .context("native graphics reset rejected refreshed renderer capabilities")?;
         self.host_effects.clear();
         let mut ctx = FrameContext {

@@ -292,13 +292,16 @@ fn has_color(capture: &engine_native::smoke::Capture, bucket: ColorBucket) -> bo
 
 #[cfg(feature = "smoke")]
 fn validate_capture(capture: &engine_native::smoke::Capture) -> anyhow::Result<()> {
-    if capture.stats.render.draw_calls < 5 {
+    // Draw calls and batches are the OpenGL renderer's; the CPU renderer
+    // draws nothing again on a frame that did not change.
+    let submitted = !engine_native::smoke::draws_on_the_cpu();
+    if submitted && capture.stats.render.draw_calls < 5 {
         anyhow::bail!(
             "expected at least five draw calls across texture/blend/clip paths, got {}",
             capture.stats.render.draw_calls
         );
     }
-    if capture.stats.render.batches < 5 {
+    if submitted && capture.stats.render.batches < 5 {
         anyhow::bail!(
             "expected at least five batches across feature smoke paths, got {}",
             capture.stats.render.batches

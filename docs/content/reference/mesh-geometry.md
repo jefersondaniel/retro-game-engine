@@ -50,7 +50,7 @@ pub fn triangle(
 struct MeshGeometry
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L64)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L65)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -60,6 +60,7 @@ Available in the checked configurations: libretro, native, wasm.
 | --- | --- | --- |
 | [engine::MeshGeometry::indexed_triangles](#api-engine-3a-3aMeshGeometry-3a-3aindexed-5ftriangles) | <code>fn indexed_triangles(vertices: alloc::vec::Vec&lt;engine::MeshVertex&gt;, indices: alloc::vec::Vec&lt;u32&gt;) -&gt; engine::Result&lt;Self&gt;</code> | Validates nonempty indexed triangles, finite positions/UVs, in-bounds references and portable vertex/index limits before retaining geometry. Sprite-region UV restrictions are checked with the source during item creation/update. |
 | [engine::MeshGeometry::indices](#api-engine-3a-3aMeshGeometry-3a-3aindices) | <code>fn indices(&amp;self) -&gt; &amp;[u32]</code> | Borrows triangle indices in drawing order. Every consecutive group of three forms a triangle referencing the validated vertex array. |
+| [engine::MeshGeometry::revision](#api-engine-3a-3aMeshGeometry-3a-3arevision) | <code>fn revision(&amp;self) -&gt; u64</code> | A number that stands for the vertices and indices held: two geometries with the same revision hold the same ones. A new geometry gets a new number, an edit of a mesh's vertices that changes them gets another, and a clone keeps its number. |
 | [engine::MeshGeometry::vertices](#api-engine-3a-3aMeshGeometry-3a-3avertices) | <code>fn vertices(&amp;self) -&gt; &amp;[engine::MeshVertex]</code> | Borrows the validated vertices without allocating or mutating retained geometry. Build replacement geometry when positions or UVs must change. |
 
 <a id="api-engine-3a-3aMeshGeometry-3a-3aindexed-5ftriangles"></a>
@@ -78,7 +79,7 @@ impl engine::MeshGeometry
 
 Validates nonempty indexed triangles, finite positions/UVs, in-bounds references and portable vertex/index limits before retaining geometry. Sprite-region UV restrictions are checked with the source during item creation/update.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L75)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L93)
 
 <a id="api-engine-3a-3aMeshGeometry-3a-3aindices"></a>
 
@@ -96,7 +97,34 @@ impl engine::MeshGeometry
 
 Borrows triangle indices in drawing order. Every consecutive group of three forms a triangle referencing the validated vertex array.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L116)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L135)
+
+<a id="api-engine-3a-3aMeshGeometry-3a-3arevision"></a>
+
+#### `engine::MeshGeometry::revision`
+
+```rust
+fn revision(&self) -> u64
+```
+
+Implementation bounds:
+
+```rust
+impl engine::MeshGeometry
+```
+
+A number that stands for the vertices and indices held: two
+geometries with the same revision hold the same ones. A new geometry
+gets a new number, an edit of a mesh's vertices that changes them
+gets another, and a clone keeps its number.
+
+For a host that keeps something derived from a mesh from frame to
+frame, as textures have revisions for the same use (ADR 0045): it can
+tell that a mesh is the one it saw without reading its vertices.
+Where the vertices are stored says nothing: a mesh edited in place
+swaps between two buffers.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L149)
 
 <a id="api-engine-3a-3aMeshGeometry-3a-3avertices"></a>
 
@@ -114,7 +142,33 @@ impl engine::MeshGeometry
 
 Borrows the validated vertices without allocating or mutating retained geometry. Build replacement geometry when positions or UVs must change.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L112)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L131)
+
+### Engine trait implementations
+
+| Member | Signature | Description |
+| --- | --- | --- |
+| [engine::MeshGeometry::impl::core::cmp::PartialEq::eq](#api-engine-3a-3aMeshGeometry-3a-3aimpl-3a-3acore-3a-3acmp-3a-3aPartialEq-3a-3aeq) | <code>fn eq(&amp;self, other: &amp;Self) -&gt; bool</code> | Implementation of [core::cmp::PartialEq](https://doc.rust-lang.org/stable/core/cmp/trait.PartialEq.html). |
+
+<a id="api-engine-3a-3aMeshGeometry-3a-3aimpl-3a-3acore-3a-3acmp-3a-3aPartialEq-3a-3aeq"></a>
+
+#### `engine::MeshGeometry::impl::core::cmp::PartialEq::eq`
+
+```rust
+fn eq(&self, other: &Self) -> bool
+```
+
+Implementation bounds:
+
+```rust
+impl core::cmp::PartialEq for engine::MeshGeometry
+```
+
+
+
+[Trait documentation: `core::cmp::PartialEq`](https://doc.rust-lang.org/stable/core/cmp/trait.PartialEq.html)
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L80)
 
 ### Trait implementation inventory
 

@@ -8,6 +8,10 @@
 //! asks for first is what decides whether it starts. These tests check the
 //! requests made and the one accepted; no context is created.
 //!
+//! A frontend that accepts none is only an error when the person asked for
+//! OpenGL: left on `auto` the core draws on the CPU, which `cpu_renderer.rs`
+//! tests.
+//!
 //! The exported core and the environment callback are process-wide, so the
 //! tests take `SERIAL` and run one at a time.
 
@@ -25,6 +29,15 @@ use std::{
 /// `RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY` in `libretro.h`; the wrapper
 /// crate does not re-export it. A launch without content needs it.
 const GET_SYSTEM_DIRECTORY: u32 = 9;
+/// `RETRO_ENVIRONMENT_GET_VARIABLE`: the value of a core option.
+const GET_VARIABLE: u32 = 15;
+
+/// `struct retro_variable`.
+#[repr(C)]
+struct Variable {
+    key: *const c_char,
+    value: *const c_char,
+}
 /// Never read: the game starts only when a context is created.
 const SYSTEM_DIRECTORY: &CStr = c"system";
 
@@ -113,6 +126,18 @@ unsafe extern "C" fn environment(command: u32, data: *mut c_void) -> bool {
             let accepted = frontend.accepted.contains(&callback.context_type);
             lock(&REQUESTS).push((request, accepted));
             accepted
+        }
+        // The core option "Renderer" set to OpenGL, in every test here: the
+        // subject is which context is asked for, not whether one is.
+        GET_VARIABLE => {
+            // SAFETY: libretro passes a `struct retro_variable *` whose key
+            // is NUL-terminated.
+            let variable = unsafe { &mut *data.cast::<Variable>() };
+            if unsafe { CStr::from_ptr(variable.key) } != c"rge_renderer" {
+                return false;
+            }
+            variable.value = c"opengl".as_ptr();
+            true
         }
         GET_SYSTEM_DIRECTORY => {
             // SAFETY: libretro passes a `const char **`.

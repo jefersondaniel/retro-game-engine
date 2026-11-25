@@ -60,10 +60,16 @@ stall a frame.
 | OpenGL ES 3.x | GLES2-compatible rendering with GLSL ES 1.00 |
 | Desktop OpenGL core profile | Unsupported |
 | Vulkan or Direct3D | Unsupported |
+| None of the above is offered | The CPU renderer, with no graphics context |
 
 In RetroArch, pick the `gl` video driver (Settings > Drivers > Video). The
 engine needs only the features of old OpenGL ES 2.0 hardware, so it runs on
 low-end handhelds too.
+
+When the frontend offers no OpenGL context the core draws on the processor
+instead, and says so on screen, since that is slower. The core option
+**Renderer** (Auto, OpenGL, CPU) chooses: see
+[The CPU renderer](/advanced/cpu-renderer/).
 
 The core hands the frontend a picture at your game resolution. RetroArch
 scales it to the screen and adds its own borders; your
@@ -225,7 +231,9 @@ and play it in the frontend there.
 | Symptom | Check |
 |---|---|
 | The frontend refuses to load the core | The core was built for a different CPU or system than the frontend runs on |
-| Black screen or "failed to load" right away | Video driver is `gl`; the frontend log names the OpenGL version it got |
+| Black screen or "failed to load" right away | Video driver is `gl`; the frontend log names the OpenGL version it got. If the core option Renderer is set to OpenGL, a video driver without it fails the load: set it to Auto |
+| The game loads and nothing is drawn | The frontend accepted an OpenGL request and never created the context. Set the core option Renderer to CPU |
+| A message says "drawing on the CPU" and the game is slow | The frontend gave the core no OpenGL context; choose the `gl` video driver |
 | Images or sounds missing | The `.rge` file sits next to the game's files, and a sandboxed frontend can see that folder |
 | Buttons do nothing | The frontend's controller settings for port 1 (Settings > Input) |
 | The game stops with a message | Your `frame` returned an error; the message and the frontend log say which |

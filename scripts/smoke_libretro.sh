@@ -28,7 +28,22 @@ assert general["untinted_programs_refused"] > 0, "No untinted program was refuse
 assert untinted["captures"] == general["captures"], "Untinted programs changed what was drawn"
 PY
  done
-cat > "$output/retroarch.cfg" <<CFG
+frontend=()
+if command -v retroarch >/dev/null 2>&1; then
+    frontend=(retroarch)
+elif command -v flatpak >/dev/null 2>&1 && flatpak info org.libretro.RetroArch >/dev/null 2>&1; then
+    frontend=(flatpak run --filesystem="$repo_root":ro --filesystem="$output" org.libretro.RetroArch)
+else
+    echo "RetroArch is not installed; GLES harness completed, frontend runtime unavailable." >&2
+    exit 1
+fi
+# Each leg names the core's renderer and checks that it is the one that drew
+# (ADR 0095): left to the option's default, a frontend's saved options or the
+# core's own fallback could pass for the renderer the leg is about.
+gl_context_line='retro-game-engine GL context:'
+for renderer in opengl software; do
+    printf 'rge_renderer = "%s"\n' "$renderer" > "$output/core-options-$renderer.cfg"
+    cat > "$output/retroarch-$renderer.cfg" <<CFG
 video_driver = "gl"
 video_fullscreen = "false"
 audio_driver = "pulse"
@@ -40,25 +55,31 @@ pause_on_disconnect = "false"
 video_vsync = "false"
 audio_sync = "false"
 history_list_enable = "false"
+global_core_options = "true"
+core_options_path = "$output/core-options-$renderer.cfg"
 CFG
-frontend=()
-if command -v retroarch >/dev/null 2>&1; then
-    frontend=(retroarch)
-elif command -v flatpak >/dev/null 2>&1 && flatpak info org.libretro.RetroArch >/dev/null 2>&1; then
-    frontend=(flatpak run --filesystem="$repo_root":ro --filesystem="$output" org.libretro.RetroArch)
-else
-    echo "RetroArch is not installed; GLES harness completed, frontend runtime unavailable." >&2
-    exit 1
-fi
-for example in host_conformance platform_scene; do
-    timeout -k 3s 30s "${frontend[@]}" -v -c "$output/retroarch.cfg" \
-        -L "$repo_root/target/debug/lib${example}.so" "$output/content/game.rge" \
-        --max-frames=180 --max-frames-ss --max-frames-ss-path="$output/$example.png" \
-        > "$output/$example.log" 2>&1
-    test -s "$output/$example.png"
-    if rg -i 'panicked|retro-game-engine:.*(error|failed)|\[libretro ERROR\]' "$output/$example.log"; then
-        echo "Core error in $output/$example.log" >&2
-        exit 1
-    fi
+    for example in host_conformance platform_scene; do
+        run="$example-$renderer"
+        # A screenshot left by an earlier run must not pass for this one.
+        : > "$output/$run.png"
+        timeout -k 3s 30s "${frontend[@]}" -v -c "$output/retroarch-$renderer.cfg" \
+            -L "$repo_root/target/debug/lib${example}.so" "$output/content/game.rge" \
+            --max-frames=180 --max-frames-ss --max-frames-ss-path="$output/$run.png" \
+            > "$output/$run.log" 2>&1
+        test -s "$output/$run.png"
+        if rg -i 'panicked|retro-game-engine:.*(error|failed)|\[libretro ERROR\]' "$output/$run.log"; then
+            echo "Core error in $output/$run.log" >&2
+            exit 1
+        fi
+        if [[ "$renderer" == opengl ]]; then
+            if ! rg -q "$gl_context_line" "$output/$run.log"; then
+                echo "The OpenGL leg did not draw with OpenGL: $output/$run.log" >&2
+                exit 1
+            fi
+        elif rg -q "$gl_context_line|SET_HW_RENDER" "$output/$run.log"; then
+            echo "The CPU leg asked for or used a graphics context: $output/$run.log" >&2
+            exit 1
+        fi
+    done
 done
 printf 'Libretro smoke passed; inspect screenshots and logs in %s\n' "$output"

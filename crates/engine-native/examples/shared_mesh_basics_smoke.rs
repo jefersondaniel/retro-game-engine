@@ -71,7 +71,9 @@ fn validate_capture(capture: &engine_native::smoke::Capture) -> anyhow::Result<(
             capture.stats.render.primitive_counts.meshes
         );
     }
-    if capture.stats.render.draw_calls < 3 {
+    // Draw calls are the OpenGL renderer's; the CPU renderer draws nothing
+    // again on a frame that did not change.
+    if !engine_native::smoke::draws_on_the_cpu() && capture.stats.render.draw_calls < 3 {
         anyhow::bail!(
             "shared mesh-basics example should emit at least three draw calls, got {}",
             capture.stats.render.draw_calls

@@ -59,9 +59,11 @@ principle are not allowed.
 - Game coordinates are logical, y-down pixels on one renderer-owned logical
   viewport. Physical output is private to each host.
   [ADR 0011](adr/0011-logical-viewport-and-coordinates.md)
-- Indexed images are drawn with a palette lookup on the GPU, from 8-bit index
-  textures and renderer-owned palette rows; no host converts them to RGBA.
-  [ADR 0030](adr/0030-gpu-palettes-atlases-and-large-images.md)
+- Indexed images are stored as indices and given their colours as they are
+  drawn, from 8-bit indices and renderer-owned palette rows, by the GPU or by
+  the CPU renderer; no host keeps an RGBA copy of one.
+  [ADR 0030](adr/0030-gpu-palettes-atlases-and-large-images.md),
+  [ADR 0096](adr/0096-an-indexed-image-takes-its-palette-where-it-is-drawn.md)
 
 ## Audio
 
