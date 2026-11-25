@@ -44,7 +44,7 @@ that hold the full history.
 |---|---|---|
 | [0001](0001-record-decisions-as-adrs.md) | Record decisions as ADRs instead of plans | Accepted |
 | [0002](0002-three-hosts-one-game.md) | One `Game` implementation runs on native, wasm, and libretro | Superseded by 0024 |
-| [0003](0003-workspace-crate-boundaries.md) | Workspace crate boundaries | Accepted |
+| [0003](0003-workspace-crate-boundaries.md) | Workspace crate boundaries | Accepted; amended by 0099 (`engine-files`) |
 | [0004](0004-error-handling.md) | `anyhow` at API boundaries, `thiserror` for typed errors | Accepted |
 | [0005](0005-single-threaded-game-thread.md) | Single-threaded game thread with host-owned load pumps | Superseded by 0022 |
 | [0006](0006-store-backed-asset-handles.md) | Store-backed, owner-scoped `Copy` asset handles | Accepted |
@@ -136,6 +136,8 @@ that hold the full history.
 | [0092](0092-a-cpu-renderer-and-a-host-for-gpu-less-sticks.md) | A CPU renderer (`engine-soft`) and a host for GPU-less sticks (`engine-sunxi`), a device host beside the five | Accepted |
 | [0093](0093-the-cpu-renderers-vector-loops-are-neon-assembly-for-32-bit-arm.md) | The CPU renderer's vector loops for 32-bit ARM are NEON assembly | Accepted |
 | [0094](0094-a-meshs-geometry-has-a-revision.md) | A mesh's geometry has a revision that changes with its vertices | Accepted |
-| [0095](0095-the-cpu-renderer-draws-desktop-and-libretro-games.md) | The CPU renderer draws desktop and libretro games, chosen by the person running them and as a fallback from OpenGL; `softbuffer` shows it | Accepted |
+| [0095](0095-the-cpu-renderer-draws-desktop-and-libretro-games.md) | The CPU renderer draws desktop and libretro games, chosen by the person running them and as a fallback from OpenGL; `softbuffer` shows it | Accepted; dependency set superseded by 0099 |
 | [0096](0096-an-indexed-image-takes-its-palette-where-it-is-drawn.md) | An indexed image takes its palette where it is drawn, GPU or CPU; no host keeps an RGBA copy | Accepted |
 | [0097](0097-vector-loops-for-other-processors-are-the-compilers.md) | The CPU renderer's loops for other processors are written for the compiler to vectorise, with AVX2 chosen at run time and one loop in intrinsics | Accepted |
+| [0098](0098-whole-files-can-load-mapped.md) | Whole files can load mapped, as `FileBytes`: a read-only mapping where the host can map, else the heap | Accepted |
+| [0099](0099-engine-files-maps-files-with-memmap2.md) | `engine-files` maps files for the native hosts, with `memmap2` | Accepted |

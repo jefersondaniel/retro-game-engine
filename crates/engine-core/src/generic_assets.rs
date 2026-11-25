@@ -13,7 +13,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use crate::loading::check_range_start;
-use crate::{BinaryRange, HandleKind, ResourceStatus, Result, StaleHandle};
+use crate::{BinaryRange, FileBytes, HandleKind, ResourceStatus, Result, StaleHandle};
 
 pub trait Asset: Send + Sync + 'static {}
 
@@ -135,11 +135,31 @@ pub trait HeldFile: Send + Sync + 'static {
     fn copy_out(&self) -> Result<Vec<u8>>;
 }
 
+/// What a binary load holds until it is taken.
+///
+/// Which `take_*` hands it over, for each way it was loaded (ADR 0098):
+///
+/// | Loaded with | `take_binary` | `take_binary_range` | `take_binary_mapped` |
+/// |---|---|---|---|
+/// | `load_binary` | the bytes, moved | the whole file, moved | the bytes, moved, on the heap |
+/// | `load_binary_range` | the range | what was fetched | the range, as `take_binary` |
+/// | `load_binary_mapped` | `BinaryAssetMapped` | `BinaryAssetMapped` | the mapping |
+///
+/// A mapped load refuses the first two, on every host and whether or not
+/// it could map, rather than copy a large file to the heap; the refusal
+/// leaves it in place for `take_binary_mapped`.
 pub struct BinaryAssetData {
     content: Mutex<Option<BinaryContent>>,
 }
 
-struct BinaryContent {
+enum BinaryContent {
+    /// A whole or ranged read, into the heap.
+    Read(ReadContent),
+    /// A mapped read (`load_binary_mapped`), mapped where the host could.
+    Mapped(FileBytes),
+}
+
+struct ReadContent {
     read: BinaryRange,
     /// The part of `read.bytes` that `take_binary` returns.
     exact: Range<usize>,
@@ -156,11 +176,18 @@ impl fmt::Debug for BinaryAssetData {
 impl BinaryAssetData {
     pub fn new(bytes: Vec<u8>) -> Self {
         let exact = 0..bytes.len();
-        Self::with_content(BinaryContent {
+        Self::with_content(BinaryContent::Read(ReadContent {
             read: BinaryRange::whole_file(bytes),
             exact,
             held: None,
-        })
+        }))
+    }
+
+    /// The answer to a mapped read (`load_binary_mapped`). Hosts and
+    /// `serve_request` call this; a game's source only returns `FileBytes`.
+    #[doc(hidden)]
+    pub fn mapped(bytes: FileBytes) -> Self {
+        Self::with_content(BinaryContent::Mapped(bytes))
     }
 
     /// The answer to a ranged read of `path`. Fails when `read` does not
@@ -190,18 +217,18 @@ impl BinaryAssetData {
         };
         let from = (requested.start - read.start) as usize;
         let exact = from..from + part_len;
-        Ok(Self::with_content(BinaryContent {
+        Ok(Self::with_content(BinaryContent::Read(ReadContent {
             read,
             exact,
             held: None,
-        }))
+        })))
     }
 
     /// Keep `held`, the whole file, for `Assets::take_binary_range`. Taking
     /// the asset either way, or unloading it, releases it.
     #[doc(hidden)]
     pub fn holding_file(self, held: Box<dyn HeldFile>) -> Self {
-        if let Some(content) = self.content.lock().expect(POISONED).as_mut() {
+        if let Some(BinaryContent::Read(content)) = self.content.lock().expect(POISONED).as_mut() {
             content.held = Some(held);
         }
         self
@@ -221,26 +248,52 @@ impl BinaryAssetData {
             .ok_or_else(|| BinaryAssetTaken.into())
     }
 
+    /// The content of a whole or ranged read; a mapped read stays.
+    fn take_read(&self) -> Result<ReadContent> {
+        let mut content = self.content.lock().expect(POISONED);
+        match content.take() {
+            Some(BinaryContent::Read(read)) => Ok(read),
+            Some(mapped @ BinaryContent::Mapped(_)) => {
+                *content = Some(mapped);
+                Err(BinaryAssetMapped.into())
+            }
+            None => Err(BinaryAssetTaken.into()),
+        }
+    }
+
     fn take(&self) -> Result<Vec<u8>> {
-        let BinaryContent {
-            read: BinaryRange { bytes, .. },
-            exact,
-            ..
-        } = self.take_content()?;
-        // Moved when nothing else was fetched: a whole file, or a range the
-        // source could read by itself.
-        Ok(if exact == (0..bytes.len()) {
-            bytes
-        } else {
-            bytes[exact].to_vec()
-        })
+        Ok(self.take_read()?.into_exact())
     }
 
     fn take_range(&self) -> Result<BinaryRange> {
-        let BinaryContent { read, held, .. } = self.take_content()?;
+        let ReadContent { read, held, .. } = self.take_read()?;
         match held {
             Some(held) => Ok(BinaryRange::whole_file(held.copy_out()?)),
             None => Ok(read),
+        }
+    }
+
+    fn take_mapped(&self) -> Result<FileBytes> {
+        Ok(match self.take_content()? {
+            BinaryContent::Mapped(bytes) => bytes,
+            BinaryContent::Read(read) => FileBytes::from(read.into_exact()),
+        })
+    }
+}
+
+impl ReadContent {
+    /// Exactly the bytes asked for, moved when nothing else was fetched: a
+    /// whole file, or a range the source could read by itself.
+    fn into_exact(self) -> Vec<u8> {
+        let ReadContent {
+            read: BinaryRange { bytes, .. },
+            exact,
+            ..
+        } = self;
+        if exact == (0..bytes.len()) {
+            bytes
+        } else {
+            bytes[exact].to_vec()
         }
     }
 }
@@ -277,6 +330,14 @@ impl fmt::Debug for BinaryAsset {
 #[derive(Debug, thiserror::Error)]
 #[error("binary asset bytes were already taken")]
 pub struct BinaryAssetTaken;
+
+/// `take_binary` or `take_binary_range` of an asset loaded with
+/// `load_binary_mapped` (ADR 0098). Take it with `take_binary_mapped`, which
+/// hands over the mapping instead of copying the file to the heap; the asset
+/// is left as it was. Every host refuses, whether or not it could map.
+#[derive(Debug, thiserror::Error)]
+#[error("binary asset was loaded with load_binary_mapped: take it with take_binary_mapped")]
+pub struct BinaryAssetMapped;
 
 pub(crate) struct GenericAssetStore {
     owner_id: u64,
@@ -530,6 +591,13 @@ pub(crate) fn take_binary_range(
     binary: BinaryAsset,
 ) -> Result<BinaryRange> {
     binary_data(store, binary)?.take_range()
+}
+
+pub(crate) fn take_binary_mapped(
+    store: &Mutex<GenericAssetStore>,
+    binary: BinaryAsset,
+) -> Result<FileBytes> {
+    binary_data(store, binary)?.take_mapped()
 }
 
 fn binary_data(

@@ -1,0 +1,11 @@
+[package]
+name = "engine-files"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+# Memory-maps files for the hosts that read plain files (ADR 0098). A
+# browser has no files to map, so on the web this crate is empty.
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+engine-core.workspace = true
+memmap2 = "0.9.11"

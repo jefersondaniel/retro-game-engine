@@ -23,8 +23,8 @@ use crate::loading::{split_source, APP_SOURCE, USER_SOURCE};
 use crate::resources::{with_registered_store_mut, ResourceOwner, ResourceOwnerId, ResourceStores};
 use crate::{
     Asset, AssetKind, AssetPath, AssetPathCase, AssetSource, BinaryAsset, BinaryAssetData,
-    BinaryRange, BoxedLoader, DecoderRegistry, Font, Handle, Image, LoadOperation, LoadRequest,
-    RequestSource, Result, Sound,
+    BinaryRange, BoxedLoader, DecoderRegistry, FileBytes, Font, Handle, Image, LoadOperation,
+    LoadRequest, RequestSource, Result, Sound,
 };
 use std::sync::Arc;
 
@@ -774,6 +774,10 @@ impl AssetLoadShared {
 
     pub(super) fn take_binary_range(&self, binary: BinaryAsset) -> Result<BinaryRange> {
         generic_assets::take_binary_range(&self.generic_store, binary)
+    }
+
+    pub(super) fn take_binary_mapped(&self, binary: BinaryAsset) -> Result<FileBytes> {
+        generic_assets::take_binary_mapped(&self.generic_store, binary)
     }
 
     fn insert_generic_loading(&self, type_id: TypeId) -> GenericHandleKey {

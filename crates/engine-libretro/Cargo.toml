@@ -11,5 +11,7 @@ engine-gl.workspace = true
 engine-glow.workspace = true
 engine-soft.workspace = true
 engine-audio.workspace = true
+# Maps content files for mapped loads (ADR 0098).
+engine-files.workspace = true
 glow.workspace = true
 libretro = { package = "libretro-core", version = "1.0" }

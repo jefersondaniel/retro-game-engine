@@ -12,9 +12,9 @@ use crate::loading::{normalize_root_path, LoadDependencyRequester};
 use crate::resources::{foreign_facade_error, FontState, ImageState, ResourceOwner, SoundState};
 use crate::{
     Asset, AssetRead, AssetReadiness, Audio, BinaryAsset, BinaryAssetData, BinaryRange,
-    BoxedLoader, CompletedLoad, CompletedLoadTx, Font, Handle, Image, ImageData, LoadChannels,
-    LoadRequestRx, LoadedAsset, Loader, Renderer, ResourceStatus, Result, Sound, SoundData,
-    TtfFontData,
+    BoxedLoader, CompletedLoad, CompletedLoadTx, FileBytes, Font, Handle, Image, ImageData,
+    LoadChannels, LoadOperation, LoadRequestRx, LoadedAsset, Loader, Renderer, ResourceStatus,
+    Result, Sound, SoundData, TtfFontData,
 };
 
 mod missing_reports;
@@ -119,6 +119,45 @@ impl Assets {
                 BinaryAsset::from_handle(self.shared.failed_handle::<BinaryAssetData>(error))
             }
         }
+    }
+
+    /// Load the whole file at `path` as raw bytes the system can page out
+    /// (ADR 0098): a read-only memory mapping where the host can map it, so
+    /// a large file a game keeps for a whole scene is not held in its heap.
+    /// Take it with [`take_binary_mapped`](Self::take_binary_mapped).
+    ///
+    /// Desktop, iOS, libretro, Android `user://` and an Android APK asset
+    /// stored uncompressed map; a compressed APK asset, a source the game
+    /// mounted and the browser read into memory instead, which saves
+    /// nothing there: read such files in ranges where
+    /// [`FileBytes::is_mapped`] says they are not mapped. Only map files
+    /// that stay as they are: a mapped file truncated by another program
+    /// crashes the reader on Unix, and Windows can't delete or replace it
+    /// while it is mapped. Loads of the same path share a handle, apart
+    /// from `load_binary` ones; no loader runs.
+    pub fn load_binary_mapped(&mut self, path: &str) -> BinaryAsset {
+        self.load_binary_mapped_reporting(path, MissingFile::Warn)
+    }
+
+    /// [`load_binary_mapped`](Self::load_binary_mapped) for one place a
+    /// search looks in: a missing file is not a warning. See
+    /// [`load_optional`](Self::load_optional).
+    pub fn load_optional_binary_mapped(&mut self, path: &str) -> BinaryAsset {
+        self.load_binary_mapped_reporting(path, MissingFile::Expected)
+    }
+
+    fn load_binary_mapped_reporting(&mut self, path: &str, missing: MissingFile) -> BinaryAsset {
+        let handle = match normalize_root_path(path).inspect_err(warn_invalid_path) {
+            Ok(path) => Handle::from_key(self.shared.reserve_generic(
+                &path,
+                TypeId::of::<BinaryAssetData>(),
+                std::any::type_name::<BinaryAssetData>(),
+                LoadOperation::ReadMapped,
+                missing,
+            )),
+            Err(error) => self.shared.failed_handle::<BinaryAssetData>(error),
+        };
+        BinaryAsset::from_handle(handle)
     }
 
     pub fn load_image(&mut self, path: &str) -> Image {
@@ -228,7 +267,8 @@ impl Assets {
     }
 
     /// The loaded bytes, moved out of the asset without a copy; a second
-    /// take fails with `BinaryAssetTaken`. Wrap them in
+    /// take fails with `BinaryAssetTaken`, and an asset loaded with
+    /// `load_binary_mapped` fails with `BinaryAssetMapped`. Wrap them in
     /// `std::io::Cursor::new(bytes)` to read them as a stream.
     pub fn take_binary(&self, binary: BinaryAsset) -> Result<Vec<u8>> {
         self.shared.take_binary(binary)
@@ -241,6 +281,15 @@ impl Assets {
     /// again (ADR 0048).
     pub fn take_binary_range(&self, binary: BinaryAsset) -> Result<BinaryRange> {
         self.shared.take_binary_range(binary)
+    }
+
+    /// The bytes of a `load_binary_mapped`, mapped where the host could map
+    /// the file, moved out like `take_binary`. It takes any binary asset:
+    /// another load's bytes come on the heap, without a copy beyond what
+    /// `take_binary` makes. Clones share the bytes; the mapping is released
+    /// with the last one.
+    pub fn take_binary_mapped(&self, binary: BinaryAsset) -> Result<FileBytes> {
+        self.shared.take_binary_mapped(binary)
     }
 
     pub fn unload<T: Asset>(&mut self, handle: Handle<T>) -> Result<()> {

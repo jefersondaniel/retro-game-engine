@@ -71,7 +71,10 @@ compressed file means decompressing everything before it.
 `--no-compress` stores files with that ending as they are, so each read goes
 straight to its bytes, at the price of a bigger APK.
 [Reading part of a big file](/concepts/assets-loading/#reading-part-of-a-big-file)
-has the numbers.
+has the numbers. A big file you load with `load_binary_mapped` is the other
+exception: stored, it is mapped from the APK instead of copied into the game's
+memory; compressed, it is copied
+([Keeping big files out of memory](/concepts/assets-loading/#keeping-big-files-out-of-memory)).
 
 Read the host's reports and any panic message with `adb logcat -s engine`.
 [Run a game on Android](/tutorials/run-on-android/) walks through the first

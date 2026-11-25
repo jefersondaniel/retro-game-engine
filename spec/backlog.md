@@ -54,8 +54,8 @@ these come next.
 - Revisit when: Loading a large indexed set into an atlas is measured to take too long on the slowest devices.
 - Notes:
   - Writing a cell makes two one-texel gutter copies per row: 6 to 18% of the write, 69% for images with short rows.
-  - A page is zero-filled and then copied by `Arc::from` when it is made or grown: 2.5 to 10 ns a pixel.
-  - A page a host still holds is copied whole on the next write (`AtlasPage::write`).
+  - Done: a page is no longer built as a `Vec` and copied by `Arc::from` when it is made or grown, nor copied twice when a host still holds it. Each is one allocation of the shared buffer (zeroed, with the old rows copied in on growth), so the peak is the page once when it opens and the old and new page when it grows, where it was two and two and a half pages; in WebAssembly, whose memory never shrinks, that peak was kept for good.
+  - A page a host still holds is copied whole on the next write (`AtlasPage::write`); that copy is what keeps the held snapshot unchanged.
   - `tools/indexed-image-bench` times creation per pixel, in an atlas and with textures of their own.
 
 ### Typed Errors For Pictures, Sounds And Fonts

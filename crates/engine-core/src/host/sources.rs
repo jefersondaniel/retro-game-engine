@@ -5,7 +5,9 @@
 //! root, and answers lookups, probes, and listings from it under either path
 //! case policy. [`DirectorySource`] serves a directory tree with blocking
 //! filesystem calls for the hosts that have one (desktop, iOS, libretro, and
-//! user directories). Both take paths already normalized by `Assets`.
+//! user directories), and maps whole files with the function its host gives
+//! it ([`MapFile`], ADR 0098). Both take paths already normalized by
+//! `Assets`.
 
 use crate::{AssetEntry, AssetNotFound, AssetPathCase, Result};
 
@@ -165,7 +167,7 @@ fn components_match(stored: &[&str], wanted: &[&str], case: AssetPathCase) -> bo
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-pub use directory::DirectorySource;
+pub use directory::{DirectorySource, MapFile};
 pub use subfolder::SubfolderSource;
 
 mod subfolder;
@@ -177,8 +179,17 @@ mod directory {
     use std::ops::Range;
     use std::path::{Path, PathBuf};
 
-    use crate::loading::check_range_start;
-    use crate::{AssetEntry, AssetNotFound, AssetPathCase, AssetSource, BinaryRange, Result};
+    use crate::loading::{check_range_start, map_or_read};
+    use crate::{
+        AssetEntry, AssetNotFound, AssetPathCase, AssetSource, BinaryRange, FileBytes, Result,
+    };
+
+    /// How a host maps `length` bytes of `file` from `offset`, read-only.
+    /// `engine-core` has no mapping of its own (ADR 0003): native hosts
+    /// pass one built on their mapping crate. It reports a failure for want
+    /// of memory as `std::io::ErrorKind::OutOfMemory`.
+    pub type MapFile =
+        fn(file: &fs::File, offset: u64, length: usize) -> std::io::Result<FileBytes>;
 
     /// The name `path` has in its directory. On a case-insensitive filesystem
     /// (Windows, and macOS by default) a path opens under any spelling, so the
@@ -215,6 +226,8 @@ mod directory {
         /// Added to read errors, for example how to point the host at
         /// another root.
         hint: &'static str,
+        /// Maps whole files for `read_mapped`; without one they are read.
+        map_file: Option<MapFile>,
     }
 
     impl DirectorySource {
@@ -223,11 +236,18 @@ mod directory {
                 root: root.into(),
                 case,
                 hint: "",
+                map_file: None,
             }
         }
 
         pub fn with_hint(mut self, hint: &'static str) -> Self {
             self.hint = hint;
+            self
+        }
+
+        /// Map whole files with `map_file` for `Assets::load_binary_mapped`.
+        pub fn mapping_files_with(mut self, map_file: MapFile) -> Self {
+            self.map_file = Some(map_file);
             self
         }
 
@@ -305,6 +325,30 @@ mod directory {
             fs::read(&resolved).map_err(|error| self.io_error(path, &resolved, error))
         }
 
+        /// A regular file through the host's mapping, as `map_or_read`
+        /// says; anything else, or every file without a mapping, as `read`.
+        fn read_mapped(&self, path: &str) -> Result<FileBytes> {
+            let Some(map_file) = self.map_file else {
+                return self.read(path).map(FileBytes::from);
+            };
+            let resolved = self.resolve_existing(path)?;
+            let file =
+                fs::File::open(&resolved).map_err(|error| self.io_error(path, &resolved, error))?;
+            let metadata = file
+                .metadata()
+                .map_err(|error| self.io_error(path, &resolved, error))?;
+            if !metadata.is_file() {
+                // A directory or a device: `read` reports or reads it.
+                return self.read(path).map(FileBytes::from);
+            }
+            map_or_read(
+                path,
+                metadata.len(),
+                |length| map_file(&file, 0, length),
+                || self.read(path),
+            )
+        }
+
         fn read_range(&self, path: &str, range: Range<u64>) -> Result<BinaryRange> {
             let resolved = self.resolve_existing(path)?;
             let mut file =
@@ -357,6 +401,8 @@ mod directory {
 
 #[cfg(test)]
 mod app_source_tests;
+#[cfg(test)]
+mod mapped_tests;
 #[cfg(test)]
 mod not_found_tests;
 #[cfg(test)]

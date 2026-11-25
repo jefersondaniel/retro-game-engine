@@ -9,11 +9,16 @@
 //! live in `loader/origin.rs`; sources the game mounts run on the same
 //! budgeted queue, since their calls are synchronous. `app://` is fetched
 //! like the content, from its own root (`loader/web_root.rs`, ADR 0074).
+//!
+//! A browser can't map a file: a mapped read (`load_binary_mapped`, ADR
+//! 0098) fetches the whole file as a whole read does and hands over that
+//! heap buffer, moved, from every source, so `FileBytes::is_mapped` is
+//! false here and the game should read large files in ranges instead.
 
 use engine_core::host::{complete_query, serve_request, ServedSources};
 use engine_core::{
     decode_load_request_with_deps, AssetEntry, AssetListing, AssetNotFound, AssetPathCase,
-    AssetProbe, AssetSource, BinaryAssetData, CompletedLoad, CompletedLoadTx,
+    AssetProbe, AssetSource, BinaryAssetData, CompletedLoad, CompletedLoadTx, FileBytes,
     LoadDependencyRequester, LoadDeps, LoadOperation, LoadRequest, LoadedAsset, LoaderRoute,
     RequestSource, SoundData,
 };
@@ -96,6 +101,18 @@ pub(crate) fn spawn_load(
                     Err(error) => Err(error),
                 };
                 Some(complete_query(&request, data))
+            }
+            LoadOperation::ReadMapped => {
+                let bytes = match origin::resolve(root, &path, case).await {
+                    Ok(stored) => fetch_asset_bytes(root, &stored)
+                        .await
+                        .map_err(|failure| fetch_failure_error(&request, failure)),
+                    Err(error) => Err(error),
+                };
+                Some(complete_query(
+                    &request,
+                    bytes.map(|bytes| BinaryAssetData::mapped(FileBytes::from(bytes))),
+                ))
             }
         };
         if let Some(completed) = completed {
@@ -202,6 +219,11 @@ async fn serve_user_content(
             let answer = crate::user_content::read_range(game, path, range.clone(), case).await;
             let data =
                 answer.and_then(|read| BinaryAssetData::from_range(path, range.clone(), read));
+            return Some(complete_query(request, data));
+        }
+        LoadOperation::ReadMapped => {
+            let answer = crate::user_content::read(game, path, case).await;
+            let data = answer.map(|bytes| BinaryAssetData::mapped(FileBytes::from(bytes)));
             return Some(complete_query(request, data));
         }
         LoadOperation::Read => {}

@@ -275,6 +275,55 @@ pub fn demonstrate_taken(
 }
 // ANCHOR_END: reference-binary-taken
 
+// ANCHOR: reference-file-bytes
+/// Keeps a level's archive for as long as the level runs, mapped where the
+/// platform can map it. Call `poll` each frame until it returns the bytes.
+pub struct LevelArchive {
+    loading: BinaryAsset,
+    bytes: Option<FileBytes>,
+}
+
+impl LevelArchive {
+    pub fn load(ctx: &mut FrameContext<'_>, path: &str) -> Self {
+        Self {
+            loading: ctx.assets.load_binary_mapped(path),
+            bytes: None,
+        }
+    }
+
+    pub fn poll(&mut self, ctx: &mut FrameContext<'_>) -> anyhow::Result<Option<&[u8]>> {
+        if self.bytes.is_none() && ctx.assets.binary_status(self.loading)? == ResourceStatus::Ready
+        {
+            let bytes = ctx.assets.take_binary_mapped(self.loading)?;
+            if !bytes.is_mapped() {
+                // A browser or a compressed APK asset: these bytes are in the
+                // game's memory, where ranged reads would have kept them out.
+                engine::log::info!("{} bytes of the archive are in memory", bytes.len());
+            }
+            ctx.assets.unload_binary(self.loading)?;
+            self.bytes = Some(bytes);
+        }
+        Ok(self.bytes.as_deref())
+    }
+}
+// ANCHOR_END: reference-file-bytes
+
+// ANCHOR: reference-binary-mapped
+/// A mapped load refuses `take_binary` rather than copy the file, and is
+/// still there to take mapped.
+pub fn take_a_mapped_load(
+    ctx: &mut FrameContext<'_>,
+    binary: BinaryAsset,
+) -> anyhow::Result<FileBytes> {
+    match ctx.assets.take_binary(binary) {
+        Err(error) if error.is::<engine::BinaryAssetMapped>() => {}
+        Err(error) => return Err(error),
+        Ok(_) => anyhow::bail!("this asset was not loaded with load_binary_mapped"),
+    }
+    ctx.assets.take_binary_mapped(binary)
+}
+// ANCHOR_END: reference-binary-mapped
+
 // ANCHOR: reference-binary-range
 /// Reads parts of one big file, fetching only when the last read did not
 /// reach the part it needs. Call `read` each frame until it returns the

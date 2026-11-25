@@ -10,6 +10,7 @@ members = [
     "crates/engine-libretro",
     "crates/engine-soft",
     "crates/engine-sunxi",
+    "crates/engine-files",
     "examples/background-worker",
     "examples/bouncing-sprite",
     "examples/blend-clip",
@@ -51,6 +52,7 @@ engine-core = { path = "crates/engine-core" }
 engine-gl = { path = "crates/engine-gl" }
 engine-glow = { path = "crates/engine-glow" }
 engine-soft = { path = "crates/engine-soft" }
+engine-files = { path = "crates/engine-files" }
 engine-audio = { path = "crates/engine-audio" }
 etagere = { version = "0.3", default-features = false }
 glam = { version = "0.30", default-features = false, features = ["std", "scalar-math", "serde"] }

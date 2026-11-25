@@ -13,8 +13,8 @@ use crate::{
 
 #[doc(hidden)]
 pub use crate::loading::{
-    check_range_start, complete_query, serve_request, split_source, DecodedImage, ImageDecodeJob,
-    ServedSources, APP_SOURCE, USER_SOURCE,
+    check_range_start, complete_query, map_or_read, serve_request, split_source, DecodedImage,
+    ImageDecodeJob, ServedSources, APP_SOURCE, USER_SOURCE,
 };
 #[doc(hidden)]
 pub use crate::renderer::{

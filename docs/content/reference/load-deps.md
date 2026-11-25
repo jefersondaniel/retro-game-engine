@@ -34,7 +34,7 @@ pub fn child_image(deps: &LoadDeps) -> anyhow::Result<Image> {
 struct LoadDeps
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading.rs#L238)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading.rs#L242)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -64,7 +64,7 @@ impl engine::LoadDeps
 
 Resolves the supplied root/relative path and reserves a typed pure-data handle. It does not wait for child bytes or decoding; retain the returned handle in parsed data and inspect readiness on the owner thread. Invalid paths return an error.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading.rs#L259)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading.rs#L263)
 
 <a id="api-engine-3a-3aLoadDeps-3a-3aload-5faudio"></a>
 
@@ -82,7 +82,7 @@ impl engine::LoadDeps
 
 Resolves the supplied root/relative path and reserves a audio Sound. It does not wait for child bytes or decoding; retain the returned handle in parsed data and inspect readiness on the owner thread. Invalid paths return an error.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading.rs#L279)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading.rs#L283)
 
 <a id="api-engine-3a-3aLoadDeps-3a-3aload-5fbinary"></a>
 
@@ -100,7 +100,7 @@ impl engine::LoadDeps
 
 Resolves the supplied root/relative path and reserves a one-shot BinaryAsset. It does not wait for child bytes or decoding; retain the returned handle in parsed data and inspect readiness on the owner thread. Invalid paths return an error.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading.rs#L293)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading.rs#L297)
 
 <a id="api-engine-3a-3aLoadDeps-3a-3aload-5fimage"></a>
 
@@ -118,7 +118,7 @@ impl engine::LoadDeps
 
 Resolves the supplied root/relative path and reserves a renderer Image. It does not wait for child bytes or decoding; retain the returned handle in parsed data and inspect readiness on the owner thread. Invalid paths return an error.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading.rs#L272)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading.rs#L276)
 
 <a id="api-engine-3a-3aLoadDeps-3a-3aload-5fttf"></a>
 
@@ -136,7 +136,7 @@ impl engine::LoadDeps
 
 Resolves the supplied root/relative path and reserves a renderer Font. It does not wait for child bytes or decoding; retain the returned handle in parsed data and inspect readiness on the owner thread. Invalid paths return an error.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading.rs#L286)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading.rs#L290)
 
 ### Trait implementation inventory
 

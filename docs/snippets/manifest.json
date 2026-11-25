@@ -192,6 +192,18 @@
     "block": "reference-binary"
   },
   {
+    "page": "docs/reference/binary-asset-mapped.md",
+    "source": "docs/snippets/reference-core/src/lib.rs",
+    "anchor": "reference-binary-mapped",
+    "block": "reference-binary-mapped"
+  },
+  {
+    "page": "docs/reference/file-bytes.md",
+    "source": "docs/snippets/reference-core/src/lib.rs",
+    "anchor": "reference-file-bytes",
+    "block": "reference-file-bytes"
+  },
+  {
     "page": "docs/reference/binary-asset-taken.md",
     "source": "docs/snippets/reference-core/src/lib.rs",
     "anchor": "reference-binary-taken",

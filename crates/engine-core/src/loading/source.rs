@@ -13,8 +13,8 @@ use std::ops::Range;
 use std::sync::Arc;
 
 use crate::{
-    decode_load_request_with_deps, Asset, BinaryAssetData, CompletedLoad, LoadDeps, LoadRequest,
-    LoadedAsset, Result,
+    decode_load_request_with_deps, Asset, BinaryAssetData, CompletedLoad, FileBytes, LoadDeps,
+    LoadRequest, LoadedAsset, Result,
 };
 
 /// Nothing is at an asset path: the file, or a directory on the way to it,
@@ -348,6 +348,17 @@ pub trait AssetSource: Send + Sync + 'static {
         Ok(BinaryRange::whole_file(self.read(path)?))
     }
 
+    /// The whole file, as a read-only memory mapping where the source can
+    /// map it; answers `Assets::load_binary_mapped` (ADR 0098). A missing
+    /// file is an `AssetNotFound` error.
+    ///
+    /// The default reads the file with `read` and keeps those bytes on the
+    /// heap. A source holding a file that is already in memory, or one
+    /// that wraps another source, overrides it to hand over what it has.
+    fn read_mapped(&self, path: &str) -> Result<FileBytes> {
+        self.read(path).map(FileBytes::from)
+    }
+
     /// The entry at `path`, or `None` when there is nothing there.
     fn probe(&self, path: &str) -> Result<Option<AssetEntry>>;
 
@@ -363,6 +374,9 @@ pub enum LoadOperation {
     Read,
     /// Part of a file, as raw bytes (`load_binary_range`).
     ReadRange(Range<u64>),
+    /// The whole file as raw bytes, mapped where the source can map it
+    /// (`load_binary_mapped`).
+    ReadMapped,
     /// `Assets::probe`.
     Probe,
     /// `Assets::list`.
@@ -464,12 +478,16 @@ pub fn serve_request(
                 .read_range(path, range.clone())
                 .and_then(|read| BinaryAssetData::from_range(path, range.clone(), read)),
         ),
+        LoadOperation::ReadMapped => complete_query(
+            request,
+            source.read_mapped(path).map(BinaryAssetData::mapped),
+        ),
         LoadOperation::Probe => complete_query(request, source.probe(path).map(AssetProbe::new)),
         LoadOperation::List => complete_query(request, source.list(path).map(AssetListing::new)),
     }
 }
 
-/// Deliver a probe, listing or ranged read answer (or its failure) for
+/// Deliver a probe, listing, ranged or mapped read answer (or its failure) for
 /// `request`.
 pub fn complete_query<T: Asset>(request: &LoadRequest, answer: Result<T>) -> CompletedLoad {
     match answer {

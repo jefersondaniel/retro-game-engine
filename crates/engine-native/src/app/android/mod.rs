@@ -10,6 +10,8 @@
 //!   `adb logcat -s engine`;
 //! - assets: game asset paths read from the APK `assets/` directory through
 //!   `AAssetManager`, with the same path rules as the desktop asset root;
+//!   a mapped load maps an asset the APK stores uncompressed, through the
+//!   descriptor of the APK itself (ADR 0098);
 //! - storage: `FileStorage` lives in the app's private internal data directory;
 //! - full screen: sticky immersive mode hides the status and navigation bars
 //!   (`immersive.rs`).
@@ -24,8 +26,8 @@ use std::ops::Range;
 use std::path::PathBuf;
 use std::sync::OnceLock;
 
-use engine_core::host::check_range_start;
-use engine_core::{AssetNotFound, BinaryRange, Game};
+use engine_core::host::{check_range_start, map_or_read};
+use engine_core::{AssetNotFound, BinaryRange, FileBytes, Game};
 use winit::platform::android::activity::AndroidApp;
 
 mod immersive;
@@ -80,12 +82,41 @@ fn open_apk_asset(path: &str) -> anyhow::Result<ndk::asset::Asset> {
 
 /// Read one asset from the APK.
 pub(super) fn read_apk_asset(path: &str) -> anyhow::Result<Vec<u8>> {
-    let mut asset = open_apk_asset(path)?;
+    read_open_asset(open_apk_asset(path)?, path)
+}
+
+/// Read the rest of `asset` into one buffer of its length: a compressed
+/// asset inflates into it, so the peak is the file once.
+fn read_open_asset(mut asset: ndk::asset::Asset, path: &str) -> anyhow::Result<Vec<u8>> {
     let mut bytes = Vec::with_capacity(asset.length());
     asset
         .read_to_end(&mut bytes)
         .map_err(|error| anyhow::anyhow!("failed to read Android asset {path:?}: {error}"))?;
     Ok(bytes)
+}
+
+/// One asset from the APK, mapped when the APK stores it uncompressed.
+///
+/// The asset manager hands a stored asset over as a descriptor of the APK
+/// with the asset's offset and length (`AAsset_openFileDescriptor64`),
+/// which is mapped read-only and closed at once: no `AAsset` and no
+/// descriptor is kept, and the offset need not be page-aligned. A
+/// compressed asset has no such descriptor and is read as `read_apk_asset`
+/// reads it. Packaging decides which: `build_apk.sh --no-compress EXT`
+/// stores files with those extensions.
+pub(super) fn read_apk_asset_mapped(path: &str) -> anyhow::Result<FileBytes> {
+    let asset = open_apk_asset(path)?;
+    let Ok(descriptor) = asset.open_file_descriptor() else {
+        return read_open_asset(asset, path).map(FileBytes::from);
+    };
+    drop(asset);
+    let apk = std::fs::File::from(descriptor.fd);
+    map_or_read(
+        path,
+        descriptor.size as u64,
+        |length| engine_files::map_file(&apk, descriptor.offset as u64, length),
+        || read_apk_asset(path),
+    )
 }
 
 /// Read bytes `range` of the asset stored at `stored`, without holding the

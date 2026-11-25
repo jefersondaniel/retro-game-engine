@@ -6,7 +6,7 @@ generated_by = "docs-generator"
 
 `BinaryAsset` is the raw-byte convenience handle for one-shot consumption. Its underlying entry is the same one used by `Handle<BinaryAssetData>` for the same normalized path, unlike the separate generic and dedicated image routes.
 
-Call `take_binary` only when ready; it moves the loaded bytes out as a `Vec<u8>`, without copying them. Every copied alias observes that the payload has been taken. Unload the entry when its bookkeeping is no longer needed; the returned bytes are yours independently. A load of a missing file fails with [AssetNotFound](/reference/asset-not-found/). After `load_binary_range`, `take_binary_range` is the other way to take the bytes: it returns a [BinaryRange](/reference/binary-range/) with everything that was fetched. Taking either way counts as the one take.
+Call `take_binary` only when ready; it moves the loaded bytes out as a `Vec<u8>`, without copying them. Every copied alias observes that the payload has been taken. Unload the entry when its bookkeeping is no longer needed; the returned bytes are yours independently. A load of a missing file fails with [AssetNotFound](/reference/asset-not-found/). After `load_binary_range`, `take_binary_range` is the other way to take the bytes: it returns a [BinaryRange](/reference/binary-range/) with everything that was fetched. After `load_binary_mapped`, `take_binary_mapped` takes the file as [FileBytes](/reference/file-bytes/), mapped where the platform can map it, and `take_binary` and `take_binary_range` refuse with [BinaryAssetMapped](/reference/binary-asset-mapped/). Taking any way counts as the one take.
 
 ## Use it
 
@@ -39,7 +39,7 @@ pub fn was_already_taken(error: &anyhow::Error) -> bool {
 struct BinaryAsset
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/generic_assets.rs#L253)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/generic_assets.rs#L306)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -48,9 +48,11 @@ Available in the checked configurations: libretro, native, wasm.
 | Operation | Signature | Description |
 | --- | --- | --- |
 | [`engine::Assets::load_binary`](/reference/assets/#api-engine-3a-3aAssets-3a-3aload-5fbinary) | <code>fn load_binary(&amp;mut self, path: &amp;str) -&gt; engine::BinaryAsset</code> | Reserves a one-shot byte payload. This wrapper shares the generic BinaryAssetData entry, and a matching registered binary loader takes precedence over raw fallback. |
+| [`engine::Assets::load_binary_mapped`](/reference/assets/#api-engine-3a-3aAssets-3a-3aload-5fbinary-5fmapped) | <code>fn load_binary_mapped(&amp;mut self, path: &amp;str) -&gt; engine::BinaryAsset</code> | Load the whole file at `path` as raw bytes the system can page out (ADR 0098): a read-only memory mapping where the host can map it, so a large file a game keeps for a whole scene is not held in its heap. Take it with [`take_binary_mapped`](Self::take_binary_mapped). |
 | [`engine::Assets::binary_status`](/reference/assets/#api-engine-3a-3aAssets-3a-3abinary-5fstatus) | <code>fn binary_status(&amp;self, binary: engine::BinaryAsset) -&gt; engine::Result&lt;engine::ResourceStatus&gt;</code> | Queries the generic entry behind a binary handle. Taking the bytes is a separate one-shot state inside the ready payload, not a second load operation. |
-| [`engine::Assets::take_binary`](/reference/assets/#api-engine-3a-3aAssets-3a-3atake-5fbinary) | <code>fn take_binary(&amp;self, binary: engine::BinaryAsset) -&gt; engine::Result&lt;alloc::vec::Vec&lt;u8&gt;&gt;</code> | The loaded bytes, moved out of the asset without a copy; a second take fails with `BinaryAssetTaken`. Wrap them in `std::io::Cursor::new(bytes)` to read them as a stream. |
+| [`engine::Assets::take_binary`](/reference/assets/#api-engine-3a-3aAssets-3a-3atake-5fbinary) | <code>fn take_binary(&amp;self, binary: engine::BinaryAsset) -&gt; engine::Result&lt;alloc::vec::Vec&lt;u8&gt;&gt;</code> | The loaded bytes, moved out of the asset without a copy; a second take fails with `BinaryAssetTaken`, and an asset loaded with `load_binary_mapped` fails with `BinaryAssetMapped`. Wrap them in `std::io::Cursor::new(bytes)` to read them as a stream. |
 | [`engine::Assets::take_binary_range`](/reference/assets/#api-engine-3a-3aAssets-3a-3atake-5fbinary-5frange) | <code>fn take_binary_range(&amp;self, binary: engine::BinaryAsset) -&gt; engine::Result&lt;engine::BinaryRange&gt;</code> | The loaded bytes with where they sit in the file, moved out like `take_binary`. After `load_binary_range` they cover at least the range and may be the whole file, when the source could not read just part of it. Keep them to serve later ranges without fetching the file again (ADR 0048). |
+| [`engine::Assets::take_binary_mapped`](/reference/assets/#api-engine-3a-3aAssets-3a-3atake-5fbinary-5fmapped) | <code>fn take_binary_mapped(&amp;self, binary: engine::BinaryAsset) -&gt; engine::Result&lt;engine::FileBytes&gt;</code> | The bytes of a `load_binary_mapped`, mapped where the host could map the file, moved out like `take_binary`. It takes any binary asset: another load's bytes come on the heap, without a copy beyond what `take_binary` makes. Clones share the bytes; the mapping is released with the last one. |
 | [`engine::Assets::unload_binary`](/reference/assets/#api-engine-3a-3aAssets-3a-3aunload-5fbinary) | <code>fn unload_binary(&amp;mut self, binary: engine::BinaryAsset) -&gt; engine::Result&lt;()&gt;</code> | Release a binary asset, including pending, failed, or already taken data. Copied handles become stale; unloading stale or foreign handles is a no-op. |
 
 ### Members
@@ -75,7 +77,7 @@ impl engine::BinaryAsset
 
 Returns a diagnostic identifier for the current generational handle. It is not globally unique across owners and must not be persisted as an asset key.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/generic_assets.rs#L260)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/generic_assets.rs#L313)
 
 ### Engine trait implementations
 
@@ -101,7 +103,7 @@ Formats this value for diagnostics. Debug output may expose runtime IDs or metad
 
 [Trait documentation: `core::fmt::Debug`](https://doc.rust-lang.org/stable/core/fmt/trait.Debug.html)
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/generic_assets.rs#L270)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/generic_assets.rs#L323)
 
 ### Trait implementation inventory
 

@@ -46,7 +46,7 @@ pub fn demonstrate_taken(
 struct BinaryAssetTaken
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/generic_assets.rs#L279)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/generic_assets.rs#L332)
 
 Available in the checked configurations: libretro, native, wasm.
 

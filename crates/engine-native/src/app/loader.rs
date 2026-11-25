@@ -14,6 +14,10 @@
 //! executable's directory; iOS the bundle's `app/` folder; Android the APK's
 //! `assets/app/` folder.
 //!
+//! Plain files map for `Assets::load_binary_mapped` (ADR 0098): every
+//! `DirectorySource` here is `engine_files::directory_source`. The APK maps
+//! an asset stored uncompressed and reads a compressed one.
+//!
 //! `user://` is a directory the player can copy files into: desktop
 //! `--user-content <dir>` / `RGE_USER_CONTENT`, else `user-content/` in the
 //! working directory; iOS the app's `Documents` (shared through Finder and
@@ -27,13 +31,13 @@ use engine_core::{AssetPathCase, AssetSource};
 
 /// The sources native load workers serve.
 pub(crate) fn host_sources(case: AssetPathCase) -> anyhow::Result<HostSources> {
-    use engine_core::host::sources::DirectorySource;
     let content = content_source(case)?;
     Ok(HostSources {
         app: Some(app_source(&content, case)),
         content,
-        user: user_root()
-            .map(|root| Arc::new(DirectorySource::new(root, case)) as Arc<dyn AssetSource>),
+        user: user_root().map(|root| {
+            Arc::new(engine_files::directory_source(root, case)) as Arc<dyn AssetSource>
+        }),
     })
 }
 
@@ -54,7 +58,6 @@ fn app_source(content: &Arc<dyn AssetSource>, _case: AssetPathCase) -> Arc<dyn A
 /// executable's directory, where a packaged game keeps its files.
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 fn app_source(_content: &Arc<dyn AssetSource>, case: AssetPathCase) -> Arc<dyn AssetSource> {
-    use engine_core::host::sources::DirectorySource;
     let (root, hint) = match launch_option(APP_FLAG, APP_VARIABLE) {
         Some(root) => (root, ", set by --app-dir or RGE_APP_DIR"),
         None => (
@@ -65,7 +68,7 @@ fn app_source(_content: &Arc<dyn AssetSource>, case: AssetPathCase) -> Arc<dyn A
             ", the executable's directory, as neither --app-dir nor RGE_APP_DIR is set",
         ),
     };
-    Arc::new(DirectorySource::new(root, case).with_hint(hint))
+    Arc::new(engine_files::directory_source(root, case).with_hint(hint))
 }
 
 /// The flag that names the desktop `app://` root.
@@ -221,10 +224,9 @@ fn user_root() -> Option<std::path::PathBuf> {
 
 #[cfg(not(target_os = "android"))]
 fn content_source(case: AssetPathCase) -> anyhow::Result<Arc<dyn AssetSource>> {
-    use engine_core::host::sources::DirectorySource;
     let root = asset_root()?;
     Ok(Arc::new(
-        DirectorySource::new(root.path, case).with_hint(root.origin.hint()),
+        engine_files::directory_source(root.path, case).with_hint(root.origin.hint()),
     ))
 }
 
@@ -348,9 +350,11 @@ fn content_source(case: AssetPathCase) -> anyhow::Result<Arc<dyn AssetSource>> {
 #[cfg(target_os = "android")]
 mod apk {
     use engine_core::host::sources::{AssetIndex, ASSET_INDEX_FILE};
-    use engine_core::{AssetEntry, AssetPathCase, AssetSource, BinaryRange};
+    use engine_core::{AssetEntry, AssetPathCase, AssetSource, BinaryRange, FileBytes};
 
-    use crate::app::android::{apk_asset_len, apk_dir_files, read_apk_asset, read_apk_asset_range};
+    use crate::app::android::{
+        apk_asset_len, apk_dir_files, read_apk_asset, read_apk_asset_mapped, read_apk_asset_range,
+    };
 
     /// The APK `assets/` directory. Names are relative to it.
     pub(super) struct ApkSource {
@@ -394,6 +398,10 @@ mod apk {
             range: std::ops::Range<u64>,
         ) -> anyhow::Result<BinaryRange> {
             read_apk_asset_range(&self.stored_path(path)?, path, range)
+        }
+
+        fn read_mapped(&self, path: &str) -> anyhow::Result<FileBytes> {
+            read_apk_asset_mapped(&self.stored_path(path)?)
         }
 
         fn probe(&self, path: &str) -> anyhow::Result<Option<AssetEntry>> {

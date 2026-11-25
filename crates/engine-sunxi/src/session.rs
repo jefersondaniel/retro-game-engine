@@ -25,7 +25,6 @@ use std::time::{Duration, Instant, SystemTime};
 
 use anyhow::Result;
 use engine_core::host::load_workers::{HostSources, LoadWorkerPool};
-use engine_core::host::sources::DirectorySource;
 use engine_core::host::{
     finish_storage_blocking, load_storage_blocking, thread_workers, GameAdapter, HostAdapter,
     RuntimeBuilder, StorageDriver, MAX_FRAME_DT,
@@ -203,7 +202,8 @@ impl<G: Game> Session<G> {
                 channels.completions,
                 deps,
                 HostSources {
-                    content: std::sync::Arc::new(DirectorySource::new(root, case)),
+                    // Mapped loads map (ADR 0098).
+                    content: std::sync::Arc::new(engine_files::directory_source(root, case)),
                     user: None,
                     app: None,
                 },
