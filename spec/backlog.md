@@ -142,6 +142,7 @@ these come next.
   - Setup is 2 to 3 µs a triangle, every frame, also for a mesh that did not change; `MeshGeometry::revision` would let it be kept.
   - A triangle that is not half of an upright rectangle tests its edges every row and has a run of pixels of its own.
   - Corners further than 2^40 pixels from the frame are not drawn, and linear filtering is not implemented, for meshes as for quads.
+  - The test that says a triangle's planes can be trusted allows for sixteen roundings where nine can happen, so it sends some triangles to the slow corner path that did not need it: one reviewer's case is a ribbon 2,000 pixels long and one wide along the frame's diagonal with 64 repeats of a 1,024-texel texture. `FrameReport::mesh_triangles_from_corners` counts them.
   - An ADR for `MeshGeometry::revision` is owed.
 
 ### Software Renderer Vector Loops For Other Processors

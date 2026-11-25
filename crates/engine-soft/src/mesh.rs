@@ -377,12 +377,23 @@ impl Triangle {
             }
             let size = size as f64;
             let least = values[0].min(values[1]).min(values[2]);
-            match (0.0..size).contains(&least) {
-                true => values,
-                false => {
-                    let whole = (least / size).floor() * size;
-                    values.map(|value| value - whole)
-                }
+            if (0.0..size).contains(&least) {
+                return values;
+            }
+            let whole = (least / size).floor() * size;
+            let moved = values.map(|value| value - whole);
+            // Only when no corner loses a digit by it, which undoing each
+            // subtraction shows: one corner absurdly far from the others
+            // would take their places in a texel with it. Left where they
+            // are, such corners fail the planes' test below and the
+            // triangle is worked out from them as they were given.
+            let kept = |corner: usize| {
+                let back = moved[corner] - values[corner];
+                back == -whole && moved[corner] - back == values[corner]
+            };
+            match kept(0) && kept(1) && kept(2) {
+                true => moved,
+                false => values,
             }
         };
         let texels = (
@@ -421,7 +432,7 @@ impl Triangle {
                 (Some(over_w), lost, ws[0].min(ws[1]).min(ws[2]))
             }
         };
-        let within = PLANES_WITHIN * lightest;
+        let within = PLANES_WITHIN * (lightest - lost_w);
         // Whether a plane over the weight's is right to `PLANES_WITHIN`: it
         // is off by what either plane is, over that least weight, and no
         // larger than the sum of what the corners have. Written so that a

@@ -338,6 +338,25 @@ fn a_repeat_far_along_is_the_repeat_nearby() {
     }
 }
 
+/// One corner absurdly far along a repeating texture does not take the
+/// others' places in a texel with it: they are not brought near zero
+/// together when that would round one of them, and the edge between the two
+/// that agree shows what they show.
+#[test]
+fn a_corner_far_from_the_others_keeps_their_texels() {
+    let sampling = whole((2, 1), (true, false));
+    let corners = [
+        corner((4.5, 0.5), (-((1u64 << 54) as f64), 0.5), 1.0),
+        corner((0.5, 0.5), (1.5, 0.5), 1.0),
+        corner((0.5, 4.5), (1.5, 0.5), 1.0),
+    ];
+    let made = held(&corners, CLIP, &sampling, false).unwrap();
+    assert!(matches!(made.0.map, Map::Corners(_)));
+    for y in 0..4 {
+        assert_eq!(shown(&made, &sampling, (0, y)), Some((1, 0)), "row {y}");
+    }
+}
+
 /// A triangle whose planes cannot be trusted is worked out from its corners,
 /// which gives the pixels on an edge what the two corners of that edge
 /// give: a sliver 130,000 pixels long that crosses the frame, flat and in
