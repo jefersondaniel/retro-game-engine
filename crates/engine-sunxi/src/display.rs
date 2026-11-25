@@ -30,8 +30,18 @@
 //! The driver connection, the vsync subscription and the screen stay for the
 //! life of the `Display`; `resize` only replaces the buffers. Vsync events are
 //! one switch for the whole screen in the driver, so a second `Display` opened
-//! and dropped beside this one would turn them off for both. When the display
-//! is dropped it shows a black frame: the layer outlives the process.
+//! and dropped beside this one would turn them off for both.
+//!
+//! The layer is the one the driver's framebuffer (`/dev/fb0`) is shown on, and
+//! it outlives the process. Whatever started the game, a launcher's menu say,
+//! draws through the framebuffer again once the game ends, and the
+//! framebuffer driver never sets the layer up again: presenting a frame
+//! changes only the crop of whatever the layer holds. So `open` reads the
+//! layer's settings and dropping the `Display` gives them back. Without that,
+//! a menu of 1280x720 left with a 640x480 game's settings draws nothing
+//! visible. Where the settings cannot be read, the layer is left showing a
+//! black frame, as the game's last frame left standing looks like a game that
+//! has hung.
 //!
 //! Vsync arrives as a kernel uevent (`VSYNC0=<nanoseconds>`, on the monotonic
 //! clock) on a netlink socket, once enabled. The same socket carries every
@@ -55,6 +65,8 @@ const DISP_GET_SCN_WIDTH: c_ulong = 0x07;
 const DISP_GET_SCN_HEIGHT: c_ulong = 0x08;
 const DISP_VSYNC_EVENT_EN: c_ulong = 0x0B;
 const DISP_SHADOW_PROTECT: c_ulong = 0x0D;
+const DISP_LAYER_SET_CONFIG: c_ulong = 0x47;
+const DISP_LAYER_GET_CONFIG: c_ulong = 0x48;
 const DISP_LAYER_SET_CONFIG2: c_ulong = 0x49;
 
 const LAYER_MODE_BUFFER: u32 = 0;
@@ -180,6 +192,33 @@ struct LayerConfig {
     layer_id: u32,
 }
 
+/// `struct disp_layer_config`, the older form of a layer's settings, kept
+/// whole as the driver gave it: only the layer it names is looked at. Unlike
+/// `disp_layer_config2` it holds the buffer's address, which is how the
+/// framebuffer is shown. Read through the newer call, the framebuffer's
+/// settings come back with no buffer at all (a descriptor of -911), and given
+/// back that way the layer would go on showing this process's last buffer.
+#[repr(C, align(8))]
+#[derive(Clone, Copy)]
+struct FoundLayer {
+    info: [u8; 192],
+    enable: u8,
+    channel: u32,
+    layer_id: u32,
+}
+
+impl FoundLayer {
+    /// A request for the settings of the layer frames are shown on.
+    fn asking() -> Self {
+        Self {
+            info: [0; 192],
+            enable: 0,
+            channel: CHANNEL,
+            layer_id: LAYER,
+        }
+    }
+}
+
 // The layouts the device's kernel reads. Checked where a 64-bit integer is
 // aligned to eight bytes, as on ARM; 32-bit x86 packs them tighter, and this
 // driver does not exist there.
@@ -193,6 +232,9 @@ const _: () = {
     assert!(std::mem::offset_of!(FrameInfo, crop) == 56);
     assert!(std::mem::offset_of!(LayerInfo, frame) == 32);
     assert!(std::mem::offset_of!(LayerConfig, enable) == 232);
+    assert!(size_of::<FoundLayer>() == 208);
+    assert!(std::mem::offset_of!(FoundLayer, enable) == 192);
+    assert!(std::mem::offset_of!(FoundLayer, channel) == 196);
 };
 
 /// One frame buffer: ION memory mapped for writing, and the descriptor the
@@ -319,6 +361,9 @@ pub(crate) struct Display {
     /// Whether a frame from the current buffers has been handed to the
     /// display engine: until one has, none of them can be on screen.
     submitted: bool,
+    /// The layer's settings before the first frame, given back on drop
+    /// (see the module comment). `None` where the driver would not say.
+    found: Option<FoundLayer>,
 }
 
 impl Display {
@@ -340,6 +385,7 @@ impl Display {
             "the display reports no screen"
         );
 
+        let found = found_layer(&disp);
         let heap_mask = system_heap(&ion)?;
         let buffers = allocate(&ion, heap_mask, size)?;
         let vsync = open_vsync(&disp)?;
@@ -368,6 +414,7 @@ impl Display {
             heard: None,
             period: None,
             submitted: false,
+            found,
         })
     }
 
@@ -605,17 +652,33 @@ impl Display {
         info.frame.crop = crop;
         info.frame.color_space = DISP_BT709;
 
+        let pointer = &config as *const LayerConfig as c_ulong;
+        let times = self.update(DISP_LAYER_SET_CONFIG2, pointer)?;
+        Ok(Some(times))
+    }
+
+    /// Hand the layer settings at `pointer` to the driver with `command`, as
+    /// one update. Returns the monotonic time just before the update and
+    /// just after it was released, for `wait_until_latched`.
+    fn update(&self, command: c_ulong, pointer: c_ulong) -> Result<(Duration, Duration)> {
         // Shadow protect makes the update land whole at one vsync.
         disp_call(&self.disp, DISP_SHADOW_PROTECT, [SCREEN, 1, 0])?;
-        let pointer = &config as *const LayerConfig as c_ulong;
-        let shown = disp_call(&self.disp, DISP_LAYER_SET_CONFIG2, [SCREEN, pointer, 1]);
+        let updated = disp_call(&self.disp, command, [SCREEN, pointer, 1]);
         // Read before the update is released: a vsync right after the
         // release must count, or a frame would wait for the one after it.
         let asked = monotonic_now();
         disp_call(&self.disp, DISP_SHADOW_PROTECT, [SCREEN, 0, 0])?;
         let released = monotonic_now();
-        shown.context("the display rejected the frame")?;
-        Ok(Some((asked, released)))
+        updated.context("the display rejected the layer's settings")?;
+        Ok((asked, released))
+    }
+
+    /// Show a black frame in the game's place.
+    fn leave_black(&mut self) {
+        self.back_buffer().fill(0);
+        if let Ok(Some(submitted)) = self.show(self.back) {
+            self.wait_until_latched(submitted);
+        }
     }
 
     /// The time of the first vsync after `after`, both on the monotonic
@@ -684,12 +747,25 @@ impl Display {
 
 impl Drop for Display {
     fn drop(&mut self) {
-        // Leave a black screen. The layer outlives the process, and the
-        // game's last frame left standing looks like a game that has hung.
-        self.back_buffer().fill(0);
         self.set_bars([0, 0, 0]);
-        if let Ok(Some(submitted)) = self.show(self.back) {
-            self.wait_until_latched(submitted);
+        // Give the layer back as it was found. The wait keeps the buffers,
+        // freed after this, until the display engine has stopped reading
+        // them.
+        let given_back = self.found.is_some_and(|found| {
+            let pointer = &found as *const FoundLayer as c_ulong;
+            match self.update(DISP_LAYER_SET_CONFIG, pointer) {
+                Ok(times) => {
+                    self.wait_until_latched(times);
+                    true
+                }
+                Err(error) => {
+                    log::warn!("display: the layer could not be given back ({error:#})");
+                    false
+                }
+            }
+        });
+        if !given_back {
+            self.leave_black();
         }
         let _ = disp_call(&self.disp, DISP_VSYNC_EVENT_EN, [SCREEN, 0, 0]);
     }
@@ -746,6 +822,20 @@ fn visible(window: PhysicalScissorRect, screen: UVec2, frame: UVec2) -> Option<(
             height: down(bottom - top) as u64,
         },
     ))
+}
+
+/// The settings of the layer frames are shown on, as the driver has them now;
+/// `None`, said once in the log, where it will not say.
+fn found_layer(disp: &File) -> Option<FoundLayer> {
+    let mut layer = FoundLayer::asking();
+    let pointer = &mut layer as *mut FoundLayer as c_ulong;
+    match disp_call(disp, DISP_LAYER_GET_CONFIG, [SCREEN, pointer, 1]) {
+        Ok(_) => Some(layer),
+        Err(error) => {
+            log::warn!("display: the layer's settings could not be read, so a black frame is left on it at the end ({error:#})");
+            None
+        }
+    }
 }
 
 /// One call into the display driver, which takes four `unsigned long`s.
