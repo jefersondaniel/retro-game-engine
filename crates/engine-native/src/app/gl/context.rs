@@ -18,8 +18,7 @@
 
 use std::ffi::CString;
 use std::num::NonZeroU32;
-use std::panic::{self, catch_unwind, AssertUnwindSafe, PanicHookInfo};
-use std::sync::Arc;
+use std::panic::{self, catch_unwind, AssertUnwindSafe};
 use std::time::Duration;
 
 use engine_core::UVec2;
@@ -322,9 +321,10 @@ fn choose_config(configs: Box<dyn Iterator<Item = Config> + '_>) -> Config {
             (config.num_samples() as i32, -alpha_bonus)
         })
         // The picker must return a configuration and there is none. This
-        // is the one way out, and `unless_no_configuration` knows it by its
-        // payload from every other panic.
-        .unwrap_or_else(|| panic::panic_any(NoConfiguration))
+        // is the one way out. `resume_unwind` and not `panic!`: it unwinds
+        // without calling the panic hook, so nothing is printed for what
+        // is not a defect, and no hook has to be replaced to keep it quiet.
+        .unwrap_or_else(|| panic::resume_unwind(Box::new(NoConfiguration)))
 }
 
 /// What `choose_config` unwinds with when the display offers no OpenGL
@@ -332,23 +332,22 @@ fn choose_config(configs: Box<dyn Iterator<Item = Config> + '_>) -> Config {
 struct NoConfiguration;
 
 /// Run `f`, turning the unwind of `choose_config` finding no configuration
-/// into an error, silently.
+/// into an error.
 ///
-/// Every other panic is left exactly as it was: the hook that was installed
-/// reports it and it goes on unwinding. That matters since a start-up error
-/// from here can mean the game is drawn on the CPU instead (ADR 0095): a
-/// defect in window creation relabelled "no configuration" would be hidden
-/// behind a game that seems to work.
+/// Every other panic is left exactly as it was: the panic hook has already
+/// reported it, and it goes on unwinding. That matters since a start-up
+/// error from here can mean the game is drawn on the CPU instead (ADR 0095):
+/// a defect in window creation relabelled "no configuration" would be
+/// hidden behind a game that seems to work.
 ///
 /// In a program built with `panic = "abort"` nothing unwinds: a display
 /// with no configuration ends the process here, as it always has.
 fn unless_no_configuration<R>(f: impl FnOnce() -> R) -> Result<R, NoConfiguration> {
-    let guard = PanicHookGuard::silencing::<NoConfiguration>();
-    let result = catch_unwind(AssertUnwindSafe(f));
-    drop(guard);
-    result.map_err(|payload| match payload.downcast::<NoConfiguration>() {
-        Ok(_) => NoConfiguration,
-        Err(other) => panic::resume_unwind(other),
+    catch_unwind(AssertUnwindSafe(f)).map_err(|payload| {
+        match payload.downcast::<NoConfiguration>() {
+            Ok(_) => NoConfiguration,
+            Err(other) => panic::resume_unwind(other),
+        }
     })
 }
 
@@ -363,34 +362,6 @@ fn swap_interval_warning(detail: impl std::fmt::Display) -> String {
     format!(
         "native OpenGL swap interval setup failed: {detail}. Rendering will continue at the display refresh rate without vsync, so frames may tear."
     )
-}
-
-type PanicHook = dyn Fn(&PanicHookInfo<'_>) + Sync + Send + 'static;
-
-/// While alive, panics with one type of payload are not reported; every
-/// other goes to the hook that was installed, which is put back on drop.
-struct PanicHookGuard {
-    previous_hook: Arc<PanicHook>,
-}
-
-impl PanicHookGuard {
-    fn silencing<Payload: 'static>() -> Self {
-        let previous_hook: Arc<PanicHook> = Arc::from(panic::take_hook());
-        let reported = Arc::clone(&previous_hook);
-        panic::set_hook(Box::new(move |info| {
-            if !info.payload().is::<Payload>() {
-                reported(info);
-            }
-        }));
-        Self { previous_hook }
-    }
-}
-
-impl Drop for PanicHookGuard {
-    fn drop(&mut self) {
-        let previous_hook = Arc::clone(&self.previous_hook);
-        panic::set_hook(Box::new(move |info| previous_hook(info)));
-    }
 }
 
 fn physical_size_to_uvec2(size: PhysicalSize<u32>) -> UVec2 {
@@ -408,7 +379,7 @@ mod tests {
     /// A hook that counts the panics reported to it, until dropped.
     struct CountingHook {
         reported: Arc<AtomicUsize>,
-        previous: Option<Box<PanicHook>>,
+        previous: Option<Box<dyn Fn(&panic::PanicHookInfo<'_>) + Sync + Send>>,
     }
 
     impl CountingHook {
@@ -443,7 +414,9 @@ mod tests {
         let _lock = PANIC_HOOK_TEST_LOCK.lock().unwrap();
         let hook = CountingHook::install();
 
-        let none = unless_no_configuration(|| -> () { panic::panic_any(NoConfiguration) });
+        let none = unless_no_configuration(|| {
+            choose_config(Box::new(std::iter::empty()));
+        });
         assert!(none.is_err());
         assert_eq!(hook.reported(), 0);
         assert!(unless_no_configuration(|| 7).is_ok_and(|value| value == 7));

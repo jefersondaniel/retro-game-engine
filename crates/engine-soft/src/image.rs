@@ -34,7 +34,8 @@ use engine_core::{RenderResolution, Renderer, UVec2};
 
 use crate::{FrameBuffer, FrameReport, LastFrame, PixelOrder, SoftRenderer, MAX_SIDE};
 
-/// A name no image's pixels have had before, in this process.
+/// A number nothing in this process has had before: a name for an image's
+/// pixels, and what a renderer is known by.
 ///
 /// A renderer remembers what it drew under a name and leaves alone a band
 /// that would come out the same. Were two images to share a name, the second
@@ -42,8 +43,9 @@ use crate::{FrameBuffer, FrameReport, LastFrame, PixelOrder, SoftRenderer, MAX_S
 /// would an image and what it held before [`Image::forget`]. A counter
 /// shared by all of them rules both out, whichever renderer draws which.
 /// It starts high to stay clear of the small numbers a host gives buffers
-/// it names itself ([`FrameBuffer::kept_as`]).
-fn fresh_key() -> u64 {
+/// it names itself ([`FrameBuffer::kept_as`]): a host that names buffers
+/// and also keeps an `Image` with one renderer keeps its names below that.
+pub(crate) fn fresh_key() -> u64 {
     static NEXT: AtomicU64 = AtomicU64::new(1 << 32);
     NEXT.fetch_add(1, Ordering::Relaxed)
 }
@@ -59,6 +61,9 @@ pub struct Image {
     /// stop being what it last drew into them.
     key: u64,
     last: LastFrame,
+    /// The renderer that drew these pixels, if one has
+    /// (`SoftRenderer::identity`).
+    drawn_by: Option<u64>,
 }
 
 impl Image {
@@ -70,6 +75,7 @@ impl Image {
             order,
             key: fresh_key(),
             last: LastFrame::Gone,
+            drawn_by: None,
         }
     }
 
@@ -84,6 +90,7 @@ impl Image {
             order,
             key: fresh_key(),
             last: LastFrame::Gone,
+            drawn_by: None,
         }
     }
 
@@ -138,6 +145,16 @@ impl Image {
             self.size = size;
             self.forget();
         }
+        // Another renderer than the one that drew these pixels knows
+        // nothing of them, and the one that did would know them wrongly
+        // when it next draws: they get a new name, and start again.
+        if self
+            .drawn_by
+            .is_some_and(|renderer| renderer != soft.identity())
+        {
+            self.forget();
+        }
+        self.drawn_by = Some(soft.identity());
         let last = match kept {
             true => self.last,
             false => LastFrame::Gone,

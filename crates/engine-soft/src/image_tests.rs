@@ -256,3 +256,30 @@ fn a_size_that_cannot_be_drawn_leaves_the_image_as_it_was() {
     let report = scene.draw(SIZE, true);
     assert!(report.unchanged());
 }
+
+/// An image handed from one renderer to another and back is drawn whole
+/// each time: the first renderer remembers what it drew, and must not take
+/// the other's picture for it when its own scene has not changed.
+#[test]
+fn an_image_drawn_by_another_renderer_is_drawn_again() {
+    let mut scene = Scene::new();
+    scene.draw(SIZE, true);
+    assert_eq!(scene.pixel(1, 1), RED);
+
+    // Another renderer draws another scene, its dot elsewhere, into the
+    // same image.
+    let mut other = Scene::new();
+    other.move_dot(5.0);
+    other.renderer.prepare().unwrap();
+    let by_other = scene
+        .image
+        .draw(&mut other.soft, &mut other.renderer, SIZE, true)
+        .unwrap();
+    assert_eq!(by_other.kept_bands, 0);
+    assert_eq!((scene.pixel(1, 1), scene.pixel(5, 1)), (CLEAR, RED));
+
+    // The first one again, its scene exactly as it last drew it.
+    let report = scene.draw(SIZE, true);
+    assert_eq!(report.kept_bands, 0);
+    assert_eq!((scene.pixel(1, 1), scene.pixel(5, 1)), (RED, CLEAR));
+}

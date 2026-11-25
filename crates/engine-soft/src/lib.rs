@@ -308,6 +308,9 @@ pub struct SoftRenderer {
     helper: Option<Helper>,
     /// What was last drawn into each buffer the host named, newest last.
     remembered: Vec<Remembered>,
+    /// A number no other renderer in the process has, by which an `Image`
+    /// knows whether it was this one that drew it last.
+    identity: u64,
     /// This frame's band signatures, and which bands to leave alone.
     signatures: Vec<u64>,
     keep: Vec<bool>,
@@ -371,10 +374,15 @@ impl SoftRenderer {
             scratch: Scratch::default(),
             helper: None,
             remembered: Vec::new(),
+            identity: image::fresh_key(),
             signatures: Vec::new(),
             keep: Vec::new(),
             measure: false,
         }
+    }
+
+    pub(crate) fn identity(&self) -> u64 {
+        self.identity
     }
 
     /// Draw with `threads` threads: 1, the default, or 2, which starts a
