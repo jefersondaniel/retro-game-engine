@@ -143,6 +143,7 @@ these come next.
   - A triangle that is not half of an upright rectangle tests its edges every row and has a run of pixels of its own.
   - Corners further than 2^40 pixels from the frame are not drawn, and linear filtering is not implemented, for meshes as for quads.
   - The test that says a triangle's planes can be trusted allows for sixteen roundings where nine can happen, so it sends some triangles to the slow corner path that did not need it: one reviewer's case is a ribbon 2,000 pixels long and one wide along the frame's diagonal with 64 repeats of a 1,024-texel texture. `FrameReport::mesh_triangles_from_corners` counts them.
+  - A triangle worked out from its corners adds them up in `f64`. When its corners are too far apart along a repeating texture to be brought near zero together (one 2^54 texels from the others), a pixel is placed only as finely as an `f64` holds a number that size. A reviewer's case: corners at -2^54, -2^54 + 2^30 and 1.5 texels of a two-column texture; a pixel a third of the way along the edge between the first two is at 1⅓ once wrapped, column 1, and shows column 0. Exact there would take the repeats counted in integers at every pixel. The other reviewer found nothing blocking; no mesh a game draws has an edge of a billion repeats.
   - An ADR for `MeshGeometry::revision` is owed.
 
 ### Software Renderer Vector Loops For Other Processors

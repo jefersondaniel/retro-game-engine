@@ -155,6 +155,12 @@ enum Map {
 /// opposite each corner, which the exact edge test gives as an integer: on
 /// an edge, the corner across from it counts for exactly nothing.
 ///
+/// The sums are `f64`s, so a pixel's coordinate is as fine as an `f64` is at
+/// the size of the corners' coordinates: corners 2^54 texels along a
+/// repeating texture, which could not be brought near zero together
+/// (`brought_near`), are placed to the nearest four texels. Their own `f32`
+/// coordinates are a billion times coarser than that.
+///
 /// Kept by `Meshes` and not in the triangle: it is the rarest of the three
 /// and the largest, and inside, it made every triangle a hundred bytes
 /// longer, which a thousand of them paid for in each band they were drawn
