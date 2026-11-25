@@ -1,7 +1,10 @@
 //! One thread-affine game session driven by frontend callbacks.
 //!
 //! The core proxy owns negotiation; this module owns engine state and frame
-//! ordering. GPU objects are optional across loss/reset and never deleted by Drop.
+//! ordering. A session draws with one of two backends for its whole life
+//! (`Graphics`): OpenGL, whose objects are optional across loss/reset and
+//! never deleted by Drop, or the CPU renderer (`soft.rs`), which holds nothing
+//! outside the core's memory. Everything but the drawing is the same code.
 //! Saved data (ADR 0021) defaults to `FileStorage` in the frontend save
 //! directory; Drop waits briefly for pending writes. Workers (ADR 0022) are OS
 //! threads; Drop waits for them because the frontend may unload the core's
@@ -9,6 +12,7 @@
 use crate::{
     audio::{AudioPump, FPS},
     input::Input,
+    soft::SoftOutput,
 };
 use engine_core::host::load_workers::LoadWorkerPool;
 use engine_core::{
@@ -27,6 +31,42 @@ use std::{
 };
 
 pub(crate) const MAX_GEOMETRY: u32 = 2048;
+
+/// What a session draws with.
+// There is one of these a session and it is never copied about, so the
+// larger variant costs nothing worth a box and its indirection.
+#[allow(clippy::large_enum_variant)]
+pub(crate) enum Graphics {
+    /// The frontend's OpenGL context. `None` between a context's destruction
+    /// and the next reset: frames wait for it.
+    Gl(Option<GlowRenderer>),
+    /// The CPU renderer and the frame it hands the frontend.
+    Soft(SoftOutput),
+}
+
+impl Graphics {
+    pub(crate) fn soft() -> Self {
+        Self::Soft(SoftOutput::new())
+    }
+
+    fn backend_caps(&self) -> RendererBackendCaps {
+        match self {
+            Self::Gl(Some(gl)) => gl.backend_caps(),
+            Self::Gl(None) => unreachable!("a session starts with a live context"),
+            Self::Soft(soft) => soft.backend_caps(),
+        }
+    }
+
+    /// Free what a failed session start leaves behind. The context that
+    /// made the GL objects is current: the caller was handed it just now.
+    fn discard(self) {
+        if let Self::Gl(Some(gl)) = self {
+            unsafe {
+                gl.delete_with_current_context();
+            }
+        }
+    }
+}
 const STORAGE_LOAD_TIMEOUT: Duration = Duration::from_secs(10);
 const STORAGE_FLUSH_TIMEOUT: Duration = Duration::from_secs(5);
 /// Long, because returning while a worker thread still runs core code risks
@@ -54,7 +94,7 @@ pub(crate) struct Session<G: Game> {
     /// Origin of `ctx.time.elapsed()`.
     started: Instant,
     stats: RenderStats,
-    gl: Option<GlowRenderer>,
+    graphics: Graphics,
     geometry: UVec2,
 }
 
@@ -75,8 +115,9 @@ impl<G: Game> Session<G> {
         root: PathBuf,
         user_root: Option<PathBuf>,
         save_root: PathBuf,
-        gl: GlowRenderer,
+        graphics: Graphics,
     ) -> anyhow::Result<Self> {
+        let backend_caps = graphics.backend_caps();
         let result = (|| {
             let input_config = config.input.validate()?;
             let audio_pump = AudioPump::new(config.audio)?;
@@ -95,7 +136,7 @@ impl<G: Game> Session<G> {
                     size: config.internal_resolution,
                     projection: config.projection,
                 },
-                backend_caps: gl.backend_caps(),
+                backend_caps,
                 ..Default::default()
             })?;
             renderer.set_render_resolution(config.render_resolution);
@@ -171,19 +212,23 @@ impl<G: Game> Session<G> {
                 frame: 0,
                 started,
                 stats: RenderStats::default(),
-                gl: None,
+                // Put in below: until the session exists, a failure must
+                // still be able to free the GL objects.
+                graphics: Graphics::Gl(None),
                 geometry: config.internal_resolution,
             })
         })();
         match result {
             Ok(mut session) => {
-                session.gl = Some(gl);
+                session.graphics = graphics;
+                // Only now, so a start that failed left no thread behind.
+                if let Graphics::Soft(soft) = &mut session.graphics {
+                    soft.start_threads();
+                }
                 Ok(session)
             }
             Err(error) => {
-                unsafe {
-                    gl.delete_with_current_context();
-                }
+                graphics.discard();
                 Err(error)
             }
         }
@@ -202,16 +247,25 @@ impl<G: Game> Session<G> {
             );
         }
     }
+    /// Whether a frame can be drawn now: always on the CPU, and with OpenGL
+    /// while the frontend's context is alive.
     pub fn has_graphics(&self) -> bool {
-        self.gl.is_some()
+        !matches!(self.graphics, Graphics::Gl(None))
+    }
+    /// The GL renderer, taken out; `None` on the CPU or with no context.
+    fn take_gl(&mut self) -> Option<GlowRenderer> {
+        match &mut self.graphics {
+            Graphics::Gl(gl) => gl.take(),
+            Graphics::Soft(_) => None,
+        }
     }
     pub fn abandon_graphics(&mut self) {
-        if let Some(gl) = self.gl.take() {
+        if let Some(gl) = self.take_gl() {
             gl.abandon_after_context_loss();
         }
     }
     pub fn destroy_graphics(&mut self) {
-        if let Some(gl) = self.gl.take() {
+        if let Some(gl) = self.take_gl() {
             unsafe {
                 gl.delete_with_current_context();
             }
@@ -219,8 +273,7 @@ impl<G: Game> Session<G> {
     }
     pub fn take_graphics_context(&mut self) -> anyhow::Result<glow::Context> {
         let gl = self
-            .gl
-            .take()
+            .take_gl()
             .ok_or_else(|| anyhow::anyhow!("no live graphics context"))?;
         // Called only on the owner thread while the same context remains current.
         Ok(unsafe { gl.destroy_and_take_context() })
@@ -235,7 +288,11 @@ impl<G: Game> Session<G> {
             }
             return Err(error);
         }
-        self.gl = Some(gl);
+        self.graphics = Graphics::Gl(Some(gl));
+        self.graphics_were_reset()
+    }
+    /// Tell the game its graphics were reset (`Game::on_graphics_reset`).
+    fn graphics_were_reset(&mut self) -> anyhow::Result<()> {
         self.effects.clear();
         self.adapter.on_graphics_reset(&mut FrameContext {
             frame: self.frame,
@@ -260,7 +317,7 @@ impl<G: Game> Session<G> {
         rt: &mut Runtime<'_>,
         devices: &[ControllerDevice],
     ) -> anyhow::Result<()> {
-        if self.gl.is_none() {
+        if !self.has_graphics() {
             return Ok(());
         }
         // Libretro paces frames; its input and rumble clock is frame time.
@@ -277,7 +334,7 @@ impl<G: Game> Session<G> {
         self.assets.prepare()?;
         // Images placed from here on may go on pages the GPU finished with
         // (ADR 0071). The frontend's context is current through `retro_run`.
-        if let Some(gl) = self.gl.as_mut() {
+        if let Graphics::Gl(Some(gl)) = &mut self.graphics {
             unsafe { gl.poll_gpu_completion(&mut self.renderer) };
         }
         self.assets.prepare_renderer(&mut self.renderer)?;
@@ -316,16 +373,18 @@ impl<G: Game> Session<G> {
             );
             self.geometry = size;
         }
-        let fbo = rt
-            .current_framebuffer()
-            .ok_or_else(|| anyhow::anyhow!("frontend current framebuffer callback unavailable"))?;
-        self.stats = unsafe {
-            self.gl
-                .as_mut()
-                .unwrap()
-                .render(&mut self.renderer, size, Some(fbo))?
+        self.stats = match &mut self.graphics {
+            Graphics::Gl(gl) => {
+                let fbo = rt.current_framebuffer().ok_or_else(|| {
+                    anyhow::anyhow!("frontend current framebuffer callback unavailable")
+                })?;
+                let gl = gl.as_mut().expect("checked at the top of the frame");
+                let stats = unsafe { gl.render(&mut self.renderer, size, Some(fbo))? };
+                rt.video_refresh_hw(size.x, size.y, 0);
+                stats
+            }
+            Graphics::Soft(soft) => soft.frame(&mut self.renderer, rt)?,
         };
-        rt.video_refresh_hw(size.x, size.y, 0);
         let mut reset = false;
         for effect in self.effects.drain(..) {
             match effect {
@@ -350,9 +409,20 @@ impl<G: Game> Session<G> {
             }
         }
         if reset {
-            let context = self.take_graphics_context()?;
-            let gl = graphics_from_context(rt, context)?;
-            self.reset_graphics(gl)?;
+            match &mut self.graphics {
+                Graphics::Gl(_) => {
+                    let context = self.take_graphics_context()?;
+                    let gl = graphics_from_context(rt, context)?;
+                    self.reset_graphics(gl)?;
+                }
+                // Nothing is held outside the core's memory, so there is
+                // nothing to rebuild: the next frame is drawn whole, and the
+                // game gets the callback it asked for, as on the other hosts.
+                Graphics::Soft(soft) => {
+                    soft.forget();
+                    self.graphics_were_reset()?;
+                }
+            }
         }
         if self.audio_pump.dropped > 0 && self.frame % 600 == 0 {
             rt.logger().warn(format!(

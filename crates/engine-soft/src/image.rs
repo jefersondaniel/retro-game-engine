@@ -30,7 +30,9 @@ use crate::{FrameBuffer, FrameReport, LastFrame, PixelOrder, SoftRenderer, MAX_S
 
 /// A game's picture, in memory the host owns.
 pub struct Image {
-    pixels: Vec<u8>,
+    /// A pixel a word, so the bytes are aligned for an output that reads
+    /// them as 32-bit pixels ([`Image::words`]).
+    words: Vec<u32>,
     size: UVec2,
     order: PixelOrder,
     /// The name the renderer knows these pixels by; a new one whenever they
@@ -43,7 +45,7 @@ impl Image {
     /// An image with no picture yet, whose pixels will be in `order`.
     pub fn new(order: PixelOrder) -> Self {
         Self {
-            pixels: Vec::new(),
+            words: Vec::new(),
             size: UVec2::ZERO,
             order,
             key: 0,
@@ -55,8 +57,9 @@ impl Image {
     #[cfg(test)]
     pub(crate) fn holding(order: PixelOrder, size: UVec2, pixels: Vec<u8>) -> Self {
         assert_eq!(pixels.len(), size.x as usize * size.y as usize * 4);
+        let word = |pixel: &[u8]| u32::from_ne_bytes([pixel[0], pixel[1], pixel[2], pixel[3]]);
         Self {
-            pixels,
+            words: pixels.chunks_exact(4).map(word).collect(),
             size,
             order,
             key: 0,
@@ -100,8 +103,8 @@ impl Image {
         kept: bool,
     ) -> Result<FrameReport> {
         if size != self.size {
-            self.pixels.clear();
-            self.pixels.resize(size.x as usize * size.y as usize * 4, 0);
+            self.words.clear();
+            self.words.resize(size.x as usize * size.y as usize, 0);
             self.size = size;
             self.forget();
         }
@@ -113,9 +116,10 @@ impl Image {
             _ => LastFrame::Shown,
         };
         let stride = size.x as usize * 4;
-        let mut frame = FrameBuffer::new(&mut self.pixels, size.x, size.y, stride)?
-            .in_order(self.order)
-            .kept_as(self.key);
+        let (order, key) = (self.order, self.key);
+        let mut frame = FrameBuffer::new(self.bytes_mut(), size.x, size.y, stride)?
+            .in_order(order)
+            .kept_as(key);
         let report = soft.render_image(renderer, &mut frame, last)?;
         self.last = match kept {
             true => LastFrame::InFrame,
@@ -141,7 +145,24 @@ impl Image {
 
     /// The picture's bytes, rows packed, four a pixel in [`Image::order`].
     pub fn pixels(&self) -> &[u8] {
-        &self.pixels
+        // SAFETY: a `u32` is four initialised bytes with no padding, and
+        // `u8` has no alignment to meet; the length is the same memory.
+        unsafe { std::slice::from_raw_parts(self.words.as_ptr().cast(), self.words.len() * 4) }
+    }
+
+    /// The same memory a pixel a word. For an image in `PixelOrder::Bgra`
+    /// on a little-endian processor a word is `0xAARRGGBB`: what libretro
+    /// calls XRGB8888, which ignores the top byte.
+    pub fn words(&self) -> &[u32] {
+        &self.words
+    }
+
+    fn bytes_mut(&mut self) -> &mut [u8] {
+        // SAFETY: as `pixels`, and any four bytes are a valid `u32`; the
+        // exclusive borrow of `self` covers the view.
+        unsafe {
+            std::slice::from_raw_parts_mut(self.words.as_mut_ptr().cast(), self.words.len() * 4)
+        }
     }
 }
 

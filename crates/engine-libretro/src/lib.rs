@@ -2,6 +2,10 @@
 //!
 //! The exported core is a Send metadata proxy; engine state remains on its
 //! creating thread. Frontends own context creation, output, input and pacing.
+//!
+//! A core draws with OpenGL in a context the frontend creates, or on the CPU
+//! into a frame it hands the frontend (`soft.rs`). `core.rs` chooses, from
+//! the core option "Renderer" and from what the frontend offers (ADR 0095).
 #![cfg(not(target_arch = "wasm32"))]
 
 mod audio;
@@ -10,6 +14,7 @@ mod input;
 mod loader;
 mod logging;
 mod runtime;
+mod soft;
 #[doc(hidden)]
 pub use core::EngineCore;
 #[doc(hidden)]
