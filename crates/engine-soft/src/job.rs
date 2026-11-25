@@ -24,7 +24,7 @@ use crate::bands::PART;
 use crate::draw::{Drawn, Lines, Palettes, Prepared, Rows};
 use crate::meshes::Meshes;
 use crate::span;
-use crate::{Phases, Stopwatch};
+use crate::{Phases, PixelOrder, Stopwatch};
 
 /// The buffers one thread draws with.
 #[derive(Default)]
@@ -50,6 +50,9 @@ pub(crate) struct Job<'a> {
     /// Bytes of pixels in a frame row, and bytes from one row to the next.
     pub row_bytes: usize,
     pub stride: usize,
+    /// The order of the frame's bytes. A band is always drawn in red, green,
+    /// blue, alpha in the scratch; the order is applied on the way in and out.
+    pub order: PixelOrder,
     pub measure: bool,
     /// Bands to leave alone, one flag a band: the frame already holds them.
     /// Empty when every band is drawn.
@@ -77,6 +80,7 @@ impl<'a> Job<'a> {
         band_rows: u32,
         row_bytes: usize,
         stride: usize,
+        order: PixelOrder,
         measure: bool,
         skip: &'a [bool],
     ) -> Self {
@@ -90,6 +94,7 @@ impl<'a> Job<'a> {
             band_rows,
             row_bytes,
             stride,
+            order,
             measure,
             skip,
             next: Mutex::new(Remaining {
@@ -137,6 +142,7 @@ impl<'a> Job<'a> {
             if quads.is_empty() {
                 // Nothing to blend: the frame takes the clear colour directly.
                 if let Some(pixel) = self.erase {
+                    let pixel = self.order.of(pixel);
                     for row in frame.chunks_mut(self.stride) {
                         span::fill(&mut row[..self.row_bytes], pixel);
                     }
@@ -160,7 +166,7 @@ impl<'a> Job<'a> {
                 None => {
                     let packed = pixels.chunks_exact_mut(self.row_bytes);
                     for (row, kept) in packed.zip(frame.chunks(self.stride)) {
-                        row.copy_from_slice(&kept[..self.row_bytes]);
+                        span::copy_in_order(row, &kept[..self.row_bytes], self.order);
                     }
                 }
             }
@@ -200,11 +206,11 @@ impl<'a> Job<'a> {
             watch.lap(&mut phases.draw);
 
             if self.stride == self.row_bytes {
-                frame.copy_from_slice(target.pixels);
+                span::copy_in_order(frame, target.pixels, self.order);
             } else {
                 let packed = target.pixels.chunks_exact(self.row_bytes);
                 for (row, finished) in frame.chunks_mut(self.stride).zip(packed) {
-                    row[..self.row_bytes].copy_from_slice(finished);
+                    span::copy_in_order(&mut row[..self.row_bytes], finished, self.order);
                 }
             }
             watch.lap(&mut phases.write);

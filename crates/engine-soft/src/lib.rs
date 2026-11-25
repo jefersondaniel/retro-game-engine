@@ -74,6 +74,35 @@ use quad::Area;
 /// room to spare, and the largest frame.
 pub(crate) const MAX_SIDE: u32 = 4096;
 
+/// The order of a pixel's four bytes in a frame.
+///
+/// The renderer blends in red, green, blue, alpha, and a frame in that order
+/// is written as it was blended. `Bgra` is for an output that takes 32-bit
+/// words holding red above green above blue, which on the little-endian
+/// processors the engine is built for is blue first in memory: libretro's
+/// XRGB8888, and most window systems' pixels. The exchange happens where a
+/// finished band is copied to the frame, which is one pass over the bytes
+/// either way, so such a host is handed its frame with no pass after it.
+///
+/// The fourth byte is alpha in both orders. An output that needs it zero
+/// clears it where it copies the frame.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum PixelOrder {
+    #[default]
+    Rgba,
+    Bgra,
+}
+
+impl PixelOrder {
+    /// `pixel`, given as red, green, blue, alpha, in this order.
+    pub(crate) fn of(self, pixel: [u8; 4]) -> [u8; 4] {
+        match self {
+            Self::Rgba => pixel,
+            Self::Bgra => [pixel[2], pixel[1], pixel[0], pixel[3]],
+        }
+    }
+}
+
 /// The pixels a frame is drawn into: `height` rows of `width` pixels, each
 /// row `stride` bytes after the one before.
 pub struct FrameBuffer<'a> {
@@ -82,6 +111,7 @@ pub struct FrameBuffer<'a> {
     height: u32,
     stride: usize,
     kept_as: Option<u64>,
+    order: PixelOrder,
 }
 
 impl<'a> FrameBuffer<'a> {
@@ -110,7 +140,15 @@ impl<'a> FrameBuffer<'a> {
             height,
             stride,
             kept_as: None,
+            order: PixelOrder::Rgba,
         })
+    }
+
+    /// Say that the buffer's pixels are in `order`: what a frame drawn over
+    /// (`LastFrame::InFrame`) is read as, and what is written.
+    pub fn in_order(mut self, order: PixelOrder) -> Self {
+        self.order = order;
+        self
     }
 
     /// Say that these pixels are exactly what this renderer last drew into
@@ -472,6 +510,9 @@ impl SoftRenderer {
                 seed.word(value as u64);
             }
             seed.word(frame.stride as u64);
+            // A buffer kept under one key and now read in the other order
+            // holds none of this frame's bands.
+            seed.word(frame.order as u64);
             for value in [map.scale.0, map.scale.1, map.origin.0, map.origin.1] {
                 seed.word(value.to_bits());
             }
@@ -526,7 +567,7 @@ impl SoftRenderer {
         report.mesh_triangles = triangles;
         watch.lap(&mut report.phases.setup);
 
-        let (row_bytes, stride) = (frame.row_bytes(), frame.stride);
+        let (row_bytes, stride, order) = (frame.row_bytes(), frame.stride, frame.order);
         let job = Job::new(
             (&self.prepared, &self.palettes, &self.meshes),
             primitives,
@@ -536,6 +577,7 @@ impl SoftRenderer {
             band_rows,
             row_bytes,
             stride,
+            order,
             self.measure,
             &self.keep,
         );
@@ -601,5 +643,7 @@ fn clear_pixel(color: Color) -> [u8; 4] {
 
 #[cfg(test)]
 mod mesh_tests;
+#[cfg(test)]
+mod order_tests;
 #[cfg(test)]
 mod tests;

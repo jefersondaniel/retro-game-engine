@@ -23,6 +23,7 @@
 //! transforms (`shade.rs`), which pixels a quad covers (`quad.rs`).
 
 use crate::shade::Recolour;
+use crate::PixelOrder;
 
 #[cfg(engine_soft_neon)]
 mod neon;
@@ -49,6 +50,24 @@ pub(crate) enum Combine {
     Subtract,
     /// `Cs·Cd + Cd·(1 − As)`.
     Multiply,
+}
+
+/// Copy whole pixels between a band and the frame, which holds them in
+/// `order`. The same call both ways: exchanging red and blue undoes itself.
+#[inline(never)]
+pub(crate) fn copy_in_order(dst: &mut [u8], src: &[u8], order: PixelOrder) {
+    if order == PixelOrder::Rgba {
+        return dst.copy_from_slice(src);
+    }
+    assert_eq!(dst.len(), src.len());
+    // Whole words, shifted and masked: a form compilers turn into vector
+    // code, where a loop moving single bytes about is left a byte at a time.
+    for (d, s) in dst.chunks_exact_mut(4).zip(src.chunks_exact(4)) {
+        let pixel = u32::from_le_bytes([s[0], s[1], s[2], s[3]]);
+        let exchanged =
+            (pixel & 0xff00_ff00) | ((pixel & 0x00ff_0000) >> 16) | ((pixel & 0x0000_00ff) << 16);
+        d.copy_from_slice(&exchanged.to_le_bytes());
+    }
 }
 
 /// Fill a row with one pixel.
