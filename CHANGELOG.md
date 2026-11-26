@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.8.0](https://github.com/jefersondaniel/retro-game-engine/compare/v0.7.0...v0.8.0) (2026-11-25)
+
+
+### Features
+
+* **assets:** load whole files mapped, and allocate atlas pages once ([#110](https://github.com/jefersondaniel/retro-game-engine/issues/110)) ([e849703](https://github.com/jefersondaniel/retro-game-engine/commit/e849703c9e537c7403516218d14e039b8d36e402))
+
+
+### Bug Fixes
+
+* **sunxi:** give the display layer back as it was found ([#113](https://github.com/jefersondaniel/retro-game-engine/issues/113)) ([74db4de](https://github.com/jefersondaniel/retro-game-engine/commit/74db4dedaf893611b39e5812cdfa5788041f6455))
+
 ## [0.7.0](https://github.com/jefersondaniel/retro-game-engine/compare/v0.6.0...v0.7.0) (2026-11-25)
 
 
