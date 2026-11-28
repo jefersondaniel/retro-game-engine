@@ -10,7 +10,7 @@
 
 use engine_core::{
     host::{begin_render_frame, RendererOutputContext, RunList},
-    ClearMode, Projection, ProjectionFit, RenderResolution, RenderStats, Renderer,
+    PresentFilter, Projection, ProjectionFit, RenderResolution, RenderStats, Renderer,
     RendererBackendCaps, UVec2, ViewportConfig,
 };
 use engine_gl::{
@@ -26,6 +26,7 @@ mod context;
 mod fences;
 #[cfg(feature = "frame-stages")]
 pub mod frame_stages;
+mod offscreen;
 mod present;
 mod shader;
 mod state;
@@ -34,7 +35,6 @@ mod textures;
 mod upload;
 
 use buffers::GlBuffers;
-use glow::HasContext;
 use shader::ShaderPrograms;
 use state::GlState;
 use textures::GlTextures;
@@ -98,8 +98,12 @@ pub struct GlowRenderer {
     diagnostics: GlDiagnostics,
     driver: DriverContext,
     /// The offscreen image and its present pass, made on first use: for the
-    /// logical render resolutions, and while frames are not cleared.
+    /// logical render resolutions, while frames are not cleared, and for a
+    /// scene drawn larger than the output (`render_supersampled`).
     presenter: Option<present::LogicalPresenter>,
+    /// A scene image larger than the output was refused in this context:
+    /// frames draw as `render` does from then on (`offscreen.rs`).
+    supersampling_refused: bool,
     /// What the last render spent in each stage (`frame-stages` only).
     #[cfg(feature = "frame-stages")]
     stages: RendererStages,
@@ -203,6 +207,7 @@ impl GlowRenderer {
             diagnostics: GlDiagnostics::default(),
             driver,
             presenter: None,
+            supersampling_refused: false,
             #[cfg(feature = "frame-stages")]
             stages: RendererStages::default(),
             fences: fences::GpuFences::new(&gl),
@@ -263,6 +268,51 @@ impl GlowRenderer {
         physical_output_size: UVec2,
         framebuffer: Option<u32>,
     ) -> anyhow::Result<RenderStats> {
+        self.render_frame(renderer, physical_output_size, framebuffer, None)
+    }
+
+    /// Submit a frame whose scene is drawn at `scene_size`, larger than what
+    /// it covers on the output, into the offscreen image, which is then
+    /// scaled down onto the output with linear filtering: supersampling, for
+    /// a host whose output is smaller than the logical size and that wants
+    /// its art sampled more finely than the output's pixels allow. The
+    /// output, framebuffer and safety contract are `render`'s, and the
+    /// frame is the output's size as there.
+    ///
+    /// The image is the one `ClearMode::Never`, `repeat_frame` and the
+    /// present color use, so they behave as with any offscreen image, and
+    /// text and scissors follow the image's pixels. A size no larger than
+    /// what the frame covers on the output, smaller than it on either axis,
+    /// or beyond the context's limits draws as `render` does; so does every
+    /// frame of a context whose driver once refused the image, which is said
+    /// once in the log and never fails the frame.
+    ///
+    /// # Safety
+    /// As for `render`.
+    pub unsafe fn render_supersampled(
+        &mut self,
+        renderer: &mut Renderer,
+        physical_output_size: UVec2,
+        framebuffer: Option<u32>,
+        scene_size: UVec2,
+    ) -> anyhow::Result<RenderStats> {
+        self.render_frame(
+            renderer,
+            physical_output_size,
+            framebuffer,
+            Some(scene_size),
+        )
+    }
+
+    /// `render`, with the scene drawn at `scene_size` when there is one and
+    /// this context can (`render_supersampled`).
+    unsafe fn render_frame(
+        &mut self,
+        renderer: &mut Renderer,
+        physical_output_size: UVec2,
+        framebuffer: Option<u32>,
+        scene_size: Option<UVec2>,
+    ) -> anyhow::Result<RenderStats> {
         // Taken first, so a request never outlives the render it was for.
         let repeat = engine_core::host::take_repeat_request(renderer);
         #[cfg(feature = "frame-stages")]
@@ -294,31 +344,38 @@ impl GlowRenderer {
         }
         // The game may change its texture budget between frames.
         self.texture_policy = TextureResidencyPolicy::from(renderer.texture_budget());
-        // Libretro already renders at the size it hands the frontend to
-        // scale, so it draws as `Output` does: offscreen only while frames
-        // are not cleared, as the frontend's framebuffer may change from one
-        // frame to the next (ADR 0060).
-        let resolution = if self.driver.is_shared() {
-            RenderResolution::Output
-        } else {
-            renderer.render_resolution()
-        };
         let viewport = self.fitted_viewport(renderer);
-        let offscreen = viewport.offscreen_fit(
-            resolution,
-            renderer.required_frame_image(),
-            physical_output_size,
-        );
-        let result = match offscreen {
-            Some(image) => self.render_offscreen(renderer, image, physical_output_size, repeat),
-            None => {
-                if let Some(presenter) = &mut self.presenter {
-                    presenter.forget_last_frame();
+        let supersampled = scene_size
+            .and_then(|size| self.supersampled_image(viewport, physical_output_size, size));
+        let result = match supersampled {
+            Some(image) => {
+                let drawable = self.drawable_framebuffer(framebuffer);
+                let color = renderer.clear_color();
+                match self.begin_image(image.physical_output_size, color) {
+                    // A scene scaled down is filtered whatever the game's
+                    // present filter: nearest would drop the samples the
+                    // larger scene was drawn for.
+                    Ok(held) => self.render_offscreen(
+                        renderer,
+                        image,
+                        physical_output_size,
+                        repeat,
+                        held,
+                        PresentFilter::Linear,
+                        drawable,
+                    ),
+                    Err(error) => {
+                        self.refuse_supersampling(error, drawable);
+                        self.render_at_output_size(
+                            renderer,
+                            physical_output_size,
+                            framebuffer,
+                            repeat,
+                        )
+                    }
                 }
-                let fit = viewport.fit_to_physical_output(physical_output_size);
-                let start = FrameStart::Clear(renderer.clear_color().into());
-                self.render_inner(renderer, fit, self.drawable_intent(), start)
             }
+            None => self.render_at_output_size(renderer, physical_output_size, framebuffer, repeat),
         };
         // Libretro's video callback resumes the frontend renderer in this same
         // context. Release our bindings on success and on fallible upload paths.
@@ -334,80 +391,55 @@ impl GlowRenderer {
         result
     }
 
-    /// Render the scene into the offscreen image, then present it over the
-    /// drawable that `begin_frame` bound (ADR 0040, ADR 0049). The image is
-    /// kept between frames, so `ClearMode::Never` draws over the last one
-    /// (ADR 0060).
-    fn render_offscreen(
+    /// Draw the frame as the render resolution and the frame image say:
+    /// into the offscreen image when they ask for one, else straight to the
+    /// drawable `begin_frame` bound.
+    fn render_at_output_size(
         &mut self,
         renderer: &mut Renderer,
-        image: ProjectionFit,
         physical_output_size: UVec2,
+        framebuffer: Option<u32>,
         repeat: bool,
     ) -> anyhow::Result<RenderStats> {
-        if self.presenter.is_none() {
-            self.presenter = Some(present::LogicalPresenter::new(
-                &self.gl,
-                self.driver.dialect(),
-            )?);
-        }
-        #[cfg(feature = "frame-stages")]
-        let stage_start = StageClock::now();
-        let viewport = self.fitted_viewport(renderer);
-        let drawable = unsafe { self.gl.get_parameter_framebuffer(glow::FRAMEBUFFER_BINDING) };
-        let color = renderer.clear_color();
-        let presenter = self.presenter.as_mut().expect("presenter created above");
-        let held = presenter.begin(&self.gl, image.physical_output_size, color)?;
-        self.textures.invalidate_binding();
-        self.state.invalidate();
-        #[cfg(feature = "frame-stages")]
-        {
-            self.stages.offscreen = true;
-            self.stages
-                .span_mut(RendererStage::Begin)
-                .add_until_now(stage_start);
-        }
-        let start = match renderer.clear_mode() {
-            // Only an image that holds the last frame can show it again,
-            // whichever way frames start.
-            _ if repeat && held => FrameStart::Repeat,
-            ClearMode::Always => FrameStart::Clear(color.into()),
-            ClearMode::Never => FrameStart::DrawOver,
+        // Libretro already renders at the size it hands the frontend to
+        // scale, so it draws as `Output` does: offscreen only while frames
+        // are not cleared, as the frontend's framebuffer may change from one
+        // frame to the next (ADR 0060).
+        let resolution = if self.driver.is_shared() {
+            RenderResolution::Output
+        } else {
+            renderer.render_resolution()
         };
-        let result = self.render_inner(
-            renderer,
-            image,
-            FramebufferIntent::UseCurrentDrawable,
-            start,
+        let viewport = self.fitted_viewport(renderer);
+        let offscreen = viewport.offscreen_fit(
+            resolution,
+            renderer.required_frame_image(),
+            physical_output_size,
         );
-        self.program.unbind_attributes(&self.gl);
-        let filter = renderer.present_filter();
-        #[cfg(feature = "frame-stages")]
-        let stage_start = StageClock::now();
-        let _present_pass = self
-            .presenter
-            .as_mut()
-            .expect("presenter created above")
-            .present(
-                &self.gl,
-                drawable,
-                viewport.fit_to_physical_output(physical_output_size),
-                [color.r, color.g, color.b, color.a],
-                filter,
-                renderer.present_color(),
-            );
-        // The present pass changed bindings these caches track.
-        self.state.invalidate();
-        self.textures.invalidate_binding();
-        self.program.invalidate_attribute_cache();
-        #[cfg(feature = "frame-stages")]
-        {
-            self.stages.present = _present_pass;
-            self.stages
-                .span_mut(RendererStage::Present)
-                .add_until_now(stage_start);
+        match offscreen {
+            Some(image) => {
+                let drawable = self.drawable_framebuffer(framebuffer);
+                let held = self.begin_image(image.physical_output_size, renderer.clear_color())?;
+                let filter = renderer.present_filter();
+                self.render_offscreen(
+                    renderer,
+                    image,
+                    physical_output_size,
+                    repeat,
+                    held,
+                    filter,
+                    drawable,
+                )
+            }
+            None => {
+                if let Some(presenter) = &mut self.presenter {
+                    presenter.forget_last_frame();
+                }
+                let fit = viewport.fit_to_physical_output(physical_output_size);
+                let start = FrameStart::Clear(renderer.clear_color().into());
+                self.render_inner(renderer, fit, self.drawable_intent(), start)
+            }
         }
-        result
     }
 
     /// The viewport as this context fits it to its output. A shared

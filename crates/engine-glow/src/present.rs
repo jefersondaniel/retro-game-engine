@@ -1,9 +1,12 @@
 //! The offscreen image of glow hosts (ADR 0040, ADR 0049, ADR 0060).
 //!
 //! The scene renders into an RGBA8 framebuffer object of the size the render
-//! resolution chose; `present` then clears the host's drawable to the bars'
-//! color and draws that texture once over the projection fit's content rect
-//! with the present filter. The image is kept between frames, so a frame that
+//! resolution chose, or the larger one a host asked the scene to be drawn
+//! at (`GlowRenderer::render_supersampled`); `present` then clears the
+//! host's drawable to the bars' color and draws that texture once over the
+//! projection fit's content rect with the present filter, linear for a
+//! scene drawn larger. An image the driver refuses is an error from
+//! `begin`, with no image left behind; `offscreen.rs` decides what then. The image is kept between frames, so a frame that
 //! isn't cleared (`ClearMode::Never`) draws over the one before. It starts
 //! from the clear color when it is new or resized, as its texels are
 //! undefined, and when a frame went straight to the drawable since it was

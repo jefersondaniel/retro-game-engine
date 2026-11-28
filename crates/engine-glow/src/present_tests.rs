@@ -14,6 +14,8 @@ thread_local! {
     static BUFFER_UPLOADS: Cell<u32> = const { Cell::new(0) };
     static BUFFER_UPLOAD_BYTES: Cell<isize> = const { Cell::new(0) };
     static NEXT_NAME: Cell<u32> = const { Cell::new(1) };
+    /// Whether the driver refuses every framebuffer as incomplete.
+    static REFUSE_FRAMEBUFFERS: Cell<bool> = const { Cell::new(false) };
 }
 
 fn reset_counts() {
@@ -96,7 +98,11 @@ unsafe extern "system" fn uniform_location(_: u32, _: *const i8) -> i32 {
     0
 }
 unsafe extern "system" fn framebuffer_complete(_: u32) -> u32 {
-    glow::FRAMEBUFFER_COMPLETE
+    if REFUSE_FRAMEBUFFERS.with(Cell::get) {
+        glow::FRAMEBUFFER_INCOMPLETE_ATTACHMENT
+    } else {
+        glow::FRAMEBUFFER_COMPLETE
+    }
 }
 unsafe extern "system" fn buffer_data(_: u32, size: isize, _: *const c_void, _: u32) {
     BUFFER_UPLOADS.with(|n| n.set(n.get() + 1));
@@ -245,5 +251,32 @@ fn without_an_image_nothing_is_presented_or_counted() {
     );
     assert_eq!(pass, engine_gl::PresentPass::default());
     assert_eq!(counts(), (0, 0, 0));
+    presenter.delete_with_current_context(&gl);
+}
+
+#[test]
+fn an_image_the_driver_refuses_is_an_error_that_leaves_no_image_behind() {
+    let gl = context();
+    let mut presenter = LogicalPresenter::new(&gl, ShaderDialect::GlslEs100).unwrap();
+    presenter.begin(&gl, uvec2(320, 240), Color::BLACK).unwrap();
+    // A larger image, as a scene drawn larger than the output asks for.
+    REFUSE_FRAMEBUFFERS.with(|refuse| refuse.set(true));
+    let refused = presenter.begin(&gl, uvec2(640, 480), Color::BLACK);
+    REFUSE_FRAMEBUFFERS.with(|refuse| refuse.set(false));
+    assert!(refused.is_err(), "an incomplete framebuffer is an error");
+    reset_counts();
+    let pass = present(
+        &mut presenter,
+        &gl,
+        fit(Projection::Stretch, uvec2(320, 240)),
+        PresentFilter::Linear,
+    );
+    assert_eq!(
+        pass.draw_calls, 0,
+        "the old image went, the new one never came"
+    );
+    // The output-sized image a host falls back to can still be made, and
+    // starts from the clear color.
+    assert!(!presenter.begin(&gl, uvec2(320, 240), Color::BLACK).unwrap());
     presenter.delete_with_current_context(&gl);
 }

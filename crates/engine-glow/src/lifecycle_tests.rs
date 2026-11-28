@@ -59,6 +59,10 @@ unsafe extern "system" fn bind_location(_: u32, _: u32, _: *const i8) {
 unsafe extern "system" fn uniform_int(_: i32, _: i32) {
     call();
 }
+unsafe extern "system" fn no_error() -> u32 {
+    call();
+    glow::NO_ERROR
+}
 unsafe extern "system" fn location(_: u32, _: *const i8) -> i32 {
     call();
     0
@@ -97,7 +101,8 @@ fn renderer() -> GlowRenderer {
             "glShaderSource" => shader_source as *const c_void,
             "glCompileShader" | "glDeleteShader" | "glLinkProgram" | "glUseProgram"
             | "glDisable" => one_arg as *const c_void,
-            "glAttachShader" => two_args as *const c_void,
+            "glAttachShader" | "glBindFramebuffer" => two_args as *const c_void,
+            "glGetError" => no_error as *const c_void,
             "glGetShaderiv" | "glGetProgramiv" => object_status as *const c_void,
             "glGetAttribLocation" | "glGetUniformLocation" => location as *const c_void,
             "glBindAttribLocation" => bind_location as *const c_void,
@@ -178,4 +183,65 @@ fn live_reset_reuses_context_and_deletes_each_object_generation_once() {
         rebuilt.delete_with_current_context();
     }
     assert_eq!(DELETIONS.with(Cell::get), 2 * OWNED_OBJECTS);
+}
+
+/// The 1280x720 viewport of a shared context, stretched to its output.
+fn shared_viewport() -> ViewportConfig {
+    fitted_viewport(ViewportConfig::letterbox(UVec2::new(1280, 720)), true)
+}
+
+#[test]
+fn a_scene_larger_than_the_output_and_within_the_limits_gets_an_image_of_its_size() {
+    let executor = renderer();
+    let output = UVec2::new(480, 270);
+    let image = executor
+        .supersampled_image(shared_viewport(), output, UVec2::new(720, 405))
+        .expect("1.5 times the output");
+    assert_eq!(image.physical_output_size, UVec2::new(720, 405));
+    assert_eq!(image.content_size_physical, UVec2::new(720, 405));
+    assert_eq!(image.logical_to_physical_scale.x, 720.0 / 1280.0);
+    // Larger on one axis is enough: the other keeps the output's size.
+    assert!(executor
+        .supersampled_image(shared_viewport(), output, UVec2::new(481, 270))
+        .is_some());
+    executor.abandon_after_context_loss();
+}
+
+#[test]
+fn a_scene_that_is_not_larger_or_does_not_fit_the_context_draws_as_render_does() {
+    let executor = renderer();
+    let output = UVec2::new(480, 270);
+    for scene in [
+        // The output's own size: nothing to scale down.
+        output,
+        // Smaller than the output on one axis.
+        UVec2::new(720, 200),
+        // Beyond the 1024 the mock context allows.
+        UVec2::new(1100, 620),
+    ] {
+        assert_eq!(
+            executor.supersampled_image(shared_viewport(), output, scene),
+            None,
+            "{scene}"
+        );
+    }
+    executor.abandon_after_context_loss();
+}
+
+#[test]
+fn a_refused_scene_image_is_not_asked_for_again_in_that_context_only() {
+    let mut executor = renderer();
+    let (output, scene) = (UVec2::new(480, 270), UVec2::new(720, 405));
+    executor.refuse_supersampling(anyhow::anyhow!("incomplete framebuffer"), None);
+    assert_eq!(
+        executor.supersampled_image(shared_viewport(), output, scene),
+        None
+    );
+    executor.abandon_after_context_loss();
+    // A new context, as after a graphics reset, tries again.
+    let executor = renderer();
+    assert!(executor
+        .supersampled_image(shared_viewport(), output, scene)
+        .is_some());
+    executor.abandon_after_context_loss();
 }
