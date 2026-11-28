@@ -2,7 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-10-31
-- Amended by: [0084](0084-the-web-host-lets-the-compositor-scale-a-logical-frame.md) (on the web the canvas store is capped at the logical size and the compositor scales it with the present filter; a frame the image would copy 1:1 is drawn straight onto the canvas)
+- Amended by: [0100](0100-libretro-frames-no-larger-than-the-screen.md) (libretro draws at the output size its core option chooses, not always the logical size); [0084](0084-the-web-host-lets-the-compositor-scale-a-logical-frame.md) (on the web the canvas store is capped at the logical size and the compositor scales it with the present filter; a frame the image would copy 1:1 is drawn straight onto the canvas)
 
 ## Context
 

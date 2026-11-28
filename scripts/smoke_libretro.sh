@@ -10,6 +10,13 @@ output="$(cd "$output" && pwd)"
 ln -sfn "$repo_root/examples" "$output/content/examples"
 touch "$output/content/game.rge"
 cargo build -p host-conformance -p platform-scene --features libretro --lib
+# One output-size check (ADR 0100) at GLES $version: the scenario's name,
+# then the frontend's settings for it.
+scenario() {
+    python3 scripts/tests/libretro_frontend.py \
+        --core target/debug/libhost_conformance.so --content "$output/content/game.rge" \
+        --gles "$version" --output "$output/gles$version-$1" --output-scenario "$@"
+}
 for version in 2 3; do
     python3 scripts/tests/libretro_frontend.py \
         --core target/debug/libhost_conformance.so --content "$output/content/game.rge" \
@@ -27,6 +34,13 @@ assert untinted["untinted_programs_linked"] > 0, "No untinted program drew"
 assert general["untinted_programs_refused"] > 0, "No untinted program was refused"
 assert untinted["captures"] == general["captures"], "Untinted programs changed what was drawn"
 PY
+    # The output size (ADR 0100): Auto on a screen smaller than the game, a
+    # refused request for a larger frame, a refused SET_GEOMETRY, and Full on
+    # that small screen.
+    scenario small-screen --screen 240x135
+    scenario refused-growth --system-av-info reject
+    scenario refused-geometry --set-geometry reject --screen 240x135
+    scenario full-small-screen --output-size full --screen 240x135
  done
 frontend=()
 if command -v retroarch >/dev/null 2>&1; then

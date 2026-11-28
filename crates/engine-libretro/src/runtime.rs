@@ -12,6 +12,7 @@
 use crate::{
     audio::{AudioPump, FPS},
     input::Input,
+    output_plan::Output,
     soft::SoftOutput,
 };
 use engine_core::host::load_workers::LoadWorkerPool;
@@ -30,6 +31,9 @@ use std::{
     time::{Duration, Instant, SystemTime},
 };
 
+/// The largest logical size a game may have under libretro, on each side.
+/// It bounds the game's coordinate space, not the frames handed to the
+/// frontend, which `output_plan.rs` announces (ADR 0100).
 pub(crate) const MAX_GEOMETRY: u32 = 2048;
 
 /// What a session draws with.
@@ -95,7 +99,6 @@ pub(crate) struct Session<G: Game> {
     started: Instant,
     stats: RenderStats,
     graphics: Graphics,
-    geometry: UVec2,
 }
 
 /// Libretro calls `retro_run` exactly `FPS` times per emulated second, and
@@ -215,7 +218,6 @@ impl<G: Game> Session<G> {
                 // Put in below: until the session exists, a failure must
                 // still be able to free the GL objects.
                 graphics: Graphics::Gl(None),
-                geometry: config.internal_resolution,
             })
         })();
         match result {
@@ -312,10 +314,13 @@ impl<G: Game> Session<G> {
         })?;
         Ok(())
     }
+    /// One frame. `output` says what size it is drawn at, and tells the
+    /// frontend (ADR 0100).
     pub fn tick(
         &mut self,
         rt: &mut Runtime<'_>,
         devices: &[ControllerDevice],
+        output: &mut Output,
     ) -> anyhow::Result<()> {
         if !self.has_graphics() {
             return Ok(());
@@ -365,14 +370,9 @@ impl<G: Game> Session<G> {
         self.audio_pump.fill(&mut self.audio);
         self.audio_pump
             .submit(|samples| rt.audio_sample_batch(samples));
-        let size = self.renderer.viewport().size;
-        if size != self.geometry {
-            anyhow::ensure!(
-                rt.set_geometry(crate::geometry(size)),
-                "frontend rejected logical geometry change"
-            );
-            self.geometry = size;
-        }
+        // The game keeps its logical size; the frame may have fewer pixels.
+        let output_plan = output.frame(rt, self.renderer.viewport().size);
+        let size = output_plan.drawn;
         self.stats = match &mut self.graphics {
             Graphics::Gl(gl) => {
                 let fbo = rt.current_framebuffer().ok_or_else(|| {
@@ -383,13 +383,15 @@ impl<G: Game> Session<G> {
                 rt.video_refresh_hw(size.x, size.y, 0);
                 stats
             }
-            Graphics::Soft(soft) => soft.frame(&mut self.renderer, rt)?,
+            Graphics::Soft(soft) => soft.frame(&mut self.renderer, rt, size)?,
         };
         let mut reset = false;
+        let mut quitting = false;
         for effect in self.effects.drain(..) {
             match effect {
                 HostEffect::RequestQuit => {
                     rt.environment().shutdown();
+                    quitting = true;
                 }
                 HostEffect::ReportError(message) => {
                     rt.logger().error(&message);
@@ -423,6 +425,11 @@ impl<G: Game> Session<G> {
                     self.graphics_were_reset()?;
                 }
             }
+        }
+        // Only for a frame that was handed over, of a game that goes on: a
+        // frame that failed returned above, and one that quit needs no more.
+        if !quitting {
+            output.frame_submitted(rt, &output_plan);
         }
         if self.audio_pump.dropped > 0 && self.frame % 600 == 0 {
             rt.logger().warn(format!(

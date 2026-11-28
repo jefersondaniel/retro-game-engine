@@ -1,6 +1,6 @@
 # 0011. Logical viewport, projection, and coordinate conventions
 
-- Status: Accepted
+- Status: Accepted; amended by [0100](0100-libretro-frames-no-larger-than-the-screen.md) (libretro hands the frontend frames no larger than the screen by default, within a maximum that grows on demand)
 - Date: 2026-10-29
 - Origin: [0003](../archive/plans/0003-portable-input-wasm.md), [0009](../archive/plans/0009-wasm-runtime-transform-foundations.md), [0021](../archive/plans/0021-logical-resolution-letterbox-viewport.md), [0024](../archive/plans/0024-runtime-logical-viewport.md), [0026](../archive/plans/0026-wasm-runtime-polish.md), [0026.02](../archive/plans/0026.02-wasm-dpr-backing-store.md), [0036.03](../archive/plans/0036.03-libretro-host.md)
 

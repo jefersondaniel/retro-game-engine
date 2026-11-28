@@ -10,7 +10,8 @@
 
 use engine_core::{
     host::{begin_render_frame, RendererOutputContext, RunList},
-    ClearMode, ProjectionFit, RenderResolution, RenderStats, Renderer, RendererBackendCaps, UVec2,
+    ClearMode, Projection, ProjectionFit, RenderResolution, RenderStats, Renderer,
+    RendererBackendCaps, UVec2, ViewportConfig,
 };
 use engine_gl::{
     DrawableFrameIndex, FramebufferIntent, GlCapabilities, GlClearColor, GlFrameTarget, GlLimits,
@@ -62,6 +63,17 @@ static NEXT_GPU_CONTEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::Atomi
 
 fn next_gpu_context() -> u64 {
     NEXT_GPU_CONTEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+}
+
+/// `viewport` as a context fits it to its output: stretched to fill it when
+/// the context is shared (`GlowRenderer::fitted_viewport` says why), as the
+/// game asked otherwise.
+fn fitted_viewport(viewport: ViewportConfig, shared: bool) -> ViewportConfig {
+    if shared {
+        viewport.with_projection(Projection::Stretch)
+    } else {
+        viewport
+    }
 }
 
 pub struct GlowRenderer {
@@ -260,8 +272,8 @@ impl GlowRenderer {
         // Unavailable surfaces do not enter the driver, acquire framebuffer
         // handles, or age texture residency. Still release per-frame scratch.
         if physical_output_size.x == 0 || physical_output_size.y == 0 {
-            let fit = renderer
-                .viewport()
+            let fit = self
+                .fitted_viewport(renderer)
                 .fit_to_physical_output(physical_output_size);
             let start = FrameStart::Clear(renderer.clear_color().into());
             let result = self.render_inner(renderer, fit, self.drawable_intent(), start);
@@ -282,7 +294,7 @@ impl GlowRenderer {
         }
         // The game may change its texture budget between frames.
         self.texture_policy = TextureResidencyPolicy::from(renderer.texture_budget());
-        // Libretro already renders at the logical size for the frontend to
+        // Libretro already renders at the size it hands the frontend to
         // scale, so it draws as `Output` does: offscreen only while frames
         // are not cleared, as the frontend's framebuffer may change from one
         // frame to the next (ADR 0060).
@@ -291,7 +303,8 @@ impl GlowRenderer {
         } else {
             renderer.render_resolution()
         };
-        let offscreen = renderer.viewport().offscreen_fit(
+        let viewport = self.fitted_viewport(renderer);
+        let offscreen = viewport.offscreen_fit(
             resolution,
             renderer.required_frame_image(),
             physical_output_size,
@@ -302,9 +315,7 @@ impl GlowRenderer {
                 if let Some(presenter) = &mut self.presenter {
                     presenter.forget_last_frame();
                 }
-                let fit = renderer
-                    .viewport()
-                    .fit_to_physical_output(physical_output_size);
+                let fit = viewport.fit_to_physical_output(physical_output_size);
                 let start = FrameStart::Clear(renderer.clear_color().into());
                 self.render_inner(renderer, fit, self.drawable_intent(), start)
             }
@@ -342,7 +353,7 @@ impl GlowRenderer {
         }
         #[cfg(feature = "frame-stages")]
         let stage_start = StageClock::now();
-        let viewport = renderer.viewport();
+        let viewport = self.fitted_viewport(renderer);
         let drawable = unsafe { self.gl.get_parameter_framebuffer(glow::FRAMEBUFFER_BINDING) };
         let color = renderer.clear_color();
         let presenter = self.presenter.as_mut().expect("presenter created above");
@@ -397,6 +408,17 @@ impl GlowRenderer {
                 .add_until_now(stage_start);
         }
         result
+    }
+
+    /// The viewport as this context fits it to its output. A shared
+    /// (libretro) context is handed an output of the viewport's own shape,
+    /// which may be smaller than the logical size and differ from its
+    /// aspect by the rounding of a pixel; the frontend applies the game's
+    /// aspect when it shows the frame. So the scene fills that output from
+    /// edge to edge, where the game's projection would leave a bar of a
+    /// pixel inside it (a 1000x700 scene on 512x358 letterboxes to 511x358).
+    fn fitted_viewport(&self, renderer: &Renderer) -> ViewportConfig {
+        fitted_viewport(renderer.viewport(), self.driver.is_shared())
     }
 
     /// The drawable a frame drawn straight to the output goes to.
@@ -663,3 +685,21 @@ impl GlowRenderer {
 mod lifecycle_tests;
 #[cfg(test)]
 mod present_tests;
+
+#[cfg(test)]
+mod fit_tests {
+    use super::fitted_viewport;
+    use engine_core::{uvec2, ViewportConfig};
+
+    #[test]
+    fn a_shared_context_fills_an_output_rounded_from_the_logical_shape() {
+        // 1000x700 within 512 on its longest side is 512x358.4, rounded.
+        let viewport = ViewportConfig::letterbox(uvec2(1000, 700));
+        let fit = fitted_viewport(viewport, true).fit_to_physical_output(uvec2(512, 358));
+        assert_eq!(fit.content_origin_physical.to_array(), [0, 0]);
+        assert_eq!(fit.content_size_physical, uvec2(512, 358));
+        // Where the game's projection applies, the same output has a bar.
+        let fit = fitted_viewport(viewport, false).fit_to_physical_output(uvec2(512, 358));
+        assert_eq!(fit.content_size_physical, uvec2(511, 358));
+    }
+}

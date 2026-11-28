@@ -86,8 +86,10 @@ of the screen. `IntegerScale` keeps the engine's own scaling.
 
 It can also be a display option. `ctx.renderer.render_resolution()` reads the
 current value, and `ctx.renderer.set_render_resolution(..)` switches from the
-next rendered frame. Libretro always draws at the logical size, whatever the
-setting, because the frontend does the enlarging.
+next rendered frame. Libretro ignores the setting, because the frontend does
+the enlarging: it draws at the size its core option "Output size" chooses,
+by default the logical size or, on a smaller screen, no more than the screen
+shows (see [Libretro](/advanced/libretro/#output-size)).
 
 ## Drawing Over The Last Frame
 

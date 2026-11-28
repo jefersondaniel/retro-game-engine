@@ -5,6 +5,14 @@ This is an ABI/driver integration harness, not RetroArch. It uses only Python's
 stdlib and system libEGL/libGLESv2. Artifacts belong in an ignored output folder.
 Pixel input assertions require --assert-input-change and a deterministic fixture;
 ordinary animated examples cannot establish causality from frame differences.
+
+The EGL pbuffer stands for the frontend's screen (--screen): the core reads its
+size as the screen's under the output size Auto (ADR 0100). The framebuffers the
+core draws into are sized from the largest frame it announces, as a frontend's
+are, and a SET_SYSTEM_AV_INFO is applied as RetroArch 1.7.4 does: the context is
+destroyed and made again before the call returns (--system-av-info accept), or
+refused (reject); --set-geometry reject refuses SET_GEOMETRY. --output-scenario
+runs one output-size check instead of the default run.
 """
 import argparse
 import ctypes as C
@@ -50,6 +58,18 @@ class HwRender(C.Structure):
 
 class Message(C.Structure):
     _fields_ = [("text", C.c_char_p), ("frames", U)]
+
+
+class Variable(C.Structure):
+    _fields_ = [("key", C.c_char_p), ("value", C.c_char_p)]
+
+
+class LogCallback(C.Structure):
+    _fields_ = [("log", P)]
+
+
+# The engine's fixture colors, as read back.
+RED, GREEN, BLACK = (255, 0, 0), (0, 255, 0), (0, 0, 0)
 
 
 def bind(library, name, result, *arguments):
@@ -118,9 +138,7 @@ class Frontend:
         self.core = C.CDLL(str(Path(args.core).resolve()))
         self.api("retro_get_system_av_info", None, C.POINTER(AvInfo))
         self.av = AvInfo()
-        self.core.retro_get_system_av_info(C.byref(self.av))
-        width, height = self.av.geometry.max_width, self.av.geometry.max_height
-        assert 0 < width <= 4096 and 0 < height <= 4096, "Unexpected advertised geometry"
+        width, height = (int(side) for side in args.screen.split("x"))
         self.egl = Egl(args.gles, width, height)
         self.version = self.egl.gl("glGetString", C.c_char_p, U)(0x1F02).decode()
         assert self.version.startswith(f"OpenGL ES {args.gles}.0"), self.version
@@ -138,6 +156,9 @@ class Frontend:
         self.deletions = self.input_mask = self.current_fbo = 0
         self.submitted = None
         self.geometry_updates = []
+        self.av_requests = []
+        self.geometry_refusals = []
+        self.logs = []
         self.shutdown = False
         self.hw_reset = self.hw_destroy = None
         self.install_callbacks()
@@ -151,6 +172,11 @@ class Frontend:
         content = os.fsencode(str(Path(args.content).resolve()))
         game = GameInfo(content, None, 0, None)
         assert self.core.retro_load_game(C.byref(game)), f"Core rejected content: {self.messages}"
+        # Asked after the load, as frontends do: the core options are read then.
+        self.core.retro_get_system_av_info(C.byref(self.av))
+        self.announced = self.max_size()
+        assert 0 < self.av.geometry.max_width <= 4096 and 0 < self.av.geometry.max_height <= 4096, \
+            "Unexpected advertised geometry"
         assert self.hw_reset and self.hw_destroy, "Core did not negotiate hardware callbacks"
         self.hw_reset()
         self.check()
@@ -171,6 +197,8 @@ class Frontend:
         return callback
 
     def install_callbacks(self):
+        # Before the environment: the core asks for the log interface as soon as it has one.
+        self.log_callback = self.callback(None, [U, C.c_char_p, C.c_char_p], self.log)
         environment = self.callback(B, [U, P], self.environment, False)
         video = self.callback(None, [P, U, U, S], self.video)
         audio = self.callback(S, [C.POINTER(C.c_int16), S], self.audio, 0)
@@ -245,6 +273,14 @@ class Frontend:
         self.proc_wrappers[b"glGetProgramiv"] = self.callback(
             None, [U, U, C.POINTER(I)], get_program)
 
+    def log(self, level, _format, message):
+        # The core logs every line through "%s\n" with one string (libretro-core's Logger);
+        # a fixed signature reads that variadic call on the x86-64 System V ABI.
+        self.logs.append((level, message.decode(errors="replace").rstrip("\n")))
+
+    def max_size(self):
+        return self.av.geometry.max_width, self.av.geometry.max_height
+
     def proc(self, name):
         if name in self.proc_wrappers:
             return C.cast(self.proc_wrappers[name], P).value
@@ -266,10 +302,47 @@ class Frontend:
         if command == 56:
             C.cast(data, C.POINTER(U))[0] = 2 if self.args.gles == 2 else 4
             return True
-        if command == 37:
+        if command == 37:  # SET_GEOMETRY
             geometry = C.cast(data, C.POINTER(Geometry)).contents
-            assert geometry.width <= self.egl.width and geometry.height <= self.egl.height
+            maximum = self.max_size()
+            assert geometry.width <= maximum[0] and geometry.height <= maximum[1], \
+                ("Geometry beyond the announced maximum", geometry.width, geometry.height, maximum)
+            if self.args.set_geometry == "reject":
+                self.geometry_refusals.append((geometry.width, geometry.height))
+                return False
+            self.av.geometry.width, self.av.geometry.height = geometry.width, geometry.height
+            self.av.geometry.aspect = geometry.aspect
             self.geometry_updates.append((geometry.width, geometry.height))
+            return True
+        if command == 32:  # SET_SYSTEM_AV_INFO
+            info = AvInfo.from_buffer_copy(C.cast(data, C.POINTER(AvInfo)).contents)
+            geometry = info.geometry
+            self.av_requests.append((geometry.width, geometry.height,
+                                     geometry.max_width, geometry.max_height))
+            if self.args.system_av_info == "reject":
+                return False
+            self.av = info
+            self.geometry_updates.append((geometry.width, geometry.height))
+            # RetroArch 1.7.4 reinitialises its video driver inside this call:
+            # the core's context is destroyed and made again, with framebuffers
+            # for the new maximum, and the AV info asked again, before it returns.
+            self.hw_destroy()
+            self.egl.recreate()
+            self.prepare_targets()
+            self.hw_reset()
+            reported = AvInfo()
+            self.core.retro_get_system_av_info(C.byref(reported))
+            assert bytes(reported.geometry) == bytes(info.geometry), "av_info does not report the request"
+            return True
+        if command == 15:  # GET_VARIABLE
+            variable = C.cast(data, C.POINTER(Variable)).contents
+            if variable.key == b"rge_output_size" and self.args.output_size:
+                self.option_value = self.args.output_size.encode()
+                variable.value = self.option_value
+                return True
+            return False
+        if command == 27:  # GET_LOG_INTERFACE
+            C.cast(data, C.POINTER(LogCallback)).contents.log = C.cast(self.log_callback, P).value
             return True
         if command == 6:
             message = C.cast(data, C.POINTER(Message)).contents
@@ -287,7 +360,9 @@ class Frontend:
 
     def video(self, data, width, height, pitch):
         assert data == C.c_void_p(-1).value, "Expected hardware video sentinel"
-        assert 0 < width <= self.egl.width and 0 < height <= self.egl.height
+        maximum = self.max_size()
+        assert 0 < width <= maximum[0] and 0 < height <= maximum[1], \
+            ("Frame beyond the announced maximum", width, height, maximum)
         # A real frontend renders immediately after this callback. The core
         # must release bindings before giving control back to us.
         for parameter in (0x8B8D, 0x8894, 0x8895, 0x8069, 0x8CA6):
@@ -326,8 +401,11 @@ class Frontend:
         return self.egl.gl(name, result, *arguments)(*values)
 
     def prepare_targets(self):
-        self.current_fbo = 0
-        self.targets = [0]
+        # Framebuffers of the announced maximum, as a frontend allocates. The
+        # pbuffer itself (framebuffer zero) is one only when it is that large.
+        width, height = self.max_size()
+        self.targets = [0] if self.egl.width >= width and self.egl.height >= height else []
+        self.current_fbo = self.targets[0] if self.targets else None
         self.junk_buffer = U()
         self.gl("glGenBuffers", None, [I, C.POINTER(U)], 1, C.byref(self.junk_buffer))
         self.gl("glBindBuffer", None, [U, U], 0x8892, self.junk_buffer.value)
@@ -343,12 +421,14 @@ class Frontend:
             for key in (0x2801, 0x2800):
                 self.gl("glTexParameteri", None, [U, U, I], 0x0DE1, key, 0x2600)
             self.gl("glTexImage2D", None, [U, I, I, I, I, I, U, U, P],
-                    0x0DE1, 0, 0x1908, self.egl.width, self.egl.height, 0, 0x1908, 0x1401, None)
+                    0x0DE1, 0, 0x1908, width, height, 0, 0x1908, 0x1401, None)
             self.gl("glGenFramebuffers", None, [I, C.POINTER(U)], 1, C.byref(framebuffer))
             self.gl("glBindFramebuffer", None, [U, U], 0x8D40, framebuffer.value)
             self.gl("glFramebufferTexture2D", None, [U, U, U, U, I], 0x8D40, 0x8CE0, 0x0DE1, texture.value, 0)
             assert self.gl("glCheckFramebufferStatus", U, [U], 0x8D40) == 0x8CD5
             self.targets.append(framebuffer.value)
+        if self.current_fbo is None:
+            self.current_fbo = self.targets[0]
         self.check()
 
     def contaminate(self):
@@ -427,6 +507,12 @@ class Frontend:
         (self.output / f"{name}.ppm").write_bytes(f"P6\n{width} {height}\n255\n".encode() + rgb)
         self.snapshots[name] = hashlib.sha256(pixels).hexdigest()
         return pixels
+
+    def pixel(self, pixels, x, y):
+        """The color at x, y of the frame last submitted, counted from its top left."""
+        width, height = self.submitted
+        offset = ((height - 1 - y) * width + x) * 4
+        return tuple(pixels[offset:offset+3])
 
     def assert_fixture(self, pixels, sprite_x=16, green=False, resets=0):
         width, height = self.submitted
@@ -576,7 +662,157 @@ class Frontend:
         undone = self.capture("present-color-undone")
         assert sample(undone, *sprite) == (255, 0, 0), "Identity present color did not show the sprite as drawn"
 
+    def assert_growth(self):
+        """A resize past the announced maximum asks once for more, and draws at the new size next.
+
+        The frame that asked was drawn within the old maximum (320x180), a 400x200 scene fitted to
+        320x160; the frontend then destroyed and made the context again inside the request."""
+        assert self.av_requests == [(400, 200, 400, 200)], self.av_requests
+        assert self.geometry_updates[-2:] == [(320, 160), (400, 200)], self.geometry_updates
+        self.frame(contaminated=True)
+        assert self.submitted == (400, 200), self.submitted
+        grown = self.capture("grown")
+        assert self.pixel(grown, 19 + 2, 42) == GREEN, "Sprite missing after the frame grew"
+        assert self.pixel(grown, 105, 45) == GREEN, "Indexed mesh missing after the frame grew"
+        assert self.pixel(grown, 390, 190) == BLACK, "The grown frame's new area is not cleared"
+        self.frame()
+        assert len(self.av_requests) == 1, "The context reset the request caused asked again"
+
+    def run_output_scenario(self):
+        """One output-size check (ADR 0100) on the host conformance fixture, by name."""
+        self.logs_before = len(self.logs)
+        getattr(self, "scenario_" + self.args.output_scenario.replace("-", "_"))()
+        assert not self.errors, self.errors
+        report = dict(api="GLES" + str(self.args.gles), scenario=self.args.output_scenario,
+                      screen=self.args.screen, announced_at_load=self.announced,
+                      geometry_updates=self.geometry_updates, system_av_info_requests=self.av_requests,
+                      captures=self.snapshots, frames=self.video_count)
+        self.hw_destroy()
+        self.core.retro_unload_game()
+        self.core.retro_deinit()
+        (self.output / "report.json").write_text(json.dumps(report, indent=2) + "\n")
+        print(json.dumps(report, indent=2))
+
+    def scenario_small_screen(self):
+        """Auto on a screen smaller than the game: the frame is the screen's size, by SET_GEOMETRY alone.
+
+        Run with --screen 240x135: three quarters of the 320x180 fixture each way."""
+        assert (self.egl.width, self.egl.height) == (240, 135), "Run with --screen 240x135"
+        # Also on ARM, where Auto starts small: a game within 512 announces itself.
+        assert self.announced == (320, 180), ("Auto starts at a game's size within 512", self.announced)
+        self.frame()
+        assert self.submitted == (240, 135), self.submitted
+        assert self.geometry_updates == [(240, 135)], self.geometry_updates
+        assert abs(self.av.geometry.aspect - 320 / 180) < 1e-6, "Aspect is not the game's"
+        for _ in range(3):
+            self.frame(contaminated=True)
+        assert self.geometry_updates == [(240, 135)], "A frame announced again with nothing changed"
+        small = self.capture("small-screen")
+        # The red sprite covers 16..40 x 40..80 and the mesh 100..132 x 40..72, in logical pixels.
+        assert self.pixel(small, 18, 45) == RED, "Sprite missing at the screen's size"
+        assert self.pixel(small, 85, 40) == GREEN, "Indexed mesh missing at the screen's size"
+        assert self.pixel(small, 200, 100) == BLACK, "Unexpected background at the screen's size"
+        # ClearMode::Never at the smaller size keeps the trail of the moving sprite.
+        self.input_mask = 1 << 9  # RetroPad X is engine PlayerButton::Y: stop clearing
+        self.frame()
+        self.input_mask = 1 << 7  # RetroPad Right moves the sprite one logical pixel a frame
+        for _ in range(30):
+            self.frame(contaminated=True)
+        self.input_mask = 0
+        trail = self.capture("small-screen-trail")
+        assert self.pixel(trail, 15, 31) == RED, "ClearMode::Never lost the frame before at a capped size"
+        assert self.pixel(trail, 36, 31) == RED, "Moved sprite missing at a capped size"
+        assert self.pixel(trail, 200, 100) == BLACK, "Uncovered pixels changed while not clearing"
+        self.input_mask = 1 << 9  # clear again
+        self.frame()
+        self.input_mask = 0
+        self.frame(contaminated=True)
+        cleared = self.capture("small-screen-cleared")
+        assert self.pixel(cleared, 15, 31) == BLACK, "ClearMode::Always kept the trail at a capped size"
+        # A larger logical size that the screen still caps fits the maximum: no request.
+        self.input_mask = 1 << 2  # RetroPad Select resizes the fixture to 400x200
+        self.frame()
+        self.input_mask = 0
+        self.frame(contaminated=True)
+        assert self.submitted == (240, 120), self.submitted
+        assert self.geometry_updates[-1] == (240, 120), self.geometry_updates
+        # A context reset samples the screen again, and changes nothing.
+        self.hw_destroy()
+        self.egl.recreate()
+        self.prepare_targets()
+        self.hw_reset()
+        for _ in range(3):
+            self.frame(contaminated=True)
+        assert self.submitted == (240, 120), self.submitted
+        assert self.av_requests == [], ("Asked for more though the output fits", self.av_requests)
+
+    def scenario_refused_growth(self):
+        """A refused request keeps the frames within the old maximum, says so once, and is not asked again.
+
+        Run with --system-av-info reject."""
+        assert self.args.system_av_info == "reject", "Run with --system-av-info reject"
+        self.frame()
+        assert self.submitted == (320, 180), self.submitted
+        self.input_mask = 1 << 2  # RetroPad Select resizes the fixture to 400x200
+        self.frame()
+        self.input_mask = 0
+        assert self.av_requests == [(400, 200, 400, 200)], self.av_requests
+        for _ in range(5):
+            self.frame(contaminated=True)
+        assert self.submitted == (320, 160), ("Not drawn within the maximum accepted", self.submitted)
+        assert self.av_requests == [(400, 200, 400, 200)], ("Asked again after a refusal", self.av_requests)
+        assert self.max_size() == (320, 180)
+        reported = AvInfo()
+        self.core.retro_get_system_av_info(C.byref(reported))
+        assert (reported.geometry.max_width, reported.geometry.max_height) == (320, 180), \
+            "av_info reports a refused maximum"
+        refused = [text for _, text in self.logs[self.logs_before:] if "refused" in text]
+        assert len(refused) == 1, refused
+        fitted = self.capture("refused-growth")
+        # The 400x200 scene at 320 / 400 = 0.8: the red sprite at logical 18, 45.
+        assert self.pixel(fitted, 14, 36) == RED, "Sprite missing within the old maximum"
+        assert self.pixel(fitted, 315, 155) == BLACK
+
+    def scenario_refused_geometry(self):
+        """A frontend refusing SET_GEOMETRY still gets each frame at its size, the game goes on,
+        and the refusal is said once and not asked again.
+
+        Run with --set-geometry reject --screen 240x135."""
+        assert self.args.set_geometry == "reject" and (self.egl.width, self.egl.height) == (240, 135), \
+            "Run with --set-geometry reject --screen 240x135"
+        for _ in range(4):
+            self.frame(contaminated=True)
+        assert self.submitted == (240, 135), self.submitted
+        assert self.geometry_refusals == [(240, 135)], self.geometry_refusals
+        small = self.capture("refused-geometry")
+        assert self.pixel(small, 18, 45) == RED, "Sprite missing after a refused geometry change"
+        # A soft reset would announce the size again; the frontend said no.
+        self.core.retro_reset()
+        for _ in range(3):
+            self.frame(contaminated=True)
+        assert self.submitted == (240, 135), self.submitted
+        assert self.geometry_refusals == [(240, 135)], ("Asked again after a refusal", self.geometry_refusals)
+        refused = [text for _, text in self.logs[self.logs_before:] if "refused SET_GEOMETRY" in text]
+        assert len(refused) == 1, refused
+        assert not self.shutdown and self.av_requests == []
+
+    def scenario_full_small_screen(self):
+        """The output size Full keeps today's frames: the game's resolution on any screen.
+
+        Run with --output-size full --screen 240x135."""
+        assert self.args.output_size == "full", "Run with --output-size full"
+        assert self.announced == (320, 180), self.announced
+        for _ in range(3):
+            self.frame(contaminated=True)
+        assert self.submitted == (320, 180), self.submitted
+        assert self.geometry_updates == [] and self.av_requests == []
+        full = self.capture("full-small-screen")
+        self.assert_fixture(full)
+        self.assert_sampling(full)
+
     def run(self):
+        if self.args.output_scenario:
+            return self.run_output_scenario()
         self.assert_program_released()
         for _ in range(self.args.warmup):
             self.frame()
@@ -634,6 +870,7 @@ class Frontend:
             self.frame()
             self.input_mask = 0
             assert self.geometry_updates[-1] == (400, 200)
+            self.assert_growth()
             before_deletions = self.deletions
             self.core.retro_reset()
             self.frame()
@@ -660,6 +897,8 @@ class Frontend:
             assert self.deletions > before_deletions, "Game graphics reset leaked live GPU objects"
             self.assert_retained_frames()
             self.assert_present_color()
+        if self.args.host_conformance:
+            assert len(self.av_requests) == 1, ("A context reset or soft reset asked again", self.av_requests)
         expected_audio = int(self.video_count * self.av.timing.sample_rate / self.av.timing.fps)
         assert abs(self.audio_frames - expected_audio) <= 1, (self.audio_frames, expected_audio)
         assert self.poll_count == self.video_count, "Input was not polled once per frame"
@@ -682,6 +921,7 @@ class Frontend:
                       framebuffer_queries=self.framebuffer_queries,
                       framebuffer_ids=sorted(set(self.framebuffers)), captures=self.snapshots,
                       controlled_reset=True, loss_without_destroy=True, messages=self.messages,
+                      system_av_info_requests=self.av_requests,
                       untinted_programs_linked=self.untinted_linked,
                       untinted_programs_refused=self.untinted_refused)
         (self.output / "report.json").write_text(json.dumps(report, indent=2) + "\n")
@@ -701,7 +941,19 @@ def main():
     parser.add_argument("--host-conformance", action="store_true", help="Assert known fixture geometry, held-button edges, movement, reset state and audio")
     parser.add_argument("--refuse-untinted-programs", action="store_true",
                         help="Fail the link of every untinted program, so the core draws with the general ones")
+    parser.add_argument("--screen", default="1920x1080",
+                        help="Size of the pbuffer standing for the frontend's screen, WIDTHxHEIGHT")
+    parser.add_argument("--output-size", help="Value of the core option rge_output_size (default: no option)")
+    parser.add_argument("--system-av-info", choices=("accept", "reject"), default="accept",
+                        help="Answer to SET_SYSTEM_AV_INFO; accepting recreates the context inside the call")
+    parser.add_argument("--set-geometry", choices=("accept", "reject"), default="accept",
+                        help="Answer to SET_GEOMETRY")
+    parser.add_argument("--output-scenario",
+                        choices=("small-screen", "refused-growth", "refused-geometry", "full-small-screen"),
+                        help="Run one output-size check on the host conformance fixture instead")
     args = parser.parse_args()
+    if args.output_scenario:
+        assert not args.host_conformance, "An output scenario runs on its own"
     if args.host_conformance:
         args.assert_input_change = args.require_audio = True
         assert args.button == 0, "Host conformance requires RetroPad B (button0)"

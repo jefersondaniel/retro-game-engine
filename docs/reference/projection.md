@@ -36,8 +36,9 @@ and TrueType text stay smooth on large screens.
 `RenderResolution::Logical` (in `GameConfig::render_resolution`, or
 `Renderer::set_render_resolution` at run time) renders each frame at the
 logical size instead and scales it up with nearest filtering, the look of
-low-resolution games; every host then shows the same pixels. Libretro always
-renders at the logical size. Pair it with `Projection::IntegerScale` so every
+low-resolution games; every host then shows the same pixels. Libretro draws
+at its own output size instead: the logical size unless the screen is smaller
+or its core option "Output size" caps it. Pair it with `Projection::IntegerScale` so every
 logical pixel gets the same number of screen pixels.
 `RenderResolution::LogicalCapped` also draws offscreen, but limits the image to
 what the output shows, so a screen smaller than the logical size sets its size.
