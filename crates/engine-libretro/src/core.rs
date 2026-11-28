@@ -9,11 +9,20 @@
 //! context arrives (`hw_context_reset`); on the CPU it starts in `load_game`,
 //! as there is nothing to wait for. The choice lasts until the content is
 //! unloaded.
-use crate::runtime::{create_graphics, graphics_from_context, Graphics, Session, MAX_GEOMETRY};
+//!
+//! A load also reads the core option "Output size" (`OutputSizeChoice`),
+//! and the core keeps what it announced to the frontend (`Output`) across
+//! sessions: a soft reset starts the game again, but the frontend still
+//! holds the frames it allocated for (ADR 0100).
+use crate::{
+    output_plan::Output,
+    output_size::OutputSizeChoice,
+    runtime::{create_graphics, graphics_from_context, Graphics, Session, MAX_GEOMETRY},
+};
 use engine_core::{Game, GameConfig};
 use libretro::{
     ControllerDevice, Core, CoreOptionDefinition, CoreOptionValue, CoreOptions, Environment,
-    GameInfo, HwRenderConfig, InputPort, Runtime, SystemAvInfo, SystemInfo,
+    GameInfo, HwRenderConfig, InputPort, Runtime, SystemAvInfo, SystemAvInfoResponse, SystemInfo,
 };
 use std::{
     any::Any,
@@ -80,8 +89,8 @@ impl RendererChoice {
         }
     }
 
-    fn option() -> CoreOptions {
-        let renderer = CoreOptionDefinition::new(RENDERER_OPTION, "Renderer", "auto")
+    fn option() -> CoreOptionDefinition {
+        CoreOptionDefinition::new(RENDERER_OPTION, "Renderer", "auto")
             .with_info(
                 "What draws the game. Auto uses OpenGL when the video driver offers it and \
                  the CPU otherwise. The CPU renderer needs no graphics driver; it samples \
@@ -91,9 +100,13 @@ impl RendererChoice {
                 CoreOptionValue::new("auto").with_label("Auto"),
                 CoreOptionValue::new("opengl").with_label("OpenGL"),
                 CoreOptionValue::new("software").with_label("CPU"),
-            ]);
-        CoreOptions::new([renderer])
+            ])
     }
+}
+
+/// Every core option, in the order frontends list them.
+fn core_options() -> CoreOptions {
+    CoreOptions::new([RendererChoice::option(), OutputSizeChoice::option()])
 }
 
 /// What a loaded core draws with, decided once a load.
@@ -105,6 +118,39 @@ enum Backend {
 
 thread_local! {static SESSION:RefCell<Option<(u64,Box<dyn Any>)>>=const{RefCell::new(None)};}
 static NEXT_SESSION: AtomicU64 = AtomicU64::new(1);
+
+/// The right to reach a proxy's session: whether the caller is on the
+/// owner thread, and the proxy's token. Copied out of the proxy, so a
+/// callback can lend the session other fields of the proxy at once.
+#[derive(Clone, Copy)]
+struct SessionAccess {
+    on_owner: bool,
+    token: u64,
+}
+
+impl SessionAccess {
+    fn with<G: Game, T>(
+        self,
+        f: impl FnOnce(&mut Session<G>) -> anyhow::Result<T>,
+    ) -> anyhow::Result<T> {
+        anyhow::ensure!(
+            self.on_owner,
+            "libretro callback moved off the engine owner thread"
+        );
+        SESSION.with(|slot| {
+            let mut slot = slot
+                .try_borrow_mut()
+                .map_err(|_| anyhow::anyhow!("reentrant engine callback"))?;
+            let (token, state) = slot
+                .as_mut()
+                .ok_or_else(|| anyhow::anyhow!("game session is not initialized"))?;
+            anyhow::ensure!(*token == self.token, "stale libretro session");
+            f(state
+                .downcast_mut::<Session<G>>()
+                .ok_or_else(|| anyhow::anyhow!("game session type mismatch"))?)
+        })
+    }
+}
 
 pub struct EngineCore<G: Game> {
     config: GameConfig,
@@ -119,12 +165,16 @@ pub struct EngineCore<G: Game> {
     soft_reset: bool,
     /// `None` while no content is loaded.
     backend: Option<Backend>,
+    /// What the frontend was told of the frames, and what decides them.
+    output: Output,
     _game: PhantomData<fn() -> G>,
 }
 impl<G: Game> Default for EngineCore<G> {
     fn default() -> Self {
+        let config = G::config();
         Self {
-            config: G::config(),
+            output: Output::before_load(&config),
+            config,
             owner: None,
             token: NEXT_SESSION.fetch_add(1, Ordering::Relaxed),
             root: None,
@@ -142,26 +192,17 @@ impl<G: Game> EngineCore<G> {
     fn on_owner(&self) -> bool {
         self.owner == Some(thread::current().id())
     }
+    fn session_access(&self) -> SessionAccess {
+        SessionAccess {
+            on_owner: self.on_owner(),
+            token: self.token,
+        }
+    }
     fn with_session<T>(
         &self,
         f: impl FnOnce(&mut Session<G>) -> anyhow::Result<T>,
     ) -> anyhow::Result<T> {
-        anyhow::ensure!(
-            self.on_owner(),
-            "libretro callback moved off the engine owner thread"
-        );
-        SESSION.with(|slot| {
-            let mut slot = slot
-                .try_borrow_mut()
-                .map_err(|_| anyhow::anyhow!("reentrant engine callback"))?;
-            let (token, state) = slot
-                .as_mut()
-                .ok_or_else(|| anyhow::anyhow!("game session is not initialized"))?;
-            anyhow::ensure!(*token == self.token, "stale libretro session");
-            f(state
-                .downcast_mut::<Session<G>>()
-                .ok_or_else(|| anyhow::anyhow!("game session type mismatch"))?)
-        })
+        self.session_access().with(f)
     }
     fn cleanup(&mut self) {
         if !self.on_owner() {
@@ -182,8 +223,9 @@ impl<G: Game> EngineCore<G> {
         self.user_root = None;
         self.save_root = None;
         self.soft_reset = false;
-        // The next load reads the option again.
+        // The next load reads the options again.
         self.backend = None;
+        self.output = Output::before_load(&self.config);
     }
     fn fail(&mut self, rt: &mut Runtime<'_>, error: anyhow::Error) {
         self.failed = true;
@@ -210,10 +252,7 @@ impl<G: Game> EngineCore<G> {
             Some(self.with_session(|session| session.take_graphics_context())?)
         };
         if self.soft_reset {
-            anyhow::ensure!(
-                rt.set_geometry(crate::geometry(self.config.internal_resolution)),
-                "frontend rejected soft-reset geometry"
-            );
+            self.output.announce_again();
         }
         let gl = match live_context {
             Some(context) => graphics_from_context(rt, context)?,
@@ -228,13 +267,10 @@ impl<G: Game> EngineCore<G> {
     }
     /// Start the game on the CPU renderer: at load, and again when the
     /// frontend resets the core.
-    fn start_on_the_cpu(&mut self, rt: &mut Runtime<'_>) -> anyhow::Result<()> {
+    fn start_on_the_cpu(&mut self) -> anyhow::Result<()> {
         anyhow::ensure!(self.on_owner(), "start moved off engine owner thread");
         if self.soft_reset {
-            anyhow::ensure!(
-                rt.set_geometry(crate::geometry(self.config.internal_resolution)),
-                "frontend rejected soft-reset geometry"
-            );
+            self.output.announce_again();
         }
         self.start_session(Graphics::soft())
     }
@@ -311,19 +347,15 @@ impl<G: Game> Core for EngineCore<G> {
         info
     }
     fn av_info(&self) -> SystemAvInfo {
-        libretro::system_av_info(
-            crate::geometry(self.config.internal_resolution),
-            crate::audio::FPS as f64,
-            self.config.audio.sample_rate as f64,
-        )
+        self.output.system_av_info()
     }
     fn on_set_environment(&mut self, env: &mut Environment<'_>) {
         env.set_support_no_game(true);
         crate::logging::install(env.logger());
         // Here, not at load, so the frontend can show the option before any
         // content is running. A frontend with no core options is on `Auto`.
-        if let Err(error) = env.set_core_options(&RendererChoice::option()) {
-            eprintln!("libretro: the Renderer core option was not registered: {error:?}");
+        if let Err(error) = env.set_core_options(&core_options()) {
+            eprintln!("libretro: the core options were not registered: {error:?}");
         }
     }
     fn load_game(&mut self, game: Option<GameInfo<'_>>, rt: &mut Runtime<'_>) -> bool {
@@ -380,8 +412,12 @@ impl<G: Game> Core for EngineCore<G> {
             );
             let backend = self.choose_backend(rt)?;
             self.backend = Some(backend);
+            // Before the frontend asks for the AV info, which it does once
+            // the load returns.
+            let output_size = OutputSizeChoice::read(&mut rt.environment());
+            self.output = Output::at_load(&self.config, output_size, backend == Backend::OpenGl);
             if backend == Backend::Software {
-                self.start_on_the_cpu(rt)?;
+                self.start_on_the_cpu()?;
             }
             Ok(())
         })();
@@ -399,6 +435,7 @@ impl<G: Game> Core for EngineCore<G> {
         if self.failed || self.backend != Some(Backend::OpenGl) {
             return;
         }
+        self.output.context_was_reset();
         if let Err(error) = self.start_or_reset(rt, true) {
             self.fail(rt, error);
         }
@@ -425,7 +462,7 @@ impl<G: Game> Core for EngineCore<G> {
         }
         if self.soft_reset {
             let restarted = match self.backend {
-                Some(Backend::Software) => self.start_on_the_cpu(rt),
+                Some(Backend::Software) => self.start_on_the_cpu(),
                 // With OpenGL the restart waits for a live context.
                 _ if self
                     .with_session(|session| Ok(session.has_graphics()))
@@ -440,9 +477,16 @@ impl<G: Game> Core for EngineCore<G> {
                 return;
             }
         }
-        if let Err(error) = self.with_session(|session| session.tick(rt, &self.devices)) {
+        let access = self.session_access();
+        let (devices, output) = (&self.devices, &mut self.output);
+        if let Err(error) =
+            access.with(|session: &mut Session<G>| session.tick(rt, devices, output))
+        {
             self.fail(rt, error);
         }
+    }
+    fn system_av_info_response(&mut self, response: SystemAvInfoResponse, rt: &mut Runtime<'_>) {
+        self.output.answered(response, rt);
     }
     fn reset(&mut self) {
         if self.on_owner() {

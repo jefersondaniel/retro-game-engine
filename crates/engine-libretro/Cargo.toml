@@ -15,3 +15,8 @@ engine-audio.workspace = true
 engine-files.workspace = true
 glow.workspace = true
 libretro = { package = "libretro-core", version = "1.0" }
+
+# Asks the frontend's EGL for its screen's size (ADR 0100): `dlopen` with
+# `RTLD_NOLOAD` and `dlsym`, with the platform's own `RTLD_DEFAULT`.
+[target.'cfg(any(target_os = "linux", target_os = "android"))'.dependencies]
+libc = "0.2"

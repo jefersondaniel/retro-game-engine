@@ -587,6 +587,7 @@ dependencies = [
  "engine-glow",
  "engine-soft",
  "glow",
+ "libc",
  "libretro-core",
 ]
 

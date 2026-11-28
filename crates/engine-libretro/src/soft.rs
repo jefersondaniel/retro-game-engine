@@ -76,16 +76,19 @@ impl SoftOutput {
         self.sent = None;
     }
 
-    /// Draw the scene and hand the frontend its frame.
+    /// Draw the scene as a frame of `size` pixels and hand it the frontend.
     pub(crate) fn frame(
         &mut self,
         renderer: &mut Renderer,
         rt: &mut Runtime<'_>,
+        size: UVec2,
     ) -> anyhow::Result<RenderStats> {
-        // Libretro draws at the logical size and the frontend scales, which
-        // is `Output` on an output of that size (ADR 0060).
-        let logical = renderer.viewport().size;
-        let (size, kept) = Image::size_for(renderer, RenderResolution::Output, logical);
+        // Libretro draws at the size it hands the frontend and the frontend
+        // scales, which is `Output` on an output of that size (ADR 0060).
+        // The picture is that whole size: `size` has the logical shape
+        // already, rounded to whole pixels, and the scene fills it rather
+        // than leave a bar of a pixel (ADR 0100), as on OpenGL.
+        let (_, kept) = Image::size_for(renderer, RenderResolution::Output, size);
         let report = self.image.draw(&mut self.renderer, renderer, size, kept)?;
         let colour = renderer.present_color();
         let unchanged = self.sent == Some((size, colour));

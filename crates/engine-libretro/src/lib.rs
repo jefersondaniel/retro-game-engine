@@ -6,6 +6,10 @@
 //! A core draws with OpenGL in a context the frontend creates, or on the CPU
 //! into a frame it hands the frontend (`soft.rs`). `core.rs` chooses, from
 //! the core option "Renderer" and from what the frontend offers (ADR 0095).
+//!
+//! The frame may have fewer pixels than the game's logical size: the core
+//! option "Output size" and, on `Auto`, the screen decide (ADR 0100;
+//! `output_size.rs`, `output_plan.rs`, `screen_watch.rs`, `screen_probe.rs`).
 #![cfg(not(target_arch = "wasm32"))]
 
 mod audio;
@@ -13,7 +17,11 @@ mod core;
 mod input;
 mod loader;
 mod logging;
+mod output_plan;
+mod output_size;
 mod runtime;
+mod screen_probe;
+mod screen_watch;
 mod soft;
 #[doc(hidden)]
 pub use core::EngineCore;
@@ -25,8 +33,4 @@ macro_rules! export_core {
     ($game:ty) => {
         $crate::__libretro::export_core!($crate::EngineCore::<$game>::default());
     };
-}
-
-fn geometry(size: engine_core::UVec2) -> libretro::GameGeometry {
-    libretro::bounded_game_geometry(size.x, size.y, runtime::MAX_GEOMETRY, runtime::MAX_GEOMETRY)
 }
