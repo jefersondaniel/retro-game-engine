@@ -80,3 +80,9 @@ wasm-bindgen-futures = "0.4"
 [workspace.metadata.example-category.basics]
 name = "Basics"
 description = "Small examples that introduce one engine concept at a time."
+
+# Until libretro-core publishes `Runtime::request_system_av_info` and
+# `Core::system_av_info_response`: the commit that adds them. Replaced by the
+# release version once it is published.
+[patch.crates-io]
+libretro-core = { git = "https://github.com/jefersondaniel/libretro-core-rs", rev = "748ee19935ed4b35b876ac39043d5277ed18dd68" }
