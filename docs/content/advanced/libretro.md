@@ -139,8 +139,8 @@ with Sharp. A change applies at once, without reloading.
 It applies whatever chose the frame's size, Auto or a number, so if you
 lower Output size to make a slow device faster, set Output quality to Fast
 too. The CPU renderer always draws as Fast. If the graphics driver cannot
-make the larger picture, the core draws as Fast and says so once in the
-log.
+make the larger picture, the core draws as Fast and says so in the log; a
+smaller one, Smooth after Sharp, is still tried.
 
 Text that must stay crisp drawn smaller can use `TextSnap::WhenMinified`:
 its letters land on whole pixels only while the game is drawn smaller than

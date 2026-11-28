@@ -2,6 +2,7 @@
 
 - Status: Superseded by [0052](0052-a-gpu-buffer-per-layer-run.md) (the shared buffers and tail upload of the host cache) and [0053](0053-draw-order-per-layer.md) (restamping shared-priority runs on every order rebuild); everything else stands
 - Date: 2026-11-01
+- Amended by: [0101](0101-libretro-frames-smaller-than-the-game-are-supersampled.md) (text with `TextSnap::WhenMinified` snaps, and so bakes its layer's transform, only while the scene is smaller than the logical viewport)
 
 ## Context
 

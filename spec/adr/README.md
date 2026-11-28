@@ -85,7 +85,7 @@ that hold the full history.
 | [0041](0041-explicit-image-shrinking.md) | Oversized mesh images warn, and only the game shrinks images | Accepted |
 | [0042](0042-game-set-texture-budgets.md) | Games set the texture upload and resident budgets | Accepted |
 | [0043](0043-explicit-atlases.md) | Images get their own texture; atlases are explicit | Superseded by 0068 (how unloaded space returns only) |
-| [0044](0044-cached-layer-runs.md) | Unchanged layers are reused, and layer transforms move on the GPU | Superseded by 0052 (shared buffers and tail upload) and 0053 (shared-priority stamps) |
+| [0044](0044-cached-layer-runs.md) | Unchanged layers are reused, and layer transforms move on the GPU | Superseded by 0052 (shared buffers and tail upload) and 0053 (shared-priority stamps); amended by 0101 (`TextSnap::WhenMinified` bakes only while minified) |
 | [0045](0045-region-texture-uploads.md) | Textures that change in place upload only what changed | Accepted |
 | [0046](0046-culling-at-extraction.md) | Items that cannot show are culled at extraction | Accepted |
 | [0047](0047-missing-assets-fail-with-asset-not-found.md) | Missing assets fail with `AssetNotFound`; `take_binary` returns the bytes | Accepted |

@@ -6,7 +6,7 @@ generated_by = "docs-generator"
 
 `TextSnap` decides whether final glyph origins align to physical pixels. It operates after text positioning, layer transforms and viewport projection, so it can keep HUD text crisp even when logical and physical resolutions differ.
 
-Auto currently behaves like Always. Never preserves fractional origins for smooth movement. This is distinct from texture filtering: a linearly filtered label can still be snapped, and nearest sampling does not by itself snap a moving label.
+Auto currently behaves like Always. Never preserves fractional origins for smooth movement. WhenMinified snaps like Always only while the scene is drawn with fewer pixels than the logical viewport, and keeps exact positions like Never otherwise. This is distinct from texture filtering: a linearly filtered label can still be snapped, and nearest sampling does not by itself snap a moving label.
 
 ## Use it
 

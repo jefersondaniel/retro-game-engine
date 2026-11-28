@@ -2,7 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-11-28
-- Amends: [0049](0049-capped-offscreen-image-and-present-filter.md) (a host may draw the scene larger than the output; that present is linear), [0060](0060-clear-mode-keeps-the-frame-in-an-offscreen-image.md) (libretro frames go through the offscreen image while supersampled), [0100](0100-libretro-frames-no-larger-than-the-screen.md) (a frame smaller than the game is drawn larger and scaled down by default) and [0013](0013-text-rendering.md) (`TextSnap::WhenMinified`)
+- Amends: [0044](0044-cached-layer-runs.md) (`TextSnap::WhenMinified` text bakes its layer only while minified), [0049](0049-capped-offscreen-image-and-present-filter.md) (a host may draw the scene larger than the output; that present is linear), [0060](0060-clear-mode-keeps-the-frame-in-an-offscreen-image.md) (libretro frames go through the offscreen image while supersampled), [0100](0100-libretro-frames-no-larger-than-the-screen.md) (a frame smaller than the game is drawn larger and scaled down by default) and [0013](0013-text-rendering.md) (`TextSnap::WhenMinified`)
 
 ## Context
 
@@ -43,10 +43,13 @@ takes away.
   coordinate at `highp` where GLES has it. Text and scissors follow the
   image's pixels. Sizes need not be powers of two: GLES 2 renders to
   NPOT textures without mipmaps or repeat.
-- The image is optional. If the driver refuses it, the frame is drawn as
-  `render` draws it, the drawable is bound again, the GL errors are read
-  off, the refusal is logged once, and that context does not try again; a
-  new context does. Frames through the image present to the framebuffer
+- The image is optional. If the driver refuses it (a GL error when its
+  storage is allocated, or an incomplete framebuffer), the frame is drawn
+  as `render` draws it, the drawable is bound again, the GL errors are
+  read off, and the refusal is logged. That context then tries only
+  scenes of fewer pixels, each once, so Smooth can follow a refused Sharp;
+  a new context tries every size. The host logs what was drawn
+  (`GlowRenderer::supersampled_scene`), not what was asked for. Frames through the image present to the framebuffer
   the host handed over, with no per-frame query.
 - While supersampled, every libretro frame goes through the image, so
   `ClearMode::Never`, `repeat_frame` and the present color work as on any
