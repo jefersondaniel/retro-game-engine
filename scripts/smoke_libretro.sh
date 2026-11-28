@@ -42,16 +42,32 @@ PY
     scenario refused-geometry --set-geometry reject --screen 240x135
     scenario full-small-screen --output-size full --screen 240x135
     # The output quality (ADR 0101): each value changed while the game runs,
-    # through a lost context and a controlled reset, and a driver refusing
-    # the larger scene image, which draws as Fast.
+    # through a lost context and a controlled reset; a driver refusing the
+    # larger scene image, by an incomplete framebuffer or out of memory,
+    # which draws as Fast. On the 320x180 fixture Smooth and Sharp both
+    # draw 320x180; the 640x360 platform scene, whose picture moves, gives
+    # them two sizes, so switching between them makes a new image, and a
+    # refused Sharp still lets Smooth draw larger.
     python3 scripts/tests/libretro_frontend.py \
         --core target/debug/libhost_conformance.so --content "$output/content/game.rge" \
         --gles "$version" --output "$output/gles$version-output-quality" \
         --output-scenario output-quality --screen 240x135
+    for refusal in incomplete out-of-memory; do
+        python3 scripts/tests/libretro_frontend.py \
+            --core target/debug/libhost_conformance.so --content "$output/content/game.rge" \
+            --gles "$version" --output "$output/gles$version-output-quality-$refusal" \
+            --output-scenario output-quality --screen 240x135 \
+            --refuse-offscreen-wider-than 240 --refuse-offscreen-with "$refusal"
+    done
     python3 scripts/tests/libretro_frontend.py \
-        --core target/debug/libhost_conformance.so --content "$output/content/game.rge" \
-        --gles "$version" --output "$output/gles$version-output-quality-refused" \
-        --output-scenario output-quality --screen 240x135 --refuse-offscreen-wider-than 240
+        --core target/debug/libplatform_scene.so --content "$output/content/game.rge" \
+        --gles "$version" --output "$output/gles$version-output-quality-sizes" \
+        --output-scenario output-quality --screen 240x136 --moving-picture
+    python3 scripts/tests/libretro_frontend.py \
+        --core target/debug/libplatform_scene.so --content "$output/content/game.rge" \
+        --gles "$version" --output "$output/gles$version-output-quality-sharp-refused" \
+        --output-scenario output-quality --screen 240x136 --moving-picture \
+        --refuse-offscreen-wider-than 400 --refuse-offscreen-with out-of-memory
  done
 frontend=()
 if command -v retroarch >/dev/null 2>&1; then
