@@ -101,9 +101,12 @@ pub struct GlowRenderer {
     /// logical render resolutions, while frames are not cleared, and for a
     /// scene drawn larger than the output (`render_supersampled`).
     presenter: Option<present::LogicalPresenter>,
-    /// A scene image larger than the output was refused in this context:
-    /// frames draw as `render` does from then on (`offscreen.rs`).
-    supersampling_refused: bool,
+    /// The smallest scene image refused in this context: scenes as large are
+    /// drawn as `render` draws them (`offscreen.rs`).
+    refused_scene: Option<UVec2>,
+    /// The size the last frame's scene was drawn at, when it was drawn
+    /// larger than the output (`render_supersampled`).
+    supersampled_scene: Option<UVec2>,
     /// What the last render spent in each stage (`frame-stages` only).
     #[cfg(feature = "frame-stages")]
     stages: RendererStages,
@@ -207,7 +210,8 @@ impl GlowRenderer {
             diagnostics: GlDiagnostics::default(),
             driver,
             presenter: None,
-            supersampling_refused: false,
+            refused_scene: None,
+            supersampled_scene: None,
             #[cfg(feature = "frame-stages")]
             stages: RendererStages::default(),
             fences: fences::GpuFences::new(&gl),
@@ -283,9 +287,10 @@ impl GlowRenderer {
     /// present color use, so they behave as with any offscreen image, and
     /// text and scissors follow the image's pixels. A size no larger than
     /// what the frame covers on the output, smaller than it on either axis,
-    /// or beyond the context's limits draws as `render` does; so does every
-    /// frame of a context whose driver once refused the image, which is said
-    /// once in the log and never fails the frame.
+    /// or beyond the context's limits draws as `render` does. So does a size
+    /// whose image the driver refuses, which is said in the log and never
+    /// fails the frame; the context then tries only smaller images.
+    /// `supersampled_scene` says what the frame was drawn at.
     ///
     /// # Safety
     /// As for `render`.
@@ -304,6 +309,13 @@ impl GlowRenderer {
         )
     }
 
+    /// The size the last frame's scene was drawn at when it was drawn larger
+    /// than the output by `render_supersampled`; `None` when it was drawn at
+    /// the output's size, as by `render`, or the image was refused.
+    pub fn supersampled_scene(&self) -> Option<UVec2> {
+        self.supersampled_scene
+    }
+
     /// `render`, with the scene drawn at `scene_size` when there is one and
     /// this context can (`render_supersampled`).
     unsafe fn render_frame(
@@ -315,6 +327,7 @@ impl GlowRenderer {
     ) -> anyhow::Result<RenderStats> {
         // Taken first, so a request never outlives the render it was for.
         let repeat = engine_core::host::take_repeat_request(renderer);
+        self.supersampled_scene = None;
         #[cfg(feature = "frame-stages")]
         {
             self.stages = RendererStages::default();
@@ -355,17 +368,20 @@ impl GlowRenderer {
                     // A scene scaled down is filtered whatever the game's
                     // present filter: nearest would drop the samples the
                     // larger scene was drawn for.
-                    Ok(held) => self.render_offscreen(
-                        renderer,
-                        image,
-                        physical_output_size,
-                        repeat,
-                        held,
-                        PresentFilter::Linear,
-                        drawable,
-                    ),
+                    Ok(held) => {
+                        self.supersampled_scene = Some(image.physical_output_size);
+                        self.render_offscreen(
+                            renderer,
+                            image,
+                            physical_output_size,
+                            repeat,
+                            held,
+                            PresentFilter::Linear,
+                            drawable,
+                        )
+                    }
                     Err(error) => {
-                        self.refuse_supersampling(error, drawable);
+                        self.refuse_supersampling(image.physical_output_size, error, drawable);
                         self.render_at_output_size(
                             renderer,
                             physical_output_size,

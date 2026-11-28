@@ -13,9 +13,11 @@
 //! frame covers on the output, within the context's limits) and that the
 //! image could be made. A scene image the driver refuses (out of memory, an
 //! incomplete framebuffer) is optional, so it never fails the frame: the
-//! drawable is bound again, the refusal is said once in the log, and the
-//! context draws as `render` does from then on. A new context, after a
-//! graphics reset, tries again.
+//! drawable is bound again, the refusal is said in the log, and the frame
+//! is drawn as `render` draws it. The context then draws every scene at
+//! least as large (in pixels) as `render` does, and tries a smaller one once:
+//! a driver that refused 2 times the output may still make 1.5 times. A new
+//! context, after a graphics reset, tries every size again.
 //!
 //! Shared contexts present to the framebuffer the host handed `render`, so
 //! no frame asks the driver which one is bound; exclusive hosts that hand
@@ -51,15 +53,18 @@ impl GlowRenderer {
     /// The fit of the scene image for a scene drawn at `scene_size` on this
     /// output, or `None` when the frame draws as `render` does: the size is
     /// not larger than what the frame covers on the output on either axis,
-    /// is smaller on one, or is beyond this context's limits, or an image
-    /// was refused in this context before.
+    /// is smaller on one, or is beyond this context's limits, or an image of
+    /// as many pixels or more was refused in this context before.
     pub(super) fn supersampled_image(
         &self,
         viewport: ViewportConfig,
         physical_output_size: UVec2,
         scene_size: UVec2,
     ) -> Option<ProjectionFit> {
-        if self.supersampling_refused {
+        if self
+            .refused_scene
+            .is_some_and(|refused| pixel_count(scene_size) >= pixel_count(refused))
+        {
             return None;
         }
         let covered = viewport
@@ -75,20 +80,23 @@ impl GlowRenderer {
         })
     }
 
-    /// A scene image could not be made: draw as `render` does in this
-    /// context from now on. The drawable is bound again, the cached state
-    /// the attempt changed is forgotten, and the errors it left are read
-    /// off, so the next upload does not fail on them.
+    /// A scene image of `scene_size` could not be made: no scene that large
+    /// is tried again in this context. The drawable is bound again, the
+    /// cached state the attempt changed is forgotten, and the errors it left
+    /// are read off, so the next upload does not fail on them.
     pub(super) fn refuse_supersampling(
         &mut self,
+        scene_size: UVec2,
         error: anyhow::Error,
         drawable: Option<glow::NativeFramebuffer>,
     ) {
         engine_core::log::warn!(
-            "the scene could not be drawn larger than the output; it is drawn at the output's \
-             size in this graphics context: {error:#}"
+            "the scene could not be drawn at {}x{}, larger than the output; scenes that large \
+             are drawn at the output's size in this graphics context: {error:#}",
+            scene_size.x,
+            scene_size.y
         );
-        self.supersampling_refused = true;
+        self.refused_scene = Some(scene_size);
         unsafe { self.gl.bind_framebuffer(glow::FRAMEBUFFER, drawable) };
         super::shader::drain_errors(&self.gl);
         self.textures.invalidate_binding();
@@ -181,4 +189,10 @@ impl GlowRenderer {
         }
         result
     }
+}
+
+/// The pixels of an image of `size`, which orders the scene sizes a context
+/// refused.
+fn pixel_count(size: UVec2) -> u64 {
+    u64::from(size.x) * u64::from(size.y)
 }
