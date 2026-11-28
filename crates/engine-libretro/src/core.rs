@@ -13,9 +13,13 @@
 //! A load also reads the core option "Output size" (`OutputSizeChoice`),
 //! and the core keeps what it announced to the frontend (`Output`) across
 //! sessions: a soft reset starts the game again, but the frontend still
-//! holds the frames it allocated for (ADR 0100).
+//! holds the frames it allocated for (ADR 0100). "Output quality"
+//! (`OutputQuality`, ADR 0101) is read at load too, and again whenever the
+//! frontend says an option changed, as it changes nothing the frontend
+//! holds.
 use crate::{
     output_plan::Output,
+    output_quality::OutputQuality,
     output_size::OutputSizeChoice,
     runtime::{create_graphics, graphics_from_context, Graphics, Session, MAX_GEOMETRY},
 };
@@ -106,7 +110,11 @@ impl RendererChoice {
 
 /// Every core option, in the order frontends list them.
 fn core_options() -> CoreOptions {
-    CoreOptions::new([RendererChoice::option(), OutputSizeChoice::option()])
+    CoreOptions::new([
+        RendererChoice::option(),
+        OutputSizeChoice::option(),
+        OutputQuality::option(),
+    ])
 }
 
 /// What a loaded core draws with, decided once a load.
@@ -167,6 +175,8 @@ pub struct EngineCore<G: Game> {
     backend: Option<Backend>,
     /// What the frontend was told of the frames, and what decides them.
     output: Output,
+    /// How finely frames smaller than the game are drawn, with OpenGL.
+    quality: OutputQuality,
     _game: PhantomData<fn() -> G>,
 }
 impl<G: Game> Default for EngineCore<G> {
@@ -184,6 +194,7 @@ impl<G: Game> Default for EngineCore<G> {
             failed: false,
             soft_reset: false,
             backend: None,
+            quality: OutputQuality::Smooth,
             _game: PhantomData,
         }
     }
@@ -416,6 +427,7 @@ impl<G: Game> Core for EngineCore<G> {
             // the load returns.
             let output_size = OutputSizeChoice::read(&mut rt.environment());
             self.output = Output::at_load(&self.config, output_size, backend == Backend::OpenGl);
+            self.quality = OutputQuality::read(&mut rt.environment());
             if backend == Backend::Software {
                 self.start_on_the_cpu()?;
             }
@@ -477,10 +489,15 @@ impl<G: Game> Core for EngineCore<G> {
                 return;
             }
         }
+        // Only the quality applies while the game runs; the other options
+        // wait for the next load. Asking costs the frontend a flag read.
+        if self.backend == Some(Backend::OpenGl) && rt.environment().variables_updated() {
+            self.quality = OutputQuality::read(&mut rt.environment());
+        }
         let access = self.session_access();
-        let (devices, output) = (&self.devices, &mut self.output);
+        let (devices, output, quality) = (&self.devices, &mut self.output, self.quality);
         if let Err(error) =
-            access.with(|session: &mut Session<G>| session.tick(rt, devices, output))
+            access.with(|session: &mut Session<G>| session.tick(rt, devices, output, quality))
         {
             self.fail(rt, error);
         }

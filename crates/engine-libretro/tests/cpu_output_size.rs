@@ -3,7 +3,8 @@
 //! 0100): what is announced at load, the size and row length of the frames
 //! handed over, what a soft reset announces again, a game changing its
 //! logical size, kept frames under a present colour, and a frontend that
-//! refuses `SET_GEOMETRY`.
+//! refuses `SET_GEOMETRY`; and that the option "Output quality" changes
+//! nothing on the CPU (ADR 0101).
 //!
 //! The CPU renderer never learns the screen, so `Auto` is the game's
 //! resolution there; a longest-side cap applies as it does with OpenGL. The
@@ -183,12 +184,15 @@ struct Frontend {
     /// The value of the core option "Output size"; `None` for a frontend
     /// that has no core options.
     output_size: Option<&'static CStr>,
+    /// The value of the core option "Output quality".
+    output_quality: Option<&'static CStr>,
     takes_geometry: bool,
     takes_av_info: bool,
 }
 
 const FRONTEND_DEFAULTS: Frontend = Frontend {
     output_size: None,
+    output_quality: None,
     takes_geometry: true,
     takes_av_info: true,
 };
@@ -227,6 +231,13 @@ unsafe extern "C" fn environment(command: u32, data: *mut c_void) -> bool {
                     variable.value = value.as_ptr();
                     true
                 }
+                (b"rge_output_quality", _) => match frontend.output_quality {
+                    Some(value) => {
+                        variable.value = value.as_ptr();
+                        true
+                    }
+                    None => false,
+                },
                 _ => false,
             }
         }
@@ -372,6 +383,25 @@ fn a_cap_draws_and_announces_the_capped_size() {
     assert_eq!(frame.at(383, 215), BLUE);
     // Nothing changed, so nothing is announced.
     seen(|seen| assert!(seen.geometry_changes.is_empty()));
+}
+
+#[test]
+fn the_cpu_draws_a_capped_frame_alike_whatever_the_output_quality() {
+    let mut frames = Vec::new();
+    for output_quality in [c"fast", c"smooth", c"sharp"] {
+        let (_core, announced) = load_with(Frontend {
+            output_size: Some(c"384"),
+            output_quality: Some(output_quality),
+            ..FRONTEND_DEFAULTS
+        });
+        assert_eq!(announced, whole(384, 216));
+        frames.push(last_frame());
+    }
+    assert_eq!((frames[0].width, frames[0].height), (384, 216));
+    assert!(
+        frames.iter().all(|frame| frame.pixels == frames[0].pixels),
+        "the CPU renderer ignores the option"
+    );
 }
 
 #[test]

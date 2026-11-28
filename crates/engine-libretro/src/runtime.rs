@@ -13,6 +13,7 @@ use crate::{
     audio::{AudioPump, FPS},
     input::Input,
     output_plan::Output,
+    output_quality::{OutputQuality, SceneDrawing},
     soft::SoftOutput,
 };
 use engine_core::host::load_workers::LoadWorkerPool;
@@ -99,6 +100,9 @@ pub(crate) struct Session<G: Game> {
     started: Instant,
     stats: RenderStats,
     graphics: Graphics,
+    /// How the last OpenGL frame's scene was drawn, said in the log when it
+    /// changes.
+    scene_drawing: Option<SceneDrawing>,
 }
 
 /// Libretro calls `retro_run` exactly `FPS` times per emulated second, and
@@ -218,6 +222,7 @@ impl<G: Game> Session<G> {
                 // Put in below: until the session exists, a failure must
                 // still be able to free the GL objects.
                 graphics: Graphics::Gl(None),
+                scene_drawing: None,
             })
         })();
         match result {
@@ -315,12 +320,14 @@ impl<G: Game> Session<G> {
         Ok(())
     }
     /// One frame. `output` says what size it is drawn at, and tells the
-    /// frontend (ADR 0100).
+    /// frontend (ADR 0100); with OpenGL, `quality` says what size its scene
+    /// is drawn at (ADR 0101).
     pub fn tick(
         &mut self,
         rt: &mut Runtime<'_>,
         devices: &[ControllerDevice],
         output: &mut Output,
+        quality: OutputQuality,
     ) -> anyhow::Result<()> {
         if !self.has_graphics() {
             return Ok(());
@@ -371,7 +378,8 @@ impl<G: Game> Session<G> {
         self.audio_pump
             .submit(|samples| rt.audio_sample_batch(samples));
         // The game keeps its logical size; the frame may have fewer pixels.
-        let output_plan = output.frame(rt, self.renderer.viewport().size);
+        let logical = self.renderer.viewport().size;
+        let output_plan = output.frame(rt, logical);
         let size = output_plan.drawn;
         self.stats = match &mut self.graphics {
             Graphics::Gl(gl) => {
@@ -379,10 +387,28 @@ impl<G: Game> Session<G> {
                     anyhow::anyhow!("frontend current framebuffer callback unavailable")
                 })?;
                 let gl = gl.as_mut().expect("checked at the top of the frame");
-                let stats = unsafe { gl.render(&mut self.renderer, size, Some(fbo))? };
+                let scene = quality.scene_size(size, logical);
+                let drawing = SceneDrawing {
+                    quality,
+                    frame: size,
+                    scene,
+                };
+                if self.scene_drawing != Some(drawing) {
+                    rt.logger()
+                        .info(format!("retro-game-engine: {}", drawing.describe()));
+                    self.scene_drawing = Some(drawing);
+                }
+                let stats = match scene {
+                    Some(scene) => unsafe {
+                        gl.render_supersampled(&mut self.renderer, size, Some(fbo), scene)?
+                    },
+                    None => unsafe { gl.render(&mut self.renderer, size, Some(fbo))? },
+                };
                 rt.video_refresh_hw(size.x, size.y, 0);
                 stats
             }
+            // The CPU renderer draws at the frame's size whatever the
+            // quality (ADR 0101).
             Graphics::Soft(soft) => soft.frame(&mut self.renderer, rt, size)?,
         };
         let mut reset = false;

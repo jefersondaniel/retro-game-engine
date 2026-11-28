@@ -41,6 +41,17 @@ PY
     scenario refused-growth --system-av-info reject
     scenario refused-geometry --set-geometry reject --screen 240x135
     scenario full-small-screen --output-size full --screen 240x135
+    # The output quality (ADR 0101): each value changed while the game runs,
+    # through a lost context and a controlled reset, and a driver refusing
+    # the larger scene image, which draws as Fast.
+    python3 scripts/tests/libretro_frontend.py \
+        --core target/debug/libhost_conformance.so --content "$output/content/game.rge" \
+        --gles "$version" --output "$output/gles$version-output-quality" \
+        --output-scenario output-quality --screen 240x135
+    python3 scripts/tests/libretro_frontend.py \
+        --core target/debug/libhost_conformance.so --content "$output/content/game.rge" \
+        --gles "$version" --output "$output/gles$version-output-quality-refused" \
+        --output-scenario output-quality --screen 240x135 --refuse-offscreen-wider-than 240
  done
 frontend=()
 if command -v retroarch >/dev/null 2>&1; then
