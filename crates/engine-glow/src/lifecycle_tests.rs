@@ -351,3 +351,18 @@ fn a_refused_scene_image_falls_back_and_an_error_pending_before_it_fails_the_fra
     assert_eq!(executor.refused_scene, Some(scene));
     executor.abandon_after_context_loss();
 }
+
+#[test]
+fn a_larger_refusal_after_a_smaller_one_keeps_the_smaller() {
+    let mut executor = renderer();
+    let output = UVec2::new(480, 270);
+    let (sharp, smooth) = (UVec2::new(960, 540), UVec2::new(720, 405));
+    executor.refuse_supersampling(smooth, anyhow::anyhow!("out of memory"), None);
+    executor.refuse_supersampling(sharp, anyhow::anyhow!("out of memory"), None);
+    assert_eq!(executor.refused_scene, Some(smooth));
+    assert_eq!(
+        executor.supersampled_image(shared_viewport(), output, smooth),
+        None
+    );
+    executor.abandon_after_context_loss();
+}

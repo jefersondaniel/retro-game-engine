@@ -108,7 +108,12 @@ impl GlowRenderer {
             scene_size.x,
             scene_size.y
         );
-        self.refused_scene = Some(scene_size);
+        // Keep the smallest refused: whatever order refusals come in, no
+        // scene of as many pixels is tried again.
+        self.refused_scene = Some(match self.refused_scene {
+            Some(refused) if pixel_count(refused) <= pixel_count(scene_size) => refused,
+            _ => scene_size,
+        });
         unsafe { self.gl.bind_framebuffer(glow::FRAMEBUFFER, drawable) };
         super::shader::drain_errors(&self.gl);
         self.textures.invalidate_binding();
