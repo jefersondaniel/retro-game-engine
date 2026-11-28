@@ -11,8 +11,8 @@ size as the screen's under the output size Auto (ADR 0100). The framebuffers the
 core draws into are sized from the largest frame it announces, as a frontend's
 are, and a SET_SYSTEM_AV_INFO is applied as RetroArch 1.7.4 does: the context is
 destroyed and made again before the call returns (--system-av-info accept), or
-refused (reject). --output-scenario runs one output-size check instead of the
-default run.
+refused (reject); --set-geometry reject refuses SET_GEOMETRY. --output-scenario
+runs one output-size check instead of the default run.
 """
 import argparse
 import ctypes as C
@@ -157,6 +157,7 @@ class Frontend:
         self.submitted = None
         self.geometry_updates = []
         self.av_requests = []
+        self.geometry_refusals = []
         self.logs = []
         self.shutdown = False
         self.hw_reset = self.hw_destroy = None
@@ -306,6 +307,9 @@ class Frontend:
             maximum = self.max_size()
             assert geometry.width <= maximum[0] and geometry.height <= maximum[1], \
                 ("Geometry beyond the announced maximum", geometry.width, geometry.height, maximum)
+            if self.args.set_geometry == "reject":
+                self.geometry_refusals.append((geometry.width, geometry.height))
+                return False
             self.av.geometry.width, self.av.geometry.height = geometry.width, geometry.height
             self.av.geometry.aspect = geometry.aspect
             self.geometry_updates.append((geometry.width, geometry.height))
@@ -694,7 +698,8 @@ class Frontend:
 
         Run with --screen 240x135: three quarters of the 320x180 fixture each way."""
         assert (self.egl.width, self.egl.height) == (240, 135), "Run with --screen 240x135"
-        assert self.announced == (320, 180), ("Auto off ARM starts at the logical size", self.announced)
+        # Also on ARM, where Auto starts small: a game within 512 announces itself.
+        assert self.announced == (320, 180), ("Auto starts at a game's size within 512", self.announced)
         self.frame()
         assert self.submitted == (240, 135), self.submitted
         assert self.geometry_updates == [(240, 135)], self.geometry_updates
@@ -767,6 +772,29 @@ class Frontend:
         # The 400x200 scene at 320 / 400 = 0.8: the red sprite at logical 18, 45.
         assert self.pixel(fitted, 14, 36) == RED, "Sprite missing within the old maximum"
         assert self.pixel(fitted, 315, 155) == BLACK
+
+    def scenario_refused_geometry(self):
+        """A frontend refusing SET_GEOMETRY still gets each frame at its size, the game goes on,
+        and the refusal is said once and not asked again.
+
+        Run with --set-geometry reject --screen 240x135."""
+        assert self.args.set_geometry == "reject" and (self.egl.width, self.egl.height) == (240, 135), \
+            "Run with --set-geometry reject --screen 240x135"
+        for _ in range(4):
+            self.frame(contaminated=True)
+        assert self.submitted == (240, 135), self.submitted
+        assert self.geometry_refusals == [(240, 135)], self.geometry_refusals
+        small = self.capture("refused-geometry")
+        assert self.pixel(small, 18, 45) == RED, "Sprite missing after a refused geometry change"
+        # A soft reset would announce the size again; the frontend said no.
+        self.core.retro_reset()
+        for _ in range(3):
+            self.frame(contaminated=True)
+        assert self.submitted == (240, 135), self.submitted
+        assert self.geometry_refusals == [(240, 135)], ("Asked again after a refusal", self.geometry_refusals)
+        refused = [text for _, text in self.logs[self.logs_before:] if "refused SET_GEOMETRY" in text]
+        assert len(refused) == 1, refused
+        assert not self.shutdown and self.av_requests == []
 
     def scenario_full_small_screen(self):
         """The output size Full keeps today's frames: the game's resolution on any screen.
@@ -918,7 +946,10 @@ def main():
     parser.add_argument("--output-size", help="Value of the core option rge_output_size (default: no option)")
     parser.add_argument("--system-av-info", choices=("accept", "reject"), default="accept",
                         help="Answer to SET_SYSTEM_AV_INFO; accepting recreates the context inside the call")
-    parser.add_argument("--output-scenario", choices=("small-screen", "refused-growth", "full-small-screen"),
+    parser.add_argument("--set-geometry", choices=("accept", "reject"), default="accept",
+                        help="Answer to SET_GEOMETRY")
+    parser.add_argument("--output-scenario",
+                        choices=("small-screen", "refused-growth", "refused-geometry", "full-small-screen"),
                         help="Run one output-size check on the host conformance fixture instead")
     args = parser.parse_args()
     if args.output_scenario:

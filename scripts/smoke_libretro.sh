@@ -35,9 +35,11 @@ assert general["untinted_programs_refused"] > 0, "No untinted program was refuse
 assert untinted["captures"] == general["captures"], "Untinted programs changed what was drawn"
 PY
     # The output size (ADR 0100): Auto on a screen smaller than the game, a
-    # refused request for a larger frame, and Full on that small screen.
+    # refused request for a larger frame, a refused SET_GEOMETRY, and Full on
+    # that small screen.
     scenario small-screen --screen 240x135
     scenario refused-growth --system-av-info reject
+    scenario refused-geometry --set-geometry reject --screen 240x135
     scenario full-small-screen --output-size full --screen 240x135
  done
 frontend=()
