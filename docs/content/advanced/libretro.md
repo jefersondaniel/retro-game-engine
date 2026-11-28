@@ -110,8 +110,10 @@ larger the core asks the frontend once for larger frames, which makes
 RetroArch restart its video driver; the game's graphics are rebuilt as in a
 [graphics reset](#resets-and-shutdown). A game that later grows its logical
 viewport past what was announced asks again the same way. If the frontend
-refuses, the core keeps drawing as large as it allowed and says so in the
-log.
+refuses, the core keeps drawing as large as it allowed, says so once in the
+log, and does not ask again for that game. A frontend that refuses to be
+told a new frame size is told once and not again; each frame still carries
+its own size.
 
 ## Phones And Screen Orientation
 

@@ -27,6 +27,22 @@ surface returned 480x272 there, stable at frames 0, 60 and 600. GPU cores
 we know of leave the size to an internal-resolution core option the person
 sets (not re-checked for this decision); none learns the screen.
 
+Measured on the same device afterwards, with a game built on this decision
+at 1280x720 logical:
+
+| Output size | fps | GPU busy |
+|---|---|---|
+| Auto (screen 480x272, frames 480x270) | 59.8 | 32-34% |
+| 512 | 59.7-60.0 | 35-36% |
+| Game resolution | 13.6 | 96-97% |
+
+A diagnostic build there that reported a 1024x576 screen grew twice at
+startup: from the provisional 512x512 to 640x512 for the game's first
+640x480 logical size, then to 1024x576 once it switched to 1280x720. Each
+time RetroArch 1.7.4 called `hw_context_destroy`, then `hw_context_reset`,
+inside the `SET_SYSTEM_AV_INFO` call; it accepted, and the game ran on at
+36 fps.
+
 ## Decision
 
 - A core option, "Output size" (`rge_output_size`): `auto` (default),
@@ -46,12 +62,19 @@ sets (not re-checked for this decision); none learns the screen.
 - The maximum announced is the largest frame the core means to draw. At
   load: the chosen size as base and maximum, except `Auto` with OpenGL on
   ARM Linux and Android, which announces the logical size within 512 and a
-  512x512 maximum before any context exists. Each frame: an output within
-  the accepted maximum is a `SET_GEOMETRY`; one beyond it is asked for once
-  with `SET_SYSTEM_AV_INFO`, sent after `run` returns
-  (`Runtime::request_system_av_info`), frames meanwhile and after a refusal
-  fitted within the accepted maximum. The maximum never shrinks; soft and
-  context resets keep it. The aspect announced is the logical one.
+  maximum of 512 on each side cut to the logical size (512x512 for
+  1280x720, 320x180 for 320x180) before any context exists. Each frame: an
+  output within the accepted maximum is a `SET_GEOMETRY`; one beyond it is
+  asked for with `SET_SYSTEM_AV_INFO`, queued once the frame was submitted
+  and sent after `run` returns (`Runtime::request_system_av_info`); the
+  frame that asks, like all frames, fits the maximum the frontend holds.
+  The maximum never shrinks; soft and context resets keep it. The aspect
+  announced is the logical one.
+- Refusals are not fatal and not repeated. After one refused
+  `SET_SYSTEM_AV_INFO` no larger frame is asked for again for that content;
+  after one refused `SET_GEOMETRY` it is not sent again. Each is logged
+  once, and frames go on within the maximum the frontend holds, each with
+  its own size in `video_refresh`.
 - The game keeps its logical coordinate space, pointer mapping and the 2048
   logical limit. A shared GL context fills its output with the scene
   (`Projection::Stretch`), since the output already has the logical shape,
@@ -61,9 +84,10 @@ sets (not re-checked for this decision); none learns the screen.
 
 ## Consequences
 
-- The handheld case goes from 14.6 to the measured 59.8 fps class with no
-  setting changed; a larger screen on ARM costs one video reinit at the
-  first frame, a game that resizes past its maximum one more.
+- The handheld case goes from 14.6 to 59.8 fps with no setting changed,
+  measured. A larger screen on ARM costs one video reinit at the first
+  frame, a game that resizes past its maximum one more; RetroArch 1.7.4
+  was seen doing both inside the call, and the game kept running.
 - RetroArch 1.22.2 on desktop Linux, drawing through EGL, reports its
   window to the probe (960x540 for a 320x180 game at its default 3x).
 - Under libretro, `RenderResolution::Logical` no longer guarantees the same
