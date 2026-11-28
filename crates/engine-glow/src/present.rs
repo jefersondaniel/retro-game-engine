@@ -5,7 +5,8 @@
 //! at (`GlowRenderer::render_supersampled`); `present` then clears the
 //! host's drawable to the bars' color and draws that texture once over the
 //! projection fit's content rect with the present filter, linear for a
-//! scene drawn larger. An image the driver refuses is an error from
+//! scene drawn larger. An image the driver refuses, by a GL error when its
+//! storage is allocated or an incomplete framebuffer, is an error from
 //! `begin`, with no image left behind; `offscreen.rs` decides what then. The image is kept between frames, so a frame that
 //! isn't cleared (`ClearMode::Never`) draws over the one before. It starts
 //! from the clear color when it is new or resized, as its texels are
@@ -236,6 +237,15 @@ fn create_target(gl: &glow::Context, size: UVec2) -> anyhow::Result<Target> {
             glow::UNSIGNED_BYTE,
             glow::PixelUnpackData::Slice(None),
         );
+        // A driver short of memory may say so only here, and still call the
+        // framebuffer complete below; left queued, the error would fail the
+        // frame's next upload instead of refusing the image.
+        if let Err(error) =
+            super::upload::check_error(gl.get_error(), "offscreen target allocation")
+        {
+            gl.delete_texture(texture);
+            return Err(error.context(format!("offscreen target {}x{}", size.x, size.y)));
+        }
         for (parameter, value) in [
             (glow::TEXTURE_MIN_FILTER, glow::NEAREST),
             (glow::TEXTURE_MAG_FILTER, glow::NEAREST),
