@@ -30,26 +30,22 @@ pub const PRESENT_ADD_UNIFORM: &str = "u_present_add";
 pub const PRESENT_VERTEX_FLOATS: usize = 4;
 
 /// Vertex and fragment source of the present program for `dialect`.
+///
+/// Its texture coordinate is interpolated at `UV_PRECISION`, as the sprite
+/// programs' is: `highp` where the fragment stage has it on GLES. At
+/// `mediump`, fp16 on most GLES GPUs, a coordinate past 0.5 is a multiple
+/// of 1/2048, nearly half a texel of a 960-pixel image: the samples of a
+/// linear present (a scene drawn larger than the output, then scaled down)
+/// would blend unevenly across the right and top halves of the picture. GPUs without
+/// `highp` there (Mali Utgard) read a varying passed straight to the
+/// sampler at a higher precision anyway (`spec/references/gpu-mali.md`).
 pub fn present_shader_source(dialect: ShaderDialect) -> (String, String) {
-    let (vertex_prelude, fragment_prelude) = match dialect {
-        ShaderDialect::GlslEs100 => (
-            "#define ATTRIBUTE attribute\n#define VARYING varying\n",
-            "precision mediump float;\n#define VARYING varying\n#define TEXTURE texture2D\n#define FRAG_COLOR gl_FragColor\n",
-        ),
-        ShaderDialect::Glsl120Compat => (
-            "#version 120\n#define ATTRIBUTE attribute\n#define VARYING varying\n",
-            "#version 120\n#define VARYING varying\n#define TEXTURE texture2D\n#define FRAG_COLOR gl_FragColor\n",
-        ),
-        ShaderDialect::Glsl150Core => (
-            "#version 150\n#define ATTRIBUTE in\n#define VARYING out\n",
-            "#version 150\n#define VARYING in\n#define TEXTURE texture\n#define FRAG_COLOR o_color\nout vec4 o_color;\n",
-        ),
-    };
+    let (vertex_prelude, fragment_prelude) = crate::shader::dialect_preludes(dialect);
     let vertex = format!(
         "{vertex_prelude}
 ATTRIBUTE vec2 {PRESENT_POSITION_ATTRIBUTE};
 ATTRIBUTE vec2 {PRESENT_TEX_COORD_ATTRIBUTE};
-VARYING vec2 v_tex_coord;
+VARYING UV_PRECISION vec2 v_tex_coord;
 void main() {{
     v_tex_coord = {PRESENT_TEX_COORD_ATTRIBUTE};
     gl_Position = vec4({PRESENT_POSITION_ATTRIBUTE}, 0.0, 1.0);
@@ -61,7 +57,7 @@ void main() {{
 uniform sampler2D {PRESENT_TEXTURE_UNIFORM};
 uniform vec3 {PRESENT_MULTIPLY_UNIFORM};
 uniform vec3 {PRESENT_ADD_UNIFORM};
-VARYING vec2 v_tex_coord;
+VARYING UV_PRECISION vec2 v_tex_coord;
 void main() {{
     vec4 texel = TEXTURE({PRESENT_TEXTURE_UNIFORM}, v_tex_coord);
     vec3 shown = clamp(texel.rgb * {PRESENT_MULTIPLY_UNIFORM} + {PRESENT_ADD_UNIFORM}, 0.0, 1.0);
@@ -273,6 +269,24 @@ mod tests {
             [quad[0], quad[1], quad[12], quad[13]],
             [-1.0, -1.0, 1.0, 1.0]
         );
+    }
+
+    #[test]
+    fn the_texture_coordinate_is_interpolated_at_high_precision_where_gles_has_it() {
+        let (vertex, fragment) = present_shader_source(ShaderDialect::GlslEs100);
+        assert!(vertex.contains("#define UV_PRECISION highp"));
+        assert!(fragment.contains("#ifdef GL_FRAGMENT_PRECISION_HIGH\n#define UV_PRECISION highp"));
+        for dialect in [
+            ShaderDialect::GlslEs100,
+            ShaderDialect::Glsl120Compat,
+            ShaderDialect::Glsl150Core,
+        ] {
+            let (vertex, fragment) = present_shader_source(dialect);
+            for source in [vertex, fragment] {
+                assert!(source.contains("VARYING UV_PRECISION vec2 v_tex_coord;"));
+                assert!(source.contains("#define UV_PRECISION"));
+            }
+        }
     }
 
     #[test]

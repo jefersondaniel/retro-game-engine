@@ -530,13 +530,20 @@ pub fn layer_effects_uniform(color: engine_core::LayerColor) -> [f32; 4] {
     ]
 }
 
-/// Vertex and fragment source for one dialect and variant.
-pub fn shader_source(dialect: ShaderDialect, variant: ShaderVariant) -> ShaderSource {
-    let (vertex_prelude, fragment_prelude) = match dialect {
+/// The vertex and fragment preludes of `dialect`: its keywords, and
+/// `UV_PRECISION`, the precision texture coordinates are interpolated at.
+/// The present program (`present.rs`) shares them, so the two cannot drift.
+pub(crate) fn dialect_preludes(dialect: ShaderDialect) -> (&'static str, &'static str) {
+    match dialect {
         ShaderDialect::GlslEs100 => (ES100_VERTEX_PRELUDE, ES100_FRAGMENT_PRELUDE),
         ShaderDialect::Glsl120Compat => (GLSL120_VERTEX_PRELUDE, GLSL120_FRAGMENT_PRELUDE),
         ShaderDialect::Glsl150Core => (GLSL150_VERTEX_PRELUDE, GLSL150_FRAGMENT_PRELUDE),
-    };
+    }
+}
+
+/// Vertex and fragment source for one dialect and variant.
+pub fn shader_source(dialect: ShaderDialect, variant: ShaderVariant) -> ShaderSource {
+    let (vertex_prelude, fragment_prelude) = dialect_preludes(dialect);
     let mut defines = String::new();
     if variant.repeat {
         defines.push_str("#define REPEAT\n");
