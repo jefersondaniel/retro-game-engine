@@ -28,7 +28,8 @@ we know of leave the size to an internal-resolution core option the person
 sets (not re-checked for this decision); none learns the screen.
 
 Measured on the same device afterwards, with a game built on this decision
-at 1280x720 logical:
+at 1280x720 logical (Auto and the growth below repeated on the final code,
+with the same results):
 
 | Output size | fps | GPU busy |
 |---|---|---|
@@ -37,7 +38,7 @@ at 1280x720 logical:
 | Game resolution | 13.6 | 96-97% |
 
 A diagnostic build there that reported a 1024x576 screen grew twice at
-startup: from the provisional 512x512 to 640x512 for the game's first
+startup: from the provisional 512x480 to 640x480 for the game's first
 640x480 logical size, then to 1024x576 once it switched to 1280x720. Each
 time RetroArch 1.7.4 called `hw_context_destroy`, then `hw_context_reset`,
 inside the `SET_SYSTEM_AV_INFO` call; it accepted, and the game ran on at

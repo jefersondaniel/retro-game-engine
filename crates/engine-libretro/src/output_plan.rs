@@ -278,8 +278,9 @@ impl OutputPlan {
 /// announces 320x180. Square up to that, not the provisional frame's own
 /// shape (512x288 for 1280x720), because it costs no more: the GL drivers
 /// measured size the framebuffer texture from the longest side alone, 512
-/// either way; and a game that changes shape at startup within 512 (one
-/// measured going from 640x480 to 1280x720) then needs no new maximum, so no
+/// either way; and a game that changes shape within 512, such as one that
+/// starts at 1280x720 (512x288) and switches to 640x480 (512x384), or one
+/// that turns from landscape to portrait, then needs no new maximum, so no
 /// video reinit.
 fn provisional_max(logical: UVec2) -> UVec2 {
     UVec2::splat(PROVISIONAL_LONGEST_SIDE).min(logical)
