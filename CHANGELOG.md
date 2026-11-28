@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.9.0](https://github.com/jefersondaniel/retro-game-engine/compare/v0.8.0...v0.9.0) (2026-11-28)
+
+
+### Features
+
+* **libretro:** draw no more pixels than the screen shows, with an Output size option ([#114](https://github.com/jefersondaniel/retro-game-engine/issues/114)) ([f62a4fb](https://github.com/jefersondaniel/retro-game-engine/commit/f62a4fb0b3f520a49fffd045610a71c5c6dd6919))
+
 ## [0.8.0](https://github.com/jefersondaniel/retro-game-engine/compare/v0.7.0...v0.8.0) (2026-11-25)
 
 
