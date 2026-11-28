@@ -16,7 +16,8 @@ pub(crate) use render::{prepare_text_glyphs, render_text_primitives, TextRenderC
 
 use crate::renderer::indexed::PaletteRow;
 use crate::renderer::{
-    BlendMode, Color, ColorTransform, ItemClip, LayerId, Palette, TextureFilter,
+    BlendMode, Color, ColorTransform, ItemClip, LayerId, Palette, RendererOutputContext,
+    TextureFilter,
 };
 use crate::{Font, FontPayload, Transform2D, TtfFontData};
 
@@ -46,6 +47,26 @@ pub enum TextSnap {
     Always,
     /// Preserve fractional final glyph origins for smooth or tweened text.
     Never,
+    /// Snap as `Always` does while the scene is drawn with fewer pixels
+    /// than the logical viewport on either axis, and keep exact positions,
+    /// as `Never` does, at the logical size and above. Shrunk, letters
+    /// left between pixels sample their art at different phases, so the
+    /// same letter comes out different from one place to the next; at the
+    /// logical size, text keeps the sub-pixel placement a game may rely on.
+    WhenMinified,
+}
+
+impl TextSnap {
+    /// Whether glyph origins snap when drawn through `output`. Decided per
+    /// frame, so the layers that hold snapping text know whether they must
+    /// be extracted with their final positions (`layer_needs_baking`).
+    pub(crate) fn snaps_in(self, output: RendererOutputContext) -> bool {
+        match self {
+            Self::Auto | Self::Always => true,
+            Self::Never => false,
+            Self::WhenMinified => output.is_minified(),
+        }
+    }
 }
 
 impl Default for TextSnap {

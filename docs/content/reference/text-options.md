@@ -51,7 +51,7 @@ pub fn label(ctx: &mut FrameContext<'_>, layer: LayerId) -> anyhow::Result<Label
 struct TextOptions
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/text.rs#L58)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/text.rs#L79)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -87,7 +87,7 @@ impl engine::TextOptions
 
 Chooses horizontal text alignment while preserving width/snap/filter options. Layout uses the label's width context rather than a host window alignment API.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/text.rs#L74)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/text.rs#L95)
 
 <a id="api-engine-3a-3aTextOptions-3a-3afield-3a-3aalign"></a>
 
@@ -99,7 +99,7 @@ align: engine::TextAlign
 
 Horizontal alignment mode, default Left. It affects layout positioning rather than changing the layer transform.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/text.rs#L59)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/text.rs#L80)
 
 <a id="api-engine-3a-3aTextOptions-3a-3afield-3a-3afilter"></a>
 
@@ -115,7 +115,7 @@ mean nothing.
 
 Text page sampling choice, default Nearest. It does not replace the independent snapping policy.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/text.rs#L65)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/text.rs#L86)
 
 <a id="api-engine-3a-3aTextOptions-3a-3afield-3a-3amax-5fwidth"></a>
 
@@ -127,7 +127,7 @@ max_width: core::option::Option<f32>
 
 Optional logical-pixel line-width constraint. None disables wrapping by a width limit.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/text.rs#L60)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/text.rs#L81)
 
 <a id="api-engine-3a-3aTextOptions-3a-3afield-3a-3apalette-5flookup-5foffset"></a>
 
@@ -142,7 +142,7 @@ layout puts them, in layer units, after the text's scale. Letters
 from other pages stay where they are. See
 [`TextOptions::palette_lookup_offset`](/reference/text-options/#api-engine-3a-3aTextOptions-3a-3apalette-5flookup-5foffset).
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/text.rs#L70)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/text.rs#L91)
 
 <a id="api-engine-3a-3aTextOptions-3a-3afield-3a-3asnap"></a>
 
@@ -154,7 +154,7 @@ snap: engine::TextSnap
 
 Final glyph-origin pixel alignment policy, default Auto (currently Always). It is applied after projection.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/text.rs#L61)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/text.rs#L82)
 
 <a id="api-engine-3a-3aTextOptions-3a-3afilter"></a>
 
@@ -172,7 +172,7 @@ impl engine::TextOptions
 
 Selects texture sampling for text pages. Nearest preserves pixel edges; Linear interpolates adjacent texels.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/text.rs#L94)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/text.rs#L115)
 
 <a id="api-engine-3a-3aTextOptions-3a-3amax-5fwidth"></a>
 
@@ -190,7 +190,7 @@ impl engine::TextOptions
 
 Selects a logical-pixel wrapping width. It is a layout limit, not a clip rectangle that hides overflowing glyph pixels.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/text.rs#L79)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/text.rs#L100)
 
 <a id="api-engine-3a-3aTextOptions-3a-3ano-5fmax-5fwidth"></a>
 
@@ -208,7 +208,7 @@ impl engine::TextOptions
 
 Removes the wrapping width so lines are no longer constrained by this option. Explicit newline content still separates lines.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/text.rs#L84)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/text.rs#L105)
 
 <a id="api-engine-3a-3aTextOptions-3a-3apalette-5flookup-5foffset"></a>
 
@@ -232,7 +232,7 @@ nearest-sampled pixel art beside linearly sampled artwork: one text
 then draws every letter of a line, in order, so where letters overlap
 the later one is on top whatever its kind. Zero by default.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/text.rs#L106)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/text.rs#L127)
 
 <a id="api-engine-3a-3aTextOptions-3a-3asnap"></a>
 
@@ -250,7 +250,7 @@ impl engine::TextOptions
 
 Selects whether final glyph origins snap in physical output coordinates. Filtering remains an independent option.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/text.rs#L89)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/text.rs#L110)
 
 ### Engine trait implementations
 
@@ -276,7 +276,7 @@ Uses left alignment, no wrapping-width constraint, Auto snapping and Nearest sam
 
 [Trait documentation: `core::default::Default`](https://doc.rust-lang.org/stable/core/default/trait.Default.html)
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/text.rs#L113)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/text.rs#L134)
 
 ### Trait implementation inventory
 

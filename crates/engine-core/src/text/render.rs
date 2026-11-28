@@ -263,8 +263,9 @@ fn snap_quad_positions(
     positions: [Vec2; 4],
     output_context: RendererOutputContext,
 ) -> [Vec2; 4] {
-    match snap {
-        TextSnap::Auto | TextSnap::Always => output_context.snap_quad_origin(positions),
-        TextSnap::Never => positions,
+    if snap.snaps_in(output_context) {
+        output_context.snap_quad_origin(positions)
+    } else {
+        positions
     }
 }

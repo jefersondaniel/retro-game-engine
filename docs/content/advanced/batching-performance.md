@@ -132,6 +132,8 @@ is rebuilt when it moves:
 - text that snaps to whole pixels, which is the default (`TextSnap::Auto`).
   Keep score and menu text on a layer that does not move, or use
   `TextSnap::Never` for text that scrolls with the world.
+  `TextSnap::WhenMinified` snaps, and so rebuilds its layer when it moves,
+  only while the game is drawn smaller than its game resolution.
 
 How to lay out a scene so most layers stay unchanged:
 
