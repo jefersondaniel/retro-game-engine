@@ -135,7 +135,9 @@ pub(crate) struct SceneDrawing {
     pub(crate) quality: OutputQuality,
     /// The frame handed to the frontend.
     pub(crate) frame: UVec2,
-    /// The scene drawn and scaled down to it, if it was drawn larger.
+    /// The scene drawn and scaled down to it, if it was drawn larger: not
+    /// when the quality asks for none, nor when the driver refused the
+    /// image (`GlowRenderer::supersampled_scene`).
     pub(crate) scene: Option<UVec2>,
 }
 

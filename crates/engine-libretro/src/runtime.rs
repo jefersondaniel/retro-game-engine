@@ -387,24 +387,25 @@ impl<G: Game> Session<G> {
                     anyhow::anyhow!("frontend current framebuffer callback unavailable")
                 })?;
                 let gl = gl.as_mut().expect("checked at the top of the frame");
-                let scene = quality.scene_size(size, logical);
-                let drawing = SceneDrawing {
-                    quality,
-                    frame: size,
-                    scene,
-                };
-                if self.scene_drawing != Some(drawing) {
-                    rt.logger()
-                        .info(format!("retro-game-engine: {}", drawing.describe()));
-                    self.scene_drawing = Some(drawing);
-                }
-                let stats = match scene {
+                let stats = match quality.scene_size(size, logical) {
                     Some(scene) => unsafe {
                         gl.render_supersampled(&mut self.renderer, size, Some(fbo), scene)?
                     },
                     None => unsafe { gl.render(&mut self.renderer, size, Some(fbo))? },
                 };
                 rt.video_refresh_hw(size.x, size.y, 0);
+                // What was drawn, which a driver refusing the larger image
+                // makes the frame's size.
+                let drawing = SceneDrawing {
+                    quality,
+                    frame: size,
+                    scene: gl.supersampled_scene(),
+                };
+                if self.scene_drawing != Some(drawing) {
+                    rt.logger()
+                        .info(format!("retro-game-engine: {}", drawing.describe()));
+                    self.scene_drawing = Some(drawing);
+                }
                 stats
             }
             // The CPU renderer draws at the frame's size whatever the
