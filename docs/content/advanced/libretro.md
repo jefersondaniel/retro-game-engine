@@ -19,7 +19,7 @@ what to check when a core does not start.
 |---|---|
 | Frame rate | Exactly 60 calls per second, constant `dt`; `ctx.time.pacing()` is `Fixed { hz: 60 }`. Fast-forward and slow motion call the game more or less often. |
 | Controls | The RetroPad only; no keyboard (`ctx.input.capabilities().has_keyboard()` is false). The frontend maps the player's real devices onto it, so hide your own controls screen. |
-| Window and scaling | The frontend's. Your game renders at its game resolution and the frontend scales it; fullscreen, cursor, and keep-screen-on requests do nothing. |
+| Window and scaling | The frontend's. The core draws your game at its game resolution, or with fewer pixels on a smaller screen (see [Output size](#output-size)), and the frontend scales it; fullscreen, cursor, and keep-screen-on requests do nothing. |
 | Screen orientation | The frontend's. A core cannot turn a phone's screen; RetroArch for Android follows the way the phone is held (with the phone's auto-rotate on) unless the player sets otherwise. See [Phones and screen orientation](#phones-and-screen-orientation). |
 | Saves | `ctx.storage` writes to the frontend's save folder. |
 | Save states and rewind | Not supported by the core. |
@@ -71,10 +71,47 @@ instead, and says so on screen, since that is slower. The core option
 **Renderer** (Auto, OpenGL, CPU) chooses: see
 [The CPU renderer](/advanced/cpu-renderer/).
 
-The core hands the frontend a picture at your game resolution. RetroArch
+The core hands the frontend a picture of your game's shape. RetroArch
 scales it to the screen and adds its own borders; your
-[projection setting](/concepts/viewport-projection/) does not apply. If the
+[projection setting](/concepts/viewport-projection/) and
+[render resolution](/concepts/viewport-projection/) do not apply. If the
 game changes its resolution, the frontend is told.
+
+## Output Size
+
+How many pixels the core draws each frame is the core option **Output
+size**, read when content is loaded:
+
+| Value | The frame |
+|---|---|
+| Auto (default) | No more pixels than the screen shows, and never more than your game resolution |
+| Game resolution | Always your game resolution, whatever the screen |
+| 1280, 1024, 768, 640, 512, 384 (longest side) | Your game resolution made smaller, keeping its shape, until its longest side is at most that many pixels |
+
+Your game does not notice: its coordinates, its logical viewport and the
+pointer stay in game pixels, and sprites and text are drawn at the smaller
+size the way they are on a small window elsewhere.
+
+A frontend never tells a core how large the screen is. With OpenGL on Linux
+and Android, Auto asks the frontend's EGL surface while the game runs:
+a 1280x720 game on a 480x272 handheld is drawn at 480x270. Elsewhere
+(desktop frontends drawing through GLX or WGL, macOS, iOS) and on the CPU
+renderer, Auto is your game resolution; choose a number there to draw less.
+Auto looks again after the frontend recreates its graphics and about once a
+second, so turning a phone or resizing a window is followed within a couple
+of seconds.
+
+This matters most on slow devices. The frontend allocates its picture for
+the largest frame the core announces, and older RetroArch builds round that
+up a lot: on a Mali-400 handheld with RetroArch 1.7.4, a 1280x720 game ran
+at 15 frames a second drawn whole, and at 60 drawn at the screen's 480x270.
+So on ARM devices Auto starts small, and when the screen turns out to be
+larger the core asks the frontend once for larger frames, which makes
+RetroArch restart its video driver; the game's graphics are rebuilt as in a
+[graphics reset](#resets-and-shutdown). A game that later grows its logical
+viewport past what was announced asks again the same way. If the frontend
+refuses, the core keeps drawing as large as it allowed and says so in the
+log.
 
 ## Phones And Screen Orientation
 
@@ -234,6 +271,8 @@ and play it in the frontend there.
 | Black screen or "failed to load" right away | Video driver is `gl`; the frontend log names the OpenGL version it got. If the core option Renderer is set to OpenGL, a video driver without it fails the load: set it to Auto |
 | The game loads and nothing is drawn | The frontend accepted an OpenGL request and never created the context. Set the core option Renderer to CPU |
 | A message says "drawing on the CPU" and the game is slow | The frontend gave the core no OpenGL context; choose the `gl` video driver |
+| The game is slow on a small handheld or TV stick | Set the core option Output size to a smaller number, such as 640 or 512; Auto can only see the screen with OpenGL on Linux and Android |
+| The picture looks softer than the game | Output size is drawing fewer pixels than your game resolution: set it to Game resolution |
 | Images or sounds missing | The `.rge` file sits next to the game's files, and a sandboxed frontend can see that folder |
 | Buttons do nothing | The frontend's controller settings for port 1 (Settings > Input) |
 | The game stops with a message | Your `frame` returned an error; the message and the frontend log say which |

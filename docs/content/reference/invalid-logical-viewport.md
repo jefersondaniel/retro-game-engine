@@ -36,7 +36,7 @@ pub fn resize_logical(ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
 enum InvalidLogicalViewport
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L306)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L307)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -63,7 +63,7 @@ ExceedsMaximum { width: u32, height: u32, max_width: u32, max_height: u32 }
 
 Reports dimensions beyond the supported logical limit. Compare the requested and maximum payloads to choose an acceptable size.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L312)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L313)
 
 <a id="api-engine-3a-3aInvalidLogicalViewport-3a-3aExceedsMaximum-3a-3afield-3a-3aheight"></a>
 
@@ -75,7 +75,7 @@ height: u32
 
 Rejected requested logical height. This is a logical coordinate extent rather than physical window size.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L314)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L315)
 
 <a id="api-engine-3a-3aInvalidLogicalViewport-3a-3aExceedsMaximum-3a-3afield-3a-3amax-5fheight"></a>
 
@@ -87,7 +87,7 @@ max_height: u32
 
 Maximum logical height allowed by the current renderer backend caps.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L316)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L317)
 
 <a id="api-engine-3a-3aInvalidLogicalViewport-3a-3aExceedsMaximum-3a-3afield-3a-3amax-5fwidth"></a>
 
@@ -99,7 +99,7 @@ max_width: u32
 
 Maximum logical width allowed by the current renderer backend caps.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L315)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L316)
 
 <a id="api-engine-3a-3aInvalidLogicalViewport-3a-3aExceedsMaximum-3a-3afield-3a-3awidth"></a>
 
@@ -111,7 +111,7 @@ width: u32
 
 Rejected requested logical width. A failed viewport change leaves the previous configuration active.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L313)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L314)
 
 <a id="api-engine-3a-3aInvalidLogicalViewport-3a-3aZeroSize"></a>
 
@@ -123,7 +123,7 @@ ZeroSize { width: u32, height: u32 }
 
 Reports a logical width or height of zero. The existing runtime viewport is preserved when a change is rejected.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L308)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L309)
 
 <a id="api-engine-3a-3aInvalidLogicalViewport-3a-3aZeroSize-3a-3afield-3a-3aheight"></a>
 
@@ -135,7 +135,7 @@ height: u32
 
 Rejected requested logical height. This is a logical coordinate extent rather than physical window size.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L308)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L309)
 
 <a id="api-engine-3a-3aInvalidLogicalViewport-3a-3aZeroSize-3a-3afield-3a-3awidth"></a>
 
@@ -147,7 +147,7 @@ width: u32
 
 Rejected requested logical width. A failed viewport change leaves the previous configuration active.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L308)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L309)
 
 ### Trait implementation inventory
 

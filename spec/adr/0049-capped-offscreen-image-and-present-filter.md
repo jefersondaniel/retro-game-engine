@@ -2,7 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-11-03
-- Amended by: [0084](0084-the-web-host-lets-the-compositor-scale-a-logical-frame.md) (on the web larger outputs get a store of the logical size that the compositor scales up, and a 1:1 copy is left out)
+- Amended by: [0100](0100-libretro-frames-no-larger-than-the-screen.md) (libretro follows this rule for its frames under the output size Auto); [0084](0084-the-web-host-lets-the-compositor-scale-a-logical-frame.md) (on the web larger outputs get a store of the logical size that the compositor scales up, and a 1:1 copy is left out)
 
 ## Context
 

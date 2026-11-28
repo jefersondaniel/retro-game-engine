@@ -1,6 +1,6 @@
 # 0099. `engine-files` maps files for the native hosts, with `memmap2`
 
-- Status: Accepted
+- Status: Accepted; dependency set superseded by [0100](0100-libretro-frames-no-larger-than-the-screen.md)
 - Date: 2026-11-25
 - Supersedes: [0095](0095-the-cpu-renderer-draws-desktop-and-libretro-games.md) (its dependency set only)
 - Amends: [0003](0003-workspace-crate-boundaries.md) (one crate more)
