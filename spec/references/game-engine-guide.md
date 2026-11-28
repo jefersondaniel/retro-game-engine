@@ -330,7 +330,7 @@ For diagnostics that the player should not see, log through `engine::log` (the r
 |---|---|
 | wasm | Updates the engine-owned desired presentation size when the canvas is engine-created or unconstrained; authored page/container layout may override it. The host may allocate a higher-resolution physical backing store internally for crispness, clamped by host limits. Game code still uses logical coordinates and should not multiply sizes, pointer positions, or font sizes for host pixel scale. |
 | native | Future host maps the request to a best-effort window client-size request; it never mutates the logical viewport. |
-| libretro | Ignored; the frontend owns presentation size. The host submits a frame of the logical shape, at the size the core option "Output size" chooses (by default no larger than the screen, [ADR 0100](../adr/0100-libretro-frames-no-larger-than-the-screen.md)), and reports the logical aspect rather than baking host letterbox bars into video. |
+| libretro | Ignored; the frontend owns presentation size. The host submits a frame of the logical shape, at the size the core option "Output size" chooses (by default no larger than the screen, [ADR 0100](../adr/0100-libretro-frames-no-larger-than-the-screen.md)), with OpenGL drawing the scene of a frame smaller than the game larger and scaling it down linearly as "Output quality" chooses (by default 1.5 times, never above the logical size, [ADR 0101](../adr/0101-libretro-frames-smaller-than-the-game-are-supersampled.md)), and reports the logical aspect rather than baking host letterbox bars into video. |
 
 The host runner owns the outer loop, input sampling, filesystem, audio output, and graphics context. The game owns progression and emits effects/requests through `ctx`.
 
@@ -1061,7 +1061,7 @@ The reference host runner (plan 0036, implementation under review):
 
 Desktop and libretro can draw a game with `engine-soft`, a CPU renderer, in place of OpenGL (ADR 0095). Game code is the same and is not told which renderer runs.
 
-- Chosen once at start by the person running the game: `--renderer <auto|opengl|software>` or `RGE_RENDERER` on desktop, the core option "Renderer" on libretro (where "Output size" can also cap the frame, which `Auto` does not do on the CPU). `opengl` and `software` are strict. `auto` is OpenGL, and the CPU renderer when OpenGL is not there to use; a fallback is announced (window title and standard error, or a frontend message).
+- Chosen once at start by the person running the game: `--renderer <auto|opengl|software>` or `RGE_RENDERER` on desktop, the core option "Renderer" on libretro (where "Output size" can also cap the frame, which `Auto` does not do on the CPU, and "Output quality" does not apply on the CPU). `opengl` and `software` are strict. `auto` is OpenGL, and the CPU renderer when OpenGL is not there to use; a fallback is announced (window title and standard error, or a frontend message).
 - The picture is the same scene in the same order. `TextureFilter::Linear` and `PresentFilter::Linear` are drawn as nearest; images and viewports are limited to 4096 pixels a side.
 - `RenderResolution`, `ClearMode`, `FrameImage`, `repeat_frame` and the present color behave as on the GL hosts: the picture is drawn at the same size, and only a kept image holds the frame before.
 - `RenderStats::draw_calls` is what was drawn again this frame (zero for a still frame), and off-screen quads are counted in `culled_items`.

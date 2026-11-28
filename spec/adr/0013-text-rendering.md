@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-10-29
+- Amended by: [0101](0101-libretro-frames-smaller-than-the-game-are-supersampled.md) (`TextSnap::WhenMinified` snaps only while the scene is smaller than the logical viewport)
 - Origin: [0006](../archive/plans/0006-text-hud-ttf-wasm.md), [0007](../archive/plans/0007-ttf-rendering-quality.md), [0017](../archive/plans/0017-bitmap-fonts-mugen-example.md), [0017.01](../archive/plans/0017.01-bitmap-font-core.md), [0026.03](../archive/plans/0026.03-output-scale-text-snapping.md)
 
 ## Context
