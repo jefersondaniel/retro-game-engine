@@ -17,7 +17,10 @@
 //! is drawn as `render` draws it. The context then draws every scene at
 //! least as large (in pixels) as `render` does, and tries a smaller one once:
 //! a driver that refused 2 times the output may still make 1.5 times. A new
-//! context, after a graphics reset, tries every size again.
+//! context, after a graphics reset, tries every size again. A GL error that
+//! was already pending when the image was made is not a refusal: it fails
+//! the frame, as the next upload check would have, and refuses no size
+//! (`begin_scene_image`).
 //!
 //! Shared contexts present to the framebuffer the host handed `render`, so
 //! no frame asks the driver which one is bound; exclusive hosts that hand
@@ -34,7 +37,16 @@ use glow::HasContext;
 
 #[cfg(feature = "frame-stages")]
 use super::frame_stages::{RendererStage, StageClock};
-use super::{present, FrameStart, GlowRenderer};
+use super::{present, present::ImageFailure, FrameStart, GlowRenderer};
+
+/// What became of the image a supersampled scene asked for
+/// (`GlowRenderer::begin_scene_image`).
+pub(super) enum SceneImage {
+    /// Bound; `held` says whether it holds the last frame shown.
+    Bound { held: bool },
+    /// The driver refused it: the frame is drawn at the output's size.
+    Refused,
+}
 
 impl GlowRenderer {
     /// The framebuffer the frame presents to: the one the host handed
@@ -103,17 +115,39 @@ impl GlowRenderer {
         self.state.invalidate();
     }
 
+    /// Bind the image a supersampled scene of `size` asked for. A driver
+    /// refusing it is a fallback, not a failure: the context refuses scenes
+    /// that large and the frame goes to the output's size. A GL error that
+    /// was pending before is not the image's, and fails the frame as it
+    /// would at the next upload check, refusing nothing.
+    pub(super) fn begin_scene_image(
+        &mut self,
+        size: UVec2,
+        clear: Color,
+        drawable: Option<glow::NativeFramebuffer>,
+    ) -> anyhow::Result<SceneImage> {
+        match self.begin_image(size, clear) {
+            Ok(held) => Ok(SceneImage::Bound { held }),
+            Err(ImageFailure::Refused(error)) => {
+                self.refuse_supersampling(size, error, drawable);
+                Ok(SceneImage::Refused)
+            }
+            Err(failure @ ImageFailure::ErrorAlreadyPending(_)) => Err(failure.into()),
+        }
+    }
+
     /// Bind the offscreen image for a scene of `size`, making the present
     /// program and the image as needed. Gives whether the image holds the
-    /// last frame shown (`LogicalPresenter::begin`).
-    pub(super) fn begin_image(&mut self, size: UVec2, clear: Color) -> anyhow::Result<bool> {
+    /// last frame shown (`LogicalPresenter::begin`). A present program that
+    /// cannot be made refuses the image, as the driver refusing it does.
+    pub(super) fn begin_image(&mut self, size: UVec2, clear: Color) -> Result<bool, ImageFailure> {
         #[cfg(feature = "frame-stages")]
         let stage_start = StageClock::now();
         if self.presenter.is_none() {
-            self.presenter = Some(present::LogicalPresenter::new(
-                &self.gl,
-                self.driver.dialect(),
-            )?);
+            self.presenter = Some(
+                present::LogicalPresenter::new(&self.gl, self.driver.dialect())
+                    .map_err(ImageFailure::Refused)?,
+            );
         }
         let presenter = self.presenter.as_mut().expect("presenter created above");
         let held = presenter.begin(&self.gl, size, clear);

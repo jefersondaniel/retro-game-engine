@@ -2,7 +2,7 @@
 //!
 //! The loader resolves only what the presenter calls; a missing symbol
 //! panics through glow, so an unexpected call fails the test.
-use super::present::LogicalPresenter;
+use super::present::{ImageFailure, LogicalPresenter};
 use engine_core::{
     uvec2, Color, PresentColor, PresentFilter, Projection, ProjectionFit, UVec2, ViewportConfig,
 };
@@ -326,5 +326,23 @@ fn storage_the_driver_runs_out_of_memory_for_is_a_refusal_even_with_a_complete_f
     );
     assert_eq!(pass.draw_calls, 0, "nothing is drawn through the image");
     assert!(!presenter.begin(&gl, uvec2(320, 240), Color::BLACK).unwrap());
+    presenter.delete_with_current_context(&gl);
+}
+
+#[test]
+fn an_error_pending_before_the_image_is_not_the_images_and_refuses_nothing() {
+    let gl = context();
+    let mut presenter = LogicalPresenter::new(&gl, ShaderDialect::GlslEs100).unwrap();
+    // Left by earlier work, the frontend's or this renderer's.
+    PENDING_ERROR.with(|error| error.set(glow::INVALID_OPERATION));
+    match presenter.begin(&gl, uvec2(640, 480), Color::BLACK) {
+        Err(ImageFailure::ErrorAlreadyPending(error)) => {
+            assert!(format!("{error:#}").contains("0x0502"), "{error:#}")
+        }
+        Err(ImageFailure::Refused(error)) => panic!("taken as a refusal: {error:#}"),
+        Ok(_) => panic!("a pending error went unnoticed"),
+    }
+    // With nothing pending, the same image is made.
+    assert!(!presenter.begin(&gl, uvec2(640, 480), Color::BLACK).unwrap());
     presenter.delete_with_current_context(&gl);
 }

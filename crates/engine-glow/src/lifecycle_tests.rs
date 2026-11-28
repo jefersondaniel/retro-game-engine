@@ -9,6 +9,10 @@ thread_local! {
     static CALLS: Cell<usize> = const { Cell::new(0) };
     static DELETIONS: Cell<usize> = const { Cell::new(0) };
     static NEXT_BUFFER: Cell<u32> = const { Cell::new(1) };
+    /// The error `glGetError` reports next.
+    static PENDING_ERROR: Cell<u32> = const { Cell::new(glow::NO_ERROR) };
+    /// Whether the driver calls every framebuffer incomplete.
+    static REFUSE_FRAMEBUFFERS: Cell<bool> = const { Cell::new(false) };
 }
 fn call() {
     CALLS.with(|n| n.set(n.get() + 1));
@@ -59,9 +63,9 @@ unsafe extern "system" fn bind_location(_: u32, _: u32, _: *const i8) {
 unsafe extern "system" fn uniform_int(_: i32, _: i32) {
     call();
 }
-unsafe extern "system" fn no_error() -> u32 {
+unsafe extern "system" fn pending_error() -> u32 {
     call();
-    glow::NO_ERROR
+    PENDING_ERROR.with(|error| error.replace(glow::NO_ERROR))
 }
 unsafe extern "system" fn location(_: u32, _: *const i8) -> i32 {
     call();
@@ -104,7 +108,11 @@ unsafe extern "system" fn framebuffer_texture(_: u32, _: u32, _: u32, _: u32, _:
 }
 unsafe extern "system" fn framebuffer_complete(_: u32) -> u32 {
     call();
-    glow::FRAMEBUFFER_COMPLETE
+    if REFUSE_FRAMEBUFFERS.with(Cell::get) {
+        glow::FRAMEBUFFER_INCOMPLETE_ATTACHMENT
+    } else {
+        glow::FRAMEBUFFER_COMPLETE
+    }
 }
 unsafe extern "system" fn clear_color(_: f32, _: f32, _: f32, _: f32) {
     call();
@@ -134,7 +142,7 @@ fn renderer() -> GlowRenderer {
             "glFramebufferTexture2D" => framebuffer_texture as *const c_void,
             "glCheckFramebufferStatus" => framebuffer_complete as *const c_void,
             "glClearColor" => clear_color as *const c_void,
-            "glGetError" => no_error as *const c_void,
+            "glGetError" => pending_error as *const c_void,
             "glGetShaderiv" | "glGetProgramiv" => object_status as *const c_void,
             "glGetAttribLocation" | "glGetUniformLocation" => location as *const c_void,
             "glBindAttribLocation" => bind_location as *const c_void,
@@ -323,4 +331,23 @@ fn a_controlled_destroy_also_deletes_the_scene_image_and_its_present_pass() {
     // The present program, its quad buffer, the framebuffer and its texture.
     const PRESENTER_OBJECTS: usize = 4;
     assert_eq!(DELETIONS.with(Cell::get), OWNED_OBJECTS + PRESENTER_OBJECTS);
+}
+
+#[test]
+fn a_refused_scene_image_falls_back_and_an_error_pending_before_it_fails_the_frame() {
+    let mut executor = renderer();
+    let scene = UVec2::new(720, 405);
+    // An error left by earlier work: the frame fails, and no size is refused.
+    PENDING_ERROR.with(|error| error.set(glow::INVALID_OPERATION));
+    let pending = executor.begin_scene_image(scene, engine_core::Color::BLACK, None);
+    assert!(pending.is_err(), "the pending error surfaces");
+    assert_eq!(executor.refused_scene, None);
+    // The driver refusing the image itself: a fallback, and the size is
+    // refused.
+    REFUSE_FRAMEBUFFERS.with(|refuse| refuse.set(true));
+    let refused = executor.begin_scene_image(scene, engine_core::Color::BLACK, None);
+    REFUSE_FRAMEBUFFERS.with(|refuse| refuse.set(false));
+    assert!(matches!(refused, Ok(SceneImage::Refused)));
+    assert_eq!(executor.refused_scene, Some(scene));
+    executor.abandon_after_context_loss();
 }

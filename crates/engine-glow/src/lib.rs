@@ -54,6 +54,7 @@ enum FrameStart {
 use context::DriverContext;
 #[cfg(feature = "frame-stages")]
 use frame_stages::{RendererStage, RendererStages, StageClock};
+use offscreen::SceneImage;
 use submission::{map_render_stats, submit_commands};
 
 /// Numbers the GPU contexts renderers report submissions for (ADR 0071): a
@@ -364,11 +365,11 @@ impl GlowRenderer {
             Some(image) => {
                 let drawable = self.drawable_framebuffer(framebuffer);
                 let color = renderer.clear_color();
-                match self.begin_image(image.physical_output_size, color) {
+                match self.begin_scene_image(image.physical_output_size, color, drawable) {
                     // A scene scaled down is filtered whatever the game's
                     // present filter: nearest would drop the samples the
                     // larger scene was drawn for.
-                    Ok(held) => {
+                    Ok(SceneImage::Bound { held }) => {
                         self.supersampled_scene = Some(image.physical_output_size);
                         self.render_offscreen(
                             renderer,
@@ -380,15 +381,18 @@ impl GlowRenderer {
                             drawable,
                         )
                     }
-                    Err(error) => {
-                        self.refuse_supersampling(image.physical_output_size, error, drawable);
-                        self.render_at_output_size(
-                            renderer,
-                            physical_output_size,
-                            framebuffer,
-                            repeat,
-                        )
-                    }
+                    // The driver refused the image; `begin_scene_image`
+                    // said so and remembered the size.
+                    Ok(SceneImage::Refused) => self.render_at_output_size(
+                        renderer,
+                        physical_output_size,
+                        framebuffer,
+                        repeat,
+                    ),
+                    // An error pending before the image was made, not the
+                    // image's: the frame fails as an upload check would
+                    // fail it, and no size is refused.
+                    Err(error) => Err(error),
                 }
             }
             None => self.render_at_output_size(renderer, physical_output_size, framebuffer, repeat),

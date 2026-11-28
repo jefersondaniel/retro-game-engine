@@ -44,13 +44,15 @@ takes away.
   image's pixels. Sizes need not be powers of two: GLES 2 renders to
   NPOT textures without mipmaps or repeat.
 - The image is optional. If the driver refuses it (a GL error when its
-  storage is allocated, or an incomplete framebuffer), the frame is drawn
-  as `render` draws it, the drawable is bound again, the GL errors are
-  read off, and the refusal is logged. That context then tries only
-  scenes of fewer pixels, each once, so Smooth can follow a refused Sharp;
-  a new context tries every size. The host logs what was drawn
-  (`GlowRenderer::supersampled_scene`), not what was asked for. Frames through the image present to the framebuffer
-  the host handed over, with no per-frame query.
+  storage is allocated, or an incomplete framebuffer; not an error already
+  pending before, which fails the frame as any GL error found does), the
+  frame is drawn as `render` draws it, the drawable is bound again, the GL
+  errors are read off, and the refusal is logged. That context then tries
+  only scenes of fewer pixels, each once, so Smooth can follow a refused
+  Sharp; a new context tries every size. The host logs what was drawn
+  (`GlowRenderer::supersampled_scene`), not what was asked for. Frames
+  through the image present to the framebuffer the host handed over, with
+  no per-frame query.
 - While supersampled, every libretro frame goes through the image, so
   `ClearMode::Never`, `repeat_frame` and the present color work as on any
   offscreen image. Switching quality or size resizes it, which clears it
