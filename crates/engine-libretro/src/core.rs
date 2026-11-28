@@ -486,6 +486,11 @@ impl<G: Game> Core for EngineCore<G> {
         }
     }
     fn system_av_info_response(&mut self, response: SystemAvInfoResponse, rt: &mut Runtime<'_>) {
+        // A core that failed asked the frontend to shut it down; what it
+        // answers changes nothing now.
+        if self.failed {
+            return;
+        }
         self.output.answered(response, rt);
     }
     fn reset(&mut self) {

@@ -51,9 +51,9 @@ impl SoftOutput {
         }
     }
 
-    /// The renderer's limits, with the viewport held to the largest geometry
-    /// the core announced to the frontend: a game may resize its viewport at
-    /// run time, and the frontend was promised no more than that.
+    /// The renderer's limits, with the logical viewport held to the libretro
+    /// host's own limit (`MAX_GEOMETRY`), as with OpenGL. The frames handed to
+    /// the frontend are sized apart from it (`output_plan.rs`).
     pub(crate) fn backend_caps(&self) -> RendererBackendCaps {
         RendererBackendCaps {
             max_logical_viewport_size: UVec2::splat(MAX_GEOMETRY),

@@ -76,8 +76,8 @@ impl OutputSizeChoice {
             .with_info(
                 "How many pixels the core draws each frame; the frontend scales them to the \
                  screen. Auto draws no more than the screen shows, where the core can learn \
-                 the screen's size (OpenGL ES video drivers on Android and Linux), and the \
-                 game's resolution elsewhere. Game resolution always draws every pixel of \
+                 the screen's size (OpenGL video drivers drawing through EGL, on Android and \
+                 Linux), and the game's resolution elsewhere. Game resolution always draws every pixel of \
                  it. A number caps the longest side, keeping the game's shape: fewer pixels \
                  are faster on a slow GPU or CPU, and softer. Applies when content is next \
                  loaded.",
@@ -137,7 +137,8 @@ fn scaled_side(side: u32, numerator: u32, denominator: u32) -> u32 {
 pub(crate) fn fit_to_screen(logical: UVec2, screen: UVec2) -> UVec2 {
     let upright = fit_within(logical, screen);
     let turned = fit_within(logical, uvec2(screen.y, screen.x));
-    if turned.x * turned.y > upright.x * upright.y {
+    let area = |size: UVec2| size.x as u64 * size.y as u64;
+    if area(turned) > area(upright) {
         turned
     } else {
         upright

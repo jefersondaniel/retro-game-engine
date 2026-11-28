@@ -7,8 +7,8 @@
 //! and its draw surface is the window or screen the frontend shows the game
 //! on. `eglQuerySurface` gives its size.
 //!
-//! Only on Linux and Android, where frontends that draw with OpenGL ES use
-//! EGL. The four entry points are looked up once, as a set, and only in an
+//! Only on Linux and Android, where frontends make their OpenGL ES (and, on
+//! Wayland and some X11 builds, desktop OpenGL) contexts with EGL. The four entry points are looked up once, as a set, and only in an
 //! EGL the frontend already loaded: `dlopen` with `RTLD_NOLOAD`, which never
 //! loads a library, so a GLX frontend never gets EGL in its process. Should
 //! that find no library by its usual name, the entry points are looked up

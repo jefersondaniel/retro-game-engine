@@ -371,7 +371,8 @@ impl<G: Game> Session<G> {
         self.audio_pump
             .submit(|samples| rt.audio_sample_batch(samples));
         // The game keeps its logical size; the frame may have fewer pixels.
-        let size = output.frame(rt, self.renderer.viewport().size)?;
+        let output_plan = output.frame(rt, self.renderer.viewport().size);
+        let size = output_plan.drawn;
         self.stats = match &mut self.graphics {
             Graphics::Gl(gl) => {
                 let fbo = rt.current_framebuffer().ok_or_else(|| {
@@ -385,10 +386,12 @@ impl<G: Game> Session<G> {
             Graphics::Soft(soft) => soft.frame(&mut self.renderer, rt, size)?,
         };
         let mut reset = false;
+        let mut quitting = false;
         for effect in self.effects.drain(..) {
             match effect {
                 HostEffect::RequestQuit => {
                     rt.environment().shutdown();
+                    quitting = true;
                 }
                 HostEffect::ReportError(message) => {
                     rt.logger().error(&message);
@@ -422,6 +425,11 @@ impl<G: Game> Session<G> {
                     self.graphics_were_reset()?;
                 }
             }
+        }
+        // Only for a frame that was handed over, of a game that goes on: a
+        // frame that failed returned above, and one that quit needs no more.
+        if !quitting {
+            output.frame_submitted(rt, &output_plan);
         }
         if self.audio_pump.dropped > 0 && self.frame % 600 == 0 {
             rt.logger().warn(format!(

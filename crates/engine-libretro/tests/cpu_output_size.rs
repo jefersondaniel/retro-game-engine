@@ -1,7 +1,9 @@
 //! The core option "Output size" on the CPU renderer, through the exported
 //! libretro entry points and a frontend whose answers are scripted (ADR
 //! 0100): what is announced at load, the size and row length of the frames
-//! handed over, and what a soft reset announces again.
+//! handed over, what a soft reset announces again, a game changing its
+//! logical size, kept frames under a present colour, and a frontend that
+//! refuses `SET_GEOMETRY`.
 //!
 //! The CPU renderer never learns the screen, so `Auto` is the game's
 //! resolution there; a longest-side cap applies as it does with OpenGL. The
@@ -13,8 +15,8 @@
 //! `SERIAL` and run one at a time.
 
 use engine_core::{
-    uvec2, vec2, Color, FrameContext, Game, GameConfig, ImageData, LayerConfig, SpriteInit,
-    SpriteSource,
+    uvec2, vec2, ActionBinding, ClearMode, Color, FrameContext, Game, GameConfig, ImageData,
+    InputConfig, LayerConfig, PlayerButton, PlayerId, PresentColor, SpriteInit, SpriteSource,
 };
 use engine_libretro::__libretro::{
     RETRO_ENVIRONMENT_GET_PREFERRED_HW_RENDER, RETRO_ENVIRONMENT_SET_HW_RENDER,
@@ -28,9 +30,17 @@ use std::{
 
 // Environment calls the wrapper crate does not re-export, by their numbers
 // in `libretro.h`.
+const SHUTDOWN: u32 = 7;
 const GET_SYSTEM_DIRECTORY: u32 = 9;
 const GET_VARIABLE: u32 = 15;
+const SET_SYSTEM_AV_INFO: u32 = 32;
 const SET_GEOMETRY: u32 = 37;
+/// `RETRO_DEVICE_JOYPAD`, and the RetroPad buttons the tests press.
+const JOYPAD: u32 = 1;
+const RETROPAD_B: u32 = 0;
+const RETROPAD_SELECT: u32 = 2;
+const RETROPAD_START: u32 = 3;
+const RETROPAD_A: u32 = 8;
 
 /// `struct retro_variable`.
 #[repr(C)]
@@ -52,7 +62,7 @@ struct Geometry {
 
 /// `struct retro_system_av_info`.
 #[repr(C)]
-#[derive(Default)]
+#[derive(Debug, Clone, Copy, Default)]
 struct AvInfo {
     geometry: Geometry,
     fps: f64,
@@ -64,8 +74,33 @@ const LOGICAL_WIDTH: u32 = 800;
 const LOGICAL_HEIGHT: u32 = 450;
 const BLUE: u32 = 0x0000_00ff;
 const RED: u32 = 0x00ff_0000;
+const GREEN: u32 = 0x0000_ff00;
+/// Red and blue through a present colour of one half.
+const DIM_RED: u32 = 0x0080_0000;
+const DIM_BLUE: u32 = 0x0000_0080;
+/// The logical sizes the game switches to: one whose capped frame rounds a
+/// side (1000x700 within 512 is 512x358.4), and one smaller than the game.
+const ROUNDED: engine_core::UVec2 = uvec2(1000, 700);
+const SMALLER: engine_core::UVec2 = uvec2(400, 225);
 
-/// A blue screen with a red 400x400 square at its top left.
+const GROW: &str = "grow";
+const SHRINK: &str = "shrink";
+const KEEP: &str = "keep";
+const DIM: &str = "dim";
+const ACTIONS: &[ActionBinding] = &[
+    ActionBinding::player(GROW, PlayerId::P1, PlayerButton::Select),
+    ActionBinding::player(SHRINK, PlayerId::P1, PlayerButton::Start),
+    // RetroPad B and A are the engine's South and East buttons, A and B.
+    ActionBinding::player(KEEP, PlayerId::P1, PlayerButton::A),
+    ActionBinding::player(DIM, PlayerId::P1, PlayerButton::B),
+];
+
+/// A blue screen with a red 400x400 square at its top left, and a green
+/// 100x100 square at 900,600, which shows once the game is 1000x700: it
+/// reaches the frame's last row and column.
+///
+/// Select makes the game 1000x700, Start 400x225; RetroPad B stops clearing
+/// and A halves the picture as it is shown.
 struct Square;
 
 impl Game for Square {
@@ -73,24 +108,45 @@ impl Game for Square {
         GameConfig {
             title: "Square",
             internal_resolution: uvec2(LOGICAL_WIDTH, LOGICAL_HEIGHT),
+            input: InputConfig::default().with_actions(ACTIONS),
             ..GameConfig::default()
         }
     }
 
     fn new(ctx: &mut FrameContext<'_>) -> anyhow::Result<Self> {
         ctx.renderer.set_clear_color(Color::rgb(0.0, 0.0, 1.0));
-        let image = ctx
-            .renderer
-            .create_image(ImageData::rgba8(1, 1, vec![255, 0, 0, 255])?)?;
         let layer = ctx.renderer.create_layer(LayerConfig::default())?;
-        ctx.renderer.create_sprite(
-            SpriteSource::Image(image),
-            SpriteInit::new(layer).scale(vec2(400.0, 400.0)),
-        )?;
+        for (texel, position, side) in [
+            ([255, 0, 0, 255], vec2(0.0, 0.0), 400.0),
+            ([0, 255, 0, 255], vec2(900.0, 600.0), 100.0),
+        ] {
+            let image = ctx
+                .renderer
+                .create_image(ImageData::rgba8(1, 1, texel.to_vec())?)?;
+            ctx.renderer.create_sprite(
+                SpriteSource::Image(image),
+                SpriteInit::new(layer)
+                    .position(position)
+                    .scale(vec2(side, side)),
+            )?;
+        }
         Ok(Self)
     }
 
-    fn frame(&mut self, _: &mut FrameContext<'_>) -> anyhow::Result<()> {
+    fn frame(&mut self, ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
+        for (action, size) in [(GROW, ROUNDED), (SHRINK, SMALLER)] {
+            if ctx.input.action(action).pressed() {
+                let viewport = ctx.renderer.viewport().with_size(size);
+                ctx.renderer.set_logical_viewport(viewport)?;
+            }
+        }
+        if ctx.input.action(KEEP).pressed() {
+            ctx.renderer.set_clear_mode(ClearMode::Never);
+        }
+        if ctx.input.action(DIM).pressed() {
+            ctx.renderer
+                .set_present_color(PresentColor::tint(Color::rgb(0.5, 0.5, 0.5)));
+        }
         Ok(())
     }
 }
@@ -115,13 +171,32 @@ impl Frame {
 #[derive(Default)]
 struct Seen {
     frames: Vec<Frame>,
+    /// Every `SET_GEOMETRY`, taken or not.
     geometry_changes: Vec<Geometry>,
+    av_requests: Vec<AvInfo>,
+    shutdown: bool,
 }
 
+/// How the frontend answers.
+#[derive(Clone, Copy)]
+struct Frontend {
+    /// The value of the core option "Output size"; `None` for a frontend
+    /// that has no core options.
+    output_size: Option<&'static CStr>,
+    takes_geometry: bool,
+    takes_av_info: bool,
+}
+
+const FRONTEND_DEFAULTS: Frontend = Frontend {
+    output_size: None,
+    takes_geometry: true,
+    takes_av_info: true,
+};
+
 static SERIAL: Mutex<()> = Mutex::new(());
-/// The value of the core option "Output size"; `None` for a frontend that
-/// has no core options.
-static OUTPUT_SIZE: Mutex<Option<&'static CStr>> = Mutex::new(None);
+static FRONTEND: Mutex<Frontend> = Mutex::new(FRONTEND_DEFAULTS);
+/// RetroPad buttons held on port 1, one bit a button.
+static BUTTONS: Mutex<u32> = Mutex::new(0);
 static SEEN: Mutex<Option<Seen>> = Mutex::new(None);
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -135,6 +210,7 @@ fn seen<T>(read: impl FnOnce(&mut Seen) -> T) -> T {
 }
 
 unsafe extern "C" fn environment(command: u32, data: *mut c_void) -> bool {
+    let frontend = *lock(&FRONTEND);
     match command {
         RETRO_ENVIRONMENT_GET_PREFERRED_HW_RENDER | RETRO_ENVIRONMENT_SET_HW_RENDER => false,
         GET_VARIABLE => {
@@ -142,7 +218,7 @@ unsafe extern "C" fn environment(command: u32, data: *mut c_void) -> bool {
             let variable = unsafe { &mut *data.cast::<Variable>() };
             // SAFETY: the core passes a NUL-terminated key.
             let key = unsafe { CStr::from_ptr(variable.key) };
-            match (key.to_bytes(), *lock(&OUTPUT_SIZE)) {
+            match (key.to_bytes(), frontend.output_size) {
                 (b"rge_renderer", _) => {
                     variable.value = c"software".as_ptr();
                     true
@@ -158,6 +234,16 @@ unsafe extern "C" fn environment(command: u32, data: *mut c_void) -> bool {
             // SAFETY: libretro passes a `struct retro_game_geometry *`.
             let geometry = unsafe { *data.cast::<Geometry>() };
             seen(|seen| seen.geometry_changes.push(geometry));
+            frontend.takes_geometry
+        }
+        SET_SYSTEM_AV_INFO => {
+            // SAFETY: libretro passes a `struct retro_system_av_info *`.
+            let info = unsafe { *data.cast::<AvInfo>() };
+            seen(|seen| seen.av_requests.push(info));
+            frontend.takes_av_info
+        }
+        SHUTDOWN => {
+            seen(|seen| seen.shutdown = true);
             true
         }
         GET_SYSTEM_DIRECTORY => {
@@ -203,8 +289,9 @@ unsafe extern "C" fn audio(_: *const i16, frames: usize) -> usize {
     frames
 }
 unsafe extern "C" fn input_poll() {}
-unsafe extern "C" fn input_state(_: u32, _: u32, _: u32, _: u32) -> i16 {
-    0
+unsafe extern "C" fn input_state(port: u32, device: u32, _: u32, button: u32) -> i16 {
+    let held = *lock(&BUTTONS);
+    i16::from(port == 0 && device == JOYPAD && button < 16 && held & (1 << button) != 0)
 }
 
 /// A loaded core, unloaded when dropped. Holds the tests' lock.
@@ -215,8 +302,16 @@ struct Loaded {
 /// Load the core without content, with the option "Output size" at
 /// `output_size`, and give back what it announces.
 fn load(output_size: Option<&'static CStr>) -> (Loaded, Geometry) {
+    load_with(Frontend {
+        output_size,
+        ..FRONTEND_DEFAULTS
+    })
+}
+
+fn load_with(frontend: Frontend) -> (Loaded, Geometry) {
     let serial = lock(&SERIAL);
-    *lock(&OUTPUT_SIZE) = output_size;
+    *lock(&FRONTEND) = frontend;
+    *lock(&BUTTONS) = 0;
     *lock(&SEEN) = None;
     retro_set_environment(Some(environment));
     retro_set_video_refresh(Some(video));
@@ -241,6 +336,14 @@ impl Drop for Loaded {
 fn last_frame() -> Frame {
     retro_run();
     seen(|seen| seen.frames.last().cloned()).expect("a frame was handed over")
+}
+
+/// Hold `button` for one frame, then let it go.
+fn press(button: u32) -> Frame {
+    *lock(&BUTTONS) = 1 << button;
+    let frame = last_frame();
+    *lock(&BUTTONS) = 0;
+    frame
 }
 
 fn whole(width: u32, height: u32) -> Geometry {
@@ -301,4 +404,85 @@ fn a_soft_reset_announces_the_capped_size_again() {
     assert_eq!((frame.width, frame.height), (512, 288));
     assert_eq!(frame.at(10, 10), RED);
     seen(|seen| assert_eq!(seen.geometry_changes, [whole(512, 288)]));
+}
+
+#[test]
+fn a_game_that_grows_past_the_cap_asks_once_and_fills_its_rounded_frame() {
+    let (_core, announced) = load(Some(c"512"));
+    assert_eq!(announced, whole(512, 288));
+    // The frame that asks is drawn within what the frontend holds: its
+    // 512x358 within 512x288 is 412x288 (288 * 512 / 358 = 411.9).
+    let asking = press(RETROPAD_SELECT);
+    assert_eq!((asking.width, asking.height), (412, 288));
+    let requests = seen(|seen| seen.av_requests.clone());
+    assert_eq!(requests.len(), 1);
+    let requested = requests[0].geometry;
+    assert_eq!((requested.base_width, requested.base_height), (512, 358));
+    assert_eq!((requested.max_width, requested.max_height), (512, 358));
+    assert_eq!(requested.aspect_ratio, 1000.0 / 700.0);
+    let frame = last_frame();
+    assert_eq!(
+        (frame.width, frame.height, frame.pitch),
+        (512, 358, 512 * 4)
+    );
+    // The scene fills the frame: the green square reaches the last column
+    // and row, with no bar of a pixel beside it.
+    assert_eq!(frame.at(0, 0), RED);
+    assert_eq!(frame.at(511, 357), GREEN);
+    assert_eq!(frame.at(511, 300), BLUE);
+    assert_eq!(frame.at(455, 357), BLUE);
+    last_frame();
+    seen(|seen| assert_eq!(seen.av_requests.len(), 1, "asked again"));
+}
+
+#[test]
+fn kept_frames_under_a_present_colour_at_a_capped_size() {
+    let (_core, _) = load(Some(c"384"));
+    press(RETROPAD_B);
+    let dimmed = press(RETROPAD_A);
+    for frame in [dimmed, last_frame(), last_frame()] {
+        assert_eq!(
+            (frame.width, frame.height, frame.pitch),
+            (384, 216, 384 * 4)
+        );
+        assert_eq!(frame.at(10, 10), DIM_RED);
+        assert_eq!(frame.at(383, 215), DIM_BLUE);
+    }
+}
+
+#[test]
+fn a_frontend_that_refuses_geometry_changes_still_gets_each_frame_at_its_size() {
+    let (core, _) = load_with(Frontend {
+        takes_geometry: false,
+        ..FRONTEND_DEFAULTS
+    });
+    let first = last_frame();
+    assert_eq!((first.width, first.height), (LOGICAL_WIDTH, LOGICAL_HEIGHT));
+    let smaller = press(RETROPAD_START);
+    assert_eq!(
+        (smaller.width, smaller.height, smaller.pitch),
+        (400, 225, 400 * 4)
+    );
+    for _ in 0..3 {
+        let frame = last_frame();
+        assert_eq!((frame.width, frame.height), (400, 225));
+        assert_eq!(frame.at(10, 10), RED);
+    }
+    // A soft reset would announce the size again, but the frontend said no.
+    retro_reset();
+    let restarted = last_frame();
+    assert_eq!(
+        (restarted.width, restarted.height),
+        (LOGICAL_WIDTH, LOGICAL_HEIGHT)
+    );
+    seen(|seen| {
+        assert_eq!(
+            seen.geometry_changes.len(),
+            1,
+            "asked again after a refusal"
+        );
+        assert!(seen.av_requests.is_empty());
+        assert!(!seen.shutdown, "a refused geometry change stopped the game");
+    });
+    drop(core);
 }
