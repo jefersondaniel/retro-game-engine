@@ -12,7 +12,7 @@ description = "Time and memory of making palette variants, without a GPU or a wi
 
 [dependencies]
 anyhow = "1.0"
-engine-core = { path = "../../crates/engine-core" }
+engine-core = { package = "rge-core", path = "../../crates/engine-core" }
 
 [profile.release]
 debug = false

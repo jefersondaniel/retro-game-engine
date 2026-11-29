@@ -10,7 +10,6 @@ audio, pulled in as needed.
 
 ```toml
 [dependencies]
-anyhow = "1.0"
 rge-engine = "0.9.0" # x-release-please-version
 
 [features]
@@ -37,12 +36,12 @@ impl Game for MinimalGame {
         }
     }
 
-    fn new(ctx: &mut FrameContext<'_>) -> anyhow::Result<Self> {
+    fn new(ctx: &mut FrameContext<'_>) -> engine::Result<Self> {
         ctx.renderer.set_clear_color(Color::rgb(0.08, 0.10, 0.14));
         Ok(Self)
     }
 
-    fn frame(&mut self, _ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
+    fn frame(&mut self, _ctx: &mut FrameContext<'_>) -> engine::Result<()> {
         Ok(())
     }
 }

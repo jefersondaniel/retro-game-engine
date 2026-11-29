@@ -13,9 +13,9 @@ description = "On-device measurements for indexed sprite storage, upload, and dr
 [dependencies]
 anyhow = "1.0"
 # Engine mode drives the engine's own renderer (src/engine.rs).
-engine-core = { path = "../../crates/engine-core" }
-engine-gl = { path = "../../crates/engine-gl" }
-engine-glow = { path = "../../crates/engine-glow" }
+engine-core = { package = "rge-core", path = "../../crates/engine-core" }
+engine-gl = { package = "rge-gl", path = "../../crates/engine-gl" }
+engine-glow = { package = "rge-glow", path = "../../crates/engine-glow" }
 glow = "0.17"
 glutin = { version = "0.32", default-features = false, features = ["egl"] }
 raw-window-handle = "0.6"

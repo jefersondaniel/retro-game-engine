@@ -18,8 +18,8 @@ probes = ["engine-gl/planning-probes"]
 
 [dependencies]
 anyhow = "1.0"
-engine-core = { path = "../../crates/engine-core" }
-engine-gl = { path = "../../crates/engine-gl" }
+engine-core = { package = "rge-core", path = "../../crates/engine-core" }
+engine-gl = { package = "rge-gl", path = "../../crates/engine-gl" }
 
 [profile.release]
 debug = false

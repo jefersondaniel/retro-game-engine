@@ -4,6 +4,10 @@
 
 pub use engine_core::*;
 
+// `run!` expands in the game's crate, which need not depend on anyhow itself.
+#[doc(hidden)]
+pub use anyhow as __anyhow;
+
 #[cfg(feature = "libretro")]
 #[doc(hidden)]
 pub use engine_libretro as __engine_libretro;
@@ -56,7 +60,7 @@ macro_rules! run {
             feature = "native"
         ))]
         #[allow(dead_code)]
-        fn main() -> ::anyhow::Result<()> {
+        fn main() -> $crate::Result<()> {
             $crate::__engine_native::run::<$game>()
         }
 
@@ -67,10 +71,10 @@ macro_rules! run {
             not(feature = "native")
         ))]
         #[allow(dead_code)]
-        fn main() -> ::anyhow::Result<()> {
-            ::anyhow::bail!(
+        fn main() -> $crate::Result<()> {
+            $crate::__anyhow::bail!(
                 "desktop launch requires the local `native` Cargo feature, which must enable \
-                 `engine/native`"
+                 the `native` feature of the rge-engine dependency"
             )
         }
     };
