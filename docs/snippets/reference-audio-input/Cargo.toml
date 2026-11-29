@@ -1,9 +1,10 @@
 [package]
 name = "reference-audio-input-snippet"
+publish = false
 edition.workspace = true
 license.workspace = true
 version.workspace = true
 
 [dependencies]
-engine = { path = "../../../crates/engine" }
+engine = { package = "rge-engine", path = "../../../crates/engine" }
 anyhow.workspace = true

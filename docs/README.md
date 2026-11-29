@@ -17,7 +17,6 @@ zola --root docs build --base-url http://127.0.0.1:8000
 cargo run -p docs-generator -- reference-stage
 python3 -m http.server --directory docs/public 8000
 ./scripts/check_docs.sh
-./scripts/publish_docs_worker.sh
 ```
 
 Runnable wasm gallery artifacts are deployment output, not source. Build them
@@ -58,45 +57,25 @@ python3 -m http.server --directory target/docs-preview 8000
 
 ## Deployment
 
-The public site is deployed as the Cloudflare Worker `retro-game-engine`.
-`wrangler.jsonc` points the Worker static assets binding at `docs/public`.
+The public site is served by GitHub Pages at
+<https://jefersondaniel.github.io/retro-game-engine/>, the `base_url` in
+`config.toml` ([ADR 0102](../spec/adr/0102-crates-io-and-github-pages.md)).
+The repository's Pages source is "GitHub Actions" (Settings > Pages).
 
 The site only ever shows a release, never `main`. When a release-please PR is
-merged, the `Release` workflow tags the version and calls the
-`Docs Worker Deploy` workflow with that tag; it builds the site, reference,
-and full gallery from the tag and runs `wrangler deploy`. Changes merged
-between releases reach the web with the next release.
+merged, the `Release` workflow tags the version, publishes the crates, and
+calls the `Docs Pages Deploy` workflow with that tag; it builds the site,
+reference, and full gallery from the tag, checks the built site's links, and
+deploys it. Changes merged between releases reach the web with the next
+release.
 
 To republish a release (for example after a failed deploy), run the workflow
 from `main` with the release tag; it builds that tag's docs with the current
 deploy steps and refuses anything but an existing `v*` tag:
 
 ```bash
-gh workflow run docs-wasm-gallery.yml -f tag=v0.1.0
+gh workflow run docs-pages.yml -f tag=v0.10.0
 ```
-
-It needs two repository secrets; until both exist it skips with a warning:
-
-- `CLOUDFLARE_API_TOKEN`: a Cloudflare API token created from the
-  "Edit Cloudflare Workers" template, scoped to the account that hosts the
-  site;
-- `CLOUDFLARE_ACCOUNT_ID`: that account's ID (shown on the Workers overview
-  page, or by `npx wrangler whoami`).
-
-```bash
-gh secret set CLOUDFLARE_API_TOKEN
-gh secret set CLOUDFLARE_ACCOUNT_ID
-```
-
-The first deploy creates the Worker. The site is then served at
-`https://retro-game-engine.<account subdomain>.workers.dev`; the account needs
-a `workers.dev` subdomain, which Cloudflare offers the first time Workers is
-opened in the dashboard. A custom domain is added to the Worker in the
-dashboard or as a `routes` entry in `wrangler.jsonc`.
-
-`./scripts/publish_docs_worker.sh` does the same from a local checkout with
-your own `wrangler login`. It also refuses unless HEAD is exactly a release
-tag with no local changes.
 
 ## Compiler-derived construct reference
 

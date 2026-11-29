@@ -1,8 +1,18 @@
 [package]
-name = "engine"
+name = "rge-engine"
+description = "The game-facing API of a portable 2D game engine: one Game for desktop, Android, iOS, web and libretro."
 edition.workspace = true
 license.workspace = true
 version.workspace = true
+repository.workspace = true
+homepage.workspace = true
+readme = "README.md"
+keywords = ["gamedev", "game-engine", "2d", "libretro", "wasm"]
+categories = ["game-engines", "game-development", "wasm"]
+
+# The library keeps its name: code says `engine::`.
+[lib]
+name = "engine"
 
 [features]
 default = []
@@ -15,11 +25,11 @@ libretro = ["dep:engine-libretro"]
 [dependencies]
 engine-core.workspace = true
 anyhow.workspace = true
-engine-libretro = { path = "../engine-libretro", optional = true }
+engine-libretro = { workspace = true, optional = true }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
-engine-wasm = { path = "../engine-wasm" }
+engine-wasm = { workspace = true }
 
 # Desktop, Android, and iOS launch through engine-native (ADR 0027).
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
-engine-native = { path = "../engine-native", optional = true }
+engine-native = { workspace = true, optional = true }

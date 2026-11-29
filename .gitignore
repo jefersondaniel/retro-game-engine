@@ -4,5 +4,4 @@
 /docs/public/
 /docs/static/wasm/
 /docs/static/examples/assets/
-/.wrangler/
 /.references/

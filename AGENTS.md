@@ -93,18 +93,16 @@ run `cargo fmt` and the unit tests of the crates you touched, with
 
 ```sh
 CARGO_BUILD_JOBS=2 nice -n 19 cargo test -p <crate>
-CARGO_BUILD_JOBS=2 nice -n 19 cargo check --target wasm32-unknown-unknown -p engine-wasm  # wasm-only code
-CARGO_BUILD_JOBS=2 nice -n 19 scripts/android/cargo.sh check --target thumbv7neon-linux-androideabi -p engine-native  # Android-only code (needs the NDK)
-IPHONEOS_DEPLOYMENT_TARGET=15.0 cargo check --target aarch64-apple-ios -p engine-native  # iOS-only code (macOS with Xcode)
+CARGO_BUILD_JOBS=2 nice -n 19 cargo check --target wasm32-unknown-unknown -p rge-wasm  # wasm-only code
+CARGO_BUILD_JOBS=2 nice -n 19 scripts/android/cargo.sh check --target thumbv7neon-linux-androideabi -p rge-native  # Android-only code (needs the NDK)
+IPHONEOS_DEPLOYMENT_TARGET=15.0 cargo check --target aarch64-apple-ios -p rge-native  # iOS-only code (macOS with Xcode)
 ```
 
-Leave the full suite below to CI, once a branch is ready for review. CI does
-not start on its own: it runs when the user adds the `run-ci` label to a PR
-(or starts the workflows by hand), because Actions minutes cost money. Don't
-add the label or start CI workflows yourself unless the user asks; say in
-the PR that CI has not run yet. Run a heavier tool locally (for example
-headless Chrome) only when you need it to investigate behavior that unit
-tests can't show.
+Leave the full suite below to CI, once a branch is ready for review. CI runs
+on every pull request ([ADR 0102](spec/adr/0102-crates-io-and-github-pages.md));
+read its result before calling a PR done. Run a heavier tool locally (for
+example headless Chrome) only when you need it to investigate behavior that
+unit tests can't show.
 
 ```sh
 cargo fmt --check

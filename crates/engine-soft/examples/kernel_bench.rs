@@ -2,7 +2,7 @@
 //! instructions this processor has, beside the same work a pixel at a time:
 //! run it on the machine you want numbers for.
 //!
-//!     cargo run --release -p engine-soft --example kernel_bench [pixels a row]
+//!     cargo run --release -p rge-soft --example kernel_bench [pixels a row]
 //!
 //! Nanoseconds a pixel, the best of five runs. "pixel" is the single-pixel
 //! function called in a loop, which is what the row loops must match byte

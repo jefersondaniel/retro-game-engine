@@ -1,7 +1,7 @@
 //! Times the CPU renderer on scenes built in memory, with no host: run it on
 //! the machine you want numbers for.
 //!
-//!     cargo run --release -p engine-soft --example scene_bench [frames] [band rows] [threads] [keep] [width] [height]
+//!     cargo run --release -p rge-soft --example scene_bench [frames] [band rows] [threads] [keep] [width] [height]
 //!
 //! `band rows` 0, the default, lets the renderer choose by the frame's width.
 //! `keep` 1 tells the renderer the frame is the one it drew last time, so it

@@ -1,8 +1,15 @@
 [package]
-name = "engine-glow"
+name = "rge-glow"
+description = "OpenGL and GLES renderer of rge-engine, on glow. Use rge-engine."
 edition.workspace = true
 license.workspace = true
 version.workspace = true
+repository.workspace = true
+homepage.workspace = true
+
+# The library keeps its name: code says `engine_glow::`.
+[lib]
+name = "engine_glow"
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 anyhow.workspace = true

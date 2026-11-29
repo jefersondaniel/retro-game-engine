@@ -18,13 +18,16 @@ printf '%s\n' "$*" >>"$CASE_DIR/cargo.calls"
 command="$1"
 shift
 if [[ "$command" == check ]]; then exit 0; fi
-package=engine-native
+package=rge-native
 previous=""
 for argument in "$@"; do
     if [[ "$previous" == -p ]]; then package="$argument"; fi
     previous="$argument"
 done
-target="${package//-/_}"
+# Packages are published as rge-*; their folders and libraries keep the
+# engine-* and engine_* names.
+crate_dir="engine-${package#rge-}"
+target="${crate_dir//-/_}"
 kind=lib
 if [[ "$command" == build ]]; then
     kind=example
@@ -51,7 +54,7 @@ json_string() {
 }
 emit() {
     local manifest="$1" target_name="$2" executable="$3" reason="${4:-compiler-artifact}"
-    printf '{"reason":"%s","package_id":"path+file://%s/crates/%s#0.1.0","manifest_path":' "$reason" "$REPO_ROOT" "$package"
+    printf '{"reason":"%s","package_id":"path+file://%s/crates/%s#0.1.0","manifest_path":' "$reason" "$REPO_ROOT" "$crate_dir"
     json_string "$manifest"
     printf ',"target":{"kind":["%s"],"name":"%s"},"profile":{"test":true},"executable":' "$kind" "$target_name"
     if [[ "$executable" == null ]]; then printf null; else json_string "$executable"; fi
@@ -61,14 +64,14 @@ artifact="$FIXTURE_ROOT/artifact paths/$target"
 # Decoys prove that target name alone, diagnostic JSON, and null executables
 # cannot select a dependency, another target, or a non-executable artifact.
 emit "$REPO_ROOT/dependency/Cargo.toml" "$target" /wrong/dependency
-emit "$REPO_ROOT/crates/$package/Cargo.toml" other_target /wrong/target
-emit "$REPO_ROOT/crates/$package/Cargo.toml" "$target" null
-emit "$REPO_ROOT/crates/$package/Cargo.toml" "$target" /wrong/diagnostic compiler-message
+emit "$REPO_ROOT/crates/$crate_dir/Cargo.toml" other_target /wrong/target
+emit "$REPO_ROOT/crates/$crate_dir/Cargo.toml" "$target" null
+emit "$REPO_ROOT/crates/$crate_dir/Cargo.toml" "$target" /wrong/diagnostic compiler-message
 if [[ "$FAKE_CASE" != missing ]]; then
-    emit "$REPO_ROOT/crates/$package/Cargo.toml" "$target" "$artifact"
+    emit "$REPO_ROOT/crates/$crate_dir/Cargo.toml" "$target" "$artifact"
 fi
 if [[ "$FAKE_CASE" == duplicate ]]; then
-    emit "$REPO_ROOT/crates/$package/Cargo.toml" "$target" "$artifact"
+    emit "$REPO_ROOT/crates/$crate_dir/Cargo.toml" "$target" "$artifact"
 fi
 SH
 
@@ -127,13 +130,13 @@ run_case() {
         [[ "$status" == 0 ]] || { cat "$CASE_DIR/output.log"; return 1; }
         ! grep -q 'failed\|timed out' "$CASE_DIR/report.tsv"
         [[ "$(grep -c '^test ' "$CASE_DIR/cargo.calls")" == 2 ]]
-        grep -q '^test -p engine-native --features smoke --lib --no-run --message-format=json$' "$CASE_DIR/cargo.calls"
+        grep -q '^test -p rge-native --features smoke --lib --no-run --message-format=json$' "$CASE_DIR/cargo.calls"
         # Seven single smokes and the retained-frame captures (two
         # resolutions, fourteen cases), each built and run once.
         [[ "$(grep -c '^build ' "$CASE_DIR/cargo.calls")" == 35 ]]
         [[ "$(wc -l <"$CASE_DIR/artifacts.calls")" == 41 ]]
         [[ "$(grep -Fxc "$fixture_root/artifact paths/engine_native" "$CASE_DIR/timeout.args")" == 4 ]]
-        grep -q '^test -p engine-audio --lib --no-run --message-format=json$' "$CASE_DIR/cargo.calls"
+        grep -q '^test -p rge-audio --lib --no-run --message-format=json$' "$CASE_DIR/cargo.calls"
         [[ "$(grep -Fxc "$fixture_root/artifact paths/engine_audio" "$CASE_DIR/timeout.args")" == 2 ]]
         ! grep -q '/wrong/'  "$CASE_DIR/timeout.args"
         ! grep -Fq "$CARGO" "$CASE_DIR/timeout.args"

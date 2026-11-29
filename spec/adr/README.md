@@ -44,7 +44,7 @@ that hold the full history.
 |---|---|---|
 | [0001](0001-record-decisions-as-adrs.md) | Record decisions as ADRs instead of plans | Accepted |
 | [0002](0002-three-hosts-one-game.md) | One `Game` implementation runs on native, wasm, and libretro | Superseded by 0024 |
-| [0003](0003-workspace-crate-boundaries.md) | Workspace crate boundaries | Accepted; amended by 0099 (`engine-files`) |
+| [0003](0003-workspace-crate-boundaries.md) | Workspace crate boundaries | Accepted; amended by 0099 (`engine-files`) and 0102 (published `rge-*` names) |
 | [0004](0004-error-handling.md) | `anyhow` at API boundaries, `thiserror` for typed errors | Accepted |
 | [0005](0005-single-threaded-game-thread.md) | Single-threaded game thread with host-owned load pumps | Superseded by 0022 |
 | [0006](0006-store-backed-asset-handles.md) | Store-backed, owner-scoped `Copy` asset handles | Accepted |
@@ -70,7 +70,7 @@ that hold the full history.
 | [0026](0026-gl-family-baseline-with-core-profile.md) | GL-family baseline with a core-profile dialect for macOS | Accepted |
 | [0027](0027-ios-app-host.md) | One `Game` implementation also runs as an iOS app | Accepted |
 | [0028](0028-external-dependencies.md) | External dependency set and policy (iOS host) | Superseded by 0031 |
-| [0029](0029-releases-and-docs-deploys.md) | Releases with release-please, and docs deployed per release | Accepted |
+| [0029](0029-releases-and-docs-deploys.md) | Releases with release-please, and docs deployed per release | Accepted; amended by 0102 (crates.io publishing, GitHub Pages, CI on every pull request) |
 | [0030](0030-gpu-palettes-atlases-and-large-images.md) | Indexed images draw with a GPU palette lookup, from atlases or tiles | Superseded by 0042 (who sets the resident budget only) and 0043 (image placement); amended by 0091 (a caller may give the largest index) and 0096 (the lookup is where the image is drawn) |
 | [0031](0031-android-api-22-and-opensl-es.md) | Android apps run from API 22, with OpenSL ES audio | Superseded by 0038 (dependency set only) |
 | [0032](0032-premultiplied-blending-and-color-transforms.md) | Premultiplied blending and palette-style color transforms | Accepted; amended by 0086 (untinted shader programs) |
@@ -143,3 +143,4 @@ that hold the full history.
 | [0099](0099-engine-files-maps-files-with-memmap2.md) | `engine-files` maps files for the native hosts, with `memmap2` | Accepted; dependency set superseded by 0100 |
 | [0100](0100-libretro-frames-no-larger-than-the-screen.md) | Libretro frames are no larger than the screen by default (core option "Output size"), within a maximum that grows on demand; `libc` for the EGL probe | Accepted; amended by 0101 (core option "Output quality") |
 | [0101](0101-libretro-frames-smaller-than-the-game-are-supersampled.md) | Libretro frames smaller than the game are drawn at 1.5 times by default and scaled down (core option "Output quality"), and `TextSnap::WhenMinified` snaps text only while the scene is minified | Accepted |
+| [0102](0102-crates-io-and-github-pages.md) | Crates on crates.io as `rge-*` with their library names kept, published by trusted publishing; docs on GitHub Pages; CI on every pull request | Accepted |

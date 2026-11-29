@@ -1,0 +1,113 @@
+name: Docs Pages Deploy
+
+# Builds the docs site with its wasm gallery and deploys it to GitHub Pages
+# (ADR 0102), at the base URL in docs/config.toml. The public site only ever
+# shows a release: the Release workflow calls this with the tag release-please
+# just created, and a manual run takes the release tag to republish (run it
+# from main, so the current deploy steps build that tag's docs). Anything but
+# a published GitHub release, and a release whose docs were built for another
+# address, are refused.
+#
+# The repository's Pages source must be "GitHub Actions" (Settings > Pages).
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        description: Release tag to build and deploy
+        required: true
+        type: string
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to republish, for example v0.10.0
+        required: true
+        type: string
+
+env:
+  CARGO_BUILD_JOBS: 2
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docs-deploy
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: read
+    steps:
+      - name: Refuse anything but a published release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          if ! gh release view "$TAG" --json isDraft -q 'select(.isDraft | not)' | grep -q .; then
+            echo "::error title=Docs deploy refused::'$TAG' is not a published GitHub release."
+            exit 1
+          fi
+      # refs/tags/ makes a branch named like a release fail instead of deploy.
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ inputs.tag }}
+      # A release whose docs were built for another address (those before the
+      # site moved to Pages) would deploy links that lead off the site.
+      - id: pages
+        uses: actions/configure-pages@v5
+      - name: Refuse docs built for another address
+        env:
+          PAGES_URL: ${{ steps.pages.outputs.base_url }}
+        run: |
+          built_for="$(sed -n 's/^base_url = "\(.*\)"$/\1/p' docs/config.toml)"
+          if [ "${built_for%/}" != "${PAGES_URL%/}" ]; then
+            echo "::error title=Docs deploy refused::This release's docs are built for '$built_for', not the Pages site '$PAGES_URL'."
+            exit 1
+          fi
+      - name: Install Linux docs dependencies
+        run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends libasound2-dev libudev-dev ripgrep
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - name: Install pinned reference toolchain
+        run: rustup toolchain install nightly-2026-09-01 --profile minimal --target wasm32-unknown-unknown
+      - uses: actions/cache@v4
+        with:
+          path: |
+            target/reference-*
+          key: reference-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'Cargo.toml', 'crates/**/*.rs', 'crates/**/Cargo.toml', 'docs/reference/extraction.json', 'tools/docs-generator/src/reference/**', 'tools/docs-generator/tests/fixtures/**') }}
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: zola@0.22.1
+      - run: cargo install wasm-bindgen-cli --version 0.2.122 --locked
+      - run: ./scripts/extract_reference.sh
+      - run: cargo run -p docs-generator -- check
+      # Builds the site, stages the reference, builds every gallery game, and
+      # checks the built site's links against the base URL.
+      - run: ./scripts/build_wasm_gallery.sh
+      - run: cat docs/public/wasm/gallery-size-report.tsv
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: docs/public
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
+      - name: Report the deployed URL
+        env:
+          PAGE_URL: ${{ steps.deployment.outputs.page_url }}
+          TAG: ${{ inputs.tag }}
+        run: echo "Docs for $TAG deployed to $PAGE_URL" | tee -a "$GITHUB_STEP_SUMMARY"

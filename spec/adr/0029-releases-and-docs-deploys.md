@@ -3,6 +3,7 @@
 - Status: Accepted
 - Date: 2026-10-30
 - Supersedes: [0019](0019-documentation-site.md)
+- Amended by: [0102](0102-crates-io-and-github-pages.md) (crates.io publishing, GitHub Pages instead of the Worker, CI on every pull request)
 
 ## Context
 

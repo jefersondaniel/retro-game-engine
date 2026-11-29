@@ -123,11 +123,15 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 anyhow = "1.0"
-engine = { path = "../crates/engine" }
+engine = { package = "rge-engine", path = "../crates/engine" }
 ```
 
-Two lines need a word:
+Three lines need a word:
 
+- `engine = { package = "rge-engine", … }` uses the engine from this
+  checkout. The engine is published on crates.io as `rge-engine`; a game
+  outside this repository adds it with `cargo add rge-engine --rename engine`,
+  and the rest of this page reads the same.
 - `native = ["engine/native"]` adds the desktop window code only when you ask
   for it with `--features native`. Browser and RetroArch builds leave it out.
 - `crate-type = ["cdylib", "rlib"]` builds your game as a library in two

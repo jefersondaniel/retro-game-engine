@@ -4,6 +4,19 @@
 `Game` implementation per project and host runners for native desktop, Android
 apps, iOS apps, web (wasm), and libretro.
 
+- Documentation: <https://jefersondaniel.github.io/retro-game-engine/>, with a
+  quick start, tutorials, the API reference and examples that run in the
+  browser.
+- On crates.io the engine is [`rge-engine`](https://crates.io/crates/rge-engine).
+  A game depends on it alone; its library is called `engine`:
+
+  ```toml
+  [dependencies]
+  rge-engine = "0.9.0" # x-release-please-version
+  ```
+
+  The other `rge-*` crates are its parts: hosts, renderers, audio, files.
+
 ## Desktop Quick Start
 
 Desktop games launch through the public engine facade:
@@ -85,3 +98,8 @@ PRODUCTION_DESKTOP_VERIFY_ALLOW_UNAVAILABLE=1 ./scripts/verify_production_deskto
 
 More example-specific commands and smoke-test details live in
 [`examples/README.md`](examples/README.md).
+
+## License
+
+Licensed under either of the [Apache License, Version 2.0](LICENSE-APACHE) or
+the [MIT license](LICENSE-MIT), at your option.

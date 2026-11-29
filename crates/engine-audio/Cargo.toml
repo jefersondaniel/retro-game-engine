@@ -1,8 +1,15 @@
 [package]
-name = "engine-audio"
+name = "rge-audio"
+description = "Audio decoding for rge-engine (MP3, OGG Vorbis). Use rge-engine."
 edition.workspace = true
 license.workspace = true
 version.workspace = true
+repository.workspace = true
+homepage.workspace = true
+
+# The library keeps its name: code says `engine_audio::`.
+[lib]
+name = "engine_audio"
 
 [dependencies]
 anyhow.workspace = true

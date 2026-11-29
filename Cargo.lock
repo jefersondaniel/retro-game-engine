@@ -125,7 +125,7 @@ name = "background-worker"
 version = "0.9.0"
 dependencies = [
  "anyhow",
- "engine",
+ "rge-engine",
  "serde",
 ]
 
@@ -146,7 +146,7 @@ name = "bitmap-font-mugen"
 version = "0.9.0"
 dependencies = [
  "anyhow",
- "engine",
+ "rge-engine",
 ]
 
 [[package]]
@@ -154,7 +154,7 @@ name = "blend-clip"
 version = "0.9.0"
 dependencies = [
  "anyhow",
- "engine",
+ "rge-engine",
 ]
 
 [[package]]
@@ -180,7 +180,7 @@ name = "bouncing-sprite"
 version = "0.9.0"
 dependencies = [
  "anyhow",
- "engine",
+ "rge-engine",
 ]
 
 [[package]]
@@ -285,7 +285,7 @@ name = "clear-color"
 version = "0.9.0"
 dependencies = [
  "anyhow",
- "engine",
+ "rge-engine",
 ]
 
 [[package]]
@@ -435,8 +435,8 @@ name = "custom-loader-sprite-sheet"
 version = "0.9.0"
 dependencies = [
  "anyhow",
- "engine",
  "quick-xml 0.38.4",
+ "rge-engine",
 ]
 
 [[package]]
@@ -507,154 +507,6 @@ name = "embedded-io"
 version = "0.6.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "edd0f118536f44f5ccd48bcb8b111bdc3de888b58c74639dfb034a357d0f206d"
-
-[[package]]
-name = "engine"
-version = "0.9.0"
-dependencies = [
- "anyhow",
- "engine-core",
- "engine-libretro",
- "engine-native",
- "engine-wasm",
-]
-
-[[package]]
-name = "engine-audio"
-version = "0.9.0"
-dependencies = [
- "anyhow",
- "engine-core",
- "platform-scene",
- "symphonia",
-]
-
-[[package]]
-name = "engine-core"
-version = "0.9.0"
-dependencies = [
- "ab_glyph_rasterizer",
- "anyhow",
- "etagere",
- "glam",
- "hound",
- "image",
- "log",
- "postcard",
- "serde",
- "skrifa",
- "thiserror 1.0.69",
- "thunderdome",
-]
-
-[[package]]
-name = "engine-files"
-version = "0.9.0"
-dependencies = [
- "engine-core",
- "memmap2",
-]
-
-[[package]]
-name = "engine-gl"
-version = "0.9.0"
-dependencies = [
- "anyhow",
- "engine-core",
- "thiserror 1.0.69",
-]
-
-[[package]]
-name = "engine-glow"
-version = "0.9.0"
-dependencies = [
- "anyhow",
- "engine-core",
- "engine-gl",
- "glow",
- "libc",
-]
-
-[[package]]
-name = "engine-libretro"
-version = "0.9.0"
-dependencies = [
- "anyhow",
- "engine-audio",
- "engine-core",
- "engine-files",
- "engine-gl",
- "engine-glow",
- "engine-soft",
- "glow",
- "libc",
- "libretro-core",
-]
-
-[[package]]
-name = "engine-native"
-version = "0.9.0"
-dependencies = [
- "anyhow",
- "clear-color",
- "cpal",
- "engine-audio",
- "engine-core",
- "engine-files",
- "engine-gl",
- "engine-glow",
- "engine-soft",
- "gilrs",
- "glow",
- "glutin",
- "glutin-winit",
- "jni-sys 0.3.1",
- "libc",
- "libloading",
- "mesh-basics",
- "ndk",
- "objc2 0.5.2",
- "platform-scene",
- "raw-window-handle",
- "ringbuf",
- "softbuffer",
- "winit",
-]
-
-[[package]]
-name = "engine-soft"
-version = "0.9.0"
-dependencies = [
- "anyhow",
- "engine-core",
-]
-
-[[package]]
-name = "engine-sunxi"
-version = "0.9.0"
-dependencies = [
- "anyhow",
- "clear-color",
- "engine-audio",
- "engine-core",
- "engine-files",
- "engine-soft",
- "libc",
- "platform-scene",
-]
-
-[[package]]
-name = "engine-wasm"
-version = "0.9.0"
-dependencies = [
- "anyhow",
- "engine-core",
- "engine-gl",
- "js-sys",
- "wasm-bindgen",
- "wasm-bindgen-futures",
- "web-sys",
-]
 
 [[package]]
 name = "enumflags2"
@@ -978,7 +830,7 @@ name = "host-conformance"
 version = "0.9.0"
 dependencies = [
  "anyhow",
- "engine",
+ "rge-engine",
 ]
 
 [[package]]
@@ -1135,7 +987,7 @@ name = "learning-paths-snippet"
 version = "0.9.0"
 dependencies = [
  "anyhow",
- "engine",
+ "rge-engine",
 ]
 
 [[package]]
@@ -1209,7 +1061,7 @@ name = "logical-viewport"
 version = "0.9.0"
 dependencies = [
  "anyhow",
- "engine",
+ "rge-engine",
 ]
 
 [[package]]
@@ -1238,7 +1090,7 @@ name = "mesh-basics"
 version = "0.9.0"
 dependencies = [
  "anyhow",
- "engine",
+ "rge-engine",
 ]
 
 [[package]]
@@ -1246,7 +1098,7 @@ name = "minimal-game-snippet"
 version = "0.9.0"
 dependencies = [
  "anyhow",
- "engine",
+ "rge-engine",
 ]
 
 [[package]]
@@ -1738,7 +1590,7 @@ name = "palette-sprite"
 version = "0.9.0"
 dependencies = [
  "anyhow",
- "engine",
+ "rge-engine",
 ]
 
 [[package]]
@@ -1746,7 +1598,7 @@ name = "pcm-stream"
 version = "0.9.0"
 dependencies = [
  "anyhow",
- "engine",
+ "rge-engine",
 ]
 
 [[package]]
@@ -1798,7 +1650,7 @@ name = "platform-scene"
 version = "0.9.0"
 dependencies = [
  "anyhow",
- "engine",
+ "rge-engine",
 ]
 
 [[package]]
@@ -1960,7 +1812,7 @@ name = "reference-audio-input-snippet"
 version = "0.9.0"
 dependencies = [
  "anyhow",
- "engine",
+ "rge-engine",
 ]
 
 [[package]]
@@ -1968,7 +1820,7 @@ name = "reference-core-snippet"
 version = "0.9.0"
 dependencies = [
  "anyhow",
- "engine",
+ "rge-engine",
  "serde",
 ]
 
@@ -1977,6 +1829,154 @@ name = "regex-lite"
 version = "0.1.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cab834c73d247e67f4fae452806d17d3c7501756d98c8808d7c9c7aa7d18f973"
+
+[[package]]
+name = "rge-audio"
+version = "0.9.0"
+dependencies = [
+ "anyhow",
+ "platform-scene",
+ "rge-core",
+ "symphonia",
+]
+
+[[package]]
+name = "rge-core"
+version = "0.9.0"
+dependencies = [
+ "ab_glyph_rasterizer",
+ "anyhow",
+ "etagere",
+ "glam",
+ "hound",
+ "image",
+ "log",
+ "postcard",
+ "serde",
+ "skrifa",
+ "thiserror 1.0.69",
+ "thunderdome",
+]
+
+[[package]]
+name = "rge-engine"
+version = "0.9.0"
+dependencies = [
+ "anyhow",
+ "rge-core",
+ "rge-libretro",
+ "rge-native",
+ "rge-wasm",
+]
+
+[[package]]
+name = "rge-files"
+version = "0.9.0"
+dependencies = [
+ "memmap2",
+ "rge-core",
+]
+
+[[package]]
+name = "rge-gl"
+version = "0.9.0"
+dependencies = [
+ "anyhow",
+ "rge-core",
+ "thiserror 1.0.69",
+]
+
+[[package]]
+name = "rge-glow"
+version = "0.9.0"
+dependencies = [
+ "anyhow",
+ "glow",
+ "libc",
+ "rge-core",
+ "rge-gl",
+]
+
+[[package]]
+name = "rge-libretro"
+version = "0.9.0"
+dependencies = [
+ "anyhow",
+ "glow",
+ "libc",
+ "libretro-core",
+ "rge-audio",
+ "rge-core",
+ "rge-files",
+ "rge-gl",
+ "rge-glow",
+ "rge-soft",
+]
+
+[[package]]
+name = "rge-native"
+version = "0.9.0"
+dependencies = [
+ "anyhow",
+ "clear-color",
+ "cpal",
+ "gilrs",
+ "glow",
+ "glutin",
+ "glutin-winit",
+ "jni-sys 0.3.1",
+ "libc",
+ "libloading",
+ "mesh-basics",
+ "ndk",
+ "objc2 0.5.2",
+ "platform-scene",
+ "raw-window-handle",
+ "rge-audio",
+ "rge-core",
+ "rge-files",
+ "rge-gl",
+ "rge-glow",
+ "rge-soft",
+ "ringbuf",
+ "softbuffer",
+ "winit",
+]
+
+[[package]]
+name = "rge-soft"
+version = "0.9.0"
+dependencies = [
+ "anyhow",
+ "rge-core",
+]
+
+[[package]]
+name = "rge-sunxi"
+version = "0.9.0"
+dependencies = [
+ "anyhow",
+ "clear-color",
+ "libc",
+ "platform-scene",
+ "rge-audio",
+ "rge-core",
+ "rge-files",
+ "rge-soft",
+]
+
+[[package]]
+name = "rge-wasm"
+version = "0.9.0"
+dependencies = [
+ "anyhow",
+ "js-sys",
+ "rge-core",
+ "rge-gl",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
+]
 
 [[package]]
 name = "ringbuf"
@@ -2236,7 +2236,7 @@ name = "sprite-animation"
 version = "0.9.0"
 dependencies = [
  "anyhow",
- "engine",
+ "rge-engine",
 ]
 
 [[package]]
@@ -2347,7 +2347,7 @@ name = "text-hud"
 version = "0.9.0"
 dependencies = [
  "anyhow",
- "engine",
+ "rge-engine",
 ]
 
 [[package]]

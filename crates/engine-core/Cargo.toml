@@ -1,8 +1,15 @@
 [package]
-name = "engine-core"
+name = "rge-core"
+description = "Core of rge-engine: game API, assets, renderer model, audio mix and input. Use rge-engine."
 edition.workspace = true
 license.workspace = true
 version.workspace = true
+repository.workspace = true
+homepage.workspace = true
+
+# The library keeps its name: code says `engine_core::`.
+[lib]
+name = "engine_core"
 
 [features]
 # Times the parts of rebuilding a layer run, for measuring tools

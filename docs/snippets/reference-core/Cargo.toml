@@ -1,10 +1,11 @@
 [package]
 name = "reference-core-snippet"
+publish = false
 edition.workspace = true
 license.workspace = true
 version.workspace = true
 
 [dependencies]
-engine = { path = "../../../crates/engine" }
+engine = { package = "rge-engine", path = "../../../crates/engine" }
 anyhow.workspace = true
 serde = { workspace = true, features = ["derive"] }

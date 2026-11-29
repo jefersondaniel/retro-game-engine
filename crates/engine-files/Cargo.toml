@@ -1,11 +1,18 @@
 [package]
-name = "engine-files"
+name = "rge-files"
+description = "Memory-mapped file loading for rge-engine's native hosts. Use rge-engine."
 edition.workspace = true
 license.workspace = true
 version.workspace = true
+repository.workspace = true
+homepage.workspace = true
 
 # Memory-maps files for the hosts that read plain files (ADR 0098). A
 # browser has no files to map, so on the web this crate is empty.
+# The library keeps its name: code says `engine_files::`.
+[lib]
+name = "engine_files"
+
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 engine-core.workspace = true
 memmap2 = "0.9.11"

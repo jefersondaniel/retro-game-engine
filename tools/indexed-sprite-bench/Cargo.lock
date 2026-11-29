@@ -126,43 +126,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "edd0f118536f44f5ccd48bcb8b111bdc3de888b58c74639dfb034a357d0f206d"
 
 [[package]]
-name = "engine-core"
-version = "0.5.0"
-dependencies = [
- "ab_glyph_rasterizer",
- "anyhow",
- "etagere",
- "glam",
- "hound",
- "image",
- "log",
- "postcard",
- "serde",
- "skrifa",
- "thiserror 1.0.69",
- "thunderdome",
-]
-
-[[package]]
-name = "engine-gl"
-version = "0.5.0"
-dependencies = [
- "anyhow",
- "engine-core",
- "thiserror 1.0.69",
-]
-
-[[package]]
-name = "engine-glow"
-version = "0.5.0"
-dependencies = [
- "anyhow",
- "engine-core",
- "engine-gl",
- "glow",
-]
-
-[[package]]
 name = "etagere"
 version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -321,12 +284,12 @@ name = "indexed-sprite-bench"
 version = "0.0.0"
 dependencies = [
  "anyhow",
- "engine-core",
- "engine-gl",
- "engine-glow",
  "glow",
  "glutin",
  "raw-window-handle",
+ "rge-core",
+ "rge-gl",
+ "rge-glow",
 ]
 
 [[package]]
@@ -532,6 +495,43 @@ checksum = "7b634fabf032fab15307ffd272149b622260f55974d9fad689292a5d33df02e5"
 dependencies = [
  "bytemuck",
  "font-types",
+]
+
+[[package]]
+name = "rge-core"
+version = "0.9.0"
+dependencies = [
+ "ab_glyph_rasterizer",
+ "anyhow",
+ "etagere",
+ "glam",
+ "hound",
+ "image",
+ "log",
+ "postcard",
+ "serde",
+ "skrifa",
+ "thiserror 1.0.69",
+ "thunderdome",
+]
+
+[[package]]
+name = "rge-gl"
+version = "0.9.0"
+dependencies = [
+ "anyhow",
+ "rge-core",
+ "thiserror 1.0.69",
+]
+
+[[package]]
+name = "rge-glow"
+version = "0.9.0"
+dependencies = [
+ "anyhow",
+ "glow",
+ "rge-core",
+ "rge-gl",
 ]
 
 [[package]]
