@@ -46,6 +46,6 @@ pub fn tiny_bitmap_font() -> anyhow::Result<BitmapFontData> {
 
 ## Continue
 
-Related types: [BitmapFontDataBuilder](/reference/bitmap-font-data-builder/), [BitmapFontPageData](/reference/bitmap-font-page-data/), [BitmapGlyph](/reference/bitmap-glyph/), [BitmapFontColorMode](/reference/bitmap-font-color-mode/).
+Related types: [BitmapFontDataBuilder](@/reference/bitmap-font-data-builder.md), [BitmapFontPageData](@/reference/bitmap-font-page-data.md), [BitmapGlyph](@/reference/bitmap-glyph.md), [BitmapFontColorMode](@/reference/bitmap-font-color-mode.md).
 
-[Advanced text](/advanced/advanced-text/) covers bitmap-font construction and current text limits. [Text and fonts](/concepts/text-fonts/) explains how the resulting Font is used.
+[Advanced text](@/advanced/advanced-text.md) covers bitmap-font construction and current text limits. [Text and fonts](@/concepts/text-fonts.md) explains how the resulting Font is used.

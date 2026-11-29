@@ -21,4 +21,4 @@ pub fn worker_limits() -> (usize, usize) {
 
 ## Continue
 
-[Workers](/reference/workers/) reports `TooManyWorkers` when the limit is reached; dropping a handle or pool frees its workers.
+[Workers](@/reference/workers.md) reports `TooManyWorkers` when the limit is reached; dropping a handle or pool frees its workers.

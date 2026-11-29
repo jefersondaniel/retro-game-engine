@@ -2,7 +2,7 @@
 title = "Transform2D"
 +++
 
-`Transform2D` represents a portable affine transform for logical 2D coordinates. Layers use it to move a camera or a group of retained items without individually rewriting every item's position. Sprites and meshes also take one as `local_transform`, applied before their own scale, flips, and rotation, for shapes those cannot make: `Transform2D::skew` slants an image, for example into a shadow leaning away from a light ([Extra shapes](/concepts/atlases-sprites/#extra-shapes-local-transform)).
+`Transform2D` represents a portable affine transform for logical 2D coordinates. Layers use it to move a camera or a group of retained items without individually rewriting every item's position. Sprites and meshes also take one as `local_transform`, applied before their own scale, flips, and rotation, for shapes those cannot make: `Transform2D::skew` slants an image, for example into a shadow leaning away from a light ([Extra shapes](@/concepts/atlases-sprites.md#extra-shapes-local-transform)).
 
 The engine uses y-down coordinates and radians for rotation. Translation, scale, rotation and skew constructors describe mathematical transforms; they are not animation controllers. Keep the camera position in game state and derive the layer transform from it.
 
@@ -40,6 +40,6 @@ pub fn camera(ctx: &mut FrameContext<'_>, layer: LayerId) -> anyhow::Result<()> 
 
 ## Continue
 
-Related types: [MeshGeometry](/reference/mesh-geometry/), [MeshSource](/reference/mesh-source/), [MeshInit](/reference/mesh-init/), [MeshMutation](/reference/mesh-mutation/).
+Related types: [MeshGeometry](@/reference/mesh-geometry.md), [MeshSource](@/reference/mesh-source.md), [MeshInit](@/reference/mesh-init.md), [MeshMutation](@/reference/mesh-mutation.md).
 
-[Meshes](/concepts/meshes/) connects geometry, UVs and retained sources. [Layers and transforms](/concepts/layers-transforms/) explains coordinate composition.
+[Meshes](@/concepts/meshes.md) connects geometry, UVs and retained sources. [Layers and transforms](@/concepts/layers-transforms.md) explains coordinate composition.

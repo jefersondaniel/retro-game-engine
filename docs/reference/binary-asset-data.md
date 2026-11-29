@@ -33,6 +33,6 @@ pub fn was_already_taken(error: &anyhow::Error) -> bool {
 
 ## Continue
 
-Related types: [BinaryAsset](/reference/binary-asset/), [BinaryAssetTaken](/reference/binary-asset-taken/), [Loader](/reference/loader/).
+Related types: [BinaryAsset](@/reference/binary-asset.md), [BinaryAssetTaken](@/reference/binary-asset-taken.md), [Loader](@/reference/loader.md).
 
-[Assets and loading](/concepts/assets-loading/) connects requests to readiness. [Custom asset pipelines](/advanced/custom-asset-pipelines/) covers application formats and dependencies.
+[Assets and loading](@/concepts/assets-loading.md) connects requests to readiness. [Custom asset pipelines](@/advanced/custom-asset-pipelines.md) covers application formats and dependencies.

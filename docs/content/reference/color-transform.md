@@ -6,7 +6,7 @@ generated_by = "docs-generator"
 
 `ColorTransform` expresses per-item desaturation, inversion and additive RGB effects without a custom shader. The renderer applies them in a fixed order: desaturate toward the weighted gray, invert, multiply by the item's color modulation, add, clamp. Sampled alpha is only multiplied by the modulation alpha.
 
-Identity adds no RGB, performs no inversion and desaturates by zero. Additive color ignores its alpha component and is signed and unclamped; desaturation is clamped to zero through one, with weights from [GrayscaleWeights](/reference/grayscale-weights/). Fluent operations change one component without erasing the others.
+Identity adds no RGB, performs no inversion and desaturates by zero. Additive color ignores its alpha component and is signed and unclamped; desaturation is clamped to zero through one, with weights from [GrayscaleWeights](@/reference/grayscale-weights.md). Fluent operations change one component without erasing the others.
 
 ## Use it
 
@@ -481,6 +481,6 @@ impl<T> core::convert::From<T> for T
 
 ## Continue
 
-Related types: [Color](/reference/color/), [BlendMode](/reference/blend-mode/), [ItemClip](/reference/item-clip/), [LayerClip](/reference/layer-clip/).
+Related types: [Color](@/reference/color.md), [BlendMode](@/reference/blend-mode.md), [ItemClip](@/reference/item-clip.md), [LayerClip](@/reference/layer-clip.md).
 
-[Blend and clip](/concepts/blending-clipping/) explains composition and clip spaces. [Layers and transforms](/concepts/layers-transforms/) connects those settings to scene coordinates.
+[Blend and clip](@/concepts/blending-clipping.md) explains composition and clip spaces. [Layers and transforms](@/concepts/layers-transforms.md) connects those settings to scene coordinates.

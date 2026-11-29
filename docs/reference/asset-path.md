@@ -32,6 +32,6 @@ pub fn child_image(deps: &LoadDeps) -> anyhow::Result<Image> {
 
 ## Continue
 
-Related types: [LoadDeps](/reference/load-deps/), [InvalidAssetPath](/reference/invalid-asset-path/), [Loader](/reference/loader/).
+Related types: [LoadDeps](@/reference/load-deps.md), [InvalidAssetPath](@/reference/invalid-asset-path.md), [Loader](@/reference/loader.md).
 
-[Assets and loading](/concepts/assets-loading/) connects requests to readiness. [Custom asset pipelines](/advanced/custom-asset-pipelines/) covers application formats and dependencies.
+[Assets and loading](@/concepts/assets-loading.md) connects requests to readiness. [Custom asset pipelines](@/advanced/custom-asset-pipelines.md) covers application formats and dependencies.

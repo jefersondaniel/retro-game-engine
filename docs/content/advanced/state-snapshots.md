@@ -19,7 +19,7 @@ The engine has no snapshot feature, because what must be saved differs per
 game. It does not need one: if your rules keep their state in plain Rust
 values, a snapshot is a copy of those values. This page shows how to
 organize a game so that copy is easy. Saving the copy to disk uses
-[Saving data](/concepts/saving-data/).
+[Saving data](@/concepts/saving-data.md).
 
 ## Keep The Rules' State In One Place
 
@@ -101,7 +101,7 @@ reliable.
 If the loaded level needs pictures that are not loaded yet, `View::build`
 can create the sprites right away: they appear when their pictures are
 ready. Data the rules need, such as a level file, must be ready before
-`core` is used; see [Waiting for data](/concepts/assets-loading/#waiting-for-data-before-going-on).
+`core` is used; see [Waiting for data](@/concepts/assets-loading.md#waiting-for-data-before-going-on).
 
 ## Rewind
 
@@ -138,5 +138,5 @@ instead of rebuilding the view.
   steps with the same input, and check the core is identical both times. With
   `#[derive(PartialEq)]` on `Core` this is a short test.
 - **Same input, same result.** Rewind and replays depend on the rules
-  repeating exactly; [Fixed-step simulation](/advanced/time-and-simulation/#same-inputs-same-result)
+  repeating exactly; [Fixed-step simulation](@/advanced/time-and-simulation.md#same-inputs-same-result)
   lists what breaks that.

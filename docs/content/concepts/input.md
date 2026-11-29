@@ -325,7 +325,7 @@ macOS, iOS, and browsers without gamepad vibration such as Firefox. On
 Android a pad's vibrator has one strength, used for both motors, and before
 Android 12 the system picks it; the phone itself never vibrates. On libretro
 every enabled port reports rumble when the frontend offers it, since the
-frontend cannot tell which pads have motors. See [Rumble](/reference/rumble/).
+frontend cannot tell which pads have motors. See [Rumble](@/reference/rumble.md).
 
 ## Input With A Fixed Simulation Step
 
@@ -333,10 +333,10 @@ Some games run their rules in fixed steps, for example exactly 60 per
 second, independently of the screen. A frame can then run zero, one, or
 several steps, and a button press must count in exactly one of them: keep it
 until the next step uses it, and do not repeat it in the steps after.
-[Fixed-step simulation](/advanced/time-and-simulation/#keep-presses-until-a-step-uses-them)
+[Fixed-step simulation](@/advanced/time-and-simulation.md#keep-presses-until-a-step-uses-them)
 shows the code. Games that also need the exact order and timing of presses
 inside a frame feed [control events](#read-events) into their steps.
 
-**Next:** [Assets and Loading](/concepts/assets-loading/) introduces the first
-asynchronous service. See [Bouncing Sprite](/examples/bouncing-sprite/) for
-direct controls and [Platform Scene](/examples/platform-scene/) for actions.
+**Next:** [Assets and Loading](@/concepts/assets-loading.md) introduces the first
+asynchronous service. See [Bouncing Sprite](@/examples/bouncing-sprite.md) for
+direct controls and [Platform Scene](@/examples/platform-scene.md) for actions.

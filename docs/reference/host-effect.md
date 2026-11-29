@@ -68,7 +68,7 @@ browser's private storage for the game, where it stays between visits; files
 dropped on the canvas are copied the same way. `Assets::user_content_revision()`
 goes up when an import finishes, so list `user://` again. Other hosts ignore
 the effect: there `user://` is a folder players copy files into. See
-[Player content](/concepts/assets-loading/#player-content-user).
+[Player content](@/concepts/assets-loading.md#player-content-user).
 
 <!-- BEGIN COMPILED: host_effect_fullscreen -->
 
@@ -167,6 +167,6 @@ host keeps it.
 
 ## Continue
 
-Related types: [Game](/reference/game/), [GameConfig](/reference/game-config/), [FrameContext](/reference/frame-context/).
+Related types: [Game](@/reference/game.md), [GameConfig](@/reference/game-config.md), [FrameContext](@/reference/frame-context.md).
 
-[Game lifecycle](/concepts/game-lifecycle/) explains callback ordering. [Quick Start](/quick-start/) supplies the runnable host wrappers.
+[Game lifecycle](@/concepts/game-lifecycle.md) explains callback ordering. [Quick Start](@/quick-start/_index.md) supplies the runnable host wrappers.

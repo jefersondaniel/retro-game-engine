@@ -1331,6 +1331,6 @@ impl<T> core::convert::From<T> for T
 
 ## Continue
 
-Related types: [ViewportConfig](/reference/viewport-config/), [InvalidLogicalViewport](/reference/invalid-logical-viewport/), [Renderer](/reference/renderer/).
+Related types: [ViewportConfig](@/reference/viewport-config.md), [InvalidLogicalViewport](@/reference/invalid-logical-viewport.md), [Renderer](@/reference/renderer.md).
 
-[Viewport and projection](/concepts/viewport-projection/) explains fitting and pointer mapping. [Logical Viewport](/examples/logical-viewport/) demonstrates runtime changes.
+[Viewport and projection](@/concepts/viewport-projection.md) explains fitting and pointer mapping. [Logical Viewport](@/examples/logical-viewport.md) demonstrates runtime changes.

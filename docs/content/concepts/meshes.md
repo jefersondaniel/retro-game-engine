@@ -116,10 +116,10 @@ finite; a sprite sheet region's UVs must stay between 0 and 1); if it is
 invalid, the call returns an error and the mesh keeps its previous shape.
 After the first call, editing vertices allocates no memory, while sending
 new geometry builds new vertex and index lists every time. The
-[Mesh Basics example](/examples/mesh-basics/) waves a strip this way.
+[Mesh Basics example](@/examples/mesh-basics.md) waves a strip this way.
 
 A mesh whose vertices change every frame makes its layer rebuild every
-frame ([Performance](/advanced/batching-performance/#unchanged-layers-cost-nothing)),
+frame ([Performance](@/advanced/batching-performance.md#unchanged-layers-cost-nothing)),
 so keep animated meshes on their own layer, away from many still items.
 
 ## Pictures On A Mesh
@@ -205,6 +205,6 @@ with `IndexedImageData::shrunk_to_fit`.
   texture size (`ctx.renderer.max_texture_size()`). See
   [Large pictures on a mesh](#large-pictures-on-a-mesh).
 
-**Next:** [Freeing resources](/concepts/resource-lifetime/) explains when and
-how to unload what a level used. The [Mesh Basics example](/examples/mesh-basics/)
+**Next:** [Freeing resources](@/concepts/resource-lifetime.md) explains when and
+how to unload what a level used. The [Mesh Basics example](@/examples/mesh-basics.md)
 shows meshes with each kind of picture.

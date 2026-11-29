@@ -54,4 +54,4 @@ with `WorkerError::MailboxFull` beyond this instead of queueing forever.
 
 ## Continue
 
-[Workers](/reference/workers/) reports `TooManyWorkers` when the limit is reached; dropping a handle or pool frees its workers.
+[Workers](@/reference/workers.md) reports `TooManyWorkers` when the limit is reached; dropping a handle or pool frees its workers.

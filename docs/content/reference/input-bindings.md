@@ -317,4 +317,4 @@ impl<T> core::convert::From<T> for T
 
 ## Learn More
 
-Capture keys with [KeyboardSnapshot](/reference/keyboard-snapshot/) and buttons with [controller snapshots](/reference/controller-snapshot/). Read the [input guide](/concepts/input/) for the complete workflow.
+Capture keys with [KeyboardSnapshot](@/reference/keyboard-snapshot.md) and buttons with [controller snapshots](@/reference/controller-snapshot.md). Read the [input guide](@/concepts/input.md) for the complete workflow.

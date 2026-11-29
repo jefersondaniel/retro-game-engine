@@ -92,7 +92,7 @@ whose OpenGL is broken without ever drawing a frame with OpenGL.
 
 The CPU renderer draws the same scene in the same order: every blend mode,
 color transform, palette, clip, mesh, [kept frame and present
-color](/concepts/viewport-projection/). On the engine's own test scenes most
+color](@/concepts/viewport-projection.md). On the engine's own test scenes most
 captured frames are identical, byte for byte, to OpenGL's. The differences:
 
 | What | OpenGL | CPU renderer |
@@ -125,7 +125,7 @@ more. A picture that did not change is not drawn again.
 
 Two settings decide how many pixels there are:
 
-- [`RenderResolution`](/concepts/viewport-projection/). Under `Output`, the
+- [`RenderResolution`](@/concepts/viewport-projection.md). Under `Output`, the
   default, the picture is drawn at the window's size, so a 640x360 game in
   a 4K window draws 36 times the pixels it would under `Logical`. Under
   `Logical` it is drawn at your game's size and scaled, which is also what

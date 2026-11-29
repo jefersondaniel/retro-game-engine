@@ -17,7 +17,7 @@ Freeing things matters when:
 - **players play for hours**, loading new content as they go.
 
 The usual moment is a screen change: when the player leaves a level, free
-what only that level used. The [Change screens](/tutorials/release-a-scene/)
+what only that level used. The [Change screens](@/tutorials/release-a-scene.md)
 tutorial does exactly that.
 
 ## What To Free, And How
@@ -59,7 +59,7 @@ fn leave_level(&self, ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
 A level that loads many separate pictures has a shorter way: load them into
 one atlas with `load_image_in(level_atlas, path)`, and free them all with
 one `ctx.renderer.destroy_atlas(level_atlas)`
-([Sprite sheets and atlases](/concepts/sprite-sheets-atlases/)).
+([Sprite sheets and atlases](@/concepts/sprite-sheets-atlases.md)).
 
 Freed pictures leave the graphics chip's memory in the next frame, not
 right away; the handles stop working at once.
@@ -104,5 +104,5 @@ if let Err(error) = result {
 The cleaner fix is to remove the enemy from your own list at the moment you
 destroy its sprite.
 
-**Next:** [Background work](/concepts/background-work/) runs heavy
+**Next:** [Background work](@/concepts/background-work.md) runs heavy
 calculations without slowing the game.

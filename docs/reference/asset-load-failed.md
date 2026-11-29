@@ -49,6 +49,6 @@ pub fn report_resource_error(error: &anyhow::Error) {
 
 ## Continue
 
-Related types: [Assets](/reference/assets/), [AssetReadiness](/reference/asset-readiness/), [MissingLoader](/reference/missing-loader/), [InvalidAssetPath](/reference/invalid-asset-path/).
+Related types: [Assets](@/reference/assets.md), [AssetReadiness](@/reference/asset-readiness.md), [MissingLoader](@/reference/missing-loader.md), [InvalidAssetPath](@/reference/invalid-asset-path.md).
 
-[Assets and loading](/concepts/assets-loading/) connects requests to readiness. [Custom asset pipelines](/advanced/custom-asset-pipelines/) covers application formats and dependencies.
+[Assets and loading](@/concepts/assets-loading.md) connects requests to readiness. [Custom asset pipelines](@/advanced/custom-asset-pipelines.md) covers application formats and dependencies.

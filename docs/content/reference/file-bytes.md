@@ -71,7 +71,7 @@ could map it, else a heap buffer.
 
 Cloning shares the bytes; the mapping is released when the last clone
 drops. Read them as a `&[u8]` (it derefs to one), and ask
-[`is_mapped`](Self::is_mapped) to count what the game really holds.
+[`is_mapped`](@/reference/file-bytes.md#api-engine-3a-3aFileBytes-3a-3ais-5fmapped) to count what the game really holds.
 
 A mapped file must not change while it is mapped: a file another program
 truncates makes the next read of the lost part crash the game on Unix,
@@ -362,6 +362,6 @@ impl<T> core::convert::From<T> for T
 
 ## Continue
 
-Related types: [BinaryAsset](/reference/binary-asset/), [BinaryAssetMapped](/reference/binary-asset-mapped/), [BinaryRange](/reference/binary-range/), [AssetSource](/reference/asset-source/).
+Related types: [BinaryAsset](@/reference/binary-asset.md), [BinaryAssetMapped](@/reference/binary-asset-mapped.md), [BinaryRange](@/reference/binary-range.md), [AssetSource](@/reference/asset-source.md).
 
-[Keeping big files out of memory](/concepts/assets-loading/#keeping-big-files-out-of-memory) explains where files map.
+[Keeping big files out of memory](@/concepts/assets-loading.md#keeping-big-files-out-of-memory) explains where files map.

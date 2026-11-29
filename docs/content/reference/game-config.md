@@ -381,7 +381,7 @@ Each kind of device is added on its own:
 in a phone's or tablet's browser, as Android and iOS apps always are, and
 `.on_televisions()` at every key press, click or tap in a TV's browser (LG
 webOS, Samsung Tizen, Android TV, Fire TV and others). A desktop's page stays
-windowed (see [HostEffect](/reference/host-effect/)).
+windowed (see [HostEffect](@/reference/host-effect.md)).
 
 <a id="api-engine-3a-3aFullscreenPolicy"></a>
 
@@ -890,6 +890,6 @@ impl<T> core::convert::From<T> for T
 
 ## Continue
 
-Related types: [Game](/reference/game/), [FrameContext](/reference/frame-context/), [HostEffect](/reference/host-effect/).
+Related types: [Game](@/reference/game.md), [FrameContext](@/reference/frame-context.md), [HostEffect](@/reference/host-effect.md).
 
-[Game lifecycle](/concepts/game-lifecycle/) explains callback ordering. [Quick Start](/quick-start/) supplies the runnable host wrappers.
+[Game lifecycle](@/concepts/game-lifecycle.md) explains callback ordering. [Quick Start](@/quick-start/_index.md) supplies the runnable host wrappers.

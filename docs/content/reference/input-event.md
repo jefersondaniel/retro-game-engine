@@ -77,7 +77,7 @@ A player or system button change, in the order the host observed it.
 | Member | Signature | Description |
 | --- | --- | --- |
 | [engine::ControlEvent::field::kind](#api-engine-3a-3aControlEvent-3a-3afield-3a-3akind) | <code>kind: engine::ControlEventKind</code> | What changed. |
-| [engine::ControlEvent::field::sequence](#api-engine-3a-3aControlEvent-3a-3afield-3a-3asequence) | <code>sequence: u64</code> | Increases by one per event, shared with [`DeviceEvent::sequence`], for the whole run, so events from both lists and several frames can be merged and still sorted. |
+| [engine::ControlEvent::field::sequence](#api-engine-3a-3aControlEvent-3a-3afield-3a-3asequence) | <code>sequence: u64</code> | Increases by one per event, shared with [`DeviceEvent::sequence`](@/reference/input-event.md#api-engine-3a-3aDeviceEvent-3a-3afield-3a-3asequence), for the whole run, so events from both lists and several frames can be merged and still sorted. |
 | [engine::ControlEvent::field::time](#api-engine-3a-3aControlEvent-3a-3afield-3a-3atime) | <code>time: core::time::Duration</code> | When the host observed it, on the same clock as `ctx.input.sample_time()`. Browser gamepads use the pad's own timestamp and libretro uses frame time, so their changes within one frame share a time. |
 
 <a id="api-engine-3a-3aControlEvent-3a-3afield-3a-3akind"></a>
@@ -100,7 +100,7 @@ What changed.
 sequence: u64
 ```
 
-Increases by one per event, shared with [`DeviceEvent::sequence`](/reference/input-event/#api-engine-3a-3aDeviceEvent-3a-3afield-3a-3asequence),
+Increases by one per event, shared with [`DeviceEvent::sequence`](@/reference/input-event.md#api-engine-3a-3aDeviceEvent-3a-3afield-3a-3asequence),
 for the whole run, so events from both lists and several frames can
 be merged and still sorted.
 
@@ -485,8 +485,8 @@ observed it.
 | Member | Signature | Description |
 | --- | --- | --- |
 | [engine::DeviceEvent::field::kind](#api-engine-3a-3aDeviceEvent-3a-3afield-3a-3akind) | <code>kind: engine::DeviceEventKind</code> | What changed. |
-| [engine::DeviceEvent::field::sequence](#api-engine-3a-3aDeviceEvent-3a-3afield-3a-3asequence) | <code>sequence: u64</code> | Increases by one per event, shared with [`ControlEvent::sequence`]. |
-| [engine::DeviceEvent::field::time](#api-engine-3a-3aDeviceEvent-3a-3afield-3a-3atime) | <code>time: core::time::Duration</code> | When the host observed it, on the same clock as `ctx.input.sample_time()` (see [`ControlEvent::time`]). |
+| [engine::DeviceEvent::field::sequence](#api-engine-3a-3aDeviceEvent-3a-3afield-3a-3asequence) | <code>sequence: u64</code> | Increases by one per event, shared with [`ControlEvent::sequence`](@/reference/input-event.md#api-engine-3a-3aControlEvent-3a-3afield-3a-3asequence). |
+| [engine::DeviceEvent::field::time](#api-engine-3a-3aDeviceEvent-3a-3afield-3a-3atime) | <code>time: core::time::Duration</code> | When the host observed it, on the same clock as `ctx.input.sample_time()` (see [`ControlEvent::time`](@/reference/input-event.md#api-engine-3a-3aControlEvent-3a-3afield-3a-3atime)). |
 
 <a id="api-engine-3a-3aDeviceEvent-3a-3afield-3a-3akind"></a>
 
@@ -508,7 +508,7 @@ What changed.
 sequence: u64
 ```
 
-Increases by one per event, shared with [`ControlEvent::sequence`](/reference/input-event/#api-engine-3a-3aControlEvent-3a-3afield-3a-3asequence).
+Increases by one per event, shared with [`ControlEvent::sequence`](@/reference/input-event.md#api-engine-3a-3aControlEvent-3a-3afield-3a-3asequence).
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/events.rs#L75)
 
@@ -521,7 +521,7 @@ time: core::time::Duration
 ```
 
 When the host observed it, on the same clock as
-`ctx.input.sample_time()` (see [`ControlEvent::time`](/reference/input-event/#api-engine-3a-3aControlEvent-3a-3afield-3a-3atime)).
+`ctx.input.sample_time()` (see [`ControlEvent::time`](@/reference/input-event.md#api-engine-3a-3aControlEvent-3a-3afield-3a-3atime)).
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/events.rs#L78)
 
@@ -927,4 +927,4 @@ and its overflow flag (`ctx.input.control_events_overflowed()` or
 
 ## Learn More
 
-Read the [input guide](/concepts/input/) for fixed-rate simulation advice.
+Read the [input guide](@/concepts/input.md) for fixed-rate simulation advice.

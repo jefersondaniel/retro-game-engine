@@ -246,6 +246,6 @@ impl<T> core::convert::From<T> for T
 
 ## Continue
 
-Related types: [Atlas](/reference/sprite-sheet/), [SpriteRegion](/reference/sprite-region/), [SpriteSource](/reference/sprite-source/).
+Related types: [Atlas](@/reference/sprite-sheet.md), [SpriteRegion](@/reference/sprite-region.md), [SpriteSource](@/reference/sprite-source.md).
 
-[Animate a sprite sheet](/tutorials/animate-a-spritesheet/) creates and switches regions. [Sprites and sprite sheets](/concepts/atlases-sprites/) explains pending validation and ownership.
+[Animate a sprite sheet](@/tutorials/animate-a-spritesheet.md) creates and switches regions. [Sprites and sprite sheets](@/concepts/atlases-sprites.md) explains pending validation and ownership.

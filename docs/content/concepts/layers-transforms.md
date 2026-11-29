@@ -71,8 +71,8 @@ everything in it: items off screen are skipped automatically and cost
 almost nothing. A picture that only appears off screen is copied to the
 GPU when it first scrolls into view, so a large one can show up a frame
 late; if it must not, prewarm it
-([Loading screens](/concepts/assets-loading/#loading-screens)). The
-[Scroll a bigger level](/tutorials/scroll-a-level/) tutorial builds a level
+([Loading screens](@/concepts/assets-loading.md#loading-screens)). The
+[Scroll a bigger level](@/tutorials/scroll-a-level.md) tutorial builds a level
 like this step by step.
 
 To keep the camera inside the level, clamp it before using it:
@@ -124,11 +124,11 @@ to whole pixels (the default for text), or uses a clip in layer or item
 coordinates (`LayerClip::layer`, `ItemClip::local`). Those need the final
 positions. Keep the score and menus on a layer that does not move, and use
 `TextSnap::Never` for text that travels with the world, such as name tags
-([Text options](/concepts/text-fonts/)).
+([Text options](@/concepts/text-fonts.md)).
 
 `ctx.render_stats.layers_reused` and `layers_rebuilt` show how many layers
 were kept or rebuilt in the last frame
-([Performance](/advanced/batching-performance/#unchanged-layers-cost-nothing)
+([Performance](@/advanced/batching-performance.md#unchanged-layers-cost-nothing)
 has the full list of what rebuilds a layer).
 
 ## Screen Shake And Zoom
@@ -154,7 +154,7 @@ center, then shake.
 
 `set_layer_clip` limits a whole layer to a rectangle, for example a minimap
 window or a split-screen half; `clear_layer_clip` removes the limit.
-[Blending, clipping, color effects](/concepts/blending-clipping/#clipping)
+[Blending, clipping, color effects](@/concepts/blending-clipping.md#clipping)
 explains clips.
 
 ## Hiding A Layer
@@ -162,7 +162,7 @@ explains clips.
 `ctx.renderer.set_layer_visible(layer, false)` hides every item on a layer,
 and `true` shows them again: a pause menu, an inventory screen, or a debug
 overlay that toggles with a key. The items keep their own `visible`
-setting ([Hiding an item](/concepts/typed-mutations-diagnostics/#hiding-an-item)),
+setting ([Hiding an item](@/concepts/typed-mutations-diagnostics.md#hiding-an-item)),
 so an item you hid stays hidden when its layer is shown again.
 Hidden layers cost nothing to draw. To get rid of a layer's items for good,
 remove the layer instead.
@@ -192,7 +192,7 @@ update per layer, however many items the layer holds.
 **How it works.** A layer color has two parts, a color to multiply by and a
 color to add, and `tint`, `opacity`, and `fade_to` are ready-made settings of
 them. Each item works out its own color first, with its `color_mod` and
-[color effects](/concepts/blending-clipping/#color-effects). Then the layer
+[color effects](@/concepts/blending-clipping.md#color-effects-color-mod-and-colortransform). Then the layer
 multiplies and adds, and only then does the result clamp to the displayable
 range and blend with the screen:
 
@@ -237,10 +237,10 @@ A few things to know:
 
 `ctx.renderer.destroy_layer(layer)` removes the layer and every item on it.
 It is the quickest way to clear a whole screen when the player moves on, as
-the [Change screens](/tutorials/release-a-scene/) tutorial does.
+the [Change screens](@/tutorials/release-a-scene.md) tutorial does.
 
-**Next:** [Changing items](/concepts/typed-mutations-diagnostics/) lists
+**Next:** [Changing items](@/concepts/typed-mutations-diagnostics.md) lists
 everything you can change on sprites, text, and meshes. The
-[Scroll a bigger level](/tutorials/scroll-a-level/) tutorial and the
-[Platform Scene example](/examples/platform-scene/) show a scrolling world
+[Scroll a bigger level](@/tutorials/scroll-a-level.md) tutorial and the
+[Platform Scene example](@/examples/platform-scene.md) show a scrolling world
 layer under a fixed HUD.

@@ -674,6 +674,6 @@ impl<T> core::convert::From<T> for T
 
 ## Continue
 
-Related types: [MeshGeometry](/reference/mesh-geometry/), [MeshSource](/reference/mesh-source/), [MeshMutation](/reference/mesh-mutation/), [Transform2D](/reference/transform2-d/).
+Related types: [MeshGeometry](@/reference/mesh-geometry.md), [MeshSource](@/reference/mesh-source.md), [MeshMutation](@/reference/mesh-mutation.md), [Transform2D](@/reference/transform2-d.md).
 
-[Meshes](/concepts/meshes/) connects geometry, UVs and retained sources. [Layers and transforms](/concepts/layers-transforms/) explains coordinate composition.
+[Meshes](@/concepts/meshes.md) connects geometry, UVs and retained sources. [Layers and transforms](@/concepts/layers-transforms.md) explains coordinate composition.

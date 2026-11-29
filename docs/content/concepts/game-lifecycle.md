@@ -13,9 +13,9 @@ others have defaults you override only when you need them.
 | When | Function | What goes there |
 |---|---|---|
 | Before anything exists | `config()` | Window title, game resolution, scaling, key bindings, save name |
-| Before startup, if you have your own file formats | `loaders()` | Code that reads your file formats ([Your own file formats](/advanced/custom-asset-pipelines/)) |
-| Before startup, if you change where saves go | `storage()` | Rarely needed; the default saves to the platform's usual place ([Saving data](/concepts/saving-data/)) |
-| Before startup, if you run background work | `workers(registry)` | The background workers your game can start ([Background work](/concepts/background-work/)) |
+| Before startup, if you have your own file formats | `loaders()` | Code that reads your file formats ([Your own file formats](@/advanced/custom-asset-pipelines.md)) |
+| Before startup, if you change where saves go | `storage()` | Rarely needed; the default saves to the platform's usual place ([Saving data](@/concepts/saving-data.md)) |
+| Before startup, if you run background work | `workers(registry)` | The background workers your game can start ([Background work](@/concepts/background-work.md)) |
 | Once, at startup | `new(ctx)` | Build the game's starting state: load files, create layers, sprites, and text |
 | Every frame, about 60 times a second | `frame(ctx)` | Read input, update your state, tell the engine what changed |
 | Rarely, after the graphics device was rebuilt | `on_graphics_reset(ctx)` | Almost never needed; skip it |
@@ -100,7 +100,7 @@ struct Platformer {
 
 A game with several screens (title, levels, game over) keeps the current
 screen in an `enum`, each variant holding that screen's state; the
-[Change screens](/tutorials/release-a-scene/) tutorial shows how.
+[Change screens](@/tutorials/release-a-scene.md) tutorial shows how.
 
 ## When Something Goes Wrong
 
@@ -116,7 +116,7 @@ file is damaged. Returning an error ends the game:
 | RetroArch | The error is shown on screen and the core closes |
 
 For problems the game can survive, such as an optional file that is missing,
-log a warning with [`engine::log`](/concepts/frame-context/#logging) and carry
+log a warning with [`engine::log`](@/concepts/frame-context.md#logging) and carry
 on instead.
 
 ## One Frame Function
@@ -125,8 +125,8 @@ There is exactly one per-frame function, and the time between calls varies:
 it is shorter on a 144 Hz screen than on a 60 Hz one. Using `ctx.dt` for
 movement and timers handles that. A game that needs every step to last
 exactly the same time, for physics or replays, runs its own fixed steps inside
-`frame`; [Fixed-step simulation](/advanced/time-and-simulation/) shows how.
+`frame`; [Fixed-step simulation](@/advanced/time-and-simulation.md) shows how.
 
-**Next:** [The frame context](/concepts/frame-context/) lists everything `ctx`
-gives your game. The [Clear Color example](/examples/clear-color/) is the
+**Next:** [The frame context](@/concepts/frame-context.md) lists everything `ctx`
+gives your game. The [Clear Color example](@/examples/clear-color.md) is the
 smallest complete game.

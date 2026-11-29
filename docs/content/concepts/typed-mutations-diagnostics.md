@@ -42,7 +42,7 @@ makes the engine rebuild the item's layer for the next frame, and changing
 a text's words, font, size or layout options also lays out its letters
 again. That is why things that change every frame, such as a moving
 character, are best kept on a layer of their own
-([What a layer costs](/concepts/layers-transforms/#what-a-layer-costs)).
+([What a layer costs](@/concepts/layers-transforms.md#what-a-layer-costs)).
 
 ## What Each Kind Of Item Can Do
 
@@ -60,8 +60,8 @@ character, are best kept on a layer of their own
 | Layout | | `align`, `max_width` (wrapping) through `options` | |
 
 `clear_clip()` and `clear_color_transform()` remove a clip or a color effect.
-[Sprites and sprite sheets](/concepts/atlases-sprites/),
-[Text and fonts](/concepts/text-fonts/), and [Meshes](/concepts/meshes/)
+[Sprites and sprite sheets](@/concepts/atlases-sprites.md),
+[Text and fonts](@/concepts/text-fonts.md), and [Meshes](@/concepts/meshes.md)
 explain each setting.
 
 ## Hiding An Item
@@ -87,7 +87,7 @@ so each item keeps its settings and its place in the draw order. Choose this
 for how it reads in your code: on a small layer, destroying and creating an
 item each frame costs about the same as hiding and showing one. To hide
 every item on a layer at once, such as a pause menu, use
-`set_layer_visible` ([Layers](/concepts/layers-transforms/#hiding-a-layer)).
+`set_layer_visible` ([Layers](@/concepts/layers-transforms.md#hiding-a-layer)).
 An item draws only while both it and its layer are visible.
 
 <!-- BEGIN COMPILED: reference-visibility -->
@@ -131,7 +131,7 @@ ctx.renderer.prewarm(&SpriteSource::Image(self.boss_image));
 
 Hidden text prepares no letters either, so a long text shows over a few
 frames when it first appears; see
-[Many new characters at once](/advanced/advanced-text/#many-new-characters-at-once).
+[Many new characters at once](@/advanced/advanced-text.md#many-new-characters-at-once).
 
 Fading an item out with `color_mod` alpha `0.0` is different: the item
 still draws, invisibly, and still costs a draw.
@@ -150,9 +150,9 @@ layer: `ctx.renderer.destroy_layer(layer)` removes every item on it.
 `ctx.render_stats` holds numbers about the last frame that was drawn, useful
 for performance checks: how many draw calls it took, how many images were
 sent to the graphics chip, how much graphics memory textures use.
-[Performance](/advanced/batching-performance/) explains what the numbers
+[Performance](@/advanced/batching-performance.md) explains what the numbers
 mean and what to do about them.
 
-**Next:** [Text and fonts](/concepts/text-fonts/) puts scores, menus, and
-dialogue on screen. The [Blend and Clip example](/examples/blend-clip/)
+**Next:** [Text and fonts](@/concepts/text-fonts.md) puts scores, menus, and
+dialogue on screen. The [Blend and Clip example](@/examples/blend-clip.md)
 changes items' blend modes and clips live.

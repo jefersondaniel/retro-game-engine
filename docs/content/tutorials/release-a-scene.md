@@ -6,7 +6,7 @@ template = "page.html"
 
 Real games have more than one screen: a title screen, levels, a game-over
 screen. In this tutorial the coin game from
-[Score and sound](/tutorials/add-text-and-sound/) gets a title screen. Enter
+[Score and sound](@/tutorials/add-text-and-sound.md) gets a title screen. Enter
 starts the level; Escape goes back to the title, which shows the best score.
 
 You will also free a level's pictures and sounds when the player leaves it.
@@ -155,7 +155,7 @@ Things to try:
   with `ctx.renderer.create_atlas()?`, load the coin with
   `ctx.assets.load_image_in(atlas, ...)`, and replace its `unload_image` with
   `ctx.renderer.destroy_atlas(atlas)?`. With many pictures, an atlas also
-  draws them faster ([Sprite sheets and atlases](/concepts/sprite-sheets-atlases/)).
+  draws them faster ([Sprite sheets and atlases](@/concepts/sprite-sheets-atlases.md)).
 
 ## What You Learned
 
@@ -166,9 +166,9 @@ Things to try:
 - Things every screen shares belong to the game struct.
 
 Your game can now walk, animate, collect, score, and switch screens. Next,
-[Scroll a bigger level](/tutorials/scroll-a-level/) makes the level wider
+[Scroll a bigger level](@/tutorials/scroll-a-level.md) makes the level wider
 than the screen and keeps it cheap to draw. Read
-[Freeing resources](/concepts/resource-lifetime/) for more about what to
+[Freeing resources](@/concepts/resource-lifetime.md) for more about what to
 free and when.
 
 ## The Complete Game

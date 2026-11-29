@@ -96,12 +96,12 @@ Load `target/debug/libpalette_sprite.so` with the same `.rge` file. The
 In RetroArch, games see a standard controller, the RetroPad: the d-pad, four
 face buttons, shoulders, Start, and Select. RetroArch maps the player's real
 gamepad, or their keyboard, onto it. Your game's keyboard bindings are not
-used there; the RetroPad drives your player buttons directly. See the [input mapping table](/advanced/libretro/#input-and-audio)
+used there; the RetroPad drives your player buttons directly. See the [input mapping table](@/advanced/libretro.md#input-and-audio)
 for button positions and available controls.
 
 ## Package your own game
 
-Your `my-game` crate from the [Quick Start](/quick-start/) already has the
+Your `my-game` crate from the [Quick Start](@/quick-start/_index.md) already has the
 `cdylib` crate type. Add the `libretro` feature next to `native` in
 `my-game/Cargo.toml`:
 
@@ -123,5 +123,5 @@ To share the game, give players three things: the core
 your asset folder next to that `.rge` file. They open the `.rge` file with
 your core in RetroArch.
 
-Continue with [Libretro](/advanced/libretro/) for lifecycle,
+Continue with [Libretro](@/advanced/libretro.md) for lifecycle,
 asset loading, OpenGL compatibility and ARM builds.

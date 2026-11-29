@@ -77,6 +77,6 @@ impl PartReader {
 
 ## Continue
 
-Related types: [BinaryAsset](/reference/binary-asset/), [AssetRangePastEnd](/reference/asset-range-past-end/), [AssetSource](/reference/asset-source/), [Asset queries](/reference/asset-queries/).
+Related types: [BinaryAsset](@/reference/binary-asset.md), [AssetRangePastEnd](@/reference/asset-range-past-end.md), [AssetSource](@/reference/asset-source.md), [Asset queries](@/reference/asset-queries.md).
 
-[Reading part of a big file](/concepts/assets-loading/#reading-part-of-a-big-file) explains what a ranged read costs on each platform.
+[Reading part of a big file](@/concepts/assets-loading.md#reading-part-of-a-big-file) explains what a ranged read costs on each platform.

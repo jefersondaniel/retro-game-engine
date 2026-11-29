@@ -101,6 +101,6 @@ Parses the supplied seekable stream into Output. Request child handles through d
 
 ## Continue
 
-Related types: [Assets](/reference/assets/), [Handle](/reference/handle/), [AssetReadiness](/reference/asset-readiness/), [LoadDeps](/reference/load-deps/).
+Related types: [Assets](@/reference/assets.md), [Handle](@/reference/handle.md), [AssetReadiness](@/reference/asset-readiness.md), [LoadDeps](@/reference/load-deps.md).
 
-[Assets and loading](/concepts/assets-loading/) connects requests to readiness. [Custom asset pipelines](/advanced/custom-asset-pipelines/) covers application formats and dependencies.
+[Assets and loading](@/concepts/assets-loading.md) connects requests to readiness. [Custom asset pipelines](@/advanced/custom-asset-pipelines.md) covers application formats and dependencies.

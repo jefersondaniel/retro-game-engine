@@ -49,7 +49,7 @@ The lifecycle of one playback (`Audio::playback_status`).
 
 | Operation | Signature | Description |
 | --- | --- | --- |
-| [`engine::Audio::playback_status`](/reference/audio/#api-engine-3a-3aAudio-3a-3aplayback-5fstatus) | <code>fn playback_status(&amp;self, handle: engine::PlaybackHandle) -&gt; engine::PlaybackStatus</code> | Where a playback is in its life, as of the last `prepare` (which the host runs before every frame). A non-looping voice becomes [`PlaybackStatus::Stopped`] on every backend once it has played to its end; so does a stopped, failed, or suppressed voice, and a handle from another `Audio`. Use it to sequence music, keep a sound from interrupting itself, or reuse a limited set of voices. |
+| [`engine::Audio::playback_status`](@/reference/audio.md#api-engine-3a-3aAudio-3a-3aplayback-5fstatus) | <code>fn playback_status(&amp;self, handle: engine::PlaybackHandle) -&gt; engine::PlaybackStatus</code> | Where a playback is in its life, as of the last `prepare` (which the host runs before every frame). A non-looping voice becomes [`PlaybackStatus::Stopped`](@/reference/playback-status.md#api-engine-3a-3aPlaybackStatus-3a-3aStopped) on every backend once it has played to its end; so does a stopped, failed, or suppressed voice, and a handle from another `Audio`. Use it to sequence music, keep a sound from interrupting itself, or reuse a limited set of voices. |
 
 ### Members
 
@@ -255,4 +255,4 @@ impl<T> core::convert::From<T> for T
 
 ## Learn More
 
-[PlaybackHandle](/reference/playback-handle/) controls the voice. Read the [audio guide](/concepts/audio/) for the complete workflow.
+[PlaybackHandle](@/reference/playback-handle.md) controls the voice. Read the [audio guide](@/concepts/audio.md) for the complete workflow.

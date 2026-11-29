@@ -40,6 +40,6 @@ pub fn demonstrate_taken(
 
 ## Continue
 
-Related types: [BinaryAsset](/reference/binary-asset/), [StaleHandle](/reference/stale-handle/).
+Related types: [BinaryAsset](@/reference/binary-asset.md), [StaleHandle](@/reference/stale-handle.md).
 
-[Assets and loading](/concepts/assets-loading/) connects requests to readiness. [Custom asset pipelines](/advanced/custom-asset-pipelines/) covers application formats and dependencies.
+[Assets and loading](@/concepts/assets-loading.md) connects requests to readiness. [Custom asset pipelines](@/advanced/custom-asset-pipelines.md) covers application formats and dependencies.

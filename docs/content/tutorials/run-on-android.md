@@ -72,7 +72,7 @@ scripts/android/build_apk.sh -p my-game --assets my-game/assets --app-id com.exa
 `--assets` names each folder your game loads files from, as a path from the
 repository root. The app keeps the same path inside, so
 `ctx.assets.load_image("my-game/assets/player.png")` from the
-[Quick Start](/quick-start/) loads the same file on the desktop and on the
+[Quick Start](@/quick-start/_index.md) loads the same file on the desktop and on the
 phone. `--app-id` is the app's unique name on the phone, written like a
 reversed web address; `--label` is the name under its icon. `--orientation portrait` switches the default landscape
 orientation.
@@ -95,5 +95,5 @@ orientation.
   controller mapping.
 - **Saving:** `ctx.storage` writes into the app's private data directory.
 
-Continue with [Android app support](/advanced/android/) for lifecycle, graphics,
+Continue with [Android app support](@/advanced/android.md) for lifecycle, graphics,
 and current limits.

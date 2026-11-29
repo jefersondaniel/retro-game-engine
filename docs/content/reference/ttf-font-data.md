@@ -287,7 +287,7 @@ impl core::panic::RefUnwindSafe for engine::TtfFontData
 impl core::panic::UnwindSafe for engine::TtfFontData
 ```
 
-[Trait documentation](/reference/asset/#api-engine-3a-3aAsset)
+[Trait documentation](@/reference/asset.md#api-engine-3a-3aAsset)
 
 ```rust
 impl engine::Asset for engine::TtfFontData
@@ -347,6 +347,6 @@ impl<T> core::convert::From<T> for T
 
 ## Continue
 
-Related types: [Font](/reference/font/), [TextInit](/reference/text-init/), [BitmapFontData](/reference/bitmap-font-data/).
+Related types: [Font](@/reference/font.md), [TextInit](@/reference/text-init.md), [BitmapFontData](@/reference/bitmap-font-data.md).
 
-[Text and fonts](/concepts/text-fonts/) connects fonts to retained labels. [Add text and sound](/tutorials/add-text-and-sound/) builds a changing score display.
+[Text and fonts](@/concepts/text-fonts.md) connects fonts to retained labels. [Add text and sound](@/tutorials/add-text-and-sound.md) builds a changing score display.

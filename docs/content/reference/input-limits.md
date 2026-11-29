@@ -92,4 +92,4 @@ Maximum raw action binding entries accepted during startup validation.
 
 ## Learn More
 
-Use [InputConfig](/reference/input-config/) to declare player slots and bindings.
+Use [InputConfig](@/reference/input-config.md) to declare player slots and bindings.

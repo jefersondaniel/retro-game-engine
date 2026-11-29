@@ -37,7 +37,7 @@ let checker = ctx.renderer.create_image(ImageData::rgba8(2, 2, pixels)?)?;
 Images larger than the device's graphics chip accepts
 (`ctx.renderer.max_texture_size()`) still work on sprites: the engine splits
 them into tiles. Meshes draw nothing from such images;
-[Large pictures on a mesh](/concepts/meshes/#large-pictures-on-a-mesh)
+[Large pictures on a mesh](@/concepts/meshes.md#large-pictures-on-a-mesh)
 shows how to shrink or split them.
 
 ## Palettes: Recoloring For Free
@@ -110,10 +110,10 @@ your own code:
 - **From a file:** decode an 8-bit paletted PNG, or your game's own format,
   into the numbers and the colors, for example with the
   [png](https://docs.rs/png) crate or your own loader
-  ([Your own file formats](/advanced/custom-asset-pipelines/)). Then call
+  ([Your own file formats](@/advanced/custom-asset-pipelines.md)). Then call
   `IndexedImageData::new(width, height, indices)` and `Palette::from_colors`.
 - **Built in code:** generate the numbers, as the
-  [Palette Sprite example](/examples/palette-sprite/) does.
+  [Palette Sprite example](@/examples/palette-sprite.md) does.
 
 ### Loading Many Indexed Images
 
@@ -165,7 +165,7 @@ Changing a palette is cheap, even every frame for a shimmer or a glowing
 outline. The GPU receives only that palette's row (1 KiB), and the engine
 rebuilds only the layers that show the variant; other layers are drawn
 again from what was built before
-([Performance](/advanced/batching-performance/#unchanged-layers-cost-nothing)).
+([Performance](@/advanced/batching-performance.md#unchanged-layers-cost-nothing)).
 Keep sprites whose palette changes all the time on a layer of their own, so
 the rebuild stays small.
 
@@ -175,14 +175,14 @@ When a level ends and its pictures are no longer needed,
 `ctx.renderer.unload_image(image)` frees an image; sprites and sprite
 regions using it disappear with it. `unload_indexed_image` frees an indexed
 image and all its variants. Images created in an atlas also go all at once
-with `destroy_atlas`. See [Freeing resources](/concepts/resource-lifetime/).
+with `destroy_atlas`. See [Freeing resources](@/concepts/resource-lifetime.md).
 
 Every indexed image gets a texture of its own unless you create it in an
 atlas with `create_indexed_image_in`. Indexed sprites of one atlas share its
 pages, so they batch together whatever their palettes; create a character's
 or a level's indexed pictures in one atlas when there are many
-([Sprite sheets and atlases](/concepts/sprite-sheets-atlases/)).
+([Sprite sheets and atlases](@/concepts/sprite-sheets-atlases.md)).
 
-**Next:** [Layers and camera](/concepts/layers-transforms/) orders what is
-on screen and scrolls the world. The [Palette Sprite example](/examples/palette-sprite/)
+**Next:** [Layers and camera](@/concepts/layers-transforms.md) orders what is
+on screen and scrolls the world. The [Palette Sprite example](@/examples/palette-sprite.md)
 shows two palettes swapping on one picture.

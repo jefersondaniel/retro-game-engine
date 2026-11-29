@@ -54,7 +54,7 @@ Every controller slot, connected or not.
 | Member | Signature | Description |
 | --- | --- | --- |
 | [engine::ControllerSet::connected](#api-engine-3a-3aControllerSet-3a-3aconnected) | <code>fn connected(&amp;self) -&gt; impl core::iter::Iterator&lt;Item = (engine::ControllerSlot, &amp;engine::ControllerSnapshot)&gt;</code> | Connected slots in slot order. |
-| [engine::ControllerSet::slot](#api-engine-3a-3aControllerSet-3a-3aslot) | <code>fn slot(&amp;self, slot: engine::ControllerSlot) -&gt; &amp;engine::ControllerSnapshot</code> | The slot's snapshot; slots past [`MAX_CONTROLLERS`] read as disconnected. |
+| [engine::ControllerSet::slot](#api-engine-3a-3aControllerSet-3a-3aslot) | <code>fn slot(&amp;self, slot: engine::ControllerSlot) -&gt; &amp;engine::ControllerSnapshot</code> | The slot's snapshot; slots past [`MAX_CONTROLLERS`](@/reference/controller-snapshot.md#api-engine-3a-3aMAX-5fCONTROLLERS) read as disconnected. |
 
 <a id="api-engine-3a-3aControllerSet-3a-3aconnected"></a>
 
@@ -88,7 +88,7 @@ Implementation bounds:
 impl engine::ControllerSet
 ```
 
-The slot's snapshot; slots past [`MAX_CONTROLLERS`](/reference/controller-snapshot/#api-engine-3a-3aMAX-5fCONTROLLERS) read as
+The slot's snapshot; slots past [`MAX_CONTROLLERS`](@/reference/controller-snapshot.md#api-engine-3a-3aMAX-5fCONTROLLERS) read as
 disconnected.
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/controller.rs#L206)
@@ -252,7 +252,7 @@ One controller slot as sampled for this frame.
 | --- | --- | --- |
 | [engine::ControllerSnapshot::axis](#api-engine-3a-3aControllerSnapshot-3a-3aaxis) | <code>fn axis(&amp;self, axis: engine::ControllerAxis) -&gt; f32</code> | The stick axis in `-1.0..=1.0` with no deadzone applied. |
 | [engine::ControllerSnapshot::button](#api-engine-3a-3aControllerSnapshot-3a-3abutton) | <code>fn button(&amp;self, button: engine::ControllerButton) -&gt; engine::ButtonState</code> | The button's state this frame. A press and release that both happen between two frames reads as pressed and released but not down. |
-| [engine::ControllerSnapshot::first_pressed](#api-engine-3a-3aControllerSnapshot-3a-3afirst-5fpressed) | <code>fn first_pressed(&amp;self) -&gt; core::option::Option&lt;engine::ControllerButton&gt;</code> | The first button pressed this frame, in [`ControllerButton::ALL`] order. Useful for &quot;press a button&quot; capture. |
+| [engine::ControllerSnapshot::first_pressed](#api-engine-3a-3aControllerSnapshot-3a-3afirst-5fpressed) | <code>fn first_pressed(&amp;self) -&gt; core::option::Option&lt;engine::ControllerButton&gt;</code> | The first button pressed this frame, in [`ControllerButton::ALL`](@/reference/controller-button.md#api-engine-3a-3aControllerButton-3a-3aALL) order. Useful for &quot;press a button&quot; capture. |
 | [engine::ControllerSnapshot::has_rumble](#api-engine-3a-3aControllerSnapshot-3a-3ahas-5frumble) | <code>fn has_rumble(&amp;self) -&gt; bool</code> | True when the host can rumble this pad through `ctx.rumble`. False for pads without motors, on hosts without rumble (iOS, macOS, browsers without the Gamepad haptics API), and for empty slots. Libretro reports true for every connected port when the frontend offers rumble, because it cannot tell which pads have motors. |
 | [engine::ControllerSnapshot::is_connected](#api-engine-3a-3aControllerSnapshot-3a-3ais-5fconnected) | <code>fn is_connected(&amp;self) -&gt; bool</code> | True while a pad occupies this slot. |
 | [engine::ControllerSnapshot::name](#api-engine-3a-3aControllerSnapshot-3a-3aname) | <code>fn name(&amp;self) -&gt; &amp;str</code> | The name the host reports, such as the browser's `Gamepad.id` or the desktop driver's product name. Empty when the host has none. Names identify a model, not one physical pad. |
@@ -308,7 +308,7 @@ Implementation bounds:
 impl engine::ControllerSnapshot
 ```
 
-The first button pressed this frame, in [`ControllerButton::ALL`](/reference/controller-button/#api-engine-3a-3aControllerButton-3a-3aALL)
+The first button pressed this frame, in [`ControllerButton::ALL`](@/reference/controller-button.md#api-engine-3a-3aControllerButton-3a-3aALL)
 order. Useful for "press a button" capture.
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/controller.rs#L181)
@@ -506,7 +506,7 @@ compacted when another pad disconnects.
 
 | Member | Signature | Description |
 | --- | --- | --- |
-| [engine::ControllerSlot::from_index](#api-engine-3a-3aControllerSlot-3a-3afrom-5findex) | <code>const fn from_index(index: usize) -&gt; Self</code> | The slot with this zero-based index. Indices at or above [`MAX_CONTROLLERS`] are never connected. |
+| [engine::ControllerSlot::from_index](#api-engine-3a-3aControllerSlot-3a-3afrom-5findex) | <code>const fn from_index(index: usize) -&gt; Self</code> | The slot with this zero-based index. Indices at or above [`MAX_CONTROLLERS`](@/reference/controller-snapshot.md#api-engine-3a-3aMAX-5fCONTROLLERS) are never connected. |
 | [engine::ControllerSlot::index](#api-engine-3a-3aControllerSlot-3a-3aindex) | <code>const fn index(self) -&gt; usize</code> | The slot's zero-based index. |
 
 <a id="api-engine-3a-3aControllerSlot-3a-3afrom-5findex"></a>
@@ -524,7 +524,7 @@ impl engine::ControllerSlot
 ```
 
 The slot with this zero-based index. Indices at or above
-[`MAX_CONTROLLERS`](/reference/controller-snapshot/#api-engine-3a-3aMAX-5fCONTROLLERS) are never connected.
+[`MAX_CONTROLLERS`](@/reference/controller-snapshot.md#api-engine-3a-3aMAX-5fCONTROLLERS) are never connected.
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/controller.rs#L26)
 
@@ -701,4 +701,4 @@ Most controller slots a host reports.
 
 ## Learn More
 
-[ControllerButton](/reference/controller-button/) names the buttons and sticks. Choose which player each slot drives with [InputBindings](/reference/input-bindings/).
+[ControllerButton](@/reference/controller-button.md) names the buttons and sticks. Choose which player each slot drives with [InputBindings](@/reference/input-bindings.md).

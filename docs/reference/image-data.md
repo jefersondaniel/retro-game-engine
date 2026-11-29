@@ -4,7 +4,7 @@ title = "ImageData"
 
 `ImageData` holds portable RGBA8 pixels before or independently of renderer installation. It is useful for procedural images, custom loaders and inspecting decoded content without requesting a GPU resource.
 
-The checked constructor requires nonzero dimensions and exactly width × height × 4 bytes. Any size installs: sprites draw an image larger than the GPU's maximum texture size as tiles, while meshes draw nothing from it. `shrunk_to_fit` makes a smaller copy when a mesh needs one ([ShrinkFilter](/reference/shrink-filter/) shows how). Generic Assets loading returns this pure data; create_image converts it into an owner-managed drawable resource.
+The checked constructor requires nonzero dimensions and exactly width × height × 4 bytes. Any size installs: sprites draw an image larger than the GPU's maximum texture size as tiles, while meshes draw nothing from it. `shrunk_to_fit` makes a smaller copy when a mesh needs one ([ShrinkFilter](@/reference/shrink-filter.md) shows how). Generic Assets loading returns this pure data; create_image converts it into an owner-managed drawable resource.
 
 ## Use it
 
@@ -29,6 +29,6 @@ pub fn solid_pixel(ctx: &mut FrameContext<'_>) -> anyhow::Result<Image> {
 
 ## Continue
 
-Related types: [Image](/reference/image/), [IndexedImage](/reference/indexed-image/), [Palette](/reference/palette/), [PaletteVariant](/reference/palette-variant/).
+Related types: [Image](@/reference/image.md), [IndexedImage](@/reference/indexed-image.md), [Palette](@/reference/palette.md), [PaletteVariant](@/reference/palette-variant.md).
 
-[Images and palettes](/concepts/images-palettes/) explains image routes and indexed conversion. [Release a scene](/tutorials/release-a-scene/) demonstrates explicit resource cleanup.
+[Images and palettes](@/concepts/images-palettes.md) explains image routes and indexed conversion. [Release a scene](@/tutorials/release-a-scene.md) demonstrates explicit resource cleanup.

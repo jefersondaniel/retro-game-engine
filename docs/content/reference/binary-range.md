@@ -105,7 +105,7 @@ finish in one pass instead of fetching the file again for its next range.
 | [engine::BinaryRange::from_slice](#api-engine-3a-3aBinaryRange-3a-3afrom-5fslice) | <code>fn from_slice(path: &amp;str, file: &amp;[u8], range: core::ops::Range&lt;u64&gt;) -&gt; engine::Result&lt;Self&gt;</code> | Bytes `range` of `file`, copied out and shortened at its end, for a source that keeps the file in memory. A range starting past the end is an `AssetRangePastEnd` error naming `path`; one starting exactly at the end is empty. |
 | [engine::BinaryRange::get](#api-engine-3a-3aBinaryRange-3a-3aget) | <code>fn get(&amp;self, range: core::ops::Range&lt;u64&gt;) -&gt; core::option::Option&lt;&amp;[u8]&gt;</code> | The part of the file in `range`, or `None` when these bytes do not reach it. A range past the end of the file is shortened, when the file's size is known. |
 | [engine::BinaryRange::is_whole_file](#api-engine-3a-3aBinaryRange-3a-3ais-5fwhole-5ffile) | <code>fn is_whole_file(&amp;self) -&gt; bool</code> | Whether `bytes` is the whole file. `false` when the file's size is unknown. |
-| [engine::BinaryRange::new](#api-engine-3a-3aBinaryRange-3a-3anew) | <code>fn new(start: u64, bytes: alloc::vec::Vec&lt;u8&gt;) -&gt; Self</code> | `bytes` starting at offset `start` of a file of unknown size. Sources that know the size add it with [`Self::with_file_length`]. |
+| [engine::BinaryRange::new](#api-engine-3a-3aBinaryRange-3a-3anew) | <code>fn new(start: u64, bytes: alloc::vec::Vec&lt;u8&gt;) -&gt; Self</code> | `bytes` starting at offset `start` of a file of unknown size. Sources that know the size add it with [`Self::with_file_length`](@/reference/binary-range.md#api-engine-3a-3aBinaryRange-3a-3awith-5ffile-5flength). |
 | [engine::BinaryRange::whole_file](#api-engine-3a-3aBinaryRange-3a-3awhole-5ffile) | <code>fn whole_file(bytes: alloc::vec::Vec&lt;u8&gt;) -&gt; Self</code> | A whole file. |
 | [engine::BinaryRange::with_file_length](#api-engine-3a-3aBinaryRange-3a-3awith-5ffile-5flength) | <code>fn with_file_length(self, file_length: u64) -&gt; Self</code> | Record the file's size in bytes. |
 
@@ -221,7 +221,7 @@ impl engine::BinaryRange
 ```
 
 `bytes` starting at offset `start` of a file of unknown size. Sources
-that know the size add it with [`Self::with_file_length`](/reference/binary-range/#api-engine-3a-3aBinaryRange-3a-3awith-5ffile-5flength).
+that know the size add it with [`Self::with_file_length`](@/reference/binary-range.md#api-engine-3a-3aBinaryRange-3a-3awith-5ffile-5flength).
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L129)
 
@@ -376,6 +376,6 @@ impl<T> core::convert::From<T> for T
 
 ## Continue
 
-Related types: [BinaryAsset](/reference/binary-asset/), [AssetRangePastEnd](/reference/asset-range-past-end/), [AssetSource](/reference/asset-source/), [Asset queries](/reference/asset-queries/).
+Related types: [BinaryAsset](@/reference/binary-asset.md), [AssetRangePastEnd](@/reference/asset-range-past-end.md), [AssetSource](@/reference/asset-source.md), [Asset queries](@/reference/asset-queries.md).
 
-[Reading part of a big file](/concepts/assets-loading/#reading-part-of-a-big-file) explains what a ranged read costs on each platform.
+[Reading part of a big file](@/concepts/assets-loading.md#reading-part-of-a-big-file) explains what a ranged read costs on each platform.

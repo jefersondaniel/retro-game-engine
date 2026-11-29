@@ -13,18 +13,18 @@ when you ask.
 That split is enough to begin. You do not need an entity system, a scene
 manager, or an asset pipeline before drawing your first sprite. This page
 introduces the pieces and words you will meet in the rest of the docs; the
-[Glossary](/concepts/glossary/) collects them.
+[Glossary](@/concepts/glossary.md) collects them.
 
 ## The Main Pieces
 
 | Piece | What you use it for | Learn more |
 |---|---|---|
-| `Game` | Your game: its state, its startup, and what happens each frame | [Game lifecycle](/concepts/game-lifecycle/) |
-| `FrameContext` (`ctx`) | Everything available during a frame: input, elapsed time, and the services below | [The frame context](/concepts/frame-context/) |
-| `ctx.assets` | Ask for files (images, sounds, fonts, data) without waiting for them | [Assets and loading](/concepts/assets-loading/) |
-| `ctx.renderer` | Create and change what is on screen: sprites, text, layers | [Sprites and sprite sheets](/concepts/atlases-sprites/) |
-| `ctx.audio` | Play sounds and music | [Audio](/concepts/audio/) |
-| `ctx.input` | Read the keyboard, gamepads, mouse, and touch for this frame | [Input](/concepts/input/) |
+| `Game` | Your game: its state, its startup, and what happens each frame | [Game lifecycle](@/concepts/game-lifecycle.md) |
+| `FrameContext` (`ctx`) | Everything available during a frame: input, elapsed time, and the services below | [The frame context](@/concepts/frame-context.md) |
+| `ctx.assets` | Ask for files (images, sounds, fonts, data) without waiting for them | [Assets and loading](@/concepts/assets-loading.md) |
+| `ctx.renderer` | Create and change what is on screen: sprites, text, layers | [Sprites and sprite sheets](@/concepts/atlases-sprites.md) |
+| `ctx.audio` | Play sounds and music | [Audio](@/concepts/audio.md) |
+| `ctx.input` | Read the keyboard, gamepads, mouse, and touch for this frame | [Input](@/concepts/input.md) |
 
 Your game never opens a window, a graphics context, or an audio device. The
 engine has a small layer of code for each platform (desktop, browser, Android,
@@ -45,7 +45,7 @@ docs call that layer the **host**; your game code is the same on all of them.
 
 A handle exists before its file is ready: a sprite made from a still-loading
 image simply appears once the image is ready. A handle can also outlive its
-file if you free the file on purpose; [Freeing resources](/concepts/resource-lifetime/)
+file if you free the file on purpose; [Freeing resources](@/concepts/resource-lifetime.md)
 explains when to do that.
 
 ## Who Does What
@@ -114,16 +114,16 @@ plain Rust or with a crate:
 
 | Need | Simple start | When it grows |
 |---|---|---|
-| Collision | A rectangle overlap test ([tutorial 3](/tutorials/add-text-and-sound/)) | [rapier2d](https://rapier.rs) for physics |
-| Screens (title, level, game over) | An `enum` ([tutorial 4](/tutorials/release-a-scene/)) | A stack of screens for menus over gameplay |
+| Collision | A rectangle overlap test ([tutorial 3](@/tutorials/add-text-and-sound.md)) | [rapier2d](https://rapier.rs) for physics |
+| Screens (title, level, game over) | An `enum` ([tutorial 4](@/tutorials/release-a-scene.md)) | A stack of screens for menus over gameplay |
 | Many enemies or bullets | A `Vec` of structs | An entity crate such as [hecs](https://docs.rs/hecs) |
 | Random numbers | The [rand](https://docs.rs/rand) crate, seeded from `ctx.time.unix_time()` | |
-| Saving | `ctx.storage` for small values ([Saving data](/concepts/saving-data/)) | [serde](https://serde.rs) for whole structs |
-| A steady simulation rate | `ctx.dt` | [Fixed-step simulation](/advanced/time-and-simulation/) |
+| Saving | `ctx.storage` for small values ([Saving data](@/concepts/saving-data.md)) | [serde](https://serde.rs) for whole structs |
+| A steady simulation rate | `ctx.dt` | [Fixed-step simulation](@/advanced/time-and-simulation.md) |
 
 ## Next
 
-[Game lifecycle](/concepts/game-lifecycle/) shows the three functions every
+[Game lifecycle](@/concepts/game-lifecycle.md) shows the three functions every
 game writes and when the engine calls them. If you prefer to learn by
-building, the [tutorials](/tutorials/) walk through a small game, and the
-[Reference](/reference/) lists every type and function.
+building, the [tutorials](@/tutorials/_index.md) walk through a small game, and the
+[Reference](@/reference/_index.md) lists every type and function.

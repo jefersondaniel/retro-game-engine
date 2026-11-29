@@ -4,7 +4,7 @@ title = "PlaybackHandle"
 
 Control one occurrence of a sound. Each call to `Audio::play` returns a playback handle, so overlapping plays of the same `Sound` can be paused or stopped independently. Keep it in game state when a sound must follow a screen or interaction.
 
-A playback handle is not a sound resource and cannot start playback by itself. Stopping the voice does not unload the sound. Once a voice has stopped, finished, failed, or been suppressed by the host, transport calls are accepted no-ops; resuming it does not start a new voice. `Audio::playback_status` reports which of these states a voice is in ([PlaybackStatus](/reference/playback-status/)).
+A playback handle is not a sound resource and cannot start playback by itself. Stopping the voice does not unload the sound. Once a voice has stopped, finished, failed, or been suppressed by the host, transport calls are accepted no-ops; resuming it does not start a new voice. `Audio::playback_status` reports which of these states a voice is in ([PlaybackStatus](@/reference/playback-status.md)).
 
 ## Example
 
@@ -26,4 +26,4 @@ Call `resume` when the game should continue this voice, or `stop` to end it. An 
 
 ## Learn More
 
-Read the [audio guide](/concepts/audio/) for the complete workflow. Follow [Add text and sound](/tutorials/add-text-and-sound/) to connect playback to game input.
+Read the [audio guide](@/concepts/audio.md) for the complete workflow. Follow [Add text and sound](@/tutorials/add-text-and-sound.md) to connect playback to game input.

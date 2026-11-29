@@ -51,6 +51,6 @@ pub fn read_record(ctx: &mut FrameContext<'_>, record: BinaryAsset) -> anyhow::R
 
 ## Continue
 
-Related types: [BinaryRange](/reference/binary-range/), [AssetNotFound](/reference/asset-not-found/), [AssetLoadFailed](/reference/asset-load-failed/), [AssetSource](/reference/asset-source/).
+Related types: [BinaryRange](@/reference/binary-range.md), [AssetNotFound](@/reference/asset-not-found.md), [AssetLoadFailed](@/reference/asset-load-failed.md), [AssetSource](@/reference/asset-source.md).
 
-[Reading part of a big file](/concepts/assets-loading/#reading-part-of-a-big-file) explains the rules at the end of a file.
+[Reading part of a big file](@/concepts/assets-loading.md#reading-part-of-a-big-file) explains the rules at the end of a file.

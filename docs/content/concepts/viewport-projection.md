@@ -89,7 +89,7 @@ current value, and `ctx.renderer.set_render_resolution(..)` switches from the
 next rendered frame. Libretro ignores the setting, because the frontend does
 the enlarging: it draws at the size its core option "Output size" chooses,
 by default the logical size or, on a smaller screen, no more than the screen
-shows (see [Libretro](/advanced/libretro/#output-size)); such a smaller
+shows (see [Libretro](@/advanced/libretro.md#output-size)); such a smaller
 frame is drawn at 1.5 times its size and scaled down smoothly by default,
 as its core option "Output quality" says.
 
@@ -160,8 +160,8 @@ platforms ignore.
 `ctx.input.pointer().position()` is already in game-screen pixels, whatever
 the window size or scaling: a click on a sprite at `(100, 50)` reads as
 `(100, 50)`. Over the bars, outside the game screen, it is `None`.
-[Input](/concepts/input/#system-pointer-and-text) has the details.
+[Input](@/concepts/input.md#system-pointer-and-text) has the details.
 
-**Next:** [Blending, clipping, color effects](/concepts/blending-clipping/)
-adds glows, shadows, and flashes. The [Logical Viewport example](/examples/logical-viewport/)
+**Next:** [Blending, clipping, color effects](@/concepts/blending-clipping.md)
+adds glows, shadows, and flashes. The [Logical Viewport example](@/examples/logical-viewport.md)
 switches projections live with `V`.

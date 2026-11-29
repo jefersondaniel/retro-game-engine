@@ -21,11 +21,11 @@ let level = ctx.assets.load_binary("game/levels/1.dat");      // BinaryAsset: ra
 | Call | Loads | Handle |
 |---|---|---|
 | `load_image` | PNG or JPEG pictures | `Image` |
-| `load_image_in` | A picture packed into an atlas with the other pictures drawn alongside it ([Sprite sheets and atlases](/concepts/sprite-sheets-atlases/)) | `Image` |
+| `load_image_in` | A picture packed into an atlas with the other pictures drawn alongside it ([Sprite sheets and atlases](@/concepts/sprite-sheets-atlases.md)) | `Image` |
 | `load_audio` | WAV, OGG, or MP3 sounds | `Sound` |
 | `load_ttf` | TrueType fonts (`.ttf`, `.ttc`) | `Font` |
 | `load_binary` | Any file, as raw bytes | `BinaryAsset` |
-| `load::<T>` | Your own file formats, read by your loader | `Handle<T>` ([Your own file formats](/advanced/custom-asset-pipelines/)) |
+| `load::<T>` | Your own file formats, read by your loader | `Handle<T>` ([Your own file formats](@/advanced/custom-asset-pipelines.md)) |
 
 The paths are explained in [Writing paths](#writing-paths); the short
 version is that they start from your game's content folder and use `/`.
@@ -53,7 +53,7 @@ Asking twice for the same file returns the same handle and loads it once.
 separate pictures, one with its own texture and one in the atlas.)
 
 If a file is missing or broken, its sprite or sound never appears and the
-engine logs a warning that names the file ([Logging](/concepts/frame-context/#logging)).
+engine logs a warning that names the file ([Logging](@/concepts/frame-context.md#logging)).
 To react to a missing file in code, for example to look in another folder,
 see [When a file is missing](#when-a-file-is-missing).
 
@@ -62,7 +62,7 @@ pictures decode in the background too; sounds, fonts, and your own formats
 are processed between frames, a little at a time, so a very large file of
 your own format can still cause a hiccup there. For heavy processing, load
 the bytes with `load_binary` and work on them in a
-[background job](/concepts/background-work/).
+[background job](@/concepts/background-work.md).
 
 ## Loading Screens
 
@@ -73,7 +73,7 @@ late. Two things can hold it back:
 - its picture is waiting to be copied to the graphics chip (GPU). A picture
   is copied the first time it is drawn, and the engine copies only a limited
   amount per frame (the
-  [texture budget](/advanced/batching-performance/#texture-budgets)) so that
+  [texture budget](@/advanced/batching-performance.md#texture-budgets)) so that
   no single frame stalls. A level that shows many new pictures at once has
   some of them appear a frame or two later.
 
@@ -90,7 +90,7 @@ round, goes behind a loading screen:
    GPU: start the scene.
 
 Items outside the screen are not drawn, so their pictures upload only when
-they scroll into view ([Performance](/advanced/batching-performance/#off-screen-items-cost-nothing)).
+they scroll into view ([Performance](@/advanced/batching-performance.md#off-screen-items-cost-nothing)).
 Prewarm a picture that must show the moment it scrolls in, such as a boss
 waiting just past the edge of the screen.
 
@@ -215,7 +215,7 @@ fetches one only when the game asks for it:
 | Libretro | None: a core is one library |
 
 On libretro an `app://` load fails with
-[AssetSourceUnavailable](/reference/asset-source-unavailable/) rather than
+[AssetSourceUnavailable](@/reference/asset-source-unavailable.md) rather than
 `AssetNotFound`, so a game can fall back to a copy it compiled in only where
 the host can't have the file, and still notice a build that forgot one.
 A browser answers `app://` listings and case-insensitive lookups from an
@@ -272,7 +272,7 @@ Three things to keep in mind:
 - **The game reads `user://`; it never writes to it.** Only the player adds
   files, by copying them in or, in a browser, by importing them (below).
   Save games and settings that your game writes belong in
-  [`ctx.storage`](/concepts/saving-data/), not here.
+  [`ctx.storage`](@/concepts/saving-data.md), not here.
 - **The engine does not interpret the files.** Formats, folder layout, and
   what counts as a valid level pack are your game's rules.
 - **There is no fixed list of files.** Your game discovers what is there with
@@ -490,7 +490,7 @@ if let Some(entry) = read.get(1_000..1_064) {
 `read.get(part)` returns the bytes if they are there and `None` if you still need
 to load them. With a server that supports `Range`, you get the bytes you asked
 for and nothing else, so nothing is lost by writing your code this way. The
-[BinaryRange](/reference/binary-range/) reference has a complete reader. Measured
+[BinaryRange](@/reference/binary-range.md) reference has a complete reader. Measured
 on a server that ignores `Range`, reading three parts this way made one transfer
 of the whole file in both Chrome and Firefox; reading them one by one makes three
 in Firefox.
@@ -532,7 +532,7 @@ rules are the same on every platform:
 |---|---|
 | Runs past the end (`90..200` of a 100-byte file) | Shortened: 10 bytes |
 | Starts exactly at the end (`100..200`) | Empty: 0 bytes |
-| Starts past the end (`150..200`) | Fails with [AssetRangePastEnd](/reference/asset-range-past-end/) |
+| Starts past the end (`150..200`) | Fails with [AssetRangePastEnd](@/reference/asset-range-past-end.md) |
 
 Offsets that come from a damaged file are the usual cause of the last one. Test
 for it with `error.is::<AssetRangePastEnd>()` to handle it apart from a network
@@ -773,10 +773,10 @@ write a **loader**: a function that turns a file's bytes into your own Rust
 type. A registered loader runs in the background like the built-in ones,
 can ask for the files the format refers to (the tileset picture a level
 names), and makes `ctx.assets.load::<Level>("levels/1.json")` work.
-[Your own file formats](/advanced/custom-asset-pipelines/) shows how, and the
-[Custom Loader Sprite Sheet example](/examples/custom-loader-sprite-sheet/) is a complete
+[Your own file formats](@/advanced/custom-asset-pipelines.md) shows how, and the
+[Custom Loader Sprite Sheet example](@/examples/custom-loader-sprite-sheet.md) is a complete
 one.
 
-**Next:** [Saving data](/concepts/saving-data/) keeps settings and progress
-between sessions. [Freeing resources](/concepts/resource-lifetime/) explains
+**Next:** [Saving data](@/concepts/saving-data.md) keeps settings and progress
+between sessions. [Freeing resources](@/concepts/resource-lifetime.md) explains
 when to unload files.

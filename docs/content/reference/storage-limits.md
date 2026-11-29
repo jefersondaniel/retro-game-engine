@@ -73,4 +73,4 @@ Largest total of all values for one game, in bytes.
 
 ## Continue
 
-[Storage](/reference/storage/) explains how `set` reports these errors.
+[Storage](@/reference/storage.md) explains how `set` reports these errors.

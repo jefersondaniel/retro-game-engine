@@ -44,7 +44,7 @@ Available in the checked configurations: libretro, native, wasm.
 | [engine::SystemButton::ALL](#api-engine-3a-3aSystemButton-3a-3aALL) | <code>const ALL: &amp;'static [Self]</code> | Every system button, in index order. |
 | [engine::SystemButton::Back](#api-engine-3a-3aSystemButton-3a-3aBack) | <code>Back</code> | Portable navigation-back intent. The game decides whether it leaves a screen, closes a menu, or requests host quit. |
 | [engine::SystemButton::Menu](#api-engine-3a-3aSystemButton-3a-3aMenu) | <code>Menu</code> | Portable menu intent. The game owns menu visibility and any resulting pause policy. |
-| [engine::SystemButton::index](#api-engine-3a-3aSystemButton-3a-3aindex) | <code>const fn index(self) -&gt; usize</code> | Dense zero-based position in [`SystemButton::ALL`]. |
+| [engine::SystemButton::index](#api-engine-3a-3aSystemButton-3a-3aindex) | <code>const fn index(self) -&gt; usize</code> | Dense zero-based position in [`SystemButton::ALL`](@/reference/system-button.md#api-engine-3a-3aSystemButton-3a-3aALL). |
 
 <a id="api-engine-3a-3aSystemButton-3a-3aALL"></a>
 
@@ -102,7 +102,7 @@ Implementation bounds:
 impl engine::SystemButton
 ```
 
-Dense zero-based position in [`SystemButton::ALL`](/reference/system-button/#api-engine-3a-3aSystemButton-3a-3aALL).
+Dense zero-based position in [`SystemButton::ALL`](@/reference/system-button.md#api-engine-3a-3aSystemButton-3a-3aALL).
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L55)
 
@@ -233,4 +233,4 @@ impl<T> core::convert::From<T> for T
 
 ## Learn More
 
-Read the [input guide](/concepts/input/) for the complete workflow. Follow [Move a sprite](/tutorials/move-a-sprite/) to connect input to retained graphics.
+Read the [input guide](@/concepts/input.md) for the complete workflow. Follow [Move a sprite](@/tutorials/move-a-sprite.md) to connect input to retained graphics.

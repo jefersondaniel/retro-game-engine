@@ -329,7 +329,7 @@ impl<T> core::convert::From<T> for T
 
 ## Continue
 
-Related types: [RenderStats](/reference/render-stats/), [Renderer](/reference/renderer/), [GameConfig](/reference/game-config/).
+Related types: [RenderStats](@/reference/render-stats.md), [Renderer](@/reference/renderer.md), [GameConfig](@/reference/game-config.md).
 
-[Performance](/advanced/batching-performance/#texture-budgets) explains when
+[Performance](@/advanced/batching-performance.md#texture-budgets) explains when
 to change each number and how to measure the result.

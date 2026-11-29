@@ -4,7 +4,7 @@ title = "JobPool"
 
 A `Job` is stateless background work with one input and one output, such as parsing a level file or decompressing data. A `JobPool` runs one kind of job on several workers, sends each submitted job to the least busy one, and returns results tagged with the `JobId` that `submit` returned. Results arrive between frames and in no particular order.
 
-A job's own error is its result and does not stop the pool. If a worker panics, the jobs queued on it finish with an error and the pool keeps using its other workers. Register jobs with `WorkerRegistry::add_job` and start a pool with `ctx.workers.pool::<MyJob>(size)`; every pool member counts toward [`MAX_WORKERS`](/reference/worker-limits/).
+A job's own error is its result and does not stop the pool. If a worker panics, the jobs queued on it finish with an error and the pool keeps using its other workers. Register jobs with `WorkerRegistry::add_job` and start a pool with `ctx.workers.pool::<MyJob>(size)`; every pool member counts toward [`MAX_WORKERS`](@/reference/worker-limits.md).
 
 ## Define A Job
 
@@ -75,4 +75,4 @@ pub fn finished_levels(pool: &mut JobPool<MeasureLevel>) -> Vec<(JobId, LevelSum
 
 ## Continue
 
-[Worker](/reference/worker/) covers stateful background logic, and [Background work](/concepts/background-work/) explains how each host runs jobs.
+[Worker](@/reference/worker.md) covers stateful background logic, and [Background work](@/concepts/background-work.md) explains how each host runs jobs.

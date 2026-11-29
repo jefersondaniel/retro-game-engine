@@ -42,6 +42,6 @@ pub fn create_flag(ctx: &mut FrameContext<'_>) -> anyhow::Result<FlagResources> 
 
 ## Continue
 
-Related types: [Image](/reference/image/), [SpriteRegion](/reference/sprite-region/), [PaletteVariant](/reference/palette-variant/), [SpriteInit](/reference/sprite-init/).
+Related types: [Image](@/reference/image.md), [SpriteRegion](@/reference/sprite-region.md), [PaletteVariant](@/reference/palette-variant.md), [SpriteInit](@/reference/sprite-init.md).
 
-[Move a sprite](/tutorials/move-a-sprite/) builds retained items step by step. [Layers and transforms](/concepts/layers-transforms/) explains ordering and cameras.
+[Move a sprite](@/tutorials/move-a-sprite.md) builds retained items step by step. [Layers and transforms](@/concepts/layers-transforms.md) explains ordering and cameras.

@@ -54,10 +54,10 @@ Available in the checked configurations: libretro, native, wasm.
 
 | Operation | Signature | Description |
 | --- | --- | --- |
-| [`engine::Assets::load`](/reference/assets/#api-engine-3a-3aAssets-3a-3aload) | <code>fn load&lt;T: engine::Asset&gt;(&amp;mut self, path: &amp;str) -&gt; engine::Handle&lt;T&gt;</code> | Reserves a generic pure-data handle using normalized path and output type. Repeated requests share its entry, including cached failures; unload before an intentional retry. |
-| [`engine::Assets::readiness`](/reference/assets/#api-engine-3a-3aAssets-3a-3areadiness) | <code>fn readiness&lt;T: engine::Asset&gt;(&amp;self, handle: engine::Handle&lt;T&gt;) -&gt; engine::Result&lt;engine::AssetReadiness&lt;'_, T&gt;&gt;</code> | Return the current state of a custom asset handle with one store lookup. |
-| [`engine::Assets::get`](/reference/assets/#api-engine-3a-3aAssets-3a-3aget) | <code>fn get&lt;T: engine::Asset&gt;(&amp;self, handle: engine::Handle&lt;T&gt;) -&gt; engine::Result&lt;core::option::Option&lt;engine::AssetRead&lt;'_, T&gt;&gt;&gt;</code> | Returns an optional ready read view without holding the store mutex. None means no ready value; use readiness or error when a stored failure must be distinguished. |
-| [`engine::Assets::unload`](/reference/assets/#api-engine-3a-3aAssets-3a-3aunload) | <code>fn unload&lt;T: engine::Asset&gt;(&amp;mut self, handle: engine::Handle&lt;T&gt;) -&gt; engine::Result&lt;()&gt;</code> | Releases this owner's generic entry and invalidates its copied handles. Repeated or foreign cleanup is idempotent; a later load of the path reserves a fresh entry. |
+| [`engine::Assets::load`](@/reference/assets.md#api-engine-3a-3aAssets-3a-3aload) | <code>fn load&lt;T: engine::Asset&gt;(&amp;mut self, path: &amp;str) -&gt; engine::Handle&lt;T&gt;</code> | Reserves a generic pure-data handle using normalized path and output type. Repeated requests share its entry, including cached failures; unload before an intentional retry. |
+| [`engine::Assets::readiness`](@/reference/assets.md#api-engine-3a-3aAssets-3a-3areadiness) | <code>fn readiness&lt;T: engine::Asset&gt;(&amp;self, handle: engine::Handle&lt;T&gt;) -&gt; engine::Result&lt;engine::AssetReadiness&lt;'_, T&gt;&gt;</code> | Return the current state of a custom asset handle with one store lookup. |
+| [`engine::Assets::get`](@/reference/assets.md#api-engine-3a-3aAssets-3a-3aget) | <code>fn get&lt;T: engine::Asset&gt;(&amp;self, handle: engine::Handle&lt;T&gt;) -&gt; engine::Result&lt;core::option::Option&lt;engine::AssetRead&lt;'_, T&gt;&gt;&gt;</code> | Returns an optional ready read view without holding the store mutex. None means no ready value; use readiness or error when a stored failure must be distinguished. |
+| [`engine::Assets::unload`](@/reference/assets.md#api-engine-3a-3aAssets-3a-3aunload) | <code>fn unload&lt;T: engine::Asset&gt;(&amp;mut self, handle: engine::Handle&lt;T&gt;) -&gt; engine::Result&lt;()&gt;</code> | Releases this owner's generic entry and invalidates its copied handles. Repeated or foreign cleanup is idempotent; a later load of the path reserves a fresh entry. |
 
 ### Members
 
@@ -299,6 +299,6 @@ impl<T> core::panic::UnwindSafe for engine::Handle<T> where core::marker::Phanto
 
 ## Continue
 
-Related types: [Assets](/reference/assets/), [AssetReadiness](/reference/asset-readiness/), [Loader](/reference/loader/), [LoadDeps](/reference/load-deps/).
+Related types: [Assets](@/reference/assets.md), [AssetReadiness](@/reference/asset-readiness.md), [Loader](@/reference/loader.md), [LoadDeps](@/reference/load-deps.md).
 
-[Assets and loading](/concepts/assets-loading/) connects requests to readiness. [Custom asset pipelines](/advanced/custom-asset-pipelines/) covers application formats and dependencies.
+[Assets and loading](@/concepts/assets-loading.md) connects requests to readiness. [Custom asset pipelines](@/advanced/custom-asset-pipelines.md) covers application formats and dependencies.

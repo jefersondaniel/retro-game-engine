@@ -2,7 +2,7 @@
 title = "BlendMode"
 +++
 
-`BlendMode` controls how a rendered item combines with the pixels already in the target. Alpha blending is the ordinary sprite/text default; other modes support additive light, subtraction, multiplication and explicitly weighted source/destination composition. In every mode a fully transparent pixel leaves the screen unchanged, so a sprite's transparent background never shows, whatever the mode ([Blend modes](/concepts/blending-clipping/#blend-modes)).
+`BlendMode` controls how a rendered item combines with the pixels already in the target. Alpha blending is the ordinary sprite/text default; other modes support additive light, subtraction, multiplication and explicitly weighted source/destination composition. In every mode a fully transparent pixel leaves the screen unchanged, so a sprite's transparent background never shows, whatever the mode ([Blend modes](@/concepts/blending-clipping.md#blend-modes)).
 
 Blend mode belongs to retained draw state, not the image resource. It can change batching boundaries because adjacent items must have compatible blending to share a draw. Preserve item order when choosing effects; the engine does not reorder overlapping objects to optimize a mode.
 
@@ -40,6 +40,6 @@ pub fn camera(ctx: &mut FrameContext<'_>, layer: LayerId) -> anyhow::Result<()> 
 
 ## Continue
 
-Related types: [Color](/reference/color/), [ColorTransform](/reference/color-transform/), [ItemClip](/reference/item-clip/), [LayerClip](/reference/layer-clip/).
+Related types: [Color](@/reference/color.md), [ColorTransform](@/reference/color-transform.md), [ItemClip](@/reference/item-clip.md), [LayerClip](@/reference/layer-clip.md).
 
-[Blend and clip](/concepts/blending-clipping/) explains composition and clip spaces. [Layers and transforms](/concepts/layers-transforms/) connects those settings to scene coordinates.
+[Blend and clip](@/concepts/blending-clipping.md) explains composition and clip spaces. [Layers and transforms](@/concepts/layers-transforms.md) connects those settings to scene coordinates.

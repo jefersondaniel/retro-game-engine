@@ -113,9 +113,9 @@ the atlas, and the GPU draws every ground tile, bush and coin together:
 
 `load_image_in` works like `load_image` and returns an ordinary `Image`;
 sprites use it the same way. The character keeps its sprite sheet from
-[Animate it](/tutorials/animate-a-spritesheet/): a sprite sheet is already
+[Animate it](@/tutorials/animate-a-spritesheet.md): a sprite sheet is already
 one picture, so it needs no atlas. [Sprite sheets and
-atlases](/concepts/sprite-sheets-atlases/) explains when to use which.
+atlases](@/concepts/sprite-sheets-atlases.md) explains when to use which.
 
 ## Build The Level Once
 
@@ -161,7 +161,7 @@ far away cost almost nothing.
 ## Follow With A Camera
 
 A camera is a layer offset ([Layers and
-transforms](/concepts/layers-transforms/#a-camera-is-a-layer-offset)): to
+transforms](@/concepts/layers-transforms.md#a-camera-is-a-layer-offset)): to
 show the part of the level around the character, move the layers the other
 way.
 
@@ -332,9 +332,9 @@ To free the level, destroy its layers and its atlas:
 ```
 <!-- END COMPILED: scroll-release -->
 
-[Performance](/advanced/batching-performance/) explains each of these costs
+[Performance](@/advanced/batching-performance.md) explains each of these costs
 in more depth, with more numbers to watch. Next, put your game on a phone with
-[Run on Android](/tutorials/run-on-android/).
+[Run on Android](@/tutorials/run-on-android.md).
 
 ## The Complete Game
 

@@ -152,7 +152,7 @@ let dialogue = ctx.renderer.create_text(
 |---|---|---|
 | `max_width(w)` | No limit | Wraps lines at spaces so none is wider than `w` pixels. `\n` in the text always starts a new line. |
 | `align(...)` | `Left` | `Left`: lines start at the position. `Center`: lines are centered on the position. `Right`: lines end at it. |
-| `snap(...)` | `Auto` | `Always` and `Auto` keep still text crisp by placing letters on whole screen pixels. Use `Never` for text that slides smoothly, such as a title gliding in, and for text on a layer that a camera moves: snapped text makes its whole layer rebuild whenever the layer moves ([What a layer costs](/concepts/layers-transforms/#what-a-layer-costs)). |
+| `snap(...)` | `Auto` | `Always` and `Auto` keep still text crisp by placing letters on whole screen pixels. Use `Never` for text that slides smoothly, such as a title gliding in, and for text on a layer that a camera moves: snapped text makes its whole layer rebuild whenever the layer moves ([What a layer costs](@/concepts/layers-transforms.md#what-a-layer-costs)). |
 | `filter(...)` | `Nearest` | `Nearest` keeps hard pixel edges; `Linear` smooths text that is scaled up. |
 
 Font sizes and positions are in game pixels. On a large or high-resolution
@@ -167,7 +167,7 @@ because there are many; your code reads the font's files (for example
 AngelCode BMFont `.fnt` files, which many tools export) and builds a
 `BitmapFontData` from them, then calls `ctx.renderer.create_bitmap_font(data)`.
 The result is a `Font` used exactly like a TrueType one.
-[Advanced text](/advanced/advanced-text/) shows how to build one, how one
+[Advanced text](@/advanced/advanced-text.md) shows how to build one, how one
 bitmap font can draw its letters in several palettes, and how to draw
 TrueType letters with hard edges.
 
@@ -191,5 +191,5 @@ logs why. `ctx.renderer.font_status(font)?` and `font_error(font)?` let a
 game check, for example to fall back to another font.
 `ctx.renderer.unload_font(font)` frees a font and removes the text using it.
 
-**Next:** [Audio](/concepts/audio/) adds sound effects and music. The
-[Text HUD example](/examples/text-hud/) shows the text options live.
+**Next:** [Audio](@/concepts/audio.md) adds sound effects and music. The
+[Text HUD example](@/examples/text-hud.md) shows the text options live.

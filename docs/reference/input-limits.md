@@ -34,4 +34,4 @@ pub fn input_limits() -> (usize, usize, usize, usize) {
 
 ## Learn More
 
-Use [InputConfig](/reference/input-config/) to declare player slots and bindings.
+Use [InputConfig](@/reference/input-config.md) to declare player slots and bindings.

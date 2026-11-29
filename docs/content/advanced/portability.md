@@ -10,7 +10,7 @@ iOS, and in RetroArch. That only holds if the game itself stays portable:
 it uses the engine for everything that touches the platform, and contains no
 platform-specific code. This page lists the habits that keep it that way and
 the platform differences a portable game still has to handle well.
-[Platforms](/concepts/host-targets/) has the table of what differs where.
+[Platforms](@/concepts/host-targets.md) has the table of what differs where.
 
 ## Do And Avoid
 
@@ -22,7 +22,7 @@ the platform differences a portable game still has to handle well.
 | Log with `engine::log` | `println!`, `eprintln!` | Lost in browsers and on Android |
 | Positions in game pixels | Multiplying by the window size | The engine scales; the window size varies |
 | `ctx.host_effects` for fullscreen, quitting, the title | Window or browser crates | The host owns the window |
-| Heavy work in [workers](/concepts/background-work/) | `std::thread::spawn` | Browsers have no threads |
+| Heavy work in [workers](@/concepts/background-work.md) | `std::thread::spawn` | Browsers have no threads |
 | One code path for every platform | `#[cfg(target_os = ...)]` in game code | One path is one thing to test, and the engine already handles the differences |
 
 ## Differences A Portable Game Still Handles
@@ -40,7 +40,7 @@ the engine a question, never by checking which platform it is:
   `ctx.input.capabilities().host_remaps_controls()` is true.
 - **RetroArch runs exactly 60 frames per second.** Check
   `ctx.time.pacing()` if your game runs fixed steps
-  ([Fixed-step simulation](/advanced/time-and-simulation/#on-retroarch-one-step-per-frame)).
+  ([Fixed-step simulation](@/advanced/time-and-simulation.md#on-retroarch-one-step-per-frame)).
 - **Players switch away.** `ctx.focused` turns false when the window or
   app goes to the background; pause there. Held keys are released for you.
 - **The graphics device can be lost.** A browser can reclaim it, and a
@@ -49,7 +49,7 @@ the engine a question, never by checking which platform it is:
   frames; nothing to do unless you drew outside the engine. On Android and
   iOS the engine keeps the graphics device while the app is in the
   background. A phone that destroys it anyway is not handled yet: the game
-  stops with an error on resume ([Android](/advanced/android/)).
+  stops with an error on resume ([Android](@/advanced/android.md)).
 - **Requests may be ignored.** Fullscreen on a phone, a cursor on a
   touchscreen: each platform does what it can.
 
@@ -60,7 +60,7 @@ a keyboard attached simply answers "yes, there is a keyboard".
 
 Your game's functions run on one thread, and the engine's renderer and audio
 are only usable there. Background work goes through
-[workers](/concepts/background-work/), which become threads on desktop and
+[workers](@/concepts/background-work.md), which become threads on desktop and
 phones and Web Workers in browsers, with the same code.
 
 File loading is already in the background on every platform; the browser
@@ -76,5 +76,5 @@ rest in small steps between frames.
    not show that sound plays or touch works there.
 4. Do not commit build output (`.wasm`, generated JavaScript, APKs).
 
-Platform guides: [Android](/advanced/android/), [iOS](/advanced/ios/),
-[Windows](/advanced/windows/), [Libretro](/advanced/libretro/).
+Platform guides: [Android](@/advanced/android.md), [iOS](@/advanced/ios.md),
+[Windows](@/advanced/windows.md), [Libretro](@/advanced/libretro.md).

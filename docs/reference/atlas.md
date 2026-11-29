@@ -68,6 +68,6 @@ pub fn leave_level(ctx: &mut FrameContext<'_>, pictures: LevelPictures) -> anyho
 
 ## Continue
 
-Related types: [Image](/reference/image/), [IndexedImage](/reference/indexed-image/), [SpriteSheet](/reference/sprite-sheet/), [Assets](/reference/assets/).
+Related types: [Image](@/reference/image.md), [IndexedImage](@/reference/indexed-image.md), [SpriteSheet](@/reference/sprite-sheet.md), [Assets](@/reference/assets.md).
 
-[Sprite sheets and atlases](/concepts/sprite-sheets-atlases/) explains when to use an atlas, a sprite sheet, or neither. [Freeing resources](/concepts/resource-lifetime/) lists what each cleanup call removes.
+[Sprite sheets and atlases](@/concepts/sprite-sheets-atlases.md) explains when to use an atlas, a sprite sheet, or neither. [Freeing resources](@/concepts/resource-lifetime.md) lists what each cleanup call removes.

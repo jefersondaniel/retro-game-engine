@@ -150,7 +150,7 @@ impl core::panic::RefUnwindSafe for engine::BinaryAssetData
 impl core::panic::UnwindSafe for engine::BinaryAssetData
 ```
 
-[Trait documentation](/reference/asset/#api-engine-3a-3aAsset)
+[Trait documentation](@/reference/asset.md#api-engine-3a-3aAsset)
 
 ```rust
 impl engine::Asset for engine::BinaryAssetData
@@ -204,6 +204,6 @@ impl<T> core::convert::From<T> for T
 
 ## Continue
 
-Related types: [BinaryAsset](/reference/binary-asset/), [BinaryAssetTaken](/reference/binary-asset-taken/), [Loader](/reference/loader/).
+Related types: [BinaryAsset](@/reference/binary-asset.md), [BinaryAssetTaken](@/reference/binary-asset-taken.md), [Loader](@/reference/loader.md).
 
-[Assets and loading](/concepts/assets-loading/) connects requests to readiness. [Custom asset pipelines](/advanced/custom-asset-pipelines/) covers application formats and dependencies.
+[Assets and loading](@/concepts/assets-loading.md) connects requests to readiness. [Custom asset pipelines](@/advanced/custom-asset-pipelines.md) covers application formats and dependencies.

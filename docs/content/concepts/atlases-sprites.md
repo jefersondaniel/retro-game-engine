@@ -35,7 +35,7 @@ A sprite shows one of three kinds of picture, its **source**:
 |---|---|---|
 | `SpriteSource::Image(image)` | One picture in its own file | A background, a single prop |
 | `SpriteSource::SpriteRegion(region)` | One picture out of a sprite sheet | Each frame of a walk animation |
-| `SpriteSource::PaletteVariant(variant)` | An indexed picture with a chosen palette | The same fighter in player 1 and player 2 colors ([Images and palettes](/concepts/images-palettes/)) |
+| `SpriteSource::PaletteVariant(variant)` | An indexed picture with a chosen palette | The same fighter in player 1 and player 2 colors ([Images and palettes](@/concepts/images-palettes.md)) |
 
 All three work the same way afterwards: the same position, scale, flips,
 layers, and effects.
@@ -46,7 +46,7 @@ are drawn one after another and use the same texture are drawn together in
 one request to the GPU, a **draw call**; switching textures starts a new
 one. A few dozen sprites never notice. With hundreds of small pictures,
 it pays to have them share a texture: the next page,
-[Sprite sheets and atlases](/concepts/sprite-sheets-atlases/), shows how.
+[Sprite sheets and atlases](@/concepts/sprite-sheets-atlases.md), shows how.
 
 ## Position, Size, Rotation, And Facing
 
@@ -61,7 +61,7 @@ same settings:
 | `rotation(radians)` | `0` | Turns it clockwise around the origin |
 | `flip_h(true)`, `flip_v(true)` | off | Mirrors it left-right or upside down, around the origin |
 | `z(n)` | `0` | Which sprites in the same layer draw on top: higher is in front |
-| `visible(bool)` | `true` | Hides the sprite without destroying it; it keeps its place and costs nothing while hidden ([Hiding an item](/concepts/typed-mutations-diagnostics/#hiding-an-item)) |
+| `visible(bool)` | `true` | Hides the sprite without destroying it; it keeps its place and costs nothing while hidden ([Hiding an item](@/concepts/typed-mutations-diagnostics.md#hiding-an-item)) |
 
 **Set the origin first** when a sprite flips or rotates. A character that
 should turn around in place needs its origin at its middle; a rotating
@@ -88,7 +88,7 @@ Game art usually comes as **sprite sheets**: one image holding many pictures,
 such as every pose of a character. Using one image for many sprites keeps
 the files tidy, and lets the engine draw them faster, since sprites that
 share an image can be drawn together
-([Sprite sheets and atlases](/concepts/sprite-sheets-atlases/) explains why,
+([Sprite sheets and atlases](@/concepts/sprite-sheets-atlases.md) explains why,
 and what to do when your pictures come as separate files).
 
 To show one picture of a sheet, make a **sprite sheet** over the image, then
@@ -115,10 +115,10 @@ says why.
 **Where the rectangles come from.** Art packs and tools ship a file listing
 every picture's rectangle: an XML file in many free packs, JSON from
 TexturePacker or Aseprite. For a few pictures you can copy the numbers by
-hand, as the [Animate it](/tutorials/animate-a-spritesheet/) tutorial does.
+hand, as the [Animate it](@/tutorials/animate-a-spritesheet.md) tutorial does.
 For many, read that file with your own loader and create all regions at once
 with `ctx.renderer.sprite_regions(&sheet, rects)`; the
-[Custom Loader Sprite Sheet example](/examples/custom-loader-sprite-sheet/) reads the XML
+[Custom Loader Sprite Sheet example](@/examples/custom-loader-sprite-sheet.md) reads the XML
 file that comes with the bundled Kenney art.
 
 ## Animation
@@ -178,16 +178,16 @@ describes "scale the image, then scale the character" keeps the first in
 
 The full order the engine applies is: move the origin to (0, 0), apply
 `local_transform`, scale and flip, rotate, move to `position`, then apply the
-layer's transform ([Layers and camera](/concepts/layers-transforms/)).
+layer's transform ([Layers and camera](@/concepts/layers-transforms.md)).
 
 ## Removing Sprites
 
 `ctx.renderer.destroy_item(id)` removes one sprite (or any other item). Destroying its layer
 removes every sprite on it, and destroying a sprite sheet removes the sprites
-that show its regions. [Freeing resources](/concepts/resource-lifetime/) explains
+that show its regions. [Freeing resources](@/concepts/resource-lifetime.md) explains
 when to free the images themselves.
 
-**Next:** [Sprite sheets and atlases](/concepts/sprite-sheets-atlases/)
+**Next:** [Sprite sheets and atlases](@/concepts/sprite-sheets-atlases.md)
 explains when many pictures should share a texture, and how. To see sprites working, compare
-[Bouncing Sprite](/examples/bouncing-sprite/) with
-[Sprite Animation](/examples/sprite-animation/).
+[Bouncing Sprite](@/examples/bouncing-sprite.md) with
+[Sprite Animation](@/examples/sprite-animation.md).

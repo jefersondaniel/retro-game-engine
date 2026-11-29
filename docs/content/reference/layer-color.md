@@ -6,7 +6,7 @@ generated_by = "docs-generator"
 
 `LayerColor` is a color effect on everything a layer draws, set with `Renderer::set_layer_color`. It multiplies each item's finished color and then adds to it, before the result clamps and blends. Changing it never rebuilds the layer, so it suits fades that run every frame.
 
-Identity multiplies by white and adds nothing, and every layer starts there. Multiply and add values are signed and unclamped, and the add's alpha is not used. A layer color can also grey and invert what the layer draws: the sampled color is greyed on top of the item's own [ColorTransform](/reference/color-transform/) and inverted when either the item or the layer inverts, before the multiply and add. Greying, inverting or adding draws the layer with the color effects shader; a multiply alone keeps the plain one.
+Identity multiplies by white and adds nothing, and every layer starts there. Multiply and add values are signed and unclamped, and the add's alpha is not used. A layer color can also grey and invert what the layer draws: the sampled color is greyed on top of the item's own [ColorTransform](@/reference/color-transform.md) and inverted when either the item or the layer inverts, before the multiply and add. Greying, inverting or adding draws the layer with the color effects shader; a multiply alone keeps the plain one.
 
 ## Use it
 
@@ -554,6 +554,6 @@ impl<T> core::convert::From<T> for T
 
 ## Continue
 
-Related types: [Color](/reference/color/), [ColorTransform](/reference/color-transform/), [LayerId](/reference/layer-id/), [BlendMode](/reference/blend-mode/).
+Related types: [Color](@/reference/color.md), [ColorTransform](@/reference/color-transform.md), [LayerId](@/reference/layer-id.md), [BlendMode](@/reference/blend-mode.md).
 
-[Layers and transforms](/concepts/layers-transforms/#fading-a-layer) explains how a layer color works and when to choose it over drawing on top of the frame.
+[Layers and transforms](@/concepts/layers-transforms.md#fading-a-layer) explains how a layer color works and when to choose it over drawing on top of the frame.

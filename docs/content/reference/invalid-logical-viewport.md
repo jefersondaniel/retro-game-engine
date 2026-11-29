@@ -300,6 +300,6 @@ impl<T> thiserror::provide::ThiserrorProvide for T where T: core::error::Error +
 
 ## Continue
 
-Related types: [ViewportConfig](/reference/viewport-config/), [Projection](/reference/projection/), [Renderer](/reference/renderer/).
+Related types: [ViewportConfig](@/reference/viewport-config.md), [Projection](@/reference/projection.md), [Renderer](@/reference/renderer.md).
 
-[Viewport and projection](/concepts/viewport-projection/) explains fitting and pointer mapping. [Logical Viewport](/examples/logical-viewport/) demonstrates runtime changes.
+[Viewport and projection](@/concepts/viewport-projection.md) explains fitting and pointer mapping. [Logical Viewport](@/examples/logical-viewport.md) demonstrates runtime changes.
