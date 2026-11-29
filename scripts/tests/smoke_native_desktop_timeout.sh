@@ -99,13 +99,15 @@ fi
 if [[ "$FAKE_CASE" == hang && "$0" == */audio_smoke ]]; then exec sleep 5; fi
 for variable in NATIVE_SMOKE_CAPTURE NATIVE_TEXTURED_SMOKE_CAPTURE \
     NATIVE_VISUAL_FEATURE_SMOKE_CAPTURE NATIVE_SHARED_CLEAR_COLOR_SMOKE_CAPTURE \
-    NATIVE_SHARED_MESH_BASICS_SMOKE_CAPTURE NATIVE_SHARED_PLATFORM_SCENE_SMOKE_CAPTURE; do
+    NATIVE_SHARED_MESH_BASICS_SMOKE_CAPTURE NATIVE_SHARED_PLATFORM_SCENE_SMOKE_CAPTURE \
+    NATIVE_RETAINED_FRAME_SMOKE_CAPTURE; do
     if [[ -n "${!variable:-}" ]]; then printf 'P3\n1 1\n255\n0 0 0\n' >"${!variable}"; fi
 done
 SH
 chmod +x "$fixture_root/bin/cargo" "$fixture_root/bin/timeout" "$fixture_root/artifact paths/driver"
 for target in engine_native engine_audio clear_color_smoke textured_smoke visual_feature_smoke \
-    shared_clear_color_smoke shared_mesh_basics_smoke shared_platform_scene_smoke audio_smoke; do
+    shared_clear_color_smoke shared_mesh_basics_smoke shared_platform_scene_smoke audio_smoke \
+    retained_frame_smoke; do
     cp "$fixture_root/artifact paths/driver" "$fixture_root/artifact paths/$target"
 done
 
@@ -126,8 +128,10 @@ run_case() {
         ! grep -q 'failed\|timed out' "$CASE_DIR/report.tsv"
         [[ "$(grep -c '^test ' "$CASE_DIR/cargo.calls")" == 2 ]]
         grep -q '^test -p engine-native --features smoke --lib --no-run --message-format=json$' "$CASE_DIR/cargo.calls"
-        [[ "$(grep -c '^build ' "$CASE_DIR/cargo.calls")" == 7 ]]
-        [[ "$(wc -l <"$CASE_DIR/artifacts.calls")" == 13 ]]
+        # Seven single smokes and the retained-frame captures (two
+        # resolutions, fourteen cases), each built and run once.
+        [[ "$(grep -c '^build ' "$CASE_DIR/cargo.calls")" == 35 ]]
+        [[ "$(wc -l <"$CASE_DIR/artifacts.calls")" == 41 ]]
         [[ "$(grep -Fxc "$fixture_root/artifact paths/engine_native" "$CASE_DIR/timeout.args")" == 4 ]]
         grep -q '^test -p engine-audio --lib --no-run --message-format=json$' "$CASE_DIR/cargo.calls"
         [[ "$(grep -Fxc "$fixture_root/artifact paths/engine_audio" "$CASE_DIR/timeout.args")" == 2 ]]
@@ -154,7 +158,9 @@ run_case() {
                 ! grep -Fxq "$fixture_root/artifact paths/clear_color_smoke" "$CASE_DIR/timeout.args"
                 ;;
             missing|duplicate)
-                [[ "$(grep -c 'build or artifact selection failed' "$CASE_DIR/report.tsv")" == 13 ]]
+                # Every build: six test filters, the seven single smokes and
+                # the 28 retained-frame captures.
+                [[ "$(grep -c 'build or artifact selection failed' "$CASE_DIR/report.tsv")" == 41 ]]
                 [[ ! -e "$CASE_DIR/timeout.args" ]]
                 ;;
         esac
