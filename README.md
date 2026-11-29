@@ -12,7 +12,7 @@ apps, iOS apps, web (wasm), and libretro.
 
   ```toml
   [dependencies]
-  rge-engine = "0.9.0" # x-release-please-version
+  rge-engine = "0.10.0" # x-release-please-version
   ```
 
   The other `rge-*` crates are its parts: hosts, renderers, audio, files.
