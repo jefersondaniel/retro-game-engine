@@ -59,12 +59,19 @@ jobs:
       # site moved to Pages) would deploy links that lead off the site.
       - id: pages
         uses: actions/configure-pages@v5
+      # Pages reports `http://` for a custom domain without a GitHub
+      # certificate, which may still be served over https; the docs are
+      # always built for https, since an https page may refuse http files.
       - name: Refuse docs built for another address
         env:
           PAGES_URL: ${{ steps.pages.outputs.base_url }}
         run: |
           built_for="$(sed -n 's/^base_url = "\(.*\)"$/\1/p' docs/config.toml)"
-          if [ "${built_for%/}" != "${PAGES_URL%/}" ]; then
+          case "$PAGES_URL" in
+            http://*) pages_url="https://${PAGES_URL#http://}" ;;
+            *) pages_url="$PAGES_URL" ;;
+          esac
+          if [ "${built_for%/}" != "${pages_url%/}" ]; then
             echo "::error title=Docs deploy refused::This release's docs are built for '$built_for', not the Pages site '$PAGES_URL'."
             exit 1
           fi

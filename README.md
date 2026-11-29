@@ -4,7 +4,7 @@
 `Game` implementation per project and host runners for native desktop, Android
 apps, iOS apps, web (wasm), and libretro.
 
-- Documentation: <https://jefersondaniel.github.io/retro-game-engine/>, with a
+- Documentation: <https://jefersondaniel.com/retro-game-engine/>, with a
   quick start, tutorials, the API reference and examples that run in the
   browser.
 - On crates.io the engine is [`rge-engine`](https://crates.io/crates/rge-engine).
