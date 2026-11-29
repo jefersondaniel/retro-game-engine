@@ -85,6 +85,23 @@ def published_versions(name):
     return {json.loads(line)["vers"] for line in lines if line.strip()}
 
 
+def without_tokens(environment):
+    """`environment` without registry tokens, for the standalone check.
+
+    The check builds freshly resolved third-party code, so it gets no token
+    from this process. On a workstation that is only part of the answer: any
+    build script can read a token `cargo login` saved in Cargo's credentials
+    file. The Release workflow runs the check in a job that has no token at
+    all.
+    """
+    return {
+        key: value
+        for key, value in environment.items()
+        if key != "CARGO_REGISTRY_TOKEN"
+        and not (key.startswith("CARGO_REGISTRIES_") and key.endswith("_TOKEN"))
+    }
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument(
@@ -113,7 +130,8 @@ def main():
     else:
         check = Path(__file__).resolve().parent / "check_standalone_game.py"
         print("+", "python3", check.name, flush=True)
-        if subprocess.run([sys.executable, str(check)]).returncode != 0:
+        checked = subprocess.run([sys.executable, str(check)], env=without_tokens(os.environ))
+        if checked.returncode != 0:
             print("a standalone game does not build against these crates; nothing published")
             return 1
     if args.check_only:
