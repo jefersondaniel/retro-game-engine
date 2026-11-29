@@ -8,10 +8,9 @@ This is the crate a game depends on. Its library is called `engine`, so code
 says `engine::…`. The other `rge-*` crates are its parts: hosts, renderers and
 audio, pulled in as needed.
 
-<!-- x-release-please-start-version -->
 ```toml
 [dependencies]
-rge-engine = "0.10.0"
+rge-engine = "0.10.1" # x-release-please-version
 
 [features]
 # The desktop and mobile host, for `cargo run --features native`.
@@ -22,7 +21,6 @@ libretro = ["rge-engine/libretro"]
 [lib]
 crate-type = ["cdylib", "rlib"]
 ```
-<!-- x-release-please-end -->
 
 ```rust,ignore
 use engine::prelude::*;

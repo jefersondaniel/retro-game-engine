@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.10.1](https://github.com/jefersondaniel/retro-game-engine/compare/v0.10.0...v0.10.1) (2026-11-29)
+
+
+### Bug Fixes
+
+* **core:** ask for serde's derive feature that rge-core uses ([#123](https://github.com/jefersondaniel/retro-game-engine/issues/123)) ([cb64aa8](https://github.com/jefersondaniel/retro-game-engine/commit/cb64aa82ddf1b0bbbb7ce2e01025cbae90f2c6ba))
+
+
+### Documentation
+
+* make the README a reader's introduction ([#124](https://github.com/jefersondaniel/retro-game-engine/issues/124)) ([73c7c72](https://github.com/jefersondaniel/retro-game-engine/commit/73c7c72db72f0160b74026fd1fb7c93a6aa6b891))
+
 ## [0.10.0](https://github.com/jefersondaniel/retro-game-engine/compare/v0.9.0...v0.10.0) (2026-11-29)
 
 
