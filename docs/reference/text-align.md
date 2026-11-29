@@ -45,6 +45,6 @@ pub fn label(ctx: &mut FrameContext<'_>, layer: LayerId) -> anyhow::Result<Label
 
 ## Continue
 
-Related types: [TextOptions](/reference/text-options/), [TextInit](/reference/text-init/), [Font](/reference/font/).
+Related types: [TextOptions](@/reference/text-options.md), [TextInit](@/reference/text-init.md), [Font](@/reference/font.md).
 
-[Text and fonts](/concepts/text-fonts/) connects fonts to retained labels. [Add text and sound](/tutorials/add-text-and-sound/) builds a changing score display.
+[Text and fonts](@/concepts/text-fonts.md) connects fonts to retained labels. [Add text and sound](@/tutorials/add-text-and-sound.md) builds a changing score display.

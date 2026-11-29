@@ -323,4 +323,4 @@ messages plain data.
 
 ## Continue
 
-[Workers](/reference/workers/) registers and starts workers, [WorkerHandle](/reference/worker-handle/) sends and reads messages, and [JobPool](/reference/job-pool/) runs one-shot work. [Background work](/concepts/background-work/) explains how each host runs workers.
+[Workers](@/reference/workers.md) registers and starts workers, [WorkerHandle](@/reference/worker-handle.md) sends and reads messages, and [JobPool](@/reference/job-pool.md) runs one-shot work. [Background work](@/concepts/background-work.md) explains how each host runs workers.

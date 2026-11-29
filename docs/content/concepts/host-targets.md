@@ -16,11 +16,11 @@ changes per platform is how you build and package it:
 
 | Platform | How you build it | What you get | Guide |
 |---|---|---|---|
-| Desktop | `cargo run -p my-game --features native` | A program | [Quick Start](/quick-start/), [Windows](/advanced/windows/) |
-| Browser | `cargo build --target wasm32-unknown-unknown` plus `wasm-bindgen` | WebAssembly and JavaScript for a web page | [Quick Start](/quick-start/#2-run-the-same-example-in-a-browser) |
-| Android | `scripts/android/build_apk.sh -p my-game --assets ...` | An APK app, Android 5.1 or newer | [Run on Android](/tutorials/run-on-android/), [Android](/advanced/android/) |
-| iOS | `scripts/ios/build_app.sh -p my-game` | An app for the Simulator or an iPhone | [iOS](/advanced/ios/) |
-| RetroArch | `cargo build -p my-game --features libretro --lib` | A libretro core | [Make a libretro core](/tutorials/create-a-libretro-core/), [Libretro](/advanced/libretro/) |
+| Desktop | `cargo run -p my-game --features native` | A program | [Quick Start](@/quick-start/_index.md), [Windows](@/advanced/windows.md) |
+| Browser | `cargo build --target wasm32-unknown-unknown` plus `wasm-bindgen` | WebAssembly and JavaScript for a web page | [Quick Start](@/quick-start/_index.md#2-run-the-same-example-in-a-browser) |
+| Android | `scripts/android/build_apk.sh -p my-game --assets ...` | An APK app, Android 5.1 or newer | [Run on Android](@/tutorials/run-on-android.md), [Android](@/advanced/android.md) |
+| iOS | `scripts/ios/build_app.sh -p my-game` | An app for the Simulator or an iPhone | [iOS](@/advanced/ios.md) |
+| RetroArch | `cargo build -p my-game --features libretro --lib` | A libretro core | [Make a libretro core](@/tutorials/create-a-libretro-core.md), [Libretro](@/advanced/libretro.md) |
 
 ## What Behaves Differently
 
@@ -29,21 +29,21 @@ themselves. Each has an API that lets the same code handle all of them:
 
 | Situation | Where | What your game does |
 |---|---|---|
-| Sound starts only after the first click, tap or key press | Browser | Show "Click to enable sound" while `ctx.audio.is_unlocked()` is false ([Audio](/concepts/audio/#sounds-that-are-still-loading)) |
-| Fullscreen and file pickers open only on a click, tap or key press | Browser | Show a prompt; the request completes on the player's next press ([The frame context](/concepts/frame-context/#requesting-host-actions)). `GameConfig::fullscreen = FullscreenPolicy::WHEN_ASKED.on_touchscreens()` enters it at every tap, and `.on_televisions()` at every press on a TV ([HostEffect](/reference/host-effect/)) |
-| There is no keyboard | RetroArch | Read player buttons, not keys; hide keyboard hints when `ctx.input.capabilities().has_keyboard()` is false ([Input](/concepts/input/)) |
+| Sound starts only after the first click, tap or key press | Browser | Show "Click to enable sound" while `ctx.audio.is_unlocked()` is false ([Audio](@/concepts/audio.md#sounds-that-are-still-loading)) |
+| Fullscreen and file pickers open only on a click, tap or key press | Browser | Show a prompt; the request completes on the player's next press ([The frame context](@/concepts/frame-context.md#requesting-host-actions)). `GameConfig::fullscreen = FullscreenPolicy::WHEN_ASKED.on_touchscreens()` enters it at every tap, and `.on_televisions()` at every press on a TV ([HostEffect](@/reference/host-effect.md)) |
+| There is no keyboard | RetroArch | Read player buttons, not keys; hide keyboard hints when `ctx.input.capabilities().has_keyboard()` is false ([Input](@/concepts/input.md)) |
 | The player remaps controls in the frontend | RetroArch | Hide your own controls screen when `ctx.input.capabilities().host_remaps_controls()` is true |
-| Frames come exactly 60 times per second | RetroArch | `ctx.time.pacing()` is `Fixed`; run one simulation step per frame ([The frame context](/concepts/frame-context/#time-dates-and-frame-pacing)) |
+| Frames come exactly 60 times per second | RetroArch | `ctx.time.pacing()` is `Fixed`; run one simulation step per frame ([The frame context](@/concepts/frame-context.md#time-dates-and-frame-pacing)) |
 | A Back button | Android (elsewhere, a key you bind to `SystemButton::Back`) | Read `ctx.input.system().back()`; it does not quit by itself |
 | Touch instead of a mouse | Android, iOS | The first finger is the pointer: `ctx.input.pointer()` |
 | No gamepads yet | iOS | Offer touch controls |
 | Apps should not quit themselves | iOS | Do not show a Quit option there |
 | The game is always fullscreen | Android, iOS, RetroArch | Fullscreen requests are ignored |
-| OpenGL is missing or broken | Desktop, RetroArch | Nothing: the game draws on the processor instead and tells the player. Linear filtering is not applied there ([The CPU renderer](/advanced/cpu-renderer/)) |
-| `println!` output is lost | Browser, Android | Log with `engine::log` ([Logging](/concepts/frame-context/#logging)) |
+| OpenGL is missing or broken | Desktop, RetroArch | Nothing: the game draws on the processor instead and tells the player. Linear filtering is not applied there ([The CPU renderer](@/advanced/cpu-renderer.md)) |
+| `println!` output is lost | Browser, Android | Log with `engine::log` ([Logging](@/concepts/frame-context.md#logging)) |
 | `std::time::Instant` and `SystemTime` crash | Browser | Use `ctx.time` instead |
-| Reading part of a file can fetch all of it | A web server that ignores `Range`; slow for compressed Android assets | Keep what `take_binary_range` returns; store those files uncompressed on Android ([Assets and loading](/concepts/assets-loading/#reading-part-of-a-big-file)) |
-| File names are case-sensitive | Linux, Android, browser servers | Match the case exactly, or set `AssetPathCase::Insensitive` ([Assets and loading](/concepts/assets-loading/#writing-paths)) |
+| Reading part of a file can fetch all of it | A web server that ignores `Range`; slow for compressed Android assets | Keep what `take_binary_range` returns; store those files uncompressed on Android ([Assets and loading](@/concepts/assets-loading.md#reading-part-of-a-big-file)) |
+| File names are case-sensitive | Linux, Android, browser servers | Match the case exactly, or set `AssetPathCase::Insensitive` ([Assets and loading](@/concepts/assets-loading.md#writing-paths)) |
 
 To find out whether a game is running on, say, a phone, prefer these
 specific questions (is there a keyboard? is sound unlocked?) over asking for
@@ -60,16 +60,16 @@ in.
 | iOS | Inside the app bundle | The app's private storage | The app's Documents folder |
 | RetroArch | Next to the `.rge` file | RetroArch's save folder | RetroArch's system folder |
 
-[Saving data](/concepts/saving-data/#where-each-host-keeps-it) and
-[Assets and loading](/concepts/assets-loading/#player-content-user) give the
+[Saving data](@/concepts/saving-data.md#where-each-host-keeps-it) and
+[Assets and loading](@/concepts/assets-loading.md#player-content-user) give the
 exact paths.
 
 ## Running On A New Platform
 
 The five hosts above come with the engine. Making the engine run somewhere
 else, such as a game console SDK, means writing a new host, not changing
-games. [Project layout and custom hosts](/advanced/host-integration/) covers
+games. [Project layout and custom hosts](@/advanced/host-integration.md) covers
 what a host does.
 
-**Next:** for deeper platform topics, see [Portable games](/advanced/portability/)
-and the platform guides under [Advanced](/advanced/).
+**Next:** for deeper platform topics, see [Portable games](@/advanced/portability.md)
+and the platform guides under [Advanced](@/advanced/_index.md).

@@ -29,4 +29,4 @@ Configure the intended player count at startup. Do not infer controller connecti
 
 ## Learn More
 
-Read the [input guide](/concepts/input/) for the complete workflow. Follow [Move a sprite](/tutorials/move-a-sprite/) to connect input to retained graphics.
+Read the [input guide](@/concepts/input.md) for the complete workflow. Follow [Move a sprite](@/tutorials/move-a-sprite.md) to connect input to retained graphics.

@@ -67,7 +67,7 @@ every frame.
 
 | Member | Signature | Description |
 | --- | --- | --- |
-| [engine::Rumble::play](#api-engine-3a-3aRumble-3a-3aplay) | <code>fn play(&amp;mut self, slot: engine::ControllerSlot, effect: engine::RumbleEffect)</code> | Rumble the slot with `effect` from the end of this frame, replacing what it plays. A silent effect stops it. Slots past [`MAX_CONTROLLERS`], empty slots, and pads without motors ignore it. |
+| [engine::Rumble::play](#api-engine-3a-3aRumble-3a-3aplay) | <code>fn play(&amp;mut self, slot: engine::ControllerSlot, effect: engine::RumbleEffect)</code> | Rumble the slot with `effect` from the end of this frame, replacing what it plays. A silent effect stops it. Slots past [`MAX_CONTROLLERS`](@/reference/controller-snapshot.md#api-engine-3a-3aMAX-5fCONTROLLERS), empty slots, and pads without motors ignore it. |
 | [engine::Rumble::stop](#api-engine-3a-3aRumble-3a-3astop) | <code>fn stop(&amp;mut self, slot: engine::ControllerSlot)</code> | Stop the slot's rumble at the end of this frame. |
 | [engine::Rumble::stop_all](#api-engine-3a-3aRumble-3a-3astop-5fall) | <code>fn stop_all(&amp;mut self)</code> | Stop every slot's rumble at the end of this frame, for example when the game pauses. |
 
@@ -87,7 +87,7 @@ impl engine::Rumble
 
 Rumble the slot with `effect` from the end of this frame, replacing
 what it plays. A silent effect stops it. Slots past
-[`MAX_CONTROLLERS`](/reference/controller-snapshot/#api-engine-3a-3aMAX-5fCONTROLLERS), empty slots, and pads without motors ignore it.
+[`MAX_CONTROLLERS`](@/reference/controller-snapshot.md#api-engine-3a-3aMAX-5fCONTROLLERS), empty slots, and pads without motors ignore it.
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/rumble.rs#L119)
 
@@ -291,7 +291,7 @@ no duration stops the slot when played.
 | Member | Signature | Description |
 | --- | --- | --- |
 | [engine::RumbleEffect::dual](#api-engine-3a-3aRumbleEffect-3a-3adual) | <code>fn dual(strong: f32, weak: f32, duration: core::time::Duration) -&gt; Self</code> | Each motor at its own strength: `strong` for the heavy, low-frequency motor (usually the left grip) and `weak` for the light, high-frequency one (usually the right grip). |
-| [engine::RumbleEffect::duration](#api-engine-3a-3aRumbleEffect-3a-3aduration) | <code>fn duration(self) -&gt; core::time::Duration</code> | How long the effect plays, at most [`MAX_RUMBLE_DURATION`]. |
+| [engine::RumbleEffect::duration](#api-engine-3a-3aRumbleEffect-3a-3aduration) | <code>fn duration(self) -&gt; core::time::Duration</code> | How long the effect plays, at most [`MAX_RUMBLE_DURATION`](@/reference/rumble.md#api-engine-3a-3aMAX-5fRUMBLE-5fDURATION). |
 | [engine::RumbleEffect::is_silent](#api-engine-3a-3aRumbleEffect-3a-3ais-5fsilent) | <code>fn is_silent(self) -&gt; bool</code> | True when playing this effect would leave the motors off. |
 | [engine::RumbleEffect::strong](#api-engine-3a-3aRumbleEffect-3a-3astrong) | <code>fn strong(self) -&gt; f32</code> | The strong, low-frequency motor's strength, in `0.0..=1.0`. |
 | [engine::RumbleEffect::uniform](#api-engine-3a-3aRumbleEffect-3a-3auniform) | <code>fn uniform(strength: f32, duration: core::time::Duration) -&gt; Self</code> | Both motors at the same strength. |
@@ -331,7 +331,7 @@ Implementation bounds:
 impl engine::RumbleEffect
 ```
 
-How long the effect plays, at most [`MAX_RUMBLE_DURATION`](/reference/rumble/#api-engine-3a-3aMAX-5fRUMBLE-5fDURATION).
+How long the effect plays, at most [`MAX_RUMBLE_DURATION`](@/reference/rumble.md#api-engine-3a-3aMAX-5fRUMBLE-5fDURATION).
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/rumble.rs#L68)
 
@@ -540,4 +540,4 @@ longer than this, so every host uses the same limit.
 
 ## Learn More
 
-Find pads and their slots through [controller snapshots](/reference/controller-snapshot/), and which player a slot drives through [InputBindings](/reference/input-bindings/). Read the [input guide](/concepts/input/) for the complete workflow.
+Find pads and their slots through [controller snapshots](@/reference/controller-snapshot.md), and which player a slot drives through [InputBindings](@/reference/input-bindings.md). Read the [input guide](@/concepts/input.md) for the complete workflow.

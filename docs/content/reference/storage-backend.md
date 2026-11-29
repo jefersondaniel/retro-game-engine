@@ -904,10 +904,10 @@ Start with these entries already "saved", for tests.
 
 | Member | Signature | Description |
 | --- | --- | --- |
-| [engine::MemoryStorage::impl::engine::StorageBackend::poll_load](#api-engine-3a-3aMemoryStorage-3a-3aimpl-3a-3aengine-3a-3aStorageBackend-3a-3apoll-5fload) | <code>fn poll_load(&amp;mut self) -&gt; core::task::poll::Poll&lt;anyhow::Result&lt;engine::StoredEntries&gt;&gt;</code> | Implementation of [engine::StorageBackend](/reference/storage-backend/#api-engine-3a-3aStorageBackend). |
-| [engine::MemoryStorage::impl::engine::StorageBackend::poll_write](#api-engine-3a-3aMemoryStorage-3a-3aimpl-3a-3aengine-3a-3aStorageBackend-3a-3apoll-5fwrite) | <code>fn poll_write(&amp;mut self) -&gt; core::task::poll::Poll&lt;anyhow::Result&lt;()&gt;&gt;</code> | Implementation of [engine::StorageBackend](/reference/storage-backend/#api-engine-3a-3aStorageBackend). |
-| [engine::MemoryStorage::impl::engine::StorageBackend::start_load](#api-engine-3a-3aMemoryStorage-3a-3aimpl-3a-3aengine-3a-3aStorageBackend-3a-3astart-5fload) | <code>fn start_load(&amp;mut self, _id: &amp;str) -&gt; anyhow::Result&lt;()&gt;</code> | Implementation of [engine::StorageBackend](/reference/storage-backend/#api-engine-3a-3aStorageBackend). |
-| [engine::MemoryStorage::impl::engine::StorageBackend::start_write](#api-engine-3a-3aMemoryStorage-3a-3aimpl-3a-3aengine-3a-3aStorageBackend-3a-3astart-5fwrite) | <code>fn start_write(&amp;mut self, changes: engine::StorageChanges) -&gt; anyhow::Result&lt;()&gt;</code> | Implementation of [engine::StorageBackend](/reference/storage-backend/#api-engine-3a-3aStorageBackend). |
+| [engine::MemoryStorage::impl::engine::StorageBackend::poll_load](#api-engine-3a-3aMemoryStorage-3a-3aimpl-3a-3aengine-3a-3aStorageBackend-3a-3apoll-5fload) | <code>fn poll_load(&amp;mut self) -&gt; core::task::poll::Poll&lt;anyhow::Result&lt;engine::StoredEntries&gt;&gt;</code> | Implementation of [engine::StorageBackend](@/reference/storage-backend.md#api-engine-3a-3aStorageBackend). |
+| [engine::MemoryStorage::impl::engine::StorageBackend::poll_write](#api-engine-3a-3aMemoryStorage-3a-3aimpl-3a-3aengine-3a-3aStorageBackend-3a-3apoll-5fwrite) | <code>fn poll_write(&amp;mut self) -&gt; core::task::poll::Poll&lt;anyhow::Result&lt;()&gt;&gt;</code> | Implementation of [engine::StorageBackend](@/reference/storage-backend.md#api-engine-3a-3aStorageBackend). |
+| [engine::MemoryStorage::impl::engine::StorageBackend::start_load](#api-engine-3a-3aMemoryStorage-3a-3aimpl-3a-3aengine-3a-3aStorageBackend-3a-3astart-5fload) | <code>fn start_load(&amp;mut self, _id: &amp;str) -&gt; anyhow::Result&lt;()&gt;</code> | Implementation of [engine::StorageBackend](@/reference/storage-backend.md#api-engine-3a-3aStorageBackend). |
+| [engine::MemoryStorage::impl::engine::StorageBackend::start_write](#api-engine-3a-3aMemoryStorage-3a-3aimpl-3a-3aengine-3a-3aStorageBackend-3a-3astart-5fwrite) | <code>fn start_write(&amp;mut self, changes: engine::StorageChanges) -&gt; anyhow::Result&lt;()&gt;</code> | Implementation of [engine::StorageBackend](@/reference/storage-backend.md#api-engine-3a-3aStorageBackend). |
 
 <a id="api-engine-3a-3aMemoryStorage-3a-3aimpl-3a-3aengine-3a-3aStorageBackend-3a-3apoll-5fload"></a>
 
@@ -925,7 +925,7 @@ impl engine::StorageBackend for engine::MemoryStorage
 
 
 
-[Trait documentation: `engine::StorageBackend`](/reference/storage-backend/#api-engine-3a-3aStorageBackend)
+[Trait documentation: `engine::StorageBackend`](@/reference/storage-backend.md#api-engine-3a-3aStorageBackend)
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage/backend.rs#L167)
 
@@ -945,7 +945,7 @@ impl engine::StorageBackend for engine::MemoryStorage
 
 
 
-[Trait documentation: `engine::StorageBackend`](/reference/storage-backend/#api-engine-3a-3aStorageBackend)
+[Trait documentation: `engine::StorageBackend`](@/reference/storage-backend.md#api-engine-3a-3aStorageBackend)
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage/backend.rs#L189)
 
@@ -965,7 +965,7 @@ impl engine::StorageBackend for engine::MemoryStorage
 
 
 
-[Trait documentation: `engine::StorageBackend`](/reference/storage-backend/#api-engine-3a-3aStorageBackend)
+[Trait documentation: `engine::StorageBackend`](@/reference/storage-backend.md#api-engine-3a-3aStorageBackend)
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage/backend.rs#L163)
 
@@ -985,7 +985,7 @@ impl engine::StorageBackend for engine::MemoryStorage
 
 
 
-[Trait documentation: `engine::StorageBackend`](/reference/storage-backend/#api-engine-3a-3aStorageBackend)
+[Trait documentation: `engine::StorageBackend`](@/reference/storage-backend.md#api-engine-3a-3aStorageBackend)
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage/backend.rs#L175)
 
@@ -1038,7 +1038,7 @@ impl core::panic::RefUnwindSafe for engine::MemoryStorage
 impl core::panic::UnwindSafe for engine::MemoryStorage
 ```
 
-[Trait documentation](/reference/storage-backend/#api-engine-3a-3aStorageBackend)
+[Trait documentation](@/reference/storage-backend.md#api-engine-3a-3aStorageBackend)
 
 ```rust
 impl engine::StorageBackend for engine::MemoryStorage
@@ -1136,10 +1136,10 @@ first write.
 
 | Member | Signature | Description |
 | --- | --- | --- |
-| [engine::FileStorage::impl::engine::StorageBackend::poll_load](#api-engine-3a-3aFileStorage-3a-3aimpl-3a-3aengine-3a-3aStorageBackend-3a-3apoll-5fload) | <code>fn poll_load(&amp;mut self) -&gt; core::task::poll::Poll&lt;anyhow::Result&lt;engine::StoredEntries&gt;&gt;</code> | Implementation of [engine::StorageBackend](/reference/storage-backend/#api-engine-3a-3aStorageBackend). |
-| [engine::FileStorage::impl::engine::StorageBackend::poll_write](#api-engine-3a-3aFileStorage-3a-3aimpl-3a-3aengine-3a-3aStorageBackend-3a-3apoll-5fwrite) | <code>fn poll_write(&amp;mut self) -&gt; core::task::poll::Poll&lt;anyhow::Result&lt;()&gt;&gt;</code> | Implementation of [engine::StorageBackend](/reference/storage-backend/#api-engine-3a-3aStorageBackend). |
-| [engine::FileStorage::impl::engine::StorageBackend::start_load](#api-engine-3a-3aFileStorage-3a-3aimpl-3a-3aengine-3a-3aStorageBackend-3a-3astart-5fload) | <code>fn start_load(&amp;mut self, id: &amp;str) -&gt; anyhow::Result&lt;()&gt;</code> | Implementation of [engine::StorageBackend](/reference/storage-backend/#api-engine-3a-3aStorageBackend). |
-| [engine::FileStorage::impl::engine::StorageBackend::start_write](#api-engine-3a-3aFileStorage-3a-3aimpl-3a-3aengine-3a-3aStorageBackend-3a-3astart-5fwrite) | <code>fn start_write(&amp;mut self, changes: engine::StorageChanges) -&gt; anyhow::Result&lt;()&gt;</code> | Implementation of [engine::StorageBackend](/reference/storage-backend/#api-engine-3a-3aStorageBackend). |
+| [engine::FileStorage::impl::engine::StorageBackend::poll_load](#api-engine-3a-3aFileStorage-3a-3aimpl-3a-3aengine-3a-3aStorageBackend-3a-3apoll-5fload) | <code>fn poll_load(&amp;mut self) -&gt; core::task::poll::Poll&lt;anyhow::Result&lt;engine::StoredEntries&gt;&gt;</code> | Implementation of [engine::StorageBackend](@/reference/storage-backend.md#api-engine-3a-3aStorageBackend). |
+| [engine::FileStorage::impl::engine::StorageBackend::poll_write](#api-engine-3a-3aFileStorage-3a-3aimpl-3a-3aengine-3a-3aStorageBackend-3a-3apoll-5fwrite) | <code>fn poll_write(&amp;mut self) -&gt; core::task::poll::Poll&lt;anyhow::Result&lt;()&gt;&gt;</code> | Implementation of [engine::StorageBackend](@/reference/storage-backend.md#api-engine-3a-3aStorageBackend). |
+| [engine::FileStorage::impl::engine::StorageBackend::start_load](#api-engine-3a-3aFileStorage-3a-3aimpl-3a-3aengine-3a-3aStorageBackend-3a-3astart-5fload) | <code>fn start_load(&amp;mut self, id: &amp;str) -&gt; anyhow::Result&lt;()&gt;</code> | Implementation of [engine::StorageBackend](@/reference/storage-backend.md#api-engine-3a-3aStorageBackend). |
+| [engine::FileStorage::impl::engine::StorageBackend::start_write](#api-engine-3a-3aFileStorage-3a-3aimpl-3a-3aengine-3a-3aStorageBackend-3a-3astart-5fwrite) | <code>fn start_write(&amp;mut self, changes: engine::StorageChanges) -&gt; anyhow::Result&lt;()&gt;</code> | Implementation of [engine::StorageBackend](@/reference/storage-backend.md#api-engine-3a-3aStorageBackend). |
 
 <a id="api-engine-3a-3aFileStorage-3a-3aimpl-3a-3aengine-3a-3aStorageBackend-3a-3apoll-5fload"></a>
 
@@ -1157,7 +1157,7 @@ impl engine::StorageBackend for engine::FileStorage
 
 
 
-[Trait documentation: `engine::StorageBackend`](/reference/storage-backend/#api-engine-3a-3aStorageBackend)
+[Trait documentation: `engine::StorageBackend`](@/reference/storage-backend.md#api-engine-3a-3aStorageBackend)
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage/file.rs#L70)
 
@@ -1177,7 +1177,7 @@ impl engine::StorageBackend for engine::FileStorage
 
 
 
-[Trait documentation: `engine::StorageBackend`](/reference/storage-backend/#api-engine-3a-3aStorageBackend)
+[Trait documentation: `engine::StorageBackend`](@/reference/storage-backend.md#api-engine-3a-3aStorageBackend)
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage/file.rs#L91)
 
@@ -1197,7 +1197,7 @@ impl engine::StorageBackend for engine::FileStorage
 
 
 
-[Trait documentation: `engine::StorageBackend`](/reference/storage-backend/#api-engine-3a-3aStorageBackend)
+[Trait documentation: `engine::StorageBackend`](@/reference/storage-backend.md#api-engine-3a-3aStorageBackend)
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage/file.rs#L63)
 
@@ -1217,7 +1217,7 @@ impl engine::StorageBackend for engine::FileStorage
 
 
 
-[Trait documentation: `engine::StorageBackend`](/reference/storage-backend/#api-engine-3a-3aStorageBackend)
+[Trait documentation: `engine::StorageBackend`](@/reference/storage-backend.md#api-engine-3a-3aStorageBackend)
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage/file.rs#L77)
 
@@ -1258,7 +1258,7 @@ impl core::panic::RefUnwindSafe for engine::FileStorage
 impl core::panic::UnwindSafe for engine::FileStorage
 ```
 
-[Trait documentation](/reference/storage-backend/#api-engine-3a-3aStorageBackend)
+[Trait documentation](@/reference/storage-backend.md#api-engine-3a-3aStorageBackend)
 
 ```rust
 impl engine::StorageBackend for engine::FileStorage
@@ -1312,4 +1312,4 @@ impl<T> core::convert::From<T> for T
 
 ## Continue
 
-[Storage](/reference/storage/) is the game-facing side of every backend. [Saving data](/concepts/saving-data/) describes the host defaults.
+[Storage](@/reference/storage.md) is the game-facing side of every backend. [Saving data](@/concepts/saving-data.md) describes the host defaults.

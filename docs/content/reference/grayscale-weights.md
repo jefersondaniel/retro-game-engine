@@ -310,6 +310,6 @@ impl<T> core::convert::From<T> for T
 
 ## Continue
 
-Related types: [ColorTransform](/reference/color-transform/), [Color](/reference/color/), [BlendMode](/reference/blend-mode/).
+Related types: [ColorTransform](@/reference/color-transform.md), [Color](@/reference/color.md), [BlendMode](@/reference/blend-mode.md).
 
-[Blend and clip](/concepts/blending-clipping/) explains the color transform order and composition.
+[Blend and clip](@/concepts/blending-clipping.md) explains the color transform order and composition.

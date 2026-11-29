@@ -59,9 +59,9 @@ Available in the checked configurations: libretro, native, wasm.
 
 | Operation | Signature | Description |
 | --- | --- | --- |
-| [`engine::Renderer::font_status`](/reference/renderer/#api-engine-3a-3aRenderer-3a-3afont-5fstatus) | <code>fn font_status(&amp;self, font: engine::Font) -&gt; engine::Result&lt;engine::ResourceStatus&gt;</code> | Reports this font's loading/installing/ready/failed state. Text can already retain a pending font; a failed font does not produce glyphs. |
-| [`engine::Renderer::font_error`](/reference/renderer/#api-engine-3a-3aRenderer-3a-3afont-5ferror) | <code>fn font_error(&amp;self, font: engine::Font) -&gt; engine::Result&lt;core::option::Option&lt;alloc::string::String&gt;&gt;</code> | Returns the retained font's failure message, including decode/install errors. Invalid handles fail the query rather than returning an unrelated font's message. |
-| [`engine::Renderer::unload_font`](/reference/renderer/#api-engine-3a-3aRenderer-3a-3aunload-5ffont) | <code>fn unload_font(&amp;mut self, font: engine::Font) -&gt; engine::Result&lt;()&gt;</code> | Releases a font and dependent retained text according to owner cleanup semantics. Another copied Font does not keep it alive. |
+| [`engine::Renderer::font_status`](@/reference/renderer.md#api-engine-3a-3aRenderer-3a-3afont-5fstatus) | <code>fn font_status(&amp;self, font: engine::Font) -&gt; engine::Result&lt;engine::ResourceStatus&gt;</code> | Reports this font's loading/installing/ready/failed state. Text can already retain a pending font; a failed font does not produce glyphs. |
+| [`engine::Renderer::font_error`](@/reference/renderer.md#api-engine-3a-3aRenderer-3a-3afont-5ferror) | <code>fn font_error(&amp;self, font: engine::Font) -&gt; engine::Result&lt;core::option::Option&lt;alloc::string::String&gt;&gt;</code> | Returns the retained font's failure message, including decode/install errors. Invalid handles fail the query rather than returning an unrelated font's message. |
+| [`engine::Renderer::unload_font`](@/reference/renderer.md#api-engine-3a-3aRenderer-3a-3aunload-5ffont) | <code>fn unload_font(&amp;mut self, font: engine::Font) -&gt; engine::Result&lt;()&gt;</code> | Releases a font and dependent retained text according to owner cleanup semantics. Another copied Font does not keep it alive. |
 
 ### Members
 
@@ -259,6 +259,6 @@ impl<T> core::convert::From<T> for T
 
 ## Continue
 
-Related types: [TtfFontData](/reference/ttf-font-data/), [BitmapFontData](/reference/bitmap-font-data/), [TextInit](/reference/text-init/).
+Related types: [TtfFontData](@/reference/ttf-font-data.md), [BitmapFontData](@/reference/bitmap-font-data.md), [TextInit](@/reference/text-init.md).
 
-[Text and fonts](/concepts/text-fonts/) connects fonts to retained labels. [Add text and sound](/tutorials/add-text-and-sound/) builds a changing score display.
+[Text and fonts](@/concepts/text-fonts.md) connects fonts to retained labels. [Add text and sound](@/tutorials/add-text-and-sound.md) builds a changing score display.

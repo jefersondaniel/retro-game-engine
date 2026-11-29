@@ -106,7 +106,7 @@ impl Game for DungeonGame {
 ```
 
 For one-off work with one input and one result, such as decoding a level
-file, a [`Job`](/reference/job-pool/) run by a `JobPool` is simpler: you
+file, a [`Job`](@/reference/job-pool.md) run by a `JobPool` is simpler: you
 submit inputs and collect results, without a long-lived worker.
 
 ## Messages, Not Shared State
@@ -175,7 +175,7 @@ images.
 
 `Workers::inline` runs workers on the calling thread with the same encoding as
 the browser, so ordinary tests can check a worker; see
-[Workers](/reference/workers/).
+[Workers](@/reference/workers.md).
 
-**Next:** study [Background Worker](/examples/background-worker/), a physics
+**Next:** study [Background Worker](@/examples/background-worker.md), a physics
 server that simulates bouncing balls while the game only draws them.

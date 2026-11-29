@@ -49,4 +49,4 @@ pub fn stop_rumble(ctx: &mut FrameContext<'_>) {
 
 ## Learn More
 
-Find pads and their slots through [controller snapshots](/reference/controller-snapshot/), and which player a slot drives through [InputBindings](/reference/input-bindings/). Read the [input guide](/concepts/input/) for the complete workflow.
+Find pads and their slots through [controller snapshots](@/reference/controller-snapshot.md), and which player a slot drives through [InputBindings](@/reference/input-bindings.md). Read the [input guide](@/concepts/input.md) for the complete workflow.

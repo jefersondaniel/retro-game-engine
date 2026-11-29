@@ -57,8 +57,8 @@ Available in the checked configurations: libretro, native, wasm.
 | [engine::Audio::pause](#api-engine-3a-3aAudio-3a-3apause) | <code>fn pause(&amp;mut self, handle: engine::PlaybackHandle) -&gt; engine::Result&lt;()&gt;</code> | Pauses a playback handle without destroying its playback position. |
 | [engine::Audio::pcm_stream_free_frames](#api-engine-3a-3aAudio-3a-3apcm-5fstream-5ffree-5fframes) | <code>fn pcm_stream_free_frames(&amp;self, stream: engine::Sound) -&gt; engine::Result&lt;usize&gt;</code> | How many frames `stream` can take now. |
 | [engine::Audio::play](#api-engine-3a-3aAudio-3a-3aplay) | <code>fn play(&amp;mut self, sound: engine::Sound, params: engine::PlayParams) -&gt; engine::Result&lt;engine::PlaybackHandle&gt;</code> | Start an independent voice, or queue it while its sound is loading when the host permits starts. Returns a separate playback handle for each call. Before browser audio unlock, requests are suppressed rather than queued. Stale sounds/groups and synchronous backend rejection return errors; later loading failure removes a queued voice. A loop region is captured only by this original request. An already-failed sound returns an inactive handle successfully; inspect sound_status/sound_error to report asset failure. |
-| [engine::Audio::playback_status](#api-engine-3a-3aAudio-3a-3aplayback-5fstatus) | <code>fn playback_status(&amp;self, handle: engine::PlaybackHandle) -&gt; engine::PlaybackStatus</code> | Where a playback is in its life, as of the last `prepare` (which the host runs before every frame). A non-looping voice becomes [`PlaybackStatus::Stopped`] on every backend once it has played to its end; so does a stopped, failed, or suppressed voice, and a handle from another `Audio`. Use it to sequence music, keep a sound from interrupting itself, or reuse a limited set of voices. |
-| [engine::Audio::push_pcm](#api-engine-3a-3aAudio-3a-3apush-5fpcm) | <code>fn push_pcm(&amp;mut self, stream: engine::Sound, samples: &amp;[i16]) -&gt; engine::Result&lt;usize&gt;</code> | Appends interleaved samples (`frames × channels` values) to `stream` and returns how many frames it took: all of them, or as many as fit. Push every frame, sized with [`Audio::pcm_stream_free_frames`], to keep the stream ahead of playback. Samples pushed before `play` wait for it. |
+| [engine::Audio::playback_status](#api-engine-3a-3aAudio-3a-3aplayback-5fstatus) | <code>fn playback_status(&amp;self, handle: engine::PlaybackHandle) -&gt; engine::PlaybackStatus</code> | Where a playback is in its life, as of the last `prepare` (which the host runs before every frame). A non-looping voice becomes [`PlaybackStatus::Stopped`](@/reference/playback-status.md#api-engine-3a-3aPlaybackStatus-3a-3aStopped) on every backend once it has played to its end; so does a stopped, failed, or suppressed voice, and a handle from another `Audio`. Use it to sequence music, keep a sound from interrupting itself, or reuse a limited set of voices. |
+| [engine::Audio::push_pcm](#api-engine-3a-3aAudio-3a-3apush-5fpcm) | <code>fn push_pcm(&amp;mut self, stream: engine::Sound, samples: &amp;[i16]) -&gt; engine::Result&lt;usize&gt;</code> | Appends interleaved samples (`frames × channels` values) to `stream` and returns how many frames it took: all of them, or as many as fit. Push every frame, sized with [`Audio::pcm_stream_free_frames`](@/reference/audio.md#api-engine-3a-3aAudio-3a-3apcm-5fstream-5ffree-5fframes), to keep the stream ahead of playback. Samples pushed before `play` wait for it. |
 | [engine::Audio::resume](#api-engine-3a-3aAudio-3a-3aresume) | <code>fn resume(&amp;mut self, handle: engine::PlaybackHandle) -&gt; engine::Result&lt;()&gt;</code> | Resumes a paused playback handle from its preserved playback position. |
 | [engine::Audio::set_group_volume](#api-engine-3a-3aAudio-3a-3aset-5fgroup-5fvolume) | <code>fn set_group_volume(&amp;mut self, group: engine::AudioGroupId, volume: f32) -&gt; engine::Result&lt;()&gt;</code> | Sets the volume of every playback in `group`, now and for later `play` calls: each voice plays at its own volume times the group's. The default is 1. Use one group for music and one for sound effects to give players separate volume settings. |
 | [engine::Audio::set_params](#api-engine-3a-3aAudio-3a-3aset-5fparams) | <code>fn set_params(&amp;mut self, handle: engine::PlaybackHandle, params: engine::PlayParams) -&gt; engine::Result&lt;()&gt;</code> | Replace the live playback parameters, including group membership, after backend acceptance. Retain your PlayParams and change only intended values before calling. A captured loop region cannot be added, replaced, cleared, or disabled. Stopped or foreign playbacks are no-ops; invalid groups or backend rejection leave the previous parameters in place. |
@@ -277,7 +277,7 @@ impl engine::Audio
 
 Where a playback is in its life, as of the last `prepare` (which the
 host runs before every frame). A non-looping voice becomes
-[`PlaybackStatus::Stopped`](/reference/playback-status/#api-engine-3a-3aPlaybackStatus-3a-3aStopped) on every backend once it has played to
+[`PlaybackStatus::Stopped`](@/reference/playback-status.md#api-engine-3a-3aPlaybackStatus-3a-3aStopped) on every backend once it has played to
 its end; so does a stopped, failed, or suppressed voice, and a handle
 from another `Audio`. Use it to sequence music, keep a sound from
 interrupting itself, or reuse a limited set of voices.
@@ -300,7 +300,7 @@ impl engine::Audio
 
 Appends interleaved samples (`frames × channels` values) to `stream`
 and returns how many frames it took: all of them, or as many as fit.
-Push every frame, sized with [`Audio::pcm_stream_free_frames`](/reference/audio/#api-engine-3a-3aAudio-3a-3apcm-5fstream-5ffree-5fframes), to keep
+Push every frame, sized with [`Audio::pcm_stream_free_frames`](@/reference/audio.md#api-engine-3a-3aAudio-3a-3apcm-5fstream-5ffree-5fframes), to keep
 the stream ahead of playback. Samples pushed before `play` wait for it.
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio/pcm_stream.rs#L93)
@@ -621,4 +621,4 @@ impl<T> core::convert::From<T> for T
 
 ## Learn More
 
-Read the [audio guide](/concepts/audio/) for the complete workflow. Follow [Add text and sound](/tutorials/add-text-and-sound/) to connect playback to game input.
+Read the [audio guide](@/concepts/audio.md) for the complete workflow. Follow [Add text and sound](@/tutorials/add-text-and-sound.md) to connect playback to game input.

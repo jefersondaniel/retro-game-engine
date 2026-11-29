@@ -44,4 +44,4 @@ pub fn start_tone(ctx: &mut FrameContext<'_>) -> anyhow::Result<Sound> {
 
 ## Learn More
 
-The [PCM Stream example](/examples/pcm-stream/) plays a tone you can retune. Read the [audio guide](/concepts/audio/) for groups, pause, and the browser unlock.
+The [PCM Stream example](@/examples/pcm-stream.md) plays a tone you can retune. Read the [audio guide](@/concepts/audio.md) for groups, pause, and the browser unlock.

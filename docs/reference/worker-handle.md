@@ -47,7 +47,7 @@ impl Game for PhysicsGame {
 ```
 <!-- END COMPILED: worker-use -->
 
-`send` fails and changes nothing when the worker has failed or [`WORKER_MAILBOX_CAPACITY`](/reference/worker-limits/) messages are already waiting; check `can_send` first to skip building a message that would be rejected.
+`send` fails and changes nothing when the worker has failed or [`WORKER_MAILBOX_CAPACITY`](@/reference/worker-limits.md) messages are already waiting; check `can_send` first to skip building a message that would be rejected.
 
 ## Report Failures
 
@@ -74,4 +74,4 @@ pub fn physics_problem(physics: &WorkerHandle<PhysicsServer>) -> Option<String> 
 
 ## Continue
 
-[Worker](/reference/worker/) defines the worker itself, and [Workers](/reference/workers/) starts it.
+[Worker](@/reference/worker.md) defines the worker itself, and [Workers](@/reference/workers.md) starts it.

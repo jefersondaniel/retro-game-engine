@@ -4,7 +4,7 @@ title = "TextInit"
 generated_by = "docs-generator"
 +++
 
-`TextInit` describes a new retained label using a font and layer. Add text, font size, position and layout options before passing it to Renderer::create_text; the renderer owns the resulting ItemId. `scale(vec2(x, y))` stretches the laid-out text per axis, for a wide banner or squashed lettering, and `Renderer::measure_text` sizes a string before you create it ([Measuring text](/concepts/text-fonts/#measuring-text)).
+`TextInit` describes a new retained label using a font and layer. Add text, font size, position and layout options before passing it to Renderer::create_text; the renderer owns the resulting ItemId. `scale(vec2(x, y))` stretches the laid-out text per axis, for a wide banner or squashed lettering, and `Renderer::measure_text` sizes a string before you create it ([Measuring text](@/concepts/text-fonts.md#measuring-text)).
 
 The constructor takes font before layer and defaults to 16px text size. An empty string is valid, while zero font size is rejected on creation. Pending fonts can be assigned before installation, avoiding a separate polling loop for simple labels.
 
@@ -695,6 +695,6 @@ impl<T> core::convert::From<T> for T
 
 ## Continue
 
-Related types: [Font](/reference/font/), [TextMutation](/reference/text-mutation/), [TextOptions](/reference/text-options/), [BitmapFontData](/reference/bitmap-font-data/).
+Related types: [Font](@/reference/font.md), [TextMutation](@/reference/text-mutation.md), [TextOptions](@/reference/text-options.md), [BitmapFontData](@/reference/bitmap-font-data.md).
 
-[Text and fonts](/concepts/text-fonts/) connects fonts to retained labels. [Add text and sound](/tutorials/add-text-and-sound/) builds a changing score display.
+[Text and fonts](@/concepts/text-fonts.md) connects fonts to retained labels. [Add text and sound](@/tutorials/add-text-and-sound.md) builds a changing score display.

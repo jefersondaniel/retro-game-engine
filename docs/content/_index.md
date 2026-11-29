@@ -55,43 +55,43 @@ sprite from it before the file has finished loading.
 
 ## Start Here
 
-1. **[Quick Start](/quick-start/):** run an example, then create your own game
+1. **[Quick Start](@/quick-start/_index.md):** run an example, then create your own game
    and see it on desktop and in the browser. You need basic Rust: structs,
    traits, and `Result` with `?`.
-2. **[Tutorials](/tutorials/):** build a small game step by step: a walking,
+2. **[Tutorials](@/tutorials/_index.md):** build a small game step by step: a walking,
    animated character, coins with a score and sound, and a title screen.
-3. **[Concepts](/concepts/):** how each part works and when you need it, in
-   order. The [Glossary](/concepts/glossary/) explains the words.
-4. **[Examples](/examples/):** finished small programs to run and read.
-5. **[Reference](/reference/):** every type and function, with examples.
+3. **[Concepts](@/concepts/_index.md):** how each part works and when you need it, in
+   order. The [Glossary](@/concepts/glossary.md) explains the words.
+4. **[Examples](@/examples/_index.md):** finished small programs to run and read.
+5. **[Reference](@/reference/_index.md):** every type and function, with examples.
 
 ## Find A Task
 
 | I want to… | Read this | See it working |
 |---|---|---|
-| Show a picture and move it | [Move a character](/tutorials/move-a-sprite/) | [Bouncing Sprite](/examples/bouncing-sprite/) |
-| Animate a character | [Animate it](/tutorials/animate-a-spritesheet/) | [Sprite Animation](/examples/sprite-animation/) |
-| Show a score or a menu | [Text and fonts](/concepts/text-fonts/) | [Text HUD](/examples/text-hud/) |
-| Play sound effects and music | [Audio](/concepts/audio/) | [Platform Scene](/examples/platform-scene/) |
-| Scroll a level with a camera | [Layers and camera](/concepts/layers-transforms/) | [Platform Scene](/examples/platform-scene/) |
-| Switch between title, level, and game over | [Change screens](/tutorials/release-a-scene/) | |
-| Let players rebind keys or use gamepads | [Input](/concepts/input/) | |
-| Save settings or a high score | [Saving data](/concepts/saving-data/) | |
-| Show a loading screen | [Assets and loading](/concepts/assets-loading/#loading-screens) | |
-| Make glows, shadows, and hit flashes | [Blending, clipping, color effects](/concepts/blending-clipping/) | [Blend and Clip](/examples/blend-clip/) |
-| Fit the game to any screen size | [Screen size and scaling](/concepts/viewport-projection/) | [Logical Viewport](/examples/logical-viewport/) |
-| Print debug messages | [Logging](/concepts/frame-context/#logging) | |
-| Run heavy work without slowing the game | [Background work](/concepts/background-work/) | [Background Worker](/examples/background-worker/) |
+| Show a picture and move it | [Move a character](@/tutorials/move-a-sprite.md) | [Bouncing Sprite](@/examples/bouncing-sprite.md) |
+| Animate a character | [Animate it](@/tutorials/animate-a-spritesheet.md) | [Sprite Animation](@/examples/sprite-animation.md) |
+| Show a score or a menu | [Text and fonts](@/concepts/text-fonts.md) | [Text HUD](@/examples/text-hud.md) |
+| Play sound effects and music | [Audio](@/concepts/audio.md) | [Platform Scene](@/examples/platform-scene.md) |
+| Scroll a level with a camera | [Layers and camera](@/concepts/layers-transforms.md) | [Platform Scene](@/examples/platform-scene.md) |
+| Switch between title, level, and game over | [Change screens](@/tutorials/release-a-scene.md) | |
+| Let players rebind keys or use gamepads | [Input](@/concepts/input.md) | |
+| Save settings or a high score | [Saving data](@/concepts/saving-data.md) | |
+| Show a loading screen | [Assets and loading](@/concepts/assets-loading.md#loading-screens) | |
+| Make glows, shadows, and hit flashes | [Blending, clipping, color effects](@/concepts/blending-clipping.md) | [Blend and Clip](@/examples/blend-clip.md) |
+| Fit the game to any screen size | [Screen size and scaling](@/concepts/viewport-projection.md) | [Logical Viewport](@/examples/logical-viewport.md) |
+| Print debug messages | [Logging](@/concepts/frame-context.md#logging) | |
+| Run heavy work without slowing the game | [Background work](@/concepts/background-work.md) | [Background Worker](@/examples/background-worker.md) |
 
 ## Where It Runs
 
 | Platform | How you build it |
 |---|---|
-| Desktop (Linux, Windows, macOS) | `cargo run --features native`; see the [Quick Start](/quick-start/) and [Windows](/advanced/windows/) |
-| Web browser | Compile to WebAssembly; see the [Quick Start](/quick-start/#2-run-the-same-example-in-a-browser) |
-| Android | [Run on Android](/tutorials/run-on-android/) |
-| iOS | [iOS](/advanced/ios/) |
-| RetroArch and other libretro frontends | [Make a libretro core](/tutorials/create-a-libretro-core/) |
+| Desktop (Linux, Windows, macOS) | `cargo run --features native`; see the [Quick Start](@/quick-start/_index.md) and [Windows](@/advanced/windows.md) |
+| Web browser | Compile to WebAssembly; see the [Quick Start](@/quick-start/_index.md#2-run-the-same-example-in-a-browser) |
+| Android | [Run on Android](@/tutorials/run-on-android.md) |
+| iOS | [iOS](@/advanced/ios.md) |
+| RetroArch and other libretro frontends | [Make a libretro core](@/tutorials/create-a-libretro-core.md) |
 
-[Platforms](/concepts/host-targets/) lists what behaves differently on each,
+[Platforms](@/concepts/host-targets.md) lists what behaves differently on each,
 such as browsers needing a click before playing sound.

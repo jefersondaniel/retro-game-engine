@@ -75,10 +75,10 @@ together, such as one level's, one screen's or one character's pictures.
 
 | Operation | Signature | Description |
 | --- | --- | --- |
-| [`engine::Renderer::create_image_in`](/reference/renderer/#api-engine-3a-3aRenderer-3a-3acreate-5fimage-5fin) | <code>fn create_image_in(&amp;mut self, atlas: engine::Atlas, data: engine::ImageData) -&gt; engine::Result&lt;engine::Image&gt;</code> | A full-color image packed into `atlas`'s pages, so its sprites batch with the atlas's other images. It is freed with the atlas, or alone with `unload_image`. |
-| [`engine::Renderer::create_indexed_image_in`](/reference/renderer/#api-engine-3a-3aRenderer-3a-3acreate-5findexed-5fimage-5fin) | <code>fn create_indexed_image_in(&amp;mut self, atlas: engine::Atlas, data: engine::IndexedImageData) -&gt; engine::Result&lt;engine::IndexedImage&gt;</code> | An indexed image packed into `atlas`'s index pages. Sprites of its palette variants batch with the atlas's other indexed images, whatever their palettes. |
-| [`engine::Assets::load_image_in`](/reference/assets/#api-engine-3a-3aAssets-3a-3aload-5fimage-5fin) | <code>fn load_image_in(&amp;mut self, atlas: engine::Atlas, path: &amp;str) -&gt; engine::Image</code> | Load an image file into `atlas`. When it finishes loading, the engine packs it into the atlas's shared textures, so its sprites batch with the atlas's other images; it is freed with the atlas (`Renderer::destroy_atlas`) or alone (`Renderer::unload_image`). Loading the same path into the same atlas again returns the same image; loading it with `load_image` gives a separate image. |
-| [`engine::Renderer::destroy_atlas`](/reference/renderer/#api-engine-3a-3aRenderer-3a-3adestroy-5fatlas) | <code>fn destroy_atlas(&amp;mut self, atlas: engine::Atlas) -&gt; engine::Result&lt;()&gt;</code> | Unload every image in `atlas` (and images still loading into it), their palette variants and sprite sheets, and the sprites and meshes showing them, then free its pages. Destroying a destroyed or foreign atlas does nothing. |
+| [`engine::Renderer::create_image_in`](@/reference/renderer.md#api-engine-3a-3aRenderer-3a-3acreate-5fimage-5fin) | <code>fn create_image_in(&amp;mut self, atlas: engine::Atlas, data: engine::ImageData) -&gt; engine::Result&lt;engine::Image&gt;</code> | A full-color image packed into `atlas`'s pages, so its sprites batch with the atlas's other images. It is freed with the atlas, or alone with `unload_image`. |
+| [`engine::Renderer::create_indexed_image_in`](@/reference/renderer.md#api-engine-3a-3aRenderer-3a-3acreate-5findexed-5fimage-5fin) | <code>fn create_indexed_image_in(&amp;mut self, atlas: engine::Atlas, data: engine::IndexedImageData) -&gt; engine::Result&lt;engine::IndexedImage&gt;</code> | An indexed image packed into `atlas`'s index pages. Sprites of its palette variants batch with the atlas's other indexed images, whatever their palettes. |
+| [`engine::Assets::load_image_in`](@/reference/assets.md#api-engine-3a-3aAssets-3a-3aload-5fimage-5fin) | <code>fn load_image_in(&amp;mut self, atlas: engine::Atlas, path: &amp;str) -&gt; engine::Image</code> | Load an image file into `atlas`. When it finishes loading, the engine packs it into the atlas's shared textures, so its sprites batch with the atlas's other images; it is freed with the atlas (`Renderer::destroy_atlas`) or alone (`Renderer::unload_image`). Loading the same path into the same atlas again returns the same image; loading it with `load_image` gives a separate image. |
+| [`engine::Renderer::destroy_atlas`](@/reference/renderer.md#api-engine-3a-3aRenderer-3a-3adestroy-5fatlas) | <code>fn destroy_atlas(&amp;mut self, atlas: engine::Atlas) -&gt; engine::Result&lt;()&gt;</code> | Unload every image in `atlas` (and images still loading into it), their palette variants and sprite sheets, and the sprites and meshes showing them, then free its pages. Destroying a destroyed or foreign atlas does nothing. |
 
 ### Members
 
@@ -1214,6 +1214,6 @@ impl<T> core::convert::From<T> for T
 
 ## Continue
 
-Related types: [Image](/reference/image/), [IndexedImage](/reference/indexed-image/), [SpriteSheet](/reference/sprite-sheet/), [Assets](/reference/assets/).
+Related types: [Image](@/reference/image.md), [IndexedImage](@/reference/indexed-image.md), [SpriteSheet](@/reference/sprite-sheet.md), [Assets](@/reference/assets.md).
 
-[Sprite sheets and atlases](/concepts/sprite-sheets-atlases/) explains when to use an atlas, a sprite sheet, or neither. [Freeing resources](/concepts/resource-lifetime/) lists what each cleanup call removes.
+[Sprite sheets and atlases](@/concepts/sprite-sheets-atlases.md) explains when to use an atlas, a sprite sheet, or neither. [Freeing resources](@/concepts/resource-lifetime.md) lists what each cleanup call removes.

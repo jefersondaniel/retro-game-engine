@@ -74,7 +74,7 @@ let walk = ctx.renderer.sprite_region(&sheet, SpriteRegionRect::new(64, 0, 64, 6
 - **It lives as long as its image.** Unloading the image removes the sheet,
   its regions, and the sprites showing them.
 
-[Sprites and sprite sheets](/concepts/atlases-sprites/#sprite-sheets) shows
+[Sprites and sprite sheets](@/concepts/atlases-sprites.md#sprite-sheets) shows
 how to animate with regions.
 
 ## An Atlas: Pictures The Engine Packs For You
@@ -106,7 +106,7 @@ ctx.renderer.destroy_atlas(level)?;
   pages on the GPU in the next frame.
 - **Full-color and palette pictures both fit.** An atlas keeps separate pages
   for full-color images and for indexed images
-  ([Images and palettes](/concepts/images-palettes/)), because the GPU draws
+  ([Images and palettes](@/concepts/images-palettes.md)), because the GPU draws
   them differently. Indexed sprites of one atlas batch together whatever
   their palettes.
 - **Size limits are the engine's job.** Pages are at most 2048 pixels on a
@@ -160,9 +160,9 @@ batch per texture change. Grouping has costs too:
   atlas's sprites together, on their own layer or `z` range.
 
 `ctx.render_stats.draw_calls` shows whether grouping helped
-([Performance](/advanced/batching-performance/#measure-with-render-stats)).
+([Performance](@/advanced/batching-performance.md#measure-with-render-stats)).
 
-**Next:** [Images and palettes](/concepts/images-palettes/) shows how to
+**Next:** [Images and palettes](@/concepts/images-palettes.md) shows how to
 recolor sprites with palettes. The
-[Scroll a bigger level](/tutorials/scroll-a-level/) tutorial puts a level's
+[Scroll a bigger level](@/tutorials/scroll-a-level.md) tutorial puts a level's
 pictures in an atlas and shows the draw calls it saves.

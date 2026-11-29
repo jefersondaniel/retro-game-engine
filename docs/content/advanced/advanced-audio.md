@@ -5,7 +5,7 @@ weight = 60
 
 ## What This Page Adds
 
-[Audio](/concepts/audio/) covers playing sounds, volume, looping, groups,
+[Audio](@/concepts/audio.md) covers playing sounds, volume, looping, groups,
 and generated sound. This page covers what comes up as a game's sound grows:
 which files to use and how the engine plays them, limits on overlapping
 sounds, cues that must start on time, and how platforms differ.
@@ -100,13 +100,13 @@ ends depends on the platform's audio device.
 
 ## Generated Sound: Timing
 
-A [PCM stream](/concepts/audio/#game-fed-pcm-streams) plays samples your
+A [PCM stream](@/concepts/audio.md#game-fed-pcm-streams) plays samples your
 game pushes. Keep its buffer longer than your slowest frame: a game that
 pushes once per frame at 60 frames per second needs more than about 17 ms,
 and 0.1 s leaves room for slow frames. In a browser, pushed samples are
 scheduled about 0.15 s ahead, so a pause in the page longer than that leaves
 a gap, and pausing the stream drops what was already scheduled. If computing
-the samples is expensive, do it in a [background worker](/concepts/background-work/)
+the samples is expensive, do it in a [background worker](@/concepts/background-work.md)
 and push the results from `frame`.
 
 ## Known Limits
@@ -135,7 +135,7 @@ OGG and MP3 itself; in a browser, the browser decodes them.
   silence.** Each loop reaches the mixer as a separate piece of a few
   frames, and only a few pieces arrive each time the mixer fills its buffer.
   Keep such a sound short enough to be loaded whole, or play its samples
-  through a [PCM stream](/concepts/audio/#game-fed-pcm-streams).
+  through a [PCM stream](@/concepts/audio.md#game-fed-pcm-streams).
 - **Some OGG loops read the file from the start on each loop.** That happens
   when the loop starts in a later stream of a file made of several joined
   streams, or anywhere in a file whose first stream has a damaged page, or
@@ -156,5 +156,5 @@ OGG and MP3 itself; in a browser, the browser decodes them.
 There is no seeking within a sound, no fades or crossfades (lower the
 volume over a few frames with `set_params` instead), no callback when a sound
 ends (check `playback_status` each frame), and no way to start a sound
-already paused. The [Platform Scene example](/examples/platform-scene/) shows
+already paused. The [Platform Scene example](@/examples/platform-scene.md) shows
 music, looping, pause, and effects together.

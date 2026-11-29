@@ -9,7 +9,7 @@ handing them controller input and taking their picture and sound. Your game
 becomes a core without code changes; the engine's libretro host connects
 the frontend's calls to your `Game`.
 
-Start with [Make a libretro core](/tutorials/create-a-libretro-core/) for a
+Start with [Make a libretro core](@/tutorials/create-a-libretro-core.md) for a
 first build. This page covers packaging, what the frontend controls, and
 what to check when a core does not start.
 
@@ -69,12 +69,12 @@ low-end handhelds too.
 When the frontend offers no OpenGL context the core draws on the processor
 instead, and says so on screen, since that is slower. The core option
 **Renderer** (Auto, OpenGL, CPU) chooses: see
-[The CPU renderer](/advanced/cpu-renderer/).
+[The CPU renderer](@/advanced/cpu-renderer.md).
 
 The core hands the frontend a picture of your game's shape. RetroArch
 scales it to the screen and adds its own borders; your
-[projection setting](/concepts/viewport-projection/) and
-[render resolution](/concepts/viewport-projection/) do not apply. If the
+[projection setting](@/concepts/viewport-projection.md) and
+[render resolution](@/concepts/viewport-projection.md) do not apply. If the
 game changes its resolution, the frontend is told.
 
 ## Output Size
@@ -144,12 +144,12 @@ smaller one, Smooth after Sharp, is still tried.
 
 Text that must stay crisp drawn smaller can use `TextSnap::WhenMinified`:
 its letters land on whole pixels only while the game is drawn smaller than
-its game resolution (see [Text](/advanced/advanced-text/)).
+its game resolution (see [Text](@/advanced/advanced-text.md)).
 
 ## Phones And Screen Orientation
 
 An Android app built from your game stays in landscape by default (see
-[Android](/advanced/android/)). A core cannot do the same: libretro gives a
+[Android](@/advanced/android.md)). A core cannot do the same: libretro gives a
 core no way to ask for a screen orientation, and its rotation request turns
 only the picture, not the screen. RetroArch for Android follows the way the
 phone is held. Held upright, a phone shows a landscape game at the top of the
@@ -216,9 +216,9 @@ next to the `.rge` file when the frontend has none.
 
 **Save states, rewind, and run-ahead** in RetroArch's menu need a core that
 can copy its whole state, which the engine does not do. They will not work
-with your game; to offer saving, use [`ctx.storage`](/concepts/saving-data/).
+with your game; to offer saving, use [`ctx.storage`](@/concepts/saving-data.md).
 
-**Workers.** [Workers](/concepts/background-work/) are threads. Unloading
+**Workers.** [Workers](@/concepts/background-work.md) are threads. Unloading
 the game or a soft reset waits for each worker to finish the message it is
 working on, so keep each message's work short.
 
@@ -314,5 +314,5 @@ and play it in the frontend there.
 Turn on the frontend's log (Settings > Logging, verbosity on) to see the
 engine's messages, including files that failed to load.
 
-See [Portable games](/advanced/portability/) for keeping one game working
+See [Portable games](@/advanced/portability.md) for keeping one game working
 everywhere.

@@ -154,7 +154,7 @@ fine, its sprites appear when it arrives.
 The `Level` value lives in the engine's store until you call
 `ctx.assets.unload(self.level)`. That frees the parsed data only: the
 tileset image, the music, and the sprites built from them are freed
-separately ([Freeing resources](/concepts/resource-lifetime/)).
+separately ([Freeing resources](@/concepts/resource-lifetime.md)).
 
 ## In The Browser
 
@@ -162,8 +162,8 @@ On desktop and phones loaders run on background threads. In a browser they
 run on the page's main thread between frames, a little at a time, so a
 huge file of your format can still cause a hiccup. For very heavy parsing,
 load the bytes with `load_binary` and parse them in a
-[background job](/concepts/background-work/) instead.
+[background job](@/concepts/background-work.md) instead.
 
-The [Custom Loader Sprite Sheet example](/examples/custom-loader-sprite-sheet/) is a
-complete loader for sprite sheet XML. [Data-driven games](/advanced/content-driven-games/)
+The [Custom Loader Sprite Sheet example](@/examples/custom-loader-sprite-sheet.md) is a
+complete loader for sprite sheet XML. [Data-driven games](@/advanced/content-driven-games.md)
 builds a whole game around loaders like this one.

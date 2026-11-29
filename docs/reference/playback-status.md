@@ -33,4 +33,4 @@ pub fn play_unless_busy(
 
 ## Learn More
 
-[PlaybackHandle](/reference/playback-handle/) controls the voice. Read the [audio guide](/concepts/audio/) for the complete workflow.
+[PlaybackHandle](@/reference/playback-handle.md) controls the voice. Read the [audio guide](@/concepts/audio.md) for the complete workflow.

@@ -511,6 +511,6 @@ impl<T> core::convert::From<T> for T
 
 ## Continue
 
-Related types: [Renderer](/reference/renderer/), [LayerId](/reference/layer-id/), [ItemId](/reference/item-id/), [SpriteInit](/reference/sprite-init/).
+Related types: [Renderer](@/reference/renderer.md), [LayerId](@/reference/layer-id.md), [ItemId](@/reference/item-id.md), [SpriteInit](@/reference/sprite-init.md).
 
-[Move a sprite](/tutorials/move-a-sprite/) builds retained items step by step. [Layers and transforms](/concepts/layers-transforms/) explains ordering and cameras.
+[Move a sprite](@/tutorials/move-a-sprite.md) builds retained items step by step. [Layers and transforms](@/concepts/layers-transforms.md) explains ordering and cameras.

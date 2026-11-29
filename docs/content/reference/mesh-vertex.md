@@ -65,7 +65,7 @@ Available in the checked configurations: libretro, native, wasm.
 | [engine::MeshVertex::field::uv](#api-engine-3a-3aMeshVertex-3a-3afield-3a-3auv) | <code>uv: engine::Vec2</code> | Normalized texture coordinate. Sprite-region sources require coordinates in zero through one; whole images can use repeated sampling where configured. |
 | [engine::MeshVertex::field::w](#api-engine-3a-3aMeshVertex-3a-3afield-3a-3aw) | <code>w: f32</code> | Homogeneous weight, greater than 0; 1 for flat drawing. For a surface seen in perspective, the vertex's depth over the depth at which it is drawn at its size: UVs and colors are interpolated perspective-correct by it, as the GPU interpolates by clip-space `w`. |
 | [engine::MeshVertex::new](#api-engine-3a-3aMeshVertex-3a-3anew) | <code>fn new(position: engine::Vec2, uv: engine::Vec2, color: engine::Color) -&gt; Self</code> | A vertex at `position` sampling `uv`, tinted `color`, drawn flat (`w` 1). |
-| [engine::MeshVertex::w](#api-engine-3a-3aMeshVertex-3a-3aw) | <code>fn w(self, w: f32) -&gt; Self</code> | The same vertex with homogeneous weight `w`, for perspective-correct interpolation; see [`MeshVertex::w`](MeshVertex#structfield.w). |
+| [engine::MeshVertex::w](#api-engine-3a-3aMeshVertex-3a-3aw) | <code>fn w(self, w: f32) -&gt; Self</code> | The same vertex with homogeneous weight `w`, for perspective-correct interpolation; see [`MeshVertex::w`](@/reference/mesh-vertex.md#api-engine-3a-3aMeshVertex). |
 
 <a id="api-engine-3a-3aMeshVertex-3a-3afield-3a-3acolor"></a>
 
@@ -155,7 +155,7 @@ impl engine::MeshVertex
 ```
 
 The same vertex with homogeneous weight `w`, for perspective-correct
-interpolation; see [`MeshVertex::w`](MeshVertex#structfield.w).
+interpolation; see [`MeshVertex::w`](@/reference/mesh-vertex.md#api-engine-3a-3aMeshVertex).
 
 Returns the vertex with another homogeneous weight, for perspective-correct texture mapping. MeshGeometry rejects a weight that is not finite and greater than zero.
 
@@ -276,6 +276,6 @@ impl<T> core::convert::From<T> for T
 
 ## Continue
 
-Related types: [MeshGeometry](/reference/mesh-geometry/), [MeshSource](/reference/mesh-source/), [MeshInit](/reference/mesh-init/), [MeshMutation](/reference/mesh-mutation/).
+Related types: [MeshGeometry](@/reference/mesh-geometry.md), [MeshSource](@/reference/mesh-source.md), [MeshInit](@/reference/mesh-init.md), [MeshMutation](@/reference/mesh-mutation.md).
 
-[Meshes](/concepts/meshes/) connects geometry, UVs and retained sources. [Layers and transforms](/concepts/layers-transforms/) explains coordinate composition.
+[Meshes](@/concepts/meshes.md) connects geometry, UVs and retained sources. [Layers and transforms](@/concepts/layers-transforms.md) explains coordinate composition.

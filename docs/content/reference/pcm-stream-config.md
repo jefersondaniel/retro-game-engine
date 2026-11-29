@@ -68,9 +68,9 @@ assert_eq!(config.buffer_frames, 6_400);
 
 | Operation | Signature | Description |
 | --- | --- | --- |
-| [`engine::Audio::create_pcm_stream`](/reference/audio/#api-engine-3a-3aAudio-3a-3acreate-5fpcm-5fstream) | <code>fn create_pcm_stream(&amp;mut self, config: engine::PcmStreamConfig) -&gt; engine::Result&lt;engine::Sound&gt;</code> | Creates a sound the game feeds with samples it makes itself, ready to play at once. Play it like any sound: one voice at a time, with no loop region. Its voice never ends on its own; it plays silence while the stream is empty and continues as soon as more samples arrive. |
-| [`engine::Audio::push_pcm`](/reference/audio/#api-engine-3a-3aAudio-3a-3apush-5fpcm) | <code>fn push_pcm(&amp;mut self, stream: engine::Sound, samples: &amp;[i16]) -&gt; engine::Result&lt;usize&gt;</code> | Appends interleaved samples (`frames × channels` values) to `stream` and returns how many frames it took: all of them, or as many as fit. Push every frame, sized with [`Audio::pcm_stream_free_frames`], to keep the stream ahead of playback. Samples pushed before `play` wait for it. |
-| [`engine::Audio::pcm_stream_free_frames`](/reference/audio/#api-engine-3a-3aAudio-3a-3apcm-5fstream-5ffree-5fframes) | <code>fn pcm_stream_free_frames(&amp;self, stream: engine::Sound) -&gt; engine::Result&lt;usize&gt;</code> | How many frames `stream` can take now. |
+| [`engine::Audio::create_pcm_stream`](@/reference/audio.md#api-engine-3a-3aAudio-3a-3acreate-5fpcm-5fstream) | <code>fn create_pcm_stream(&amp;mut self, config: engine::PcmStreamConfig) -&gt; engine::Result&lt;engine::Sound&gt;</code> | Creates a sound the game feeds with samples it makes itself, ready to play at once. Play it like any sound: one voice at a time, with no loop region. Its voice never ends on its own; it plays silence while the stream is empty and continues as soon as more samples arrive. |
+| [`engine::Audio::push_pcm`](@/reference/audio.md#api-engine-3a-3aAudio-3a-3apush-5fpcm) | <code>fn push_pcm(&amp;mut self, stream: engine::Sound, samples: &amp;[i16]) -&gt; engine::Result&lt;usize&gt;</code> | Appends interleaved samples (`frames × channels` values) to `stream` and returns how many frames it took: all of them, or as many as fit. Push every frame, sized with [`Audio::pcm_stream_free_frames`](@/reference/audio.md#api-engine-3a-3aAudio-3a-3apcm-5fstream-5ffree-5fframes), to keep the stream ahead of playback. Samples pushed before `play` wait for it. |
+| [`engine::Audio::pcm_stream_free_frames`](@/reference/audio.md#api-engine-3a-3aAudio-3a-3apcm-5fstream-5ffree-5fframes) | <code>fn pcm_stream_free_frames(&amp;self, stream: engine::Sound) -&gt; engine::Result&lt;usize&gt;</code> | How many frames `stream` can take now. |
 
 ### Members
 
@@ -322,4 +322,4 @@ impl<T> core::convert::From<T> for T
 
 ## Learn More
 
-The [PCM Stream example](/examples/pcm-stream/) plays a tone you can retune. Read the [audio guide](/concepts/audio/) for groups, pause, and the browser unlock.
+The [PCM Stream example](@/examples/pcm-stream.md) plays a tone you can retune. Read the [audio guide](@/concepts/audio.md) for groups, pause, and the browser unlock.

@@ -59,6 +59,6 @@ pub fn find_in_folders(
 
 ## Continue
 
-Related types: [AssetLoadFailed](/reference/asset-load-failed/), [AssetSource](/reference/asset-source/), [BinaryAsset](/reference/binary-asset/).
+Related types: [AssetLoadFailed](@/reference/asset-load-failed.md), [AssetSource](@/reference/asset-source.md), [BinaryAsset](@/reference/binary-asset.md).
 
-[Assets and loading](/concepts/assets-loading/) explains failed loads and searching for files.
+[Assets and loading](@/concepts/assets-loading.md) explains failed loads and searching for files.

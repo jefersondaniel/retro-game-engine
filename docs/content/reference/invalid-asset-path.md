@@ -211,6 +211,6 @@ impl<T> thiserror::provide::ThiserrorProvide for T where T: core::error::Error +
 
 ## Continue
 
-Related types: [AssetPath](/reference/asset-path/), [LoadDeps](/reference/load-deps/), [AssetLoadFailed](/reference/asset-load-failed/).
+Related types: [AssetPath](@/reference/asset-path.md), [LoadDeps](@/reference/load-deps.md), [AssetLoadFailed](@/reference/asset-load-failed.md).
 
-[Assets and loading](/concepts/assets-loading/) connects requests to readiness. [Custom asset pipelines](/advanced/custom-asset-pipelines/) covers application formats and dependencies.
+[Assets and loading](@/concepts/assets-loading.md) connects requests to readiness. [Custom asset pipelines](@/advanced/custom-asset-pipelines.md) covers application formats and dependencies.

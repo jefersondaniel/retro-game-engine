@@ -153,7 +153,7 @@ impl core::panic::RefUnwindSafe for engine::SoundData
 impl core::panic::UnwindSafe for engine::SoundData
 ```
 
-[Trait documentation](/reference/asset/#api-engine-3a-3aAsset)
+[Trait documentation](@/reference/asset.md#api-engine-3a-3aAsset)
 
 ```rust
 impl engine::Asset for engine::SoundData
@@ -213,4 +213,4 @@ impl<T> core::convert::From<T> for T
 
 ## Learn More
 
-Read the [audio guide](/concepts/audio/) for the complete workflow. Follow [Add text and sound](/tutorials/add-text-and-sound/) to connect playback to game input.
+Read the [audio guide](@/concepts/audio.md) for the complete workflow. Follow [Add text and sound](@/tutorials/add-text-and-sound.md) to connect playback to game input.

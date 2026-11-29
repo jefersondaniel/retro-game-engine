@@ -53,10 +53,10 @@ Available in the checked configurations: libretro, native, wasm.
 
 | Operation | Signature | Description |
 | --- | --- | --- |
-| [`engine::Renderer::sprite_region_status`](/reference/renderer/#api-engine-3a-3aRenderer-3a-3asprite-5fregion-5fstatus) | <code>fn sprite_region_status(&amp;self, region: engine::SpriteRegion) -&gt; engine::Result&lt;engine::ResourceStatus&gt;</code> | Maps pending region validation to Loading and completed validation to Ready or Failed. Use this owner query instead of invented methods on SpriteRegion. |
-| [`engine::Renderer::sprite_region_error`](/reference/renderer/#api-engine-3a-3aRenderer-3a-3asprite-5fregion-5ferror) | <code>fn sprite_region_error(&amp;self, region: engine::SpriteRegion) -&gt; engine::Result&lt;core::option::Option&lt;alloc::string::String&gt;&gt;</code> | Returns the bounds/source failure of a sprite region. Pending validation has no error yet; stale handles fail the query. |
-| [`engine::Renderer::sprite_region_rect`](/reference/renderer/#api-engine-3a-3aRenderer-3a-3asprite-5fregion-5frect) | <code>fn sprite_region_rect(&amp;self, region: engine::SpriteRegion) -&gt; engine::Result&lt;engine::SpriteRegionRect&gt;</code> | Returns the region's source-pixel rectangle after owner/liveness validation. This is metadata, not a normalized UV transform. |
-| [`engine::Renderer::destroy_sprite_region`](/reference/renderer/#api-engine-3a-3aRenderer-3a-3adestroy-5fsprite-5fregion) | <code>fn destroy_sprite_region(&amp;mut self, region: engine::SpriteRegion) -&gt; engine::Result&lt;()&gt;</code> | Removes one region and items that depend on it. Repeated cleanup is idempotent; other regions of the same sheet remain independent. |
+| [`engine::Renderer::sprite_region_status`](@/reference/renderer.md#api-engine-3a-3aRenderer-3a-3asprite-5fregion-5fstatus) | <code>fn sprite_region_status(&amp;self, region: engine::SpriteRegion) -&gt; engine::Result&lt;engine::ResourceStatus&gt;</code> | Maps pending region validation to Loading and completed validation to Ready or Failed. Use this owner query instead of invented methods on SpriteRegion. |
+| [`engine::Renderer::sprite_region_error`](@/reference/renderer.md#api-engine-3a-3aRenderer-3a-3asprite-5fregion-5ferror) | <code>fn sprite_region_error(&amp;self, region: engine::SpriteRegion) -&gt; engine::Result&lt;core::option::Option&lt;alloc::string::String&gt;&gt;</code> | Returns the bounds/source failure of a sprite region. Pending validation has no error yet; stale handles fail the query. |
+| [`engine::Renderer::sprite_region_rect`](@/reference/renderer.md#api-engine-3a-3aRenderer-3a-3asprite-5fregion-5frect) | <code>fn sprite_region_rect(&amp;self, region: engine::SpriteRegion) -&gt; engine::Result&lt;engine::SpriteRegionRect&gt;</code> | Returns the region's source-pixel rectangle after owner/liveness validation. This is metadata, not a normalized UV transform. |
+| [`engine::Renderer::destroy_sprite_region`](@/reference/renderer.md#api-engine-3a-3aRenderer-3a-3adestroy-5fsprite-5fregion) | <code>fn destroy_sprite_region(&amp;mut self, region: engine::SpriteRegion) -&gt; engine::Result&lt;()&gt;</code> | Removes one region and items that depend on it. Repeated cleanup is idempotent; other regions of the same sheet remain independent. |
 
 ### Members
 
@@ -235,6 +235,6 @@ impl<T> core::convert::From<T> for T
 
 ## Continue
 
-Related types: [Atlas](/reference/sprite-sheet/), [SpriteRegionRect](/reference/sprite-region-rect/), [SpriteSource](/reference/sprite-source/), [MeshSource](/reference/mesh-source/).
+Related types: [Atlas](@/reference/sprite-sheet.md), [SpriteRegionRect](@/reference/sprite-region-rect.md), [SpriteSource](@/reference/sprite-source.md), [MeshSource](@/reference/mesh-source.md).
 
-[Animate a sprite sheet](/tutorials/animate-a-spritesheet/) creates and switches regions. [Sprites and sprite sheets](/concepts/atlases-sprites/) explains pending validation and ownership.
+[Animate a sprite sheet](@/tutorials/animate-a-spritesheet.md) creates and switches regions. [Sprites and sprite sheets](@/concepts/atlases-sprites.md) explains pending validation and ownership.

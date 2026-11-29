@@ -23,7 +23,7 @@ points the browser, Android, iOS, and RetroArch call; `main.rs` gives desktop
 its `main` function. The web page, the Android project, and the iOS app are
 packaging around that same library, built by the engine's scripts.
 
-[Portable games](/advanced/portability/) lists the habits that keep the
+[Portable games](@/advanced/portability.md) lists the habits that keep the
 library working everywhere.
 
 ## Asset Paths
@@ -42,14 +42,14 @@ platform decides where that is:
 
 Inside the repository, games usually keep their files in `my-game/assets/`
 and load `my-game/assets/images/player.png` when run with `cargo run` from
-the repository root, as the [quick start](/quick-start/) does. A shipped game
+the repository root, as the [quick start](@/quick-start/_index.md) does. A shipped game
 starts with its content folder as the working folder, or uses `--content`.
 
 `..` is allowed inside a path (`levels/../images/tile.png`) but cannot
 climb out of the assets folder. Absolute paths, URLs, drive letters, and
 backslashes are rejected, because they would only work on one machine.
 Files the player supplies use the `user://` prefix instead
-([Data-driven games](/advanced/content-driven-games/#levels-players-add)).
+([Data-driven games](@/advanced/content-driven-games.md#levels-players-add)).
 
 ## What To Commit
 
@@ -95,5 +95,5 @@ is done when a game is seen and heard running on the platform, with input,
 file loading, pausing in the background, and graphics resets all checked:
 compiling for it does not show any of that.
 
-[Platforms](/concepts/host-targets/) describes what games can rely on from
+[Platforms](@/concepts/host-targets.md) describes what games can rely on from
 every host.

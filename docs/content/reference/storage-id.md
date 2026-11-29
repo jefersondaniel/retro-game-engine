@@ -233,4 +233,4 @@ impl<T> core::convert::From<T> for T
 
 ## Continue
 
-[Storage](/reference/storage/) reads and writes the data. [GameConfig](/reference/game-config/) holds the id.
+[Storage](@/reference/storage.md) reads and writes the data. [GameConfig](@/reference/game-config.md) holds the id.

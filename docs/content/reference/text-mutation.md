@@ -511,6 +511,6 @@ impl<T> core::convert::From<T> for T
 
 ## Continue
 
-Related types: [Font](/reference/font/), [TextInit](/reference/text-init/), [TextOptions](/reference/text-options/), [BitmapFontData](/reference/bitmap-font-data/).
+Related types: [Font](@/reference/font.md), [TextInit](@/reference/text-init.md), [TextOptions](@/reference/text-options.md), [BitmapFontData](@/reference/bitmap-font-data.md).
 
-[Text and fonts](/concepts/text-fonts/) connects fonts to retained labels. [Add text and sound](/tutorials/add-text-and-sound/) builds a changing score display.
+[Text and fonts](@/concepts/text-fonts.md) connects fonts to retained labels. [Add text and sound](@/tutorials/add-text-and-sound.md) builds a changing score display.

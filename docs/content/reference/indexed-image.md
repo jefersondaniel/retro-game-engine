@@ -52,8 +52,8 @@ Available in the checked configurations: libretro, native, wasm.
 
 | Operation | Signature | Description |
 | --- | --- | --- |
-| [`engine::Renderer::palette_variant`](/reference/renderer/#api-engine-3a-3aRenderer-3a-3apalette-5fvariant) | <code>fn palette_variant(&amp;mut self, source: engine::IndexedImage, palette: engine::Palette, policy: engine::MaskPolicy) -&gt; engine::Result&lt;engine::PaletteVariant&gt;</code> | Returns the cached or new variant for source, palette and mask policy. Identical requests alias one entry, and variants with the same palette and policy share one palette row; index and cap checks occur before insertion. |
-| [`engine::Renderer::unload_indexed_image`](/reference/renderer/#api-engine-3a-3aRenderer-3a-3aunload-5findexed-5fimage) | <code>fn unload_indexed_image(&amp;mut self, image: engine::IndexedImage) -&gt; engine::Result&lt;()&gt;</code> | Removes the indexed source, its palette variants and their dependent items. Keep source ownership explicit even if game code mainly uses variants. |
+| [`engine::Renderer::palette_variant`](@/reference/renderer.md#api-engine-3a-3aRenderer-3a-3apalette-5fvariant) | <code>fn palette_variant(&amp;mut self, source: engine::IndexedImage, palette: engine::Palette, policy: engine::MaskPolicy) -&gt; engine::Result&lt;engine::PaletteVariant&gt;</code> | Returns the cached or new variant for source, palette and mask policy. Identical requests alias one entry, and variants with the same palette and policy share one palette row; index and cap checks occur before insertion. |
+| [`engine::Renderer::unload_indexed_image`](@/reference/renderer.md#api-engine-3a-3aRenderer-3a-3aunload-5findexed-5fimage) | <code>fn unload_indexed_image(&amp;mut self, image: engine::IndexedImage) -&gt; engine::Result&lt;()&gt;</code> | Removes the indexed source, its palette variants and their dependent items. Keep source ownership explicit even if game code mainly uses variants. |
 
 ### Members
 
@@ -232,6 +232,6 @@ impl<T> core::convert::From<T> for T
 
 ## Continue
 
-Related types: [Image](/reference/image/), [ImageData](/reference/image-data/), [Palette](/reference/palette/), [PaletteVariant](/reference/palette-variant/).
+Related types: [Image](@/reference/image.md), [ImageData](@/reference/image-data.md), [Palette](@/reference/palette.md), [PaletteVariant](@/reference/palette-variant.md).
 
-[Images and palettes](/concepts/images-palettes/) explains image routes and indexed conversion. [Release a scene](/tutorials/release-a-scene/) demonstrates explicit resource cleanup.
+[Images and palettes](@/concepts/images-palettes.md) explains image routes and indexed conversion. [Release a scene](@/tutorials/release-a-scene.md) demonstrates explicit resource cleanup.

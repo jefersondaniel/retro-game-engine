@@ -560,4 +560,4 @@ impl<T> core::convert::From<T> for T
 
 ## Continue
 
-[Worker](/reference/worker/) defines a worker, [JobPool](/reference/job-pool/) runs one-shot jobs, and [Worker limits](/reference/worker-limits/) lists how many can run.
+[Worker](@/reference/worker.md) defines a worker, [JobPool](@/reference/job-pool.md) runs one-shot jobs, and [Worker limits](@/reference/worker-limits.md) lists how many can run.

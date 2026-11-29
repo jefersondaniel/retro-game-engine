@@ -29,4 +29,4 @@ pub fn storage_limits() -> (usize, usize, usize) {
 
 ## Continue
 
-[Storage](/reference/storage/) explains how `set` reports these errors.
+[Storage](@/reference/storage.md) explains how `set` reports these errors.

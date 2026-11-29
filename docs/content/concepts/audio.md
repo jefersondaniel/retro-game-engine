@@ -62,7 +62,7 @@ Pan and pitch sound the same on every platform.
 Long music (over 30 seconds) is played while it is read, a little at a time,
 instead of being loaded whole into memory, so a three-minute track costs
 little memory. Short sounds are loaded whole and start instantly. The engine
-picks automatically; [Advanced audio](/advanced/advanced-audio/) has the
+picks automatically; [Advanced audio](@/advanced/advanced-audio.md) has the
 details.
 
 A game that generates sound itself, such as a synthesizer, can also make a
@@ -126,7 +126,7 @@ buffer holds at most `PcmStreamConfig::MAX_BUFFER_SECONDS` (4 s). A stream plays
 and pause controls. It takes no loop region and never ends on its own: while it
 is empty it plays silence, and it continues when samples arrive. Latency is the
 buffer, plus about 0.15 s scheduled ahead in a browser. See the
-[PCM Stream example](/examples/pcm-stream/).
+[PCM Stream example](@/examples/pcm-stream.md).
 
 ## Sounds That Are Still Loading
 
@@ -258,7 +258,7 @@ Do not use the moment a sound ends to drive game rules, such as ending a
 level: how long playback takes depends on the platform's audio device. Use
 your own timers for rules, and sound for feedback.
 
-**Next:** [Assets and loading](/concepts/assets-loading/) covers loading
-files in more depth. The [Platform Scene example](/examples/platform-scene/)
+**Next:** [Assets and loading](@/concepts/assets-loading.md) covers loading
+files in more depth. The [Platform Scene example](@/examples/platform-scene.md)
 has music, looping, pause, and sound effects;
-[Advanced audio](/advanced/advanced-audio/) covers formats and limits.
+[Advanced audio](@/advanced/advanced-audio.md) covers formats and limits.

@@ -34,6 +34,6 @@ pub fn release_scene(
 
 ## Continue
 
-Related types: [LayerConfig](/reference/layer-config/), [ItemId](/reference/item-id/), [Transform2D](/reference/transform2-d/), [LayerClip](/reference/layer-clip/).
+Related types: [LayerConfig](@/reference/layer-config.md), [ItemId](@/reference/item-id.md), [Transform2D](@/reference/transform2-d.md), [LayerClip](@/reference/layer-clip.md).
 
-[Move a sprite](/tutorials/move-a-sprite/) builds retained items step by step. [Layers and transforms](/concepts/layers-transforms/) explains ordering and cameras.
+[Move a sprite](@/tutorials/move-a-sprite.md) builds retained items step by step. [Layers and transforms](@/concepts/layers-transforms.md) explains ordering and cameras.

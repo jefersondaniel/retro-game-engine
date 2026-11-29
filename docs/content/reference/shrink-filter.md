@@ -214,7 +214,7 @@ impl<T> core::convert::From<T> for T
 
 ## Continue
 
-Related types: [ImageData](/reference/image-data/), [IndexedImageData](/reference/indexed-image-data/), [MeshSource](/reference/mesh-source/).
+Related types: [ImageData](@/reference/image-data.md), [IndexedImageData](@/reference/indexed-image-data.md), [MeshSource](@/reference/mesh-source.md).
 
-[Meshes](/concepts/meshes/#large-pictures-on-a-mesh) explains the texture size
+[Meshes](@/concepts/meshes.md#large-pictures-on-a-mesh) explains the texture size
 limit and the ways around it.

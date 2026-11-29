@@ -13,7 +13,7 @@ code becomes the rules that bring those files to life. Designers and
 players can then add content without touching code, and a game can even let
 players install new levels.
 
-This page builds on [Your own file formats](/advanced/custom-asset-pipelines/),
+This page builds on [Your own file formats](@/advanced/custom-asset-pipelines.md),
 which writes a loader for a level file like this one:
 
 ```json
@@ -68,7 +68,7 @@ struct Animation {
 At load time, turn each animation's rectangles into sprite regions once
 (`ctx.renderer.sprite_regions(&sheet, rects)`) and keep them with the
 animation. Playing an animation is then the timer from
-[Sprites and sprite sheets](/concepts/atlases-sprites/#animation), reading
+[Sprites and sprite sheets](@/concepts/atlases-sprites.md#animation), reading
 `seconds_per_frame` and `looping` from the data. Collision boxes and attack
 timings can be added to each frame the same way.
 
@@ -131,10 +131,10 @@ if let Some(handle) = self.listing {
 
 Picking a menu entry loads that path with `ctx.assets.load::<Level>(...)`,
 exactly like a built-in level; the level's tileset and music load from its
-own folder. [Assets and loading](/concepts/assets-loading/#player-content-user)
+own folder. [Assets and loading](@/concepts/assets-loading.md#player-content-user)
 explains where `user://` is on each platform and how browser players import
 folders. If your content comes packed in zip files, mount each one as a
-source ([Your own archives](/concepts/assets-loading/#your-own-archives-mounting-a-source)).
+source ([Your own archives](@/concepts/assets-loading.md#your-own-archives-mounting-a-source)).
 
 Content made on Windows often mixes upper and lower case in file names; set
 `asset_path_case: AssetPathCase::Insensitive` in `config` so it loads on
@@ -147,18 +147,18 @@ for alternate costumes or enemy variants. Decode each picture once into an
 `IndexedImageData`, then make one palette variant per palette the data
 lists. Keep them in a map such as `(enemy kind, palette name) -> PaletteVariant`
 so two enemies of the same kind and color share one; see
-[Images and palettes](/concepts/images-palettes/).
+[Images and palettes](@/concepts/images-palettes.md).
 
 ## One Owner Per Screen
 
 A data-driven level creates many things: layers, sprites, sprite sheets, atlases, palette
 variants, sounds. Keep everything a level created in one struct, and free it
 all together when the player leaves, as the
-[Change screens](/tutorials/release-a-scene/) tutorial does. Keep the rules'
+[Change screens](@/tutorials/release-a-scene.md) tutorial does. Keep the rules'
 state (positions, health, timers) apart from those engine IDs, so a level
-can be saved and restored ([Quick-save and rewind](/advanced/state-snapshots/)).
+can be saved and restored ([Quick-save and rewind](@/advanced/state-snapshots.md)).
 
-The [Custom Loader Sprite Sheet example](/examples/custom-loader-sprite-sheet/) reads
-sprite sheet data, the [Palette Sprite example](/examples/palette-sprite/)
-builds palette variants, and the [Platform Scene example](/examples/platform-scene/)
+The [Custom Loader Sprite Sheet example](@/examples/custom-loader-sprite-sheet.md) reads
+sprite sheet data, the [Palette Sprite example](@/examples/palette-sprite.md)
+builds palette variants, and the [Platform Scene example](@/examples/platform-scene.md)
 combines layers, a HUD, input, and sound.

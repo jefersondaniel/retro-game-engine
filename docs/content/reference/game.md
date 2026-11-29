@@ -158,6 +158,6 @@ its own copy of the game, so keep it free of side effects.
 
 ## Continue
 
-Related types: [GameConfig](/reference/game-config/), [FrameContext](/reference/frame-context/), [HostEffect](/reference/host-effect/).
+Related types: [GameConfig](@/reference/game-config.md), [FrameContext](@/reference/frame-context.md), [HostEffect](@/reference/host-effect.md).
 
-[Game lifecycle](/concepts/game-lifecycle/) explains callback ordering. [Quick Start](/quick-start/) supplies the runnable host wrappers.
+[Game lifecycle](@/concepts/game-lifecycle.md) explains callback ordering. [Quick Start](@/quick-start/_index.md) supplies the runnable host wrappers.

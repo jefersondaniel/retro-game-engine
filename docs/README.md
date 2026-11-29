@@ -7,12 +7,13 @@ roots: `/quick-start`, `/concepts`, `/examples`, `/advanced`, `/tutorials`, and
 Run commands from the repository root with `CARGO_BUILD_JOBS=2`. For initial
 setup and API extraction, follow the compiler reference instructions below.
 
-Useful commands:
+Useful commands (the build is for a local preview: without `--base-url`, links
+point at the deployed site):
 
 ```bash
 cargo run -p docs-generator -- generate
 cargo run -p docs-generator -- check
-zola --root docs build
+zola --root docs build --base-url http://127.0.0.1:8000
 cargo run -p docs-generator -- reference-stage
 python3 -m http.server --directory docs/public 8000
 ./scripts/check_docs.sh
@@ -28,7 +29,32 @@ with:
 
 The script writes generated wasm-bindgen files under `docs/public/wasm/` after a
 Zola build and mirrors committed `examples/assets/` into
-`docs/public/examples/assets/` so root-relative example asset paths keep working.
+`docs/public/examples/assets/`, where the gallery's games find their content:
+each gallery page sets `rge-asset-base` to the site's base URL.
+
+## Links and the base URL
+
+The site may be served under a subpath (`base_url` in `config.toml`), so no
+source links from the domain root:
+
+- Markdown links to another page are Zola internal links to its file:
+  `[Audio](@/concepts/audio.md#streaming)`, or `@/concepts/_index.md` for a
+  section. Zola writes them under the base URL and fails the build when the
+  page or the anchor is missing. The generator writes the same form.
+- Templates use `get_url(path='@/…')` for pages and `get_url(path='site.css')`
+  for files; `search.js` finds the search index beside itself.
+- `cargo run -p docs-generator -- site-check`, run by `check_docs.sh` after the
+  build, checks every `href`, `src` and `import()` in the built site: each
+  must stay under the base URL and name a file that exists.
+
+To preview a build under a subpath, build for that address and serve the
+parent of a folder named like the subpath:
+
+```bash
+DOCS_BASE_URL=http://127.0.0.1:8000/retro-game-engine ./scripts/build_wasm_gallery.sh
+mkdir -p target/docs-preview && ln -sfn "$PWD/docs/public" target/docs-preview/retro-game-engine
+python3 -m http.server --directory target/docs-preview 8000
+```
 
 ## Deployment
 

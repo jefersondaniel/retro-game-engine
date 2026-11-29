@@ -25,4 +25,4 @@ A game can toggle its own pause-menu state when this returns true. Use a held-st
 
 ## Learn More
 
-Read the [input guide](/concepts/input/) for the complete workflow. Follow [Move a sprite](/tutorials/move-a-sprite/) to connect input to retained graphics.
+Read the [input guide](@/concepts/input.md) for the complete workflow. Follow [Move a sprite](@/tutorials/move-a-sprite.md) to connect input to retained graphics.

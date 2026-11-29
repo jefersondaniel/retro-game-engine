@@ -4,7 +4,7 @@ title = "AssetSourceUnavailable"
 generated_by = "docs-generator"
 +++
 
-`AssetSourceUnavailable` is the error of an `app://` load on a host that has no program files. A libretro core is one library with nothing shipped beside it, so it has no `app://`; every other host does. The error says nothing about the file: no `app://` file can load there. That tells a host that can't have the file apart from a deployment that forgot it, which fails with [AssetNotFound](/reference/asset-not-found/).
+`AssetSourceUnavailable` is the error of an `app://` load on a host that has no program files. A libretro core is one library with nothing shipped beside it, so it has no `app://`; every other host does. The error says nothing about the file: no `app://` file can load there. That tells a host that can't have the file apart from a deployment that forgot it, which fails with [AssetNotFound](@/reference/asset-not-found.md).
 
 A failed handle holds it in place of `AssetLoadFailed`, with `path` as the game wrote it, `app://` included, and `source_name` without `://`. Recognize it by downcasting: `error.is::<AssetSourceUnavailable>()`. `user://` on a host without player content keeps failing with `AssetNotFound`.
 
@@ -244,6 +244,6 @@ impl<T> thiserror::provide::ThiserrorProvide for T where T: core::error::Error +
 
 ## Continue
 
-Related types: [AssetNotFound](/reference/asset-not-found/), [AssetLoadFailed](/reference/asset-load-failed/), [BinaryAsset](/reference/binary-asset/).
+Related types: [AssetNotFound](@/reference/asset-not-found.md), [AssetLoadFailed](@/reference/asset-load-failed.md), [BinaryAsset](@/reference/binary-asset.md).
 
-[Program files: `app://`](/concepts/assets-loading/#program-files-app) explains where each host keeps them.
+[Program files: `app://`](@/concepts/assets-loading.md#program-files-app) explains where each host keeps them.

@@ -213,6 +213,6 @@ impl<T> core::convert::From<T> for T
 
 ## Continue
 
-Related types: [TextOptions](/reference/text-options/), [TextSnap](/reference/text-snap/), [ViewportConfig](/reference/viewport-config/).
+Related types: [TextOptions](@/reference/text-options.md), [TextSnap](@/reference/text-snap.md), [ViewportConfig](@/reference/viewport-config.md).
 
-[Blend and clip](/concepts/blending-clipping/) explains composition and clip spaces. [Layers and transforms](/concepts/layers-transforms/) connects those settings to scene coordinates.
+[Blend and clip](@/concepts/blending-clipping.md) explains composition and clip spaces. [Layers and transforms](@/concepts/layers-transforms.md) connects those settings to scene coordinates.

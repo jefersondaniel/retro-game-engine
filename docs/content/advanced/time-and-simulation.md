@@ -122,7 +122,7 @@ impl StepInput {
 
 For games that need the exact order and timing of presses inside a frame,
 such as fighting-game commands, collect
-[control events](/concepts/input/#read-events) instead and give each step the
+[control events](@/concepts/input.md#read-events) instead and give each step the
 events whose time falls inside it.
 
 ## Smooth Drawing Between Steps
@@ -160,5 +160,5 @@ input. That rules out:
 - iterating a `HashMap`, whose order can vary: use a `Vec` or `BTreeMap`.
 
 Keep everything the rules need in `world`, and saving, replays, and rewind
-become copies of `world`; [Quick-save and rewind](/advanced/state-snapshots/)
+become copies of `world`; [Quick-save and rewind](@/advanced/state-snapshots.md)
 shows how.

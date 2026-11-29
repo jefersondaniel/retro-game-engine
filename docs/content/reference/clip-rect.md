@@ -241,6 +241,6 @@ impl<T> core::convert::From<T> for T
 
 ## Continue
 
-Related types: [Color](/reference/color/), [ColorTransform](/reference/color-transform/), [BlendMode](/reference/blend-mode/), [ItemClip](/reference/item-clip/).
+Related types: [Color](@/reference/color.md), [ColorTransform](@/reference/color-transform.md), [BlendMode](@/reference/blend-mode.md), [ItemClip](@/reference/item-clip.md).
 
-[Blend and clip](/concepts/blending-clipping/) explains composition and clip spaces. [Layers and transforms](/concepts/layers-transforms/) connects those settings to scene coordinates.
+[Blend and clip](@/concepts/blending-clipping.md) explains composition and clip spaces. [Layers and transforms](@/concepts/layers-transforms.md) connects those settings to scene coordinates.

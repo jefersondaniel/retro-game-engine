@@ -52,7 +52,7 @@ Available in the checked configurations: libretro, native, wasm.
 | [engine::PlayerButton::X](#api-engine-3a-3aPlayerButton-3a-3aX) | <code>X</code> | Portable arcade/fighter action X; not a physical gamepad-face label. |
 | [engine::PlayerButton::Y](#api-engine-3a-3aPlayerButton-3a-3aY) | <code>Y</code> | Portable arcade/fighter action Y; not a physical gamepad-face label. |
 | [engine::PlayerButton::Z](#api-engine-3a-3aPlayerButton-3a-3aZ) | <code>Z</code> | Portable arcade/fighter action Z; not a physical gamepad-face label. |
-| [engine::PlayerButton::index](#api-engine-3a-3aPlayerButton-3a-3aindex) | <code>const fn index(self) -&gt; usize</code> | Dense zero-based position in [`PlayerButton::ALL`]. |
+| [engine::PlayerButton::index](#api-engine-3a-3aPlayerButton-3a-3aindex) | <code>const fn index(self) -&gt; usize</code> | Dense zero-based position in [`PlayerButton::ALL`](@/reference/player-button.md#api-engine-3a-3aPlayerButton-3a-3aALL). |
 
 <a id="api-engine-3a-3aPlayerButton-3a-3aA"></a>
 
@@ -230,7 +230,7 @@ Implementation bounds:
 impl engine::PlayerButton
 ```
 
-Dense zero-based position in [`PlayerButton::ALL`](/reference/player-button/#api-engine-3a-3aPlayerButton-3a-3aALL).
+Dense zero-based position in [`PlayerButton::ALL`](@/reference/player-button.md#api-engine-3a-3aPlayerButton-3a-3aALL).
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L101)
 
@@ -361,4 +361,4 @@ impl<T> core::convert::From<T> for T
 
 ## Learn More
 
-Read the [input guide](/concepts/input/) for the complete workflow. Follow [Move a sprite](/tutorials/move-a-sprite/) to connect input to retained graphics.
+Read the [input guide](@/concepts/input.md) for the complete workflow. Follow [Move a sprite](@/tutorials/move-a-sprite.md) to connect input to retained graphics.

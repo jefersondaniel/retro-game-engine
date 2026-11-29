@@ -21,6 +21,6 @@ parameters identify setup supplied by the caller.
 
 ## Continue
 
-Related types: [TtfFontData](/reference/ttf-font-data/), [Font](/reference/font/), [TextOptions](/reference/text-options/).
+Related types: [TtfFontData](@/reference/ttf-font-data.md), [Font](@/reference/font.md), [TextOptions](@/reference/text-options.md).
 
-[Text and fonts](/concepts/text-fonts/) connects fonts to retained labels.
+[Text and fonts](@/concepts/text-fonts.md) connects fonts to retained labels.

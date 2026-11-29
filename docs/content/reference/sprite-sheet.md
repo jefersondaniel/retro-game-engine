@@ -53,10 +53,10 @@ Available in the checked configurations: libretro, native, wasm.
 
 | Operation | Signature | Description |
 | --- | --- | --- |
-| [`engine::Renderer::sprite_sheet_image`](/reference/renderer/#api-engine-3a-3aRenderer-3a-3asprite-5fsheet-5fimage) | <code>fn sprite_sheet_image(&amp;self, sheet: engine::SpriteSheet) -&gt; engine::Result&lt;engine::Image&gt;</code> | Returns the image the sprite sheet cuts up after owner/liveness validation. It is the same shared image handle, not newly loaded pixels. |
-| [`engine::Renderer::sprite_region`](/reference/renderer/#api-engine-3a-3aRenderer-3a-3asprite-5fregion) | <code>fn sprite_region(&amp;mut self, sheet: &amp;engine::SpriteSheet, rect: engine::SpriteRegionRect) -&gt; engine::Result&lt;engine::SpriteRegion&gt;</code> | Creates one region and validates its bounds immediately when the source is ready. Pending images defer bounds validation; failed regions remain queryable and draw nothing. |
-| [`engine::Renderer::sprite_regions`](/reference/renderer/#api-engine-3a-3aRenderer-3a-3asprite-5fregions) | <code>fn sprite_regions(&amp;mut self, sheet: &amp;engine::SpriteSheet, rects: impl core::iter::IntoIterator&lt;Item = engine::SpriteRegionRect&gt;) -&gt; engine::Result&lt;alloc::vec::Vec&lt;engine::SpriteRegion&gt;&gt;</code> | Create multiple sprite regions during loading/setup. |
-| [`engine::Renderer::destroy_sprite_sheet`](/reference/renderer/#api-engine-3a-3aRenderer-3a-3adestroy-5fsprite-5fsheet) | <code>fn destroy_sprite_sheet(&amp;mut self, sheet: engine::SpriteSheet) -&gt; engine::Result&lt;()&gt;</code> | Removes the sprite sheet, its regions and dependent retained items. The separately owned source image stays loaded. |
+| [`engine::Renderer::sprite_sheet_image`](@/reference/renderer.md#api-engine-3a-3aRenderer-3a-3asprite-5fsheet-5fimage) | <code>fn sprite_sheet_image(&amp;self, sheet: engine::SpriteSheet) -&gt; engine::Result&lt;engine::Image&gt;</code> | Returns the image the sprite sheet cuts up after owner/liveness validation. It is the same shared image handle, not newly loaded pixels. |
+| [`engine::Renderer::sprite_region`](@/reference/renderer.md#api-engine-3a-3aRenderer-3a-3asprite-5fregion) | <code>fn sprite_region(&amp;mut self, sheet: &amp;engine::SpriteSheet, rect: engine::SpriteRegionRect) -&gt; engine::Result&lt;engine::SpriteRegion&gt;</code> | Creates one region and validates its bounds immediately when the source is ready. Pending images defer bounds validation; failed regions remain queryable and draw nothing. |
+| [`engine::Renderer::sprite_regions`](@/reference/renderer.md#api-engine-3a-3aRenderer-3a-3asprite-5fregions) | <code>fn sprite_regions(&amp;mut self, sheet: &amp;engine::SpriteSheet, rects: impl core::iter::IntoIterator&lt;Item = engine::SpriteRegionRect&gt;) -&gt; engine::Result&lt;alloc::vec::Vec&lt;engine::SpriteRegion&gt;&gt;</code> | Create multiple sprite regions during loading/setup. |
+| [`engine::Renderer::destroy_sprite_sheet`](@/reference/renderer.md#api-engine-3a-3aRenderer-3a-3adestroy-5fsprite-5fsheet) | <code>fn destroy_sprite_sheet(&amp;mut self, sheet: engine::SpriteSheet) -&gt; engine::Result&lt;()&gt;</code> | Removes the sprite sheet, its regions and dependent retained items. The separately owned source image stays loaded. |
 
 ### Members
 
@@ -235,6 +235,6 @@ impl<T> core::convert::From<T> for T
 
 ## Continue
 
-Related types: [SpriteRegion](/reference/sprite-region/), [SpriteRegionRect](/reference/sprite-region-rect/), [Image](/reference/image/), [SpriteSource](/reference/sprite-source/).
+Related types: [SpriteRegion](@/reference/sprite-region.md), [SpriteRegionRect](@/reference/sprite-region-rect.md), [Image](@/reference/image.md), [SpriteSource](@/reference/sprite-source.md).
 
-[Animate a sprite sheet](/tutorials/animate-a-spritesheet/) creates and switches regions. [Sprites and sprite sheets](/concepts/atlases-sprites/) explains pending validation and ownership. [Sprite sheets and atlases](/concepts/sprite-sheets-atlases/) explains when to use a sheet or an atlas.
+[Animate a sprite sheet](@/tutorials/animate-a-spritesheet.md) creates and switches regions. [Sprites and sprite sheets](@/concepts/atlases-sprites.md) explains pending validation and ownership. [Sprite sheets and atlases](@/concepts/sprite-sheets-atlases.md) explains when to use a sheet or an atlas.

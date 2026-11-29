@@ -39,6 +39,6 @@ pub fn sheet_frame(ctx: &mut FrameContext<'_>, image: Image) -> anyhow::Result<S
 
 ## Continue
 
-Related types: [StaleHandle](/reference/stale-handle/), [HandleKind](/reference/handle-kind/), [RenderStats](/reference/render-stats/), [RenderPrimitiveStats](/reference/render-primitive-stats/).
+Related types: [StaleHandle](@/reference/stale-handle.md), [HandleKind](@/reference/handle-kind.md), [RenderStats](@/reference/render-stats.md), [RenderPrimitiveStats](@/reference/render-primitive-stats.md).
 
-[Mutations and diagnostics](/concepts/typed-mutations-diagnostics/) explains counters. [Resource lifetime](/concepts/resource-lifetime/) explains stale handles and cleanup.
+[Mutations and diagnostics](@/concepts/typed-mutations-diagnostics.md) explains counters. [Resource lifetime](@/concepts/resource-lifetime.md) explains stale handles and cleanup.

@@ -6,7 +6,7 @@ title = "KeyboardSnapshot"
 
 Each key is a `ButtonState`. `pressed` and `released` report any press or release since the previous frame, so a tap shorter than a frame still shows as pressed (and released) even though the key is no longer down. `pressed_keys` lists this frame's presses in `KeyboardKey::ALL` order; when the order between keys matters, read `ctx.input.device_events()` instead.
 
-Libretro reports no keyboard, so the snapshot is always empty there. In a browser the canvas must have focus, and some shortcuts never reach the page (see [KeyboardKey](/reference/keyboard-key/)).
+Libretro reports no keyboard, so the snapshot is always empty there. In a browser the canvas must have focus, and some shortcuts never reach the page (see [KeyboardKey](@/reference/keyboard-key.md)).
 
 ## Example
 
@@ -26,4 +26,4 @@ pub fn captured_key(ctx: &FrameContext<'_>) -> Option<KeyboardKey> {
 
 ## Learn More
 
-Change which keys drive players with [InputBindings](/reference/input-bindings/). Read the [input guide](/concepts/input/) for the complete workflow.
+Change which keys drive players with [InputBindings](@/reference/input-bindings.md). Read the [input guide](@/concepts/input.md) for the complete workflow.

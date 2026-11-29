@@ -11,7 +11,9 @@ if ! rustup target list --installed | grep -qx "wasm32-unknown-unknown"; then
   exit 1
 fi
 
-zola --root docs build
+# DOCS_BASE_URL builds for another address than docs/config.toml's, such as
+# a local preview under the same subpath as the deployed site.
+zola --root docs build ${DOCS_BASE_URL:+--base-url "$DOCS_BASE_URL"}
 cargo run -p docs-generator -- reference-stage
 
 mkdir -p docs/public/wasm
@@ -62,3 +64,10 @@ for package in "${examples[@]}"; do
 done
 
 echo "wrote ${report}"
+
+# A full gallery is what gets deployed: check what its pages import and link
+# against the files it really wrote. A build of named examples leaves the
+# others' pages pointing at games it did not build, so it skips the check.
+if [ "$#" -eq 0 ]; then
+  cargo run -p docs-generator -- site-check
+fi

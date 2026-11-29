@@ -42,6 +42,6 @@ pub fn create_flag(ctx: &mut FrameContext<'_>) -> anyhow::Result<FlagResources> 
 
 ## Continue
 
-Related types: [Renderer](/reference/renderer/), [LayerId](/reference/layer-id/), [ItemId](/reference/item-id/), [SpriteMutation](/reference/sprite-mutation/).
+Related types: [Renderer](@/reference/renderer.md), [LayerId](@/reference/layer-id.md), [ItemId](@/reference/item-id.md), [SpriteMutation](@/reference/sprite-mutation.md).
 
-[Move a sprite](/tutorials/move-a-sprite/) builds retained items step by step. [Layers and transforms](/concepts/layers-transforms/) explains ordering and cameras.
+[Move a sprite](@/tutorials/move-a-sprite.md) builds retained items step by step. [Layers and transforms](@/concepts/layers-transforms.md) explains ordering and cameras.

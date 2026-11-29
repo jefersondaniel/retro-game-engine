@@ -8,6 +8,7 @@ mod fs_ops;
 mod metadata;
 mod reference;
 mod render;
+mod site_links;
 mod snippets;
 mod teaching;
 mod validate;
@@ -53,6 +54,8 @@ pub fn run() -> Result<(), String> {
             validate::validate_required_docs(&root)?;
             validate::validate_public_docs_avoid_mugen_terms(&root)
         }
+        // After `zola build` and `reference-stage`: the built site's links.
+        "site-check" => site_links::check(&root.join("docs/public"), &root.join("docs/static")),
         "list-wasm" => {
             for example in model.public_examples().filter(|example| example.hosts.wasm) {
                 println!("{}", example.package);
@@ -85,7 +88,7 @@ fn help(message: &str) -> String {
 }
 
 fn usage() -> &'static str {
-    "usage: cargo run -p docs-generator -- <generate|check|list-wasm|reference-inventory|reference-extract|reference-stage|reference-fixture>"
+    "usage: cargo run -p docs-generator -- <generate|check|site-check|list-wasm|reference-inventory|reference-extract|reference-stage|reference-fixture>"
 }
 
 fn merge_reference_outputs(

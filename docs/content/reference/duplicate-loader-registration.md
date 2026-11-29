@@ -211,6 +211,6 @@ impl<T> thiserror::provide::ThiserrorProvide for T where T: core::error::Error +
 
 ## Continue
 
-Related types: [Loader](/reference/loader/), [BoxedLoader](/reference/boxed-loader/), [MissingLoader](/reference/missing-loader/).
+Related types: [Loader](@/reference/loader.md), [BoxedLoader](@/reference/boxed-loader.md), [MissingLoader](@/reference/missing-loader.md).
 
-[Assets and loading](/concepts/assets-loading/) connects requests to readiness. [Custom asset pipelines](/advanced/custom-asset-pipelines/) covers application formats and dependencies.
+[Assets and loading](@/concepts/assets-loading.md) connects requests to readiness. [Custom asset pipelines](@/advanced/custom-asset-pipelines.md) covers application formats and dependencies.

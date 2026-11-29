@@ -43,4 +43,4 @@ pub fn captured_button(ctx: &FrameContext<'_>) -> Option<(ControllerSlot, Contro
 
 ## Learn More
 
-[ControllerButton](/reference/controller-button/) names the buttons and sticks. Choose which player each slot drives with [InputBindings](/reference/input-bindings/).
+[ControllerButton](@/reference/controller-button.md) names the buttons and sticks. Choose which player each slot drives with [InputBindings](@/reference/input-bindings.md).

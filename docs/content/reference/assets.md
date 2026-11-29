@@ -62,14 +62,14 @@ Available in the checked configurations: libretro, native, wasm.
 | [engine::Assets::load](#api-engine-3a-3aAssets-3a-3aload) | <code>fn load&lt;T: engine::Asset&gt;(&amp;mut self, path: &amp;str) -&gt; engine::Handle&lt;T&gt;</code> | Reserves a generic pure-data handle using normalized path and output type. Repeated requests share its entry, including cached failures; unload before an intentional retry. |
 | [engine::Assets::load_audio](#api-engine-3a-3aAssets-3a-3aload-5faudio) | <code>fn load_audio(&amp;mut self, path: &amp;str) -&gt; engine::Sound</code> | Reserves an audio-owned Sound. It may be passed to play while loading; actual start also depends on the host's start gate and installation result. |
 | [engine::Assets::load_binary](#api-engine-3a-3aAssets-3a-3aload-5fbinary) | <code>fn load_binary(&amp;mut self, path: &amp;str) -&gt; engine::BinaryAsset</code> | Reserves a one-shot byte payload. This wrapper shares the generic BinaryAssetData entry, and a matching registered binary loader takes precedence over raw fallback. |
-| [engine::Assets::load_binary_mapped](#api-engine-3a-3aAssets-3a-3aload-5fbinary-5fmapped) | <code>fn load_binary_mapped(&amp;mut self, path: &amp;str) -&gt; engine::BinaryAsset</code> | Load the whole file at `path` as raw bytes the system can page out (ADR 0098): a read-only memory mapping where the host can map it, so a large file a game keeps for a whole scene is not held in its heap. Take it with [`take_binary_mapped`](Self::take_binary_mapped). |
+| [engine::Assets::load_binary_mapped](#api-engine-3a-3aAssets-3a-3aload-5fbinary-5fmapped) | <code>fn load_binary_mapped(&amp;mut self, path: &amp;str) -&gt; engine::BinaryAsset</code> | Load the whole file at `path` as raw bytes the system can page out (ADR 0098): a read-only memory mapping where the host can map it, so a large file a game keeps for a whole scene is not held in its heap. Take it with [`take_binary_mapped`](@/reference/assets.md#api-engine-3a-3aAssets-3a-3atake-5fbinary-5fmapped). |
 | [engine::Assets::load_binary_range](#api-engine-3a-3aAssets-3a-3aload-5fbinary-5frange) | <code>fn load_binary_range(&amp;mut self, path: &amp;str, range: core::ops::Range&lt;u64&gt;) -&gt; engine::BinaryAsset</code> | Read bytes `range` of the file at `path`, for formats that keep an index of their contents (read the header, then the parts needed). A range past the end of the file is shortened, and one starting exactly at the end is empty; one starting past it fails with `AssetRangePastEnd`. Requests for the same path and range share a handle. |
 | [engine::Assets::load_image](#api-engine-3a-3aAssets-3a-3aload-5fimage) | <code>fn load_image(&amp;mut self, path: &amp;str) -&gt; engine::Image</code> | Reserves a renderer Image that can be assigned to a pending sprite immediately. Decoder selection uses ImageData, but storage and readiness are separate from generic ImageData loads. |
 | [engine::Assets::load_image_in](#api-engine-3a-3aAssets-3a-3aload-5fimage-5fin) | <code>fn load_image_in(&amp;mut self, atlas: engine::Atlas, path: &amp;str) -&gt; engine::Image</code> | Load an image file into `atlas`. When it finishes loading, the engine packs it into the atlas's shared textures, so its sprites batch with the atlas's other images; it is freed with the atlas (`Renderer::destroy_atlas`) or alone (`Renderer::unload_image`). Loading the same path into the same atlas again returns the same image; loading it with `load_image` gives a separate image. |
-| [engine::Assets::load_optional](#api-engine-3a-3aAssets-3a-3aload-5foptional) | <code>fn load_optional&lt;T: engine::Asset&gt;(&amp;mut self, path: &amp;str) -&gt; engine::Handle&lt;T&gt;</code> | Load `path` as one place a search looks in, when the game reports what the search found itself (ADR 0061). It loads and shares its handle like [`load`](Self::load), and a missing file still fails it with `AssetNotFound`, but that miss is logged at debug level instead of as a warning. Any other failure is still a warning, and so is a miss that a later `load` of the same path reuses. |
-| [engine::Assets::load_optional_binary](#api-engine-3a-3aAssets-3a-3aload-5foptional-5fbinary) | <code>fn load_optional_binary(&amp;mut self, path: &amp;str) -&gt; engine::BinaryAsset</code> | [`load_binary`](Self::load_binary) for one place a search looks in: a missing file is not a warning. See [`load_optional`](Self::load_optional). |
-| [engine::Assets::load_optional_binary_mapped](#api-engine-3a-3aAssets-3a-3aload-5foptional-5fbinary-5fmapped) | <code>fn load_optional_binary_mapped(&amp;mut self, path: &amp;str) -&gt; engine::BinaryAsset</code> | [`load_binary_mapped`](Self::load_binary_mapped) for one place a search looks in: a missing file is not a warning. See [`load_optional`](Self::load_optional). |
-| [engine::Assets::load_optional_binary_range](#api-engine-3a-3aAssets-3a-3aload-5foptional-5fbinary-5frange) | <code>fn load_optional_binary_range(&amp;mut self, path: &amp;str, range: core::ops::Range&lt;u64&gt;) -&gt; engine::BinaryAsset</code> | [`load_binary_range`](Self::load_binary_range) for one place a search looks in: a missing file is not a warning. See [`load_optional`](Self::load_optional). |
+| [engine::Assets::load_optional](#api-engine-3a-3aAssets-3a-3aload-5foptional) | <code>fn load_optional&lt;T: engine::Asset&gt;(&amp;mut self, path: &amp;str) -&gt; engine::Handle&lt;T&gt;</code> | Load `path` as one place a search looks in, when the game reports what the search found itself (ADR 0061). It loads and shares its handle like [`load`](@/reference/assets.md#api-engine-3a-3aAssets-3a-3aload), and a missing file still fails it with `AssetNotFound`, but that miss is logged at debug level instead of as a warning. Any other failure is still a warning, and so is a miss that a later `load` of the same path reuses. |
+| [engine::Assets::load_optional_binary](#api-engine-3a-3aAssets-3a-3aload-5foptional-5fbinary) | <code>fn load_optional_binary(&amp;mut self, path: &amp;str) -&gt; engine::BinaryAsset</code> | [`load_binary`](@/reference/assets.md#api-engine-3a-3aAssets-3a-3aload-5fbinary) for one place a search looks in: a missing file is not a warning. See [`load_optional`](@/reference/assets.md#api-engine-3a-3aAssets-3a-3aload-5foptional). |
+| [engine::Assets::load_optional_binary_mapped](#api-engine-3a-3aAssets-3a-3aload-5foptional-5fbinary-5fmapped) | <code>fn load_optional_binary_mapped(&amp;mut self, path: &amp;str) -&gt; engine::BinaryAsset</code> | [`load_binary_mapped`](@/reference/assets.md#api-engine-3a-3aAssets-3a-3aload-5fbinary-5fmapped) for one place a search looks in: a missing file is not a warning. See [`load_optional`](@/reference/assets.md#api-engine-3a-3aAssets-3a-3aload-5foptional). |
+| [engine::Assets::load_optional_binary_range](#api-engine-3a-3aAssets-3a-3aload-5foptional-5fbinary-5frange) | <code>fn load_optional_binary_range(&amp;mut self, path: &amp;str, range: core::ops::Range&lt;u64&gt;) -&gt; engine::BinaryAsset</code> | [`load_binary_range`](@/reference/assets.md#api-engine-3a-3aAssets-3a-3aload-5fbinary-5frange) for one place a search looks in: a missing file is not a warning. See [`load_optional`](@/reference/assets.md#api-engine-3a-3aAssets-3a-3aload-5foptional). |
 | [engine::Assets::load_ttf](#api-engine-3a-3aAssets-3a-3aload-5fttf) | <code>fn load_ttf(&amp;mut self, path: &amp;str) -&gt; engine::Font</code> | Reserves a Font using the selected TtfFontData loader. Retained text can refer to it before the renderer finishes installation. |
 | [engine::Assets::mount](#api-engine-3a-3aAssets-3a-3amount) | <code>fn mount(&amp;mut self, name: &amp;str, source: impl engine::AssetSource) -&gt; engine::Result&lt;()&gt;</code> | Serve `name://...` paths from `source`, replacing an earlier mount of the same name. Names are two or more lowercase letters, digits, or `-`; `user` and URL schemes are reserved. Loads already started keep the source they started with. |
 | [engine::Assets::path_case](#api-engine-3a-3aAssets-3a-3apath-5fcase) | <code>fn path_case(&amp;self) -&gt; engine::AssetPathCase</code> | How hosts match path case (`GameConfig::asset_path_case`). |
@@ -249,13 +249,13 @@ impl engine::Assets
 Load the whole file at `path` as raw bytes the system can page out
 (ADR 0098): a read-only memory mapping where the host can map it, so
 a large file a game keeps for a whole scene is not held in its heap.
-Take it with [`take_binary_mapped`](Self::take_binary_mapped).
+Take it with [`take_binary_mapped`](@/reference/assets.md#api-engine-3a-3aAssets-3a-3atake-5fbinary-5fmapped).
 
 Desktop, iOS, libretro, Android `user://` and an Android APK asset
 stored uncompressed map; a compressed APK asset, a source the game
 mounted and the browser read into memory instead, which saves
 nothing there: read such files in ranges where
-[`FileBytes::is_mapped`](/reference/file-bytes/#api-engine-3a-3aFileBytes-3a-3ais-5fmapped) says they are not mapped. Only map files
+[`FileBytes::is_mapped`](@/reference/file-bytes.md#api-engine-3a-3aFileBytes-3a-3ais-5fmapped) says they are not mapped. Only map files
 that stay as they are: a mapped file truncated by another program
 crashes the reader on Unix, and Windows can't delete or replace it
 while it is mapped. Loads of the same path share a handle, apart
@@ -351,7 +351,7 @@ impl engine::Assets
 
 Load `path` as one place a search looks in, when the game reports
 what the search found itself (ADR 0061). It loads and shares its
-handle like [`load`](Self::load), and a missing file still fails it
+handle like [`load`](@/reference/assets.md#api-engine-3a-3aAssets-3a-3aload), and a missing file still fails it
 with `AssetNotFound`, but that miss is logged at debug level instead
 of as a warning. Any other failure is still a warning, and so is a
 miss that a later `load` of the same path reuses.
@@ -372,9 +372,9 @@ Implementation bounds:
 impl engine::Assets
 ```
 
-[`load_binary`](Self::load_binary) for one place a search looks in:
+[`load_binary`](@/reference/assets.md#api-engine-3a-3aAssets-3a-3aload-5fbinary) for one place a search looks in:
 a missing file is not a warning. See
-[`load_optional`](Self::load_optional).
+[`load_optional`](@/reference/assets.md#api-engine-3a-3aAssets-3a-3aload-5foptional).
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/assets.rs#L111)
 
@@ -392,9 +392,9 @@ Implementation bounds:
 impl engine::Assets
 ```
 
-[`load_binary_mapped`](Self::load_binary_mapped) for one place a
+[`load_binary_mapped`](@/reference/assets.md#api-engine-3a-3aAssets-3a-3aload-5fbinary-5fmapped) for one place a
 search looks in: a missing file is not a warning. See
-[`load_optional`](Self::load_optional).
+[`load_optional`](@/reference/assets.md#api-engine-3a-3aAssets-3a-3aload-5foptional).
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/assets.rs#L145)
 
@@ -412,9 +412,9 @@ Implementation bounds:
 impl engine::Assets
 ```
 
-[`load_binary_range`](Self::load_binary_range) for one place a search
+[`load_binary_range`](@/reference/assets.md#api-engine-3a-3aAssets-3a-3aload-5fbinary-5frange) for one place a search
 looks in: a missing file is not a warning. See
-[`load_optional`](Self::load_optional).
+[`load_optional`](@/reference/assets.md#api-engine-3a-3aAssets-3a-3aload-5foptional).
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/assets/sources.rs#L89)
 
@@ -510,7 +510,7 @@ impl engine::Assets
 
 Return the current state of a custom asset handle with one store lookup.
 
-`AssetReadiness::Ready` carries an [`AssetRead`](/reference/asset-read/#api-engine-3a-3aAssetRead) that keeps the ready value
+`AssetReadiness::Ready` carries an [`AssetRead`](@/reference/asset-read.md#api-engine-3a-3aAssetRead) that keeps the ready value
 alive without holding the generic asset-store lock. `AssetReadiness::Failed`
 returns the original loader error behind an `Arc`, preserving downcasts
 and identity across repeated polls.
@@ -864,6 +864,6 @@ impl<T> core::convert::From<T> for T
 
 ## Continue
 
-Related types: [Handle](/reference/handle/), [AssetReadiness](/reference/asset-readiness/), [Loader](/reference/loader/), [LoadDeps](/reference/load-deps/).
+Related types: [Handle](@/reference/handle.md), [AssetReadiness](@/reference/asset-readiness.md), [Loader](@/reference/loader.md), [LoadDeps](@/reference/load-deps.md).
 
-[Assets and loading](/concepts/assets-loading/) connects requests to readiness. [Custom asset pipelines](/advanced/custom-asset-pipelines/) covers application formats and dependencies.
+[Assets and loading](@/concepts/assets-loading.md) connects requests to readiness. [Custom asset pipelines](@/advanced/custom-asset-pipelines.md) covers application formats and dependencies.

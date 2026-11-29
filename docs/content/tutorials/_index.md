@@ -11,7 +11,7 @@ screen with a camera. Each tutorial shows the code in small
 pieces, explains every piece, ends with the complete game, and gives you the
 command to run it.
 
-Complete the [Quick Start](/quick-start/) first: it installs what you need.
+Complete the [Quick Start](@/quick-start/_index.md) first: it installs what you need.
 Run the commands from the repository root; the tutorials use pictures and
 sounds that come with the repository.
 
@@ -19,23 +19,23 @@ sounds that come with the repository.
 
 | Tutorial | What you will build | What you will learn |
 | --- | --- | --- |
-| [Move a character](/tutorials/move-a-sprite/) | A character you walk around with the arrow keys | Loading a picture, putting it on screen, reading the keyboard, moving at the same speed on any computer |
-| [Animate it](/tutorials/animate-a-spritesheet/) | The character plays a walk animation and faces the way it moves | Sprite sheets, animation timing, flipping a sprite |
-| [Score and sound](/tutorials/add-text-and-sound/) | A score that goes up with a coin sound when you press a key | Drawing and changing text, playing sounds |
-| [Change screens](/tutorials/release-a-scene/) | A title screen and a level, switching with a key | Organizing a game into screens, freeing a level's files when you leave it |
-| [Scroll a bigger level](/tutorials/scroll-a-level/) | A level six screens wide with a camera that follows the character | Cameras, grouping pictures in an atlas, keeping big scenes cheap, reading what a frame costs |
+| [Move a character](@/tutorials/move-a-sprite.md) | A character you walk around with the arrow keys | Loading a picture, putting it on screen, reading the keyboard, moving at the same speed on any computer |
+| [Animate it](@/tutorials/animate-a-spritesheet.md) | The character plays a walk animation and faces the way it moves | Sprite sheets, animation timing, flipping a sprite |
+| [Score and sound](@/tutorials/add-text-and-sound.md) | A score that goes up with a coin sound when you press a key | Drawing and changing text, playing sounds |
+| [Change screens](@/tutorials/release-a-scene.md) | A title screen and a level, switching with a key | Organizing a game into screens, freeing a level's files when you leave it |
+| [Scroll a bigger level](@/tutorials/scroll-a-level.md) | A level six screens wide with a camera that follows the character | Cameras, grouping pictures in an atlas, keeping big scenes cheap, reading what a frame costs |
 
 ## Ship It To A Platform
 
 | Tutorial | What you will build |
 | --- | --- |
-| [Run on Android](/tutorials/run-on-android/) | Your game installed on a phone as an app |
-| [Make a libretro core](/tutorials/create-a-libretro-core/) | Your game running inside RetroArch, the emulator frontend |
+| [Run on Android](@/tutorials/run-on-android.md) | Your game installed on a phone as an app |
+| [Make a libretro core](@/tutorials/create-a-libretro-core.md) | Your game running inside RetroArch, the emulator frontend |
 
-Desktop and the browser need no tutorial: the [Quick Start](/quick-start/)
+Desktop and the browser need no tutorial: the [Quick Start](@/quick-start/_index.md)
 covers both.
 
 When you want the reasons behind what you built, read the
-[Concepts](/concepts/). To try finished features, browse the
-[Examples](/examples/). To look up a type or method, use the
-[Reference](/reference/).
+[Concepts](@/concepts/_index.md). To try finished features, browse the
+[Examples](@/examples/_index.md). To look up a type or method, use the
+[Reference](@/reference/_index.md).

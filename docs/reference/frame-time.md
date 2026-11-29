@@ -50,4 +50,4 @@ pub fn random_seed(ctx: &FrameContext<'_>) -> u64 {
 
 ## Learn More
 
-Read [FrameContext](/concepts/frame-context/) for the rest of the frame's fields.
+Read [FrameContext](@/concepts/frame-context.md) for the rest of the frame's fields.

@@ -4,7 +4,7 @@ weight = 2
 template = "page.html"
 +++
 
-The character from [Move a character](/tutorials/move-a-sprite/) slides
+The character from [Move a character](@/tutorials/move-a-sprite.md) slides
 along the ground with its legs still. In this tutorial it plays a walk
 animation while it moves, stands still when you let go, and turns to face the
 way it walks.
@@ -85,7 +85,7 @@ walking", in plain Rust you control.
   `<SubTexture name="character_beige_walk_a" x="0" y="129" width="128" height="128"/>`.
   Art tools such as TexturePacker and Aseprite write similar files. A game
   with many animations reads that file instead of typing numbers;
-  [Your own file formats](/advanced/custom-asset-pipelines/) shows how.
+  [Your own file formats](@/advanced/custom-asset-pipelines.md) shows how.
 - **The sprite starts on the standing pose**:
   `SpriteSource::SpriteRegion(idle)` instead of a whole image.
 - **The origin moves to the middle.** A sprite's origin is the point of the
@@ -186,11 +186,11 @@ Things to try:
   origin makes the sprite flip in place.
 - All the pictures of a sheet share one texture on the graphics chip, so
   sprites showing them can be drawn together. That is why game art comes in
-  sheets ([Sprite sheets and atlases](/concepts/sprite-sheets-atlases/)).
+  sheets ([Sprite sheets and atlases](@/concepts/sprite-sheets-atlases.md)).
 
-Next, [Score and sound](/tutorials/add-text-and-sound/) adds coins to
+Next, [Score and sound](@/tutorials/add-text-and-sound.md) adds coins to
 collect. For more, see
-[Sprites and sprite sheets](/concepts/atlases-sprites/).
+[Sprites and sprite sheets](@/concepts/atlases-sprites.md).
 
 ## The Complete Game
 

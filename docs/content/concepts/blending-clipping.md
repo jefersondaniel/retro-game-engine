@@ -40,7 +40,7 @@ pixels affect the screen, never its bounding rectangle.
 much of the screen survive. `BlendMode::alpha_src_dst_u8(src, dst)` takes
 both weights from 0 to 255, where 255 means 100%; `BlendMode::alpha_src_dst(src, dst)`
 takes them from `0.0` to `1.0`, for weights in other units, such as content that
-counts them out of 256 ([BlendWeight](/reference/blend-weight/)):
+counts them out of 256 ([BlendWeight](@/reference/blend-weight.md)):
 
 | Weights | Effect |
 |---|---|
@@ -121,7 +121,7 @@ let gray = ColorTransform::grayscale(1.0)
 ```
 
 **Recoloring a whole layer.** To tint or fade everything on a layer, use
-[`set_layer_color`](/concepts/layers-transforms/#fading-a-layer) instead of
+[`set_layer_color`](@/concepts/layers-transforms.md#fading-a-layer) instead of
 changing every item. It applies after each item's own color and never rebuilds
 the layer.
 
@@ -186,6 +186,6 @@ Clips are always upright rectangles. If a layer or item is rotated, its clip
 becomes the upright box around the rotated rectangle, so a little more can
 show at the corners.
 
-**Next:** [Meshes](/concepts/meshes/) draws shapes other than rectangles.
-The [Blend and Clip example](/examples/blend-clip/) shows every blend mode and
+**Next:** [Meshes](@/concepts/meshes.md) draws shapes other than rectangles.
+The [Blend and Clip example](@/examples/blend-clip.md) shows every blend mode and
 clip kind live.

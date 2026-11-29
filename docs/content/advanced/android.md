@@ -70,14 +70,14 @@ want for files you load whole. A file you read in small parts with
 compressed file means decompressing everything before it.
 `--no-compress` stores files with that ending as they are, so each read goes
 straight to its bytes, at the price of a bigger APK.
-[Reading part of a big file](/concepts/assets-loading/#reading-part-of-a-big-file)
+[Reading part of a big file](@/concepts/assets-loading.md#reading-part-of-a-big-file)
 has the numbers. A big file you load with `load_binary_mapped` is the other
 exception: stored, it is mapped from the APK instead of copied into the game's
 memory; compressed, it is copied
-([Keeping big files out of memory](/concepts/assets-loading/#keeping-big-files-out-of-memory)).
+([Keeping big files out of memory](@/concepts/assets-loading.md#keeping-big-files-out-of-memory)).
 
 Read the host's reports and any panic message with `adb logcat -s engine`.
-[Run a game on Android](/tutorials/run-on-android/) walks through the first
+[Run a game on Android](@/tutorials/run-on-android.md) walks through the first
 build step by step.
 
 ## What the host does for you
@@ -102,7 +102,7 @@ build step by step.
   doesn't reach `SystemButton::Back`, so B or Back on a pad never closes your
   game. A device with only a D-pad and a center key works as a pad too, until
   a real pad connects, and its arrows also count as keyboard arrows. See
-  [Input](/concepts/input/). A pad Android has no layout for can read its right
+  [Input](@/concepts/input.md). A pad Android has no layout for can read its right
   stick as triggers until it is first used, so don't ask players to press a
   trigger as the very first thing in a controls screen.
 - **Storage:** `ctx.storage` saves into the app's private data directory.
@@ -113,7 +113,7 @@ build step by step.
   sees it as `ctx.input.system().back()`. Go back one screen, and on the
   title screen push `engine::HostEffect::RequestQuit` onto
   `ctx.host_effects` to quit
-  ([Run on Android](/tutorials/run-on-android/) shows this).
+  ([Run on Android](@/tutorials/run-on-android.md) shows this).
 - **Touch controls.** There is no on-screen gamepad. Design for the pointer, or
   draw your own touch buttons and read the pointer position.
 - **Quitting** ends the app process, and the next launch starts fresh.

@@ -64,4 +64,4 @@ pub fn smooth_sprite_image(
 
 ## Continue
 
-Related types: [ImageData](/reference/image-data/), [TextureFilter](/reference/texture-filter/), [BitmapFontPageData](/reference/bitmap-font-page-data/), [BlendMode](/reference/blend-mode/).
+Related types: [ImageData](@/reference/image-data.md), [TextureFilter](@/reference/texture-filter.md), [BitmapFontPageData](@/reference/bitmap-font-page-data.md), [BlendMode](@/reference/blend-mode.md).

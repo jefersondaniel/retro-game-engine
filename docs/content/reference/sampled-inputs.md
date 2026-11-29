@@ -44,10 +44,10 @@ Available in the checked configurations: libretro, native, wasm.
 | [engine::SampledInputs::action](#api-engine-3a-3aSampledInputs-3a-3aaction) | <code>fn action(&amp;self, name: &amp;str) -&gt; engine::ButtonState</code> | Read the resolved state of a configured action name. Unknown names return an empty ButtonState; several bindings can contribute to one action. |
 | [engine::SampledInputs::capabilities](#api-engine-3a-3aSampledInputs-3a-3acapabilities) | <code>fn capabilities(&amp;self) -&gt; engine::InputCapabilities</code> | What this host's input offers, such as whether it has a keyboard. |
 | [engine::SampledInputs::control_events](#api-engine-3a-3aSampledInputs-3a-3acontrol-5fevents) | <code>fn control_events(&amp;self) -&gt; &amp;[engine::ControlEvent]</code> | Player and system button changes since the previous frame, oldest first, whatever key or pad moved them. Read these for gameplay and menus when order or timing within a frame matters (button sequences, a fixed tick). A tap shorter than a frame appears as a press and a release. |
-| [engine::SampledInputs::control_events_overflowed](#api-engine-3a-3aSampledInputs-3a-3acontrol-5fevents-5foverflowed) | <code>fn control_events_overflowed(&amp;self) -&gt; bool</code> | True when more than [`MAX_INPUT_EVENTS`](super::MAX_INPUT_EVENTS) player and system events happened since the previous frame and [`control_events`](Self::control_events) was cut short. |
+| [engine::SampledInputs::control_events_overflowed](#api-engine-3a-3aSampledInputs-3a-3acontrol-5fevents-5foverflowed) | <code>fn control_events_overflowed(&amp;self) -&gt; bool</code> | True when more than [`MAX_INPUT_EVENTS`](@/reference/input-event.md#api-engine-3a-3aMAX-5fINPUT-5fEVENTS) player and system events happened since the previous frame and [`control_events`](@/reference/sampled-inputs.md#api-engine-3a-3aSampledInputs-3a-3acontrol-5fevents) was cut short. |
 | [engine::SampledInputs::controllers](#api-engine-3a-3aSampledInputs-3a-3acontrollers) | <code>fn controllers(&amp;self) -&gt; &amp;engine::ControllerSet</code> | Every controller slot, with raw buttons and sticks. |
 | [engine::SampledInputs::device_events](#api-engine-3a-3aSampledInputs-3a-3adevice-5fevents) | <code>fn device_events(&amp;self) -&gt; &amp;[engine::DeviceEvent]</code> | Physical key and controller changes since the previous frame, oldest first, before any binding: keys, pad buttons, and pads connecting or leaving. Read these for controls screens and developer shortcuts, where the device matters rather than the player. |
-| [engine::SampledInputs::device_events_overflowed](#api-engine-3a-3aSampledInputs-3a-3adevice-5fevents-5foverflowed) | <code>fn device_events_overflowed(&amp;self) -&gt; bool</code> | True when more than [`MAX_INPUT_EVENTS`](super::MAX_INPUT_EVENTS) device events happened since the previous frame and [`device_events`](Self::device_events) was cut short. |
+| [engine::SampledInputs::device_events_overflowed](#api-engine-3a-3aSampledInputs-3a-3adevice-5fevents-5foverflowed) | <code>fn device_events_overflowed(&amp;self) -&gt; bool</code> | True when more than [`MAX_INPUT_EVENTS`](@/reference/input-event.md#api-engine-3a-3aMAX-5fINPUT-5fEVENTS) device events happened since the previous frame and [`device_events`](@/reference/sampled-inputs.md#api-engine-3a-3aSampledInputs-3a-3adevice-5fevents) was cut short. |
 | [engine::SampledInputs::keyboard](#api-engine-3a-3aSampledInputs-3a-3akeyboard) | <code>fn keyboard(&amp;self) -&gt; &amp;engine::KeyboardSnapshot</code> | Every keyboard key, bound or not. |
 | [engine::SampledInputs::players](#api-engine-3a-3aSampledInputs-3a-3aplayers) | <code>fn players(&amp;self) -&gt; &amp;engine::PlayerInputSet</code> | Borrow all configured logical player slots. Slot presence does not prove a controller is connected. |
 | [engine::SampledInputs::pointer](#api-engine-3a-3aSampledInputs-3a-3apointer) | <code>fn pointer(&amp;self) -&gt; &amp;engine::PointerInputSnapshot</code> | Borrow the current primary pointer snapshot in logical game coordinates. Check its optional position before hit testing. |
@@ -126,9 +126,9 @@ Implementation bounds:
 impl engine::SampledInputs
 ```
 
-True when more than [`MAX_INPUT_EVENTS`](super::MAX_INPUT_EVENTS)
+True when more than [`MAX_INPUT_EVENTS`](@/reference/input-event.md#api-engine-3a-3aMAX-5fINPUT-5fEVENTS)
 player and system events happened since the previous frame and
-[`control_events`](Self::control_events) was cut short.
+[`control_events`](@/reference/sampled-inputs.md#api-engine-3a-3aSampledInputs-3a-3acontrol-5fevents) was cut short.
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/snapshot.rs#L91)
 
@@ -186,9 +186,9 @@ Implementation bounds:
 impl engine::SampledInputs
 ```
 
-True when more than [`MAX_INPUT_EVENTS`](super::MAX_INPUT_EVENTS)
+True when more than [`MAX_INPUT_EVENTS`](@/reference/input-event.md#api-engine-3a-3aMAX-5fINPUT-5fEVENTS)
 device events happened since the previous frame and
-[`device_events`](Self::device_events) was cut short.
+[`device_events`](@/reference/sampled-inputs.md#api-engine-3a-3aSampledInputs-3a-3adevice-5fevents) was cut short.
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/snapshot.rs#L107)
 
@@ -424,4 +424,4 @@ impl<T> core::convert::From<T> for T
 
 ## Learn More
 
-Read the [input guide](/concepts/input/) for the complete workflow. Follow [Move a sprite](/tutorials/move-a-sprite/) to connect input to retained graphics.
+Read the [input guide](@/concepts/input.md) for the complete workflow. Follow [Move a sprite](@/tutorials/move-a-sprite.md) to connect input to retained graphics.

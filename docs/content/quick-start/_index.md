@@ -313,7 +313,7 @@ not commit them.
 - **Printing debug messages:** `println!` output is lost in the browser and on
   Android. Use `engine::log::info!("x = {}", self.position.x)` instead; it
   prints to the terminal on desktop and to the developer console in a browser.
-  See [Logging](/concepts/frame-context/#logging).
+  See [Logging](@/concepts/frame-context.md#logging).
 - **The picture does not appear:** check the terminal (or the browser
   console) for a "not found" message. Paths are case-sensitive and start
   from the repository root.
@@ -331,9 +331,9 @@ not commit them.
 
 ## Continue
 
-Follow the [tutorials](/tutorials/) next: they build a small game where a
+Follow the [tutorials](@/tutorials/_index.md) next: they build a small game where a
 character walks, animates, collects coins with a score and a sound, and
 switches between a title screen and a level.
 
-To run your game on a phone, see [Run on Android](/tutorials/run-on-android/)
-or [iOS](/advanced/ios/).
+To run your game on a phone, see [Run on Android](@/tutorials/run-on-android.md)
+or [iOS](@/advanced/ios.md).

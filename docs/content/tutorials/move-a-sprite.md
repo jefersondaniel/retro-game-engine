@@ -6,12 +6,12 @@ template = "page.html"
 
 In this tutorial you put a character on screen and walk it left and right
 with the arrow keys. It is the first step of a small game that the next
-tutorials grow: [Animate it](/tutorials/animate-a-spritesheet/) adds a walk
-animation, [Score and sound](/tutorials/add-text-and-sound/) adds coins to
-collect, and [Change screens](/tutorials/release-a-scene/) adds a title
+tutorials grow: [Animate it](@/tutorials/animate-a-spritesheet.md) adds a walk
+animation, [Score and sound](@/tutorials/add-text-and-sound.md) adds coins to
+collect, and [Change screens](@/tutorials/release-a-scene.md) adds a title
 screen.
 
-You need the [Quick Start](/quick-start/) done. You can run the finished game
+You need the [Quick Start](@/quick-start/_index.md) done. You can run the finished game
 with one command (see [Run it](#run-it)), or type the code into your own
 `my-game` crate as you read.
 
@@ -163,10 +163,10 @@ loaded. Paths are case-sensitive.
 - Multiplying speeds by `ctx.dt` makes movement independent of the frame
   rate.
 
-Next, [Animate it](/tutorials/animate-a-spritesheet/) makes the character
+Next, [Animate it](@/tutorials/animate-a-spritesheet.md) makes the character
 move its legs. For more about each part, see
-[Sprites and sprite sheets](/concepts/atlases-sprites/),
-[Input](/concepts/input/), and [The frame context](/concepts/frame-context/).
+[Sprites and sprite sheets](@/concepts/atlases-sprites.md),
+[Input](@/concepts/input.md), and [The frame context](@/concepts/frame-context.md).
 
 ## The Complete Game
 

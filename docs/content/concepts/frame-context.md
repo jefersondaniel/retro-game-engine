@@ -17,16 +17,16 @@ values and IDs in its struct, never `ctx` itself.
 | `time` | Time since the game started, the current date and time, and how the platform paces frames. |
 | `frame` | The frame number: 0, 1, 2, … Handy for debugging. |
 | `focused` | Whether the game's window or page is in front and visible. |
-| `input` | The keyboard, gamepads, mouse, and touch this frame ([Input](/concepts/input/)). |
-| `input_bindings` | The key bindings, which a controls screen can change ([Input](/concepts/input/#change-bindings-while-running)). |
-| `rumble` | Shake a controller ([Input](/concepts/input/#rumble)). |
-| `assets` | Load files ([Assets and loading](/concepts/assets-loading/)). |
-| `renderer` | Create and change what is on screen ([Sprites and sprite sheets](/concepts/atlases-sprites/)). |
-| `audio` | Play sounds and music ([Audio](/concepts/audio/)). |
-| `storage` | Saved data that survives restarts ([Saving data](/concepts/saving-data/)). |
-| `workers` | Background work ([Background work](/concepts/background-work/)). |
+| `input` | The keyboard, gamepads, mouse, and touch this frame ([Input](@/concepts/input.md)). |
+| `input_bindings` | The key bindings, which a controls screen can change ([Input](@/concepts/input.md#change-bindings-while-running)). |
+| `rumble` | Shake a controller ([Input](@/concepts/input.md#rumble)). |
+| `assets` | Load files ([Assets and loading](@/concepts/assets-loading.md)). |
+| `renderer` | Create and change what is on screen ([Sprites and sprite sheets](@/concepts/atlases-sprites.md)). |
+| `audio` | Play sounds and music ([Audio](@/concepts/audio.md)). |
+| `storage` | Saved data that survives restarts ([Saving data](@/concepts/saving-data.md)). |
+| `workers` | Background work ([Background work](@/concepts/background-work.md)). |
 | `host_effects` | Requests to the platform, such as fullscreen ([below](#requesting-host-actions)). |
-| `render_stats` | Numbers about the last drawn frame, for performance checks ([Performance](/advanced/batching-performance/)). |
+| `render_stats` | Numbers about the last drawn frame, for performance checks ([Performance](@/advanced/batching-performance.md)). |
 
 ## A Frame In Three Steps
 
@@ -104,7 +104,7 @@ match ctx.time.pacing() {
 }
 ```
 
-[Fixed-step simulation](/advanced/time-and-simulation/) explains when and why
+[Fixed-step simulation](@/advanced/time-and-simulation.md) explains when and why
 to do this.
 
 ## Pausing When The Player Leaves
@@ -140,7 +140,7 @@ ctx.host_effects.push(engine::HostEffect::SetWindowTitle(
 | `SetFullscreen(on)` | Enter or leave fullscreen |
 | `SetCursorVisible(visible)` | Show or hide the mouse cursor over the game |
 | `SetKeepScreenOn(on)` | Stop the screen sleeping while the player is not touching anything, or let it sleep again |
-| `ImportUserContent(kind)` | Let a browser player add files to `user://` (see [Player Content](/concepts/assets-loading/#player-content-user)) |
+| `ImportUserContent(kind)` | Let a browser player add files to `user://` (see [Player Content](@/concepts/assets-loading.md#player-content-user)) |
 | `RequestOutputSize { width, height }` | Resize the window; not the same as changing the logical viewport |
 | `ReportError(text)` | Show an error to the player where the host can (libretro puts it on screen) |
 | `RequestGraphicsReset` | Rebuild GPU resources |
@@ -166,7 +166,7 @@ A device turns its screen off when no key or touch has arrived for a while, and
 a controller often does not count. The screen follows that timeout until you
 send `SetKeepScreenOn(true)`. Send it for what the player watches or plays on a
 controller, such as a cutscene or a match, and send `false` for menus so an idle
-game still saves battery. See [HostEffect](/reference/host-effect/#keeping-the-screen-on).
+game still saves battery. See [HostEffect](@/reference/host-effect.md#keeping-the-screen-on).
 
 Emit host requests from `frame` or `on_graphics_reset`. Requests made during
 `new` are not supported. Set initial options through `Game::config()` and return
@@ -205,5 +205,5 @@ Libraries your game uses that log through the `log` crate end up in the same
 place. To show an error to the player rather than the developer, use
 `HostEffect::ReportError` instead.
 
-**Next:** [Input](/concepts/input/) shows how to read the keyboard,
+**Next:** [Input](@/concepts/input.md) shows how to read the keyboard,
 gamepads, and touch, and how players rebind keys.

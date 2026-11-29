@@ -4,7 +4,7 @@ title = "BlendMode"
 generated_by = "docs-generator"
 +++
 
-`BlendMode` controls how a rendered item combines with the pixels already in the target. Alpha blending is the ordinary sprite/text default; other modes support additive light, subtraction, multiplication and explicitly weighted source/destination composition. In every mode a fully transparent pixel leaves the screen unchanged, so a sprite's transparent background never shows, whatever the mode ([Blend modes](/concepts/blending-clipping/#blend-modes)).
+`BlendMode` controls how a rendered item combines with the pixels already in the target. Alpha blending is the ordinary sprite/text default; other modes support additive light, subtraction, multiplication and explicitly weighted source/destination composition. In every mode a fully transparent pixel leaves the screen unchanged, so a sprite's transparent background never shows, whatever the mode ([Blend modes](@/concepts/blending-clipping.md#blend-modes)).
 
 Blend mode belongs to retained draw state, not the image resource. It can change batching boundaries because adjacent items must have compatible blending to share a draw. Preserve item order when choosing effects; the engine does not reorder overlapping objects to optimize a mode.
 
@@ -70,8 +70,8 @@ bounding rectangle. Results clamp to `0.0..=1.0`.
 | [engine::BlendMode::Multiply](#api-engine-3a-3aBlendMode-3a-3aMultiply) | <code>Multiply</code> | `D·S` where opaque, blending toward `D` as `a` falls. |
 | [engine::BlendMode::None](#api-engine-3a-3aBlendMode-3a-3aNone) | <code>None</code> | Replace: writes `S·a` and `a`, ignoring the destination. |
 | [engine::BlendMode::Subtract](#api-engine-3a-3aBlendMode-3a-3aSubtract) | <code>Subtract</code> | `D - S·a`. |
-| [engine::BlendMode::alpha_src_dst](#api-engine-3a-3aBlendMode-3a-3aalpha-5fsrc-5fdst) | <code>fn alpha_src_dst(src: f32, dst: f32) -&gt; engine::Result&lt;Self&gt;</code> | [`BlendMode::AlphaSrcDst`] with source and destination weights from `0.0` to `1.0`. Fails on a weight outside that range or not finite. |
-| [engine::BlendMode::alpha_src_dst_u8](#api-engine-3a-3aBlendMode-3a-3aalpha-5fsrc-5fdst-5fu8) | <code>const fn alpha_src_dst_u8(src: u8, dst: u8) -&gt; Self</code> | [`BlendMode::AlphaSrcDst`] with source and destination weights in `0..=255` units (255 is 1.0). |
+| [engine::BlendMode::alpha_src_dst](#api-engine-3a-3aBlendMode-3a-3aalpha-5fsrc-5fdst) | <code>fn alpha_src_dst(src: f32, dst: f32) -&gt; engine::Result&lt;Self&gt;</code> | [`BlendMode::AlphaSrcDst`](@/reference/blend-mode.md#api-engine-3a-3aBlendMode-3a-3aAlphaSrcDst) with source and destination weights from `0.0` to `1.0`. Fails on a weight outside that range or not finite. |
+| [engine::BlendMode::alpha_src_dst_u8](#api-engine-3a-3aBlendMode-3a-3aalpha-5fsrc-5fdst-5fu8) | <code>const fn alpha_src_dst_u8(src: u8, dst: u8) -&gt; Self</code> | [`BlendMode::AlphaSrcDst`](@/reference/blend-mode.md#api-engine-3a-3aBlendMode-3a-3aAlphaSrcDst) with source and destination weights in `0..=255` units (255 is 1.0). |
 
 <a id="api-engine-3a-3aBlendMode-3a-3aAdd"></a>
 
@@ -197,7 +197,7 @@ Implementation bounds:
 impl engine::BlendMode
 ```
 
-[`BlendMode::AlphaSrcDst`](/reference/blend-mode/#api-engine-3a-3aBlendMode-3a-3aAlphaSrcDst) with source and destination weights from
+[`BlendMode::AlphaSrcDst`](@/reference/blend-mode.md#api-engine-3a-3aBlendMode-3a-3aAlphaSrcDst) with source and destination weights from
 `0.0` to `1.0`. Fails on a weight outside that range or not finite.
 
 Builds a weighted blend from source and destination weights from 0.0 to 1.0, kept exact, for weights in units other than 255ths. Fails on a weight outside that range or not finite.
@@ -218,7 +218,7 @@ Implementation bounds:
 impl engine::BlendMode
 ```
 
-[`BlendMode::AlphaSrcDst`](/reference/blend-mode/#api-engine-3a-3aBlendMode-3a-3aAlphaSrcDst) with source and destination weights in
+[`BlendMode::AlphaSrcDst`](@/reference/blend-mode.md#api-engine-3a-3aBlendMode-3a-3aAlphaSrcDst) with source and destination weights in
 `0..=255` units (255 is 1.0).
 
 Builds a weighted blend from source and destination weights in 0..=255 units, where 255 is 1.0. (255, 255) equals Add; (255 - w, w) is a translucent draw.
@@ -384,6 +384,6 @@ impl<T> core::convert::From<T> for T
 
 ## Continue
 
-Related types: [Color](/reference/color/), [ColorTransform](/reference/color-transform/), [ItemClip](/reference/item-clip/), [LayerClip](/reference/layer-clip/).
+Related types: [Color](@/reference/color.md), [ColorTransform](@/reference/color-transform.md), [ItemClip](@/reference/item-clip.md), [LayerClip](@/reference/layer-clip.md).
 
-[Blend and clip](/concepts/blending-clipping/) explains composition and clip spaces. [Layers and transforms](/concepts/layers-transforms/) connects those settings to scene coordinates.
+[Blend and clip](@/concepts/blending-clipping.md) explains composition and clip spaces. [Layers and transforms](@/concepts/layers-transforms.md) connects those settings to scene coordinates.

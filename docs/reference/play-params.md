@@ -10,7 +10,7 @@ Every host applies volume and pan with the same balance law. The software
 mixer applies pitch to every voice; in the browser, resident sounds apply pitch
 but streamed media does not. These parameters therefore describe the shared
 request without guaranteeing identical audible effects on every backend. See the
-[audio limitations](/advanced/advanced-audio/) when choosing a content route.
+[audio limitations](@/advanced/advanced-audio.md) when choosing a content route.
 
 ## Example
 
@@ -31,4 +31,4 @@ When updating an existing voice, supply the complete desired parameters to `Audi
 
 ## Learn More
 
-Read the [audio guide](/concepts/audio/) for the complete workflow. Follow [Add text and sound](/tutorials/add-text-and-sound/) to connect playback to game input.
+Read the [audio guide](@/concepts/audio.md) for the complete workflow. Follow [Add text and sound](@/tutorials/add-text-and-sound.md) to connect playback to game input.

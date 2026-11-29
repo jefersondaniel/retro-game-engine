@@ -63,7 +63,7 @@ Available in the checked configurations: libretro, native, wasm.
 | [engine::TextOptions::field::align](#api-engine-3a-3aTextOptions-3a-3afield-3a-3aalign) | <code>align: engine::TextAlign</code> | Horizontal alignment mode, default Left. It affects layout positioning rather than changing the layer transform. |
 | [engine::TextOptions::field::filter](#api-engine-3a-3aTextOptions-3a-3afield-3a-3afilter) | <code>filter: engine::TextureFilter</code> | How letters from TrueType atlases and RGBA bitmap pages are sampled. Palette-lookup pages are always sampled nearest: interpolated indices mean nothing. |
 | [engine::TextOptions::field::max_width](#api-engine-3a-3aTextOptions-3a-3afield-3a-3amax-5fwidth) | <code>max_width: core::option::Option&lt;f32&gt;</code> | Optional logical-pixel line-width constraint. None disables wrapping by a width limit. |
-| [engine::TextOptions::field::palette_lookup_offset](#api-engine-3a-3aTextOptions-3a-3afield-3a-3apalette-5flookup-5foffset) | <code>palette_lookup_offset: engine::Vec2</code> | How far letters from palette-lookup pages are moved from where the layout puts them, in layer units, after the text's scale. Letters from other pages stay where they are. See [`TextOptions::palette_lookup_offset`]. |
+| [engine::TextOptions::field::palette_lookup_offset](#api-engine-3a-3aTextOptions-3a-3afield-3a-3apalette-5flookup-5foffset) | <code>palette_lookup_offset: engine::Vec2</code> | How far letters from palette-lookup pages are moved from where the layout puts them, in layer units, after the text's scale. Letters from other pages stay where they are. See [`TextOptions::palette_lookup_offset`](@/reference/text-options.md#api-engine-3a-3aTextOptions-3a-3apalette-5flookup-5foffset). |
 | [engine::TextOptions::field::snap](#api-engine-3a-3aTextOptions-3a-3afield-3a-3asnap) | <code>snap: engine::TextSnap</code> | Final glyph-origin pixel alignment policy, default Auto (currently Always). It is applied after projection. |
 | [engine::TextOptions::filter](#api-engine-3a-3aTextOptions-3a-3afilter) | <code>fn filter(self, filter: engine::TextureFilter) -&gt; Self</code> | Selects texture sampling for text pages. Nearest preserves pixel edges; Linear interpolates adjacent texels. |
 | [engine::TextOptions::max_width](#api-engine-3a-3aTextOptions-3a-3amax-5fwidth) | <code>fn max_width(self, max_width: f32) -&gt; Self</code> | Selects a logical-pixel wrapping width. It is a layout limit, not a clip rectangle that hides overflowing glyph pixels. |
@@ -140,7 +140,7 @@ palette_lookup_offset: engine::Vec2
 How far letters from palette-lookup pages are moved from where the
 layout puts them, in layer units, after the text's scale. Letters
 from other pages stay where they are. See
-[`TextOptions::palette_lookup_offset`](/reference/text-options/#api-engine-3a-3aTextOptions-3a-3apalette-5flookup-5foffset).
+[`TextOptions::palette_lookup_offset`](@/reference/text-options.md#api-engine-3a-3aTextOptions-3a-3apalette-5flookup-5foffset).
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/text.rs#L91)
 
@@ -399,6 +399,6 @@ impl<T> core::convert::From<T> for T
 
 ## Continue
 
-Related types: [Font](/reference/font/), [TextInit](/reference/text-init/), [TextMutation](/reference/text-mutation/), [BitmapFontData](/reference/bitmap-font-data/).
+Related types: [Font](@/reference/font.md), [TextInit](@/reference/text-init.md), [TextMutation](@/reference/text-mutation.md), [BitmapFontData](@/reference/bitmap-font-data.md).
 
-[Text and fonts](/concepts/text-fonts/) connects fonts to retained labels. [Add text and sound](/tutorials/add-text-and-sound/) builds a changing score display.
+[Text and fonts](@/concepts/text-fonts.md) connects fonts to retained labels. [Add text and sound](@/tutorials/add-text-and-sound.md) builds a changing score display.

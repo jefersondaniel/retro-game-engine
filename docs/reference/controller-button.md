@@ -34,4 +34,4 @@ pub fn right_stick_aim(ctx: &FrameContext<'_>) -> Vec2 {
 
 ## Learn More
 
-Read pads through [controller snapshots](/reference/controller-snapshot/). Read the [input guide](/concepts/input/) for the complete workflow.
+Read pads through [controller snapshots](@/reference/controller-snapshot.md). Read the [input guide](@/concepts/input.md) for the complete workflow.

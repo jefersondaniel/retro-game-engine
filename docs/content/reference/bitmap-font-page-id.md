@@ -226,6 +226,6 @@ impl<T> core::convert::From<T> for T
 
 ## Continue
 
-Related types: [BitmapFontData](/reference/bitmap-font-data/), [BitmapFontDataBuilder](/reference/bitmap-font-data-builder/), [BitmapFontPageData](/reference/bitmap-font-page-data/), [BitmapGlyph](/reference/bitmap-glyph/).
+Related types: [BitmapFontData](@/reference/bitmap-font-data.md), [BitmapFontDataBuilder](@/reference/bitmap-font-data-builder.md), [BitmapFontPageData](@/reference/bitmap-font-page-data.md), [BitmapGlyph](@/reference/bitmap-glyph.md).
 
-[Advanced text](/advanced/advanced-text/) covers bitmap-font construction and current text limits. [Text and fonts](/concepts/text-fonts/) explains how the resulting Font is used.
+[Advanced text](@/advanced/advanced-text.md) covers bitmap-font construction and current text limits. [Text and fonts](@/concepts/text-fonts.md) explains how the resulting Font is used.

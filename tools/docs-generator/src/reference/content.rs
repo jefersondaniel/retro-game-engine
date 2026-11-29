@@ -90,22 +90,22 @@ fn url(catalog: &Catalog, symbol: &str) -> Result<String> {
         .get(symbol)
         .is_some_and(|member| member.audience != "game")
     {
-        return Ok("/advanced/host-integration/".into());
+        return Ok("@/advanced/host-integration.md".into());
     }
     if let Some(e) = catalog.exports.get(symbol) {
         if let Some(page) = &e.page {
-            return Ok(format!("/reference/{page}/#{}", anchor(symbol)));
+            return Ok(format!("@/reference/{page}.md#{}", anchor(symbol)));
         }
         if let Some(url) = &e.upstream_url {
             return Ok(url.clone());
         }
-        return Ok("/advanced/host-integration/".into());
+        return Ok("@/advanced/host-integration.md".into());
     }
     let mut parent = symbol;
     while let Some((prefix, _)) = parent.rsplit_once("::") {
         if let Some(e) = catalog.exports.get(prefix) {
             if let Some(page) = &e.page {
-                return Ok(format!("/reference/{page}/#{}", anchor(symbol)));
+                return Ok(format!("@/reference/{page}.md#{}", anchor(symbol)));
             }
         }
         parent = prefix;
@@ -154,6 +154,9 @@ fn linked_docs(catalog: &Catalog, m: &Member, text: &str) -> Result<String> {
         };
         if let Some(symbol) = candidate {
             let target = url(catalog, &symbol)?;
+            // `[text](Self::name)`: rustdoc resolved the destination itself,
+            // which a browser cannot follow as written.
+            result = result.replace(&format!("]({label})"), &format!("]({target})"));
             for pattern in [format!("[`{label}`]"), format!("[{label}]")] {
                 // Inline links already carrying a destination must not be doubled.
                 result = result.replace(
@@ -169,6 +172,30 @@ fn linked_docs(catalog: &Catalog, m: &Member, text: &str) -> Result<String> {
         }
     }
     Ok(result)
+}
+
+/// A type's own documentation, with `[text](Self::name)` pointed at the
+/// type's member `name`, as rustdoc reads it. The inventory keeps resolved
+/// links for members only (`linked_docs`); a type's `Self::` is all its docs
+/// can mean without them.
+fn self_links(catalog: &Catalog, owner: &str, text: &str) -> Result<String> {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(start) = rest.find("](Self::") {
+        let destination = &rest[start + "](".len()..];
+        let Some(end) = destination.find(')') else {
+            break;
+        };
+        let member = &destination["Self::".len()..end];
+        out.push_str(&rest[..start]);
+        out.push_str(&format!(
+            "]({})",
+            url(catalog, &format!("{owner}::{member}"))?
+        ));
+        rest = &destination[end + 1..];
+    }
+    out.push_str(rest);
+    Ok(out)
 }
 
 pub fn render(root: &Path, inventory: &Inventory) -> Result<Vec<GeneratedFile>> {
@@ -430,7 +457,7 @@ fn section(catalog: &Catalog, c: &Construct, inventory: &Inventory) -> Result<St
         c.availability.join(", ")
     ));
     if !c.docs.trim().is_empty() {
-        out.push_str(&format!("{}\n\n", c.docs));
+        out.push_str(&format!("{}\n\n", self_links(catalog, &c.symbol, &c.docs)?));
     }
     if let Some(docs) = catalog.member_docs.get(&c.symbol) {
         out.push_str(&format!("{docs}\n\n"));
@@ -450,7 +477,11 @@ fn section(catalog: &Catalog, c: &Construct, inventory: &Inventory) -> Result<St
                 table(symbol),
                 url(catalog, symbol)?,
                 table(&member.signature),
-                table(docs.split("\n\n").next().unwrap_or(""))
+                table(&linked_docs(
+                    catalog,
+                    member,
+                    docs.split("\n\n").next().unwrap_or("")
+                )?)
             ));
         }
         out.push('\n');
@@ -483,13 +514,14 @@ fn section(catalog: &Catalog, c: &Construct, inventory: &Inventory) -> Result<St
                     }
                 }
             }
-            let summary = docs.split("\n\n").next().unwrap_or("");
+            // The summary links like the full explanation below it does.
+            let summary = linked_docs(catalog, m, docs.split("\n\n").next().unwrap_or(""))?;
             out.push_str(&format!(
                 "| [{}](#{}) | <code>{}</code> | {} |\n",
                 table(&m.symbol),
                 anchor(&m.symbol),
                 table(&m.signature),
-                table(summary)
+                table(&summary)
             ));
         }
         out.push('\n');

@@ -4,7 +4,7 @@ weight = 3
 template = "page.html"
 +++
 
-Now the walking character from [Animate it](/tutorials/animate-a-spritesheet/)
+Now the walking character from [Animate it](@/tutorials/animate-a-spritesheet.md)
 gets something to do. A coin waits on the ground; walking into it adds a
 point to a score in the corner, plays a coin sound, and moves the coin
 somewhere else.
@@ -67,7 +67,7 @@ These lines are added to `new`:
   (100) draws it above the world layer whatever happens there. A separate
   layer is also cheaper: the engine reuses a layer where nothing changed,
   so the score costs almost nothing on the frames it stays the same
-  ([What a layer costs](/concepts/layers-transforms/#what-a-layer-costs)).
+  ([What a layer costs](@/concepts/layers-transforms.md#what-a-layer-costs)).
 - **`load_ttf`** loads a font file. The text can be created before the font
   has loaded; it appears when the font is ready.
 - **`load_audio`** loads the coin sound and returns a `Sound`. Loading it
@@ -166,9 +166,9 @@ Things to try:
 - Layer priority decides which layer draws on top; `z` decides within a
   layer.
 
-Next, [Change screens](/tutorials/release-a-scene/) adds a title screen. For
-more, see [Text and fonts](/concepts/text-fonts/) and
-[Audio](/concepts/audio/).
+Next, [Change screens](@/tutorials/release-a-scene.md) adds a title screen. For
+more, see [Text and fonts](@/concepts/text-fonts.md) and
+[Audio](@/concepts/audio.md).
 
 ## The Complete Game
 

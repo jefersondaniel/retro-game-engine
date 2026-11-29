@@ -6,7 +6,7 @@ generated_by = "docs-generator"
 
 `Storage` is the game's saved data, available as `ctx.storage` in every callback. It maps short string keys to byte values. The host loads everything saved for the game before `Game::new` runs, so reads in the constructor already see the previous session's data.
 
-Reads and writes work on memory and return immediately; they never wait for a disk or the browser. The host writes changes in the background, coalescing repeated `set` calls on the same key, and writes everything pending before the game exits where the host allows it. Storage is disabled until [`GameConfig::storage_id`](/reference/storage-id/) is set.
+Reads and writes work on memory and return immediately; they never wait for a disk or the browser. The host writes changes in the background, coalescing repeated `set` calls on the same key, and writes everything pending before the game exits where the host allows it. Storage is disabled until [`GameConfig::storage_id`](@/reference/storage-id.md) is set.
 
 ## Load And Save
 
@@ -47,7 +47,7 @@ impl Game for SavingGame {
 ```
 <!-- END COMPILED: storage-config -->
 
-`set` returns an error and changes nothing when storage is disabled, the key breaks the naming rules, or a [size limit](/reference/storage-limits/) would be exceeded. `flush` is optional: it asks the host to write now, for example at a checkpoint, instead of whenever the background writer gets to it.
+`set` returns an error and changes nothing when storage is disabled, the key breaks the naming rules, or a [size limit](@/reference/storage-limits.md) would be exceeded. `flush` is optional: it asks the host to write now, for example at a checkpoint, instead of whenever the background writer gets to it.
 
 <!-- BEGIN COMPILED: storage-save -->
 
@@ -1243,4 +1243,4 @@ impl<T> thiserror::provide::ThiserrorProvide for T where T: core::error::Error +
 
 ## Continue
 
-[StorageId](/reference/storage-id/) names the saved data, [Storage limits](/reference/storage-limits/) lists the size limits, and [StorageBackend](/reference/storage-backend/) replaces where data is kept. [Saving data](/concepts/saving-data/) explains where each host stores it.
+[StorageId](@/reference/storage-id.md) names the saved data, [Storage limits](@/reference/storage-limits.md) lists the size limits, and [StorageBackend](@/reference/storage-backend.md) replaces where data is kept. [Saving data](@/concepts/saving-data.md) explains where each host stores it.

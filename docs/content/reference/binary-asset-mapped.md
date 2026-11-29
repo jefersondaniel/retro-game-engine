@@ -4,7 +4,7 @@ title = "BinaryAssetMapped"
 generated_by = "docs-generator"
 +++
 
-`BinaryAssetMapped` is the error of `take_binary` or `take_binary_range` on an asset loaded with `load_binary_mapped`. Those return bytes the game owns in its memory, and a mapped file can be hundreds of megabytes, so they refuse rather than copy it. The asset is left as it was: take it with `take_binary_mapped`, which hands over [FileBytes](/reference/file-bytes/).
+`BinaryAssetMapped` is the error of `take_binary` or `take_binary_range` on an asset loaded with `load_binary_mapped`. Those return bytes the game owns in its memory, and a mapped file can be hundreds of megabytes, so they refuse rather than copy it. The asset is left as it was: take it with `take_binary_mapped`, which hands over [FileBytes](@/reference/file-bytes.md).
 
 Every platform refuses, whether or not it could map the file, so a game that works on one works on all. The error can be recognized through anyhow downcasting.
 
@@ -173,4 +173,4 @@ impl<T> thiserror::provide::ThiserrorProvide for T where T: core::error::Error +
 
 ## Continue
 
-Related types: [BinaryAsset](/reference/binary-asset/), [FileBytes](/reference/file-bytes/), [BinaryAssetTaken](/reference/binary-asset-taken/).
+Related types: [BinaryAsset](@/reference/binary-asset.md), [FileBytes](@/reference/file-bytes.md), [BinaryAssetTaken](@/reference/binary-asset-taken.md).

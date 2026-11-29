@@ -12,7 +12,7 @@ saved data goes.
 
 Install Rust with the default MSVC toolchain (`rustup` asks for the Visual
 Studio C++ Build Tools), then run your game as in the
-[quick start](/quick-start/):
+[quick start](@/quick-start/_index.md):
 
 ```bash
 cargo run -p my-game
@@ -71,7 +71,7 @@ so try the release build before you ship it.
 ## Saved Data
 
 `ctx.storage` saves under `%APPDATA%\<storage id>\`. See
-[Saving data](/concepts/saving-data/).
+[Saving data](@/concepts/saving-data.md).
 
 ## Libretro Cores
 
@@ -81,4 +81,4 @@ Build a Windows core the same way, with the `libretro` feature:
 cargo xwin build --target x86_64-pc-windows-msvc -p my-game --features libretro --lib
 ```
 
-RetroArch loads `my_game.dll`. See [Libretro](/advanced/libretro/).
+RetroArch loads `my_game.dll`. See [Libretro](@/advanced/libretro.md).

@@ -56,6 +56,6 @@ impl LevelArchive {
 
 ## Continue
 
-Related types: [BinaryAsset](/reference/binary-asset/), [BinaryAssetMapped](/reference/binary-asset-mapped/), [BinaryRange](/reference/binary-range/), [AssetSource](/reference/asset-source/).
+Related types: [BinaryAsset](@/reference/binary-asset.md), [BinaryAssetMapped](@/reference/binary-asset-mapped.md), [BinaryRange](@/reference/binary-range.md), [AssetSource](@/reference/asset-source.md).
 
-[Keeping big files out of memory](/concepts/assets-loading/#keeping-big-files-out-of-memory) explains where files map.
+[Keeping big files out of memory](@/concepts/assets-loading.md#keeping-big-files-out-of-memory) explains where files map.

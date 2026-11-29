@@ -4,19 +4,20 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}{% if page %}{{ page.title }} | {% endif %}{{ config.title }}{% endblock title %}</title>
-  <link rel="stylesheet" href="/site.css">
+  <link rel="stylesheet" href="{{ get_url(path='site.css') }}">
+  {% block head %}{% endblock head %}
 </head>
 <body>
   <a class="skip-link" href="#main-content">Skip to content</a>
   <header class="site-header">
-    <a class="brand" href="/">Retro Game Engine</a>
+    <a class="brand" href="{{ get_url(path='@/_index.md') }}">Retro Game Engine</a>
     <nav aria-label="Primary">
-      <a href="/quick-start/">Quick Start</a>
-      <a href="/tutorials/">Tutorials</a>
-      <a href="/concepts/">Concepts</a>
-      <a href="/reference/">Reference</a>
-      <a href="/examples/">Examples</a>
-      <a href="/advanced/">Advanced</a>
+      <a href="{{ get_url(path='@/quick-start/_index.md') }}">Quick Start</a>
+      <a href="{{ get_url(path='@/tutorials/_index.md') }}">Tutorials</a>
+      <a href="{{ get_url(path='@/concepts/_index.md') }}">Concepts</a>
+      <a href="{{ get_url(path='@/reference/_index.md') }}">Reference</a>
+      <a href="{{ get_url(path='@/examples/_index.md') }}">Examples</a>
+      <a href="{{ get_url(path='@/advanced/_index.md') }}">Advanced</a>
     </nav>
   </header>
   <div class="search-panel">
@@ -29,6 +30,6 @@
   <main class="page" id="main-content" tabindex="-1">
     {% block content %}{% endblock content %}
   </main>
-  <script src="/search.js" defer></script>
+  <script src="{{ get_url(path='search.js') }}" defer></script>
 </body>
 </html>

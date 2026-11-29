@@ -81,14 +81,14 @@ Available in the checked configurations: libretro, native, wasm.
 | [engine::Renderer::destroy_item](#api-engine-3a-3aRenderer-3a-3adestroy-5fitem) | <code>fn destroy_item(&amp;mut self, item: engine::ItemId) -&gt; engine::Result&lt;()&gt;</code> | Removes a retained sprite, mesh or text item. It is idempotent cleanup; later typed updates on that ID are stale. |
 | [engine::Renderer::destroy_layer](#api-engine-3a-3aRenderer-3a-3adestroy-5flayer) | <code>fn destroy_layer(&amp;mut self, layer: engine::LayerId) -&gt; engine::Result&lt;()&gt;</code> | Removes the layer and all retained items in it. Separately loaded image/font/audio resources still require their own owner cleanup. |
 | [engine::Renderer::destroy_palette_variant](#api-engine-3a-3aRenderer-3a-3adestroy-5fpalette-5fvariant) | <code>fn destroy_palette_variant(&amp;mut self, variant: engine::PaletteVariant) -&gt; engine::Result&lt;()&gt;</code> | Removes a variant and its dependent retained items and cache entry. Repeated or foreign cleanup is idempotent. |
-| [engine::Renderer::destroy_palette_variant_if_unused](#api-engine-3a-3aRenderer-3a-3adestroy-5fpalette-5fvariant-5fif-5funused) | <code>fn destroy_palette_variant_if_unused(&amp;mut self, variant: engine::PaletteVariant) -&gt; engine::Result&lt;bool&gt;</code> | Destroy `variant` as [`destroy_palette_variant`](Self::destroy_palette_variant) does, unless a sprite or mesh still draws it. True when it is gone (or was already), false when something draws it, and then nothing changes. |
+| [engine::Renderer::destroy_palette_variant_if_unused](#api-engine-3a-3aRenderer-3a-3adestroy-5fpalette-5fvariant-5fif-5funused) | <code>fn destroy_palette_variant_if_unused(&amp;mut self, variant: engine::PaletteVariant) -&gt; engine::Result&lt;bool&gt;</code> | Destroy `variant` as [`destroy_palette_variant`](@/reference/renderer.md#api-engine-3a-3aRenderer-3a-3adestroy-5fpalette-5fvariant) does, unless a sprite or mesh still draws it. True when it is gone (or was already), false when something draws it, and then nothing changes. |
 | [engine::Renderer::destroy_sprite_region](#api-engine-3a-3aRenderer-3a-3adestroy-5fsprite-5fregion) | <code>fn destroy_sprite_region(&amp;mut self, region: engine::SpriteRegion) -&gt; engine::Result&lt;()&gt;</code> | Removes one region and items that depend on it. Repeated cleanup is idempotent; other regions of the same sheet remain independent. |
 | [engine::Renderer::destroy_sprite_sheet](#api-engine-3a-3aRenderer-3a-3adestroy-5fsprite-5fsheet) | <code>fn destroy_sprite_sheet(&amp;mut self, sheet: engine::SpriteSheet) -&gt; engine::Result&lt;()&gt;</code> | Removes the sprite sheet, its regions and dependent retained items. The separately owned source image stays loaded. |
 | [engine::Renderer::font_error](#api-engine-3a-3aRenderer-3a-3afont-5ferror) | <code>fn font_error(&amp;self, font: engine::Font) -&gt; engine::Result&lt;core::option::Option&lt;alloc::string::String&gt;&gt;</code> | Returns the retained font's failure message, including decode/install errors. Invalid handles fail the query rather than returning an unrelated font's message. |
 | [engine::Renderer::font_metrics](#api-engine-3a-3aRenderer-3a-3afont-5fmetrics) | <code>fn font_metrics(&amp;self, font: engine::Font, font_size_px: u32) -&gt; engine::Result&lt;core::option::Option&lt;engine::FontMetrics&gt;&gt;</code> | `font`'s ascent, descent and line height at `font_size_px`, in logical units, before any `scale`. `None` while the font is loading or after it failed. |
 | [engine::Renderer::font_status](#api-engine-3a-3aRenderer-3a-3afont-5fstatus) | <code>fn font_status(&amp;self, font: engine::Font) -&gt; engine::Result&lt;engine::ResourceStatus&gt;</code> | Reports this font's loading/installing/ready/failed state. Text can already retain a pending font; a failed font does not produce glyphs. |
 | [engine::Renderer::frame_image](#api-engine-3a-3aRenderer-3a-3aframe-5fimage) | <code>fn frame_image(&amp;self) -&gt; engine::FrameImage</code> | Whether cleared frames are drawn into the kept offscreen image too. Starts as `FrameImage::WhenNeeded`. |
-| [engine::Renderer::has_pending_work](#api-engine-3a-3aRenderer-3a-3ahas-5fpending-5fwork) | <code>fn has_pending_work(&amp;self) -&gt; bool</code> | Whether the renderer is still catching up: an image or font that a retained item or a prewarm request uses is still loading, the last render put off a prewarm upload to a later frame, or a source prewarmed this frame has not been uploaded yet. Call it after this frame's [`prewarm`](Self::prewarm) requests; once it is false, everything those requests and the visible part of the retained scene use is on the GPU. Items outside the screen are culled and not uploaded (ADR 0046), though their loading files still count: prewarm what must show the moment it scrolls in. |
+| [engine::Renderer::has_pending_work](#api-engine-3a-3aRenderer-3a-3ahas-5fpending-5fwork) | <code>fn has_pending_work(&amp;self) -&gt; bool</code> | Whether the renderer is still catching up: an image or font that a retained item or a prewarm request uses is still loading, the last render put off a prewarm upload to a later frame, or a source prewarmed this frame has not been uploaded yet. Call it after this frame's [`prewarm`](@/reference/renderer.md#api-engine-3a-3aRenderer-3a-3aprewarm) requests; once it is false, everything those requests and the visible part of the retained scene use is on the GPU. Items outside the screen are culled and not uploaded (ADR 0046), though their loading files still count: prewarm what must show the moment it scrolls in. |
 | [engine::Renderer::image_atlas_page](#api-engine-3a-3aRenderer-3a-3aimage-5fatlas-5fpage) | <code>fn image_atlas_page(&amp;self, image: engine::Image) -&gt; core::option::Option&lt;engine::AtlasPageId&gt;</code> | The page of `atlas` a full-color image lies on. `None` for an image not on a page: loading, too large for one (a texture of its own), not in an atlas, or unloaded. An image stays on its page while it lives. |
 | [engine::Renderer::image_dimensions](#api-engine-3a-3aRenderer-3a-3aimage-5fdimensions) | <code>fn image_dimensions(&amp;self, image: engine::Image) -&gt; engine::Result&lt;core::option::Option&lt;(u32, u32)&gt;&gt;</code> | Returns dimensions when CPU image data is available, including installation. Loading or failed resources have no dimensions; stale handles return an error. |
 | [engine::Renderer::image_error](#api-engine-3a-3aRenderer-3a-3aimage-5ferror) | <code>fn image_error(&amp;self, image: engine::Image) -&gt; engine::Result&lt;core::option::Option&lt;alloc::string::String&gt;&gt;</code> | Returns a stored image failure message if present. Use with status for diagnostics rather than polling before ordinary pending-sprite construction. |
@@ -101,8 +101,8 @@ Available in the checked configurations: libretro, native, wasm.
 | [engine::Renderer::palette_variant](#api-engine-3a-3aRenderer-3a-3apalette-5fvariant) | <code>fn palette_variant(&amp;mut self, source: engine::IndexedImage, palette: engine::Palette, policy: engine::MaskPolicy) -&gt; engine::Result&lt;engine::PaletteVariant&gt;</code> | Returns the cached or new variant for source, palette and mask policy. Identical requests alias one entry, and variants with the same palette and policy share one palette row; index and cap checks occur before insertion. |
 | [engine::Renderer::present_color](#api-engine-3a-3aRenderer-3a-3apresent-5fcolor) | <code>fn present_color(&amp;self) -&gt; engine::PresentColor</code> | The color change applied to the whole picture as it is shown. Starts as `PresentColor::identity()`. |
 | [engine::Renderer::present_filter](#api-engine-3a-3aRenderer-3a-3apresent-5ffilter) | <code>fn present_filter(&amp;self) -&gt; engine::PresentFilter</code> | How hosts scale the offscreen image onto the output. Starts as `GameConfig::present_filter`. |
-| [engine::Renderer::prewarm](#api-engine-3a-3aRenderer-3a-3aprewarm) | <code>fn prewarm(&amp;mut self, source: &amp;engine::SpriteSource)</code> | Ask the next render to upload the textures `source` draws from, and keep them recently used, without drawing anything: its image or its atlas page, its palette page, or every tile of an image larger than the maximum texture size. Prewarming one image of an atlas uploads its whole page. Prewarm uploads take only what the frame's upload budget leaves after its real draws, which always upload (ADR 0069), so a large set takes several frames. Requests last one render: repeat them each frame of a loading screen until [`has_pending_work`](Self::has_pending_work) is false, after which the first draw of every requested source uploads nothing. A source whose image is still loading is uploaded once it arrives. |
-| [engine::Renderer::prewarm_mesh](#api-engine-3a-3aRenderer-3a-3aprewarm-5fmesh) | <code>fn prewarm_mesh(&amp;mut self, source: engine::MeshSource, wrap: impl core::convert::Into&lt;engine::MeshWrap&gt;)</code> | Like [`prewarm`](Self::prewarm), for what a mesh of `source` that wraps as `wrap`, with UVs within 0..=1 along any axis it clamps, samples. That can be a texture of its own: a linearly filtered image that repeats samples a copy bordered for its wrap, made and uploaded at its first draw otherwise. Prewarm each wrap a mesh may switch to, so switching while the game runs makes and uploads nothing. |
+| [engine::Renderer::prewarm](#api-engine-3a-3aRenderer-3a-3aprewarm) | <code>fn prewarm(&amp;mut self, source: &amp;engine::SpriteSource)</code> | Ask the next render to upload the textures `source` draws from, and keep them recently used, without drawing anything: its image or its atlas page, its palette page, or every tile of an image larger than the maximum texture size. Prewarming one image of an atlas uploads its whole page. Prewarm uploads take only what the frame's upload budget leaves after its real draws, which always upload (ADR 0069), so a large set takes several frames. Requests last one render: repeat them each frame of a loading screen until [`has_pending_work`](@/reference/renderer.md#api-engine-3a-3aRenderer-3a-3ahas-5fpending-5fwork) is false, after which the first draw of every requested source uploads nothing. A source whose image is still loading is uploaded once it arrives. |
+| [engine::Renderer::prewarm_mesh](#api-engine-3a-3aRenderer-3a-3aprewarm-5fmesh) | <code>fn prewarm_mesh(&amp;mut self, source: engine::MeshSource, wrap: impl core::convert::Into&lt;engine::MeshWrap&gt;)</code> | Like [`prewarm`](@/reference/renderer.md#api-engine-3a-3aRenderer-3a-3aprewarm), for what a mesh of `source` that wraps as `wrap`, with UVs within 0..=1 along any axis it clamps, samples. That can be a texture of its own: a linearly filtered image that repeats samples a copy bordered for its wrap, made and uploaded at its first draw otherwise. Prewarm each wrap a mesh may switch to, so switching while the game runs makes and uploads nothing. |
 | [engine::Renderer::render_resolution](#api-engine-3a-3aRenderer-3a-3arender-5fresolution) | <code>fn render_resolution(&amp;self) -&gt; engine::RenderResolution</code> | Where hosts rasterize: at the output's resolution or at the logical size. Starts as `GameConfig::render_resolution`. |
 | [engine::Renderer::repeat_frame](#api-engine-3a-3aRenderer-3a-3arepeat-5fframe) | <code>fn repeat_frame(&amp;mut self)</code> | Show the last frame again on the next render instead of drawing it. It is for a frame in which the game advanced nothing (under `ClearMode::Never`, drawing it again would draw over the kept image twice, so translucent pictures would build up with the display's rate), and for one the game isn't ready to show, such as one waiting for uploads or for a file: what the layers hold then isn't shown, whatever changed. Hosts present the kept image as it is under either clear mode, and still upload what was prewarmed. It holds for one render. |
 | [engine::Renderer::required_frame_image](#api-engine-3a-3aRenderer-3a-3arequired-5fframe-5fimage) | <code>fn required_frame_image(&amp;self) -&gt; engine::FrameImage</code> | The image hosts draw this frame into: `Kept` while frames aren't cleared or the picture is shown with a color change, whatever `frame_image` says. |
@@ -132,9 +132,9 @@ Available in the checked configurations: libretro, native, wasm.
 | [engine::Renderer::try_create_indexed_image_in_from_view](#api-engine-3a-3aRenderer-3a-3atry-5fcreate-5findexed-5fimage-5fin-5ffrom-5fview) | <code>fn try_create_indexed_image_in_from_view&lt;'a&gt;(&amp;mut self, atlas: engine::Atlas, image: engine::IndexedImageView&lt;'a&gt;, most_total_bytes: u64) -&gt; engine::Result&lt;engine::AtlasAdmission&lt;engine::IndexedImage, engine::IndexedImageView&lt;'a&gt;&gt;&gt;</code> | `try_create_indexed_image_in` from indices the caller keeps, as `create_indexed_image_in_from_view` takes them. On `Full` the view comes back, and nothing was copied. |
 | [engine::Renderer::unload_font](#api-engine-3a-3aRenderer-3a-3aunload-5ffont) | <code>fn unload_font(&amp;mut self, font: engine::Font) -&gt; engine::Result&lt;()&gt;</code> | Releases a font and dependent retained text according to owner cleanup semantics. Another copied Font does not keep it alive. |
 | [engine::Renderer::unload_image](#api-engine-3a-3aRenderer-3a-3aunload-5fimage) | <code>fn unload_image(&amp;mut self, image: engine::Image) -&gt; engine::Result&lt;()&gt;</code> | Removes the owned image and cascades cleanup through dependent sprite sheets and retained items, and releases its texture (or its atlas page, once empty) to hosts. Copies of the handle do not retain the image. |
-| [engine::Renderer::unload_image_if_unused](#api-engine-3a-3aRenderer-3a-3aunload-5fimage-5fif-5funused) | <code>fn unload_image_if_unused(&amp;mut self, image: engine::Image) -&gt; engine::Result&lt;bool&gt;</code> | Unload `image` as [`unload_image`](Self::unload_image) does, unless a sprite or mesh still draws it, itself or through one of its sprite regions; hidden ones count, as showing them draws it again. True when it is gone (or was already), false when something draws it, and then nothing changes. |
+| [engine::Renderer::unload_image_if_unused](#api-engine-3a-3aRenderer-3a-3aunload-5fimage-5fif-5funused) | <code>fn unload_image_if_unused(&amp;mut self, image: engine::Image) -&gt; engine::Result&lt;bool&gt;</code> | Unload `image` as [`unload_image`](@/reference/renderer.md#api-engine-3a-3aRenderer-3a-3aunload-5fimage) does, unless a sprite or mesh still draws it, itself or through one of its sprite regions; hidden ones count, as showing them draws it again. True when it is gone (or was already), false when something draws it, and then nothing changes. |
 | [engine::Renderer::unload_indexed_image](#api-engine-3a-3aRenderer-3a-3aunload-5findexed-5fimage) | <code>fn unload_indexed_image(&amp;mut self, image: engine::IndexedImage) -&gt; engine::Result&lt;()&gt;</code> | Removes the indexed source, its palette variants and their dependent items. Keep source ownership explicit even if game code mainly uses variants. |
-| [engine::Renderer::unload_indexed_image_if_unused](#api-engine-3a-3aRenderer-3a-3aunload-5findexed-5fimage-5fif-5funused) | <code>fn unload_indexed_image_if_unused(&amp;mut self, image: engine::IndexedImage) -&gt; engine::Result&lt;bool&gt;</code> | Unload `image` as [`unload_indexed_image`](Self::unload_indexed_image) does, with its palette variants, unless a sprite or mesh still draws one of them. True when it is gone (or was already), false when something draws one, and then nothing changes. As [`unload_image_if_unused`](Self::unload_image_if_unused). |
+| [engine::Renderer::unload_indexed_image_if_unused](#api-engine-3a-3aRenderer-3a-3aunload-5findexed-5fimage-5fif-5funused) | <code>fn unload_indexed_image_if_unused(&amp;mut self, image: engine::IndexedImage) -&gt; engine::Result&lt;bool&gt;</code> | Unload `image` as [`unload_indexed_image`](@/reference/renderer.md#api-engine-3a-3aRenderer-3a-3aunload-5findexed-5fimage) does, with its palette variants, unless a sprite or mesh still draws one of them. True when it is gone (or was already), false when something draws one, and then nothing changes. As [`unload_image_if_unused`](@/reference/renderer.md#api-engine-3a-3aRenderer-3a-3aunload-5fimage-5fif-5funused). |
 | [engine::Renderer::update_mesh](#api-engine-3a-3aRenderer-3a-3aupdate-5fmesh) | <code>fn update_mesh(&amp;mut self, item: engine::ItemId, mutation: engine::MeshMutation) -&gt; engine::Result&lt;()&gt;</code> | Validates the resulting source/geometry/wrap combination and patches only selected fields. Invalid updates preserve the existing retained mesh. |
 | [engine::Renderer::update_mesh_vertices](#api-engine-3a-3aRenderer-3a-3aupdate-5fmesh-5fvertices) | <code>fn update_mesh_vertices(&amp;mut self, item: engine::ItemId, edit: impl core::ops::FnOnce(&amp;mut [engine::MeshVertex])) -&gt; engine::Result&lt;()&gt;</code> | Rewrite a mesh's vertices in place, keeping its triangles: `edit` receives the current vertices to change. The result is checked like new geometry, and an invalid one leaves the mesh unchanged. After the first call this allocates nothing; send new geometry through `MeshMutation::geometry` to change the vertex count or the triangles. |
 | [engine::Renderer::update_palette_variant](#api-engine-3a-3aRenderer-3a-3aupdate-5fpalette-5fvariant) | <code>fn update_palette_variant(&amp;mut self, variant: engine::PaletteVariant, palette: engine::Palette) -&gt; engine::Result&lt;()&gt;</code> | Give `variant` (and every copy of its handle) a new palette. The variant moves to the new palette's row; other variants that shared its old palette keep it. |
@@ -640,7 +640,7 @@ Implementation bounds:
 impl engine::Renderer
 ```
 
-Destroy `variant` as [`destroy_palette_variant`](Self::destroy_palette_variant)
+Destroy `variant` as [`destroy_palette_variant`](@/reference/renderer.md#api-engine-3a-3aRenderer-3a-3adestroy-5fpalette-5fvariant)
 does, unless a sprite or mesh still draws it. True when it is gone (or
 was already), false when something draws it, and then nothing changes.
 
@@ -775,7 +775,7 @@ Whether the renderer is still catching up: an image or font that a
 retained item or a prewarm request uses is still loading, the last render put
 off a prewarm upload to a later frame, or a
 source prewarmed this frame has not been uploaded yet. Call it after
-this frame's [`prewarm`](Self::prewarm) requests; once it is false,
+this frame's [`prewarm`](@/reference/renderer.md#api-engine-3a-3aRenderer-3a-3aprewarm) requests; once it is false,
 everything those requests and the visible part of the retained scene
 use is on the GPU. Items outside the screen are culled and not
 uploaded (ADR 0046), though their loading files still count: prewarm
@@ -1038,7 +1038,7 @@ whole page. Prewarm uploads take only what the frame's upload budget
 leaves after its real draws, which always upload (ADR 0069), so a
 large set takes several frames. Requests last one render: repeat them
 each frame of a loading screen until
-[`has_pending_work`](Self::has_pending_work) is false, after which
+[`has_pending_work`](@/reference/renderer.md#api-engine-3a-3aRenderer-3a-3ahas-5fpending-5fwork) is false, after which
 the first draw of every requested source uploads nothing. A source
 whose image is still loading is uploaded once it arrives.
 
@@ -1058,7 +1058,7 @@ Implementation bounds:
 impl engine::Renderer
 ```
 
-Like [`prewarm`](Self::prewarm), for what a mesh of `source` that
+Like [`prewarm`](@/reference/renderer.md#api-engine-3a-3aRenderer-3a-3aprewarm), for what a mesh of `source` that
 wraps as `wrap`, with UVs within 0..=1 along any axis it clamps,
 samples. That can be a texture of its own: a linearly filtered image
 that repeats samples a copy bordered for its wrap, made and uploaded
@@ -1488,7 +1488,7 @@ Create multiple sprite regions during loading/setup.
 
 This is a convenience wrapper for sprite-sheet metadata that already has
 a list of rectangles. It keeps the same pending-image semantics as
-[`Renderer::sprite_region`](/reference/renderer/#api-engine-3a-3aRenderer-3a-3asprite-5fregion): regions backed by a loading image become
+[`Renderer::sprite_region`](@/reference/renderer.md#api-engine-3a-3aRenderer-3a-3asprite-5fregion): regions backed by a loading image become
 drawable after the host-owned prepare path installs and validates the
 image.
 
@@ -1665,7 +1665,7 @@ Implementation bounds:
 impl engine::Renderer
 ```
 
-Unload `image` as [`unload_image`](Self::unload_image) does, unless a
+Unload `image` as [`unload_image`](@/reference/renderer.md#api-engine-3a-3aRenderer-3a-3aunload-5fimage) does, unless a
 sprite or mesh still draws it, itself or through one of its sprite
 regions; hidden ones count, as showing them draws it again. True when
 it is gone (or was already), false when something draws it, and then
@@ -1711,11 +1711,11 @@ Implementation bounds:
 impl engine::Renderer
 ```
 
-Unload `image` as [`unload_indexed_image`](Self::unload_indexed_image)
+Unload `image` as [`unload_indexed_image`](@/reference/renderer.md#api-engine-3a-3aRenderer-3a-3aunload-5findexed-5fimage)
 does, with its palette variants, unless a sprite or mesh still draws
 one of them. True when it is gone (or was already), false when
 something draws one, and then nothing changes. As
-[`unload_image_if_unused`](Self::unload_image_if_unused).
+[`unload_image_if_unused`](@/reference/renderer.md#api-engine-3a-3aRenderer-3a-3aunload-5fimage-5fif-5funused).
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/resources.rs#L403)
 
@@ -1926,6 +1926,6 @@ impl<T> core::convert::From<T> for T
 
 ## Continue
 
-Related types: [SpriteInit](/reference/sprite-init/), [MeshInit](/reference/mesh-init/), [TextInit](/reference/text-init/), [ItemId](/reference/item-id/).
+Related types: [SpriteInit](@/reference/sprite-init.md), [MeshInit](@/reference/mesh-init.md), [TextInit](@/reference/text-init.md), [ItemId](@/reference/item-id.md).
 
-[Move a sprite](/tutorials/move-a-sprite/) builds retained items step by step. [Layers and transforms](/concepts/layers-transforms/) explains ordering and cameras.
+[Move a sprite](@/tutorials/move-a-sprite.md) builds retained items step by step. [Layers and transforms](@/concepts/layers-transforms.md) explains ordering and cameras.

@@ -49,7 +49,7 @@ impl Game for PhysicsGame {
 ```
 <!-- END COMPILED: worker-use -->
 
-`send` fails and changes nothing when the worker has failed or [`WORKER_MAILBOX_CAPACITY`](/reference/worker-limits/) messages are already waiting; check `can_send` first to skip building a message that would be rejected.
+`send` fails and changes nothing when the worker has failed or [`WORKER_MAILBOX_CAPACITY`](@/reference/worker-limits.md) messages are already waiting; check `can_send` first to skip building a message that would be rejected.
 
 ## Report Failures
 
@@ -895,4 +895,4 @@ impl<T> thiserror::provide::ThiserrorProvide for T where T: core::error::Error +
 
 ## Continue
 
-[Worker](/reference/worker/) defines the worker itself, and [Workers](/reference/workers/) starts it.
+[Worker](@/reference/worker.md) defines the worker itself, and [Workers](@/reference/workers.md) starts it.

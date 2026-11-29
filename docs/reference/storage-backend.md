@@ -56,4 +56,4 @@ impl Game for DemoGame {
 
 ## Continue
 
-[Storage](/reference/storage/) is the game-facing side of every backend. [Saving data](/concepts/saving-data/) describes the host defaults.
+[Storage](@/reference/storage.md) is the game-facing side of every backend. [Saving data](@/concepts/saving-data.md) describes the host defaults.

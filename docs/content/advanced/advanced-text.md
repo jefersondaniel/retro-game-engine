@@ -5,7 +5,7 @@ weight = 70
 
 ## What This Page Adds
 
-[Text and fonts](/concepts/text-fonts/) covers showing, measuring, and
+[Text and fonts](@/concepts/text-fonts.md) covers showing, measuring, and
 laying out text. This page covers using an artist's pixel font, how
 TrueType text stays sharp, and what to expect from large character sets.
 
@@ -195,4 +195,4 @@ item. Without one, a missing character draws the font's placeholder glyph or
 blank space, and the engine logs each one once, so you can see which ones
 your font needs.
 
-The [Text HUD example](/examples/text-hud/) shows the TrueType options.
+The [Text HUD example](@/examples/text-hud.md) shows the TrueType options.

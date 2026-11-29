@@ -68,4 +68,4 @@ pub fn first_key_pressed(ctx: &FrameContext<'_>) -> Option<KeyboardKey> {
 
 ## Learn More
 
-Read the [input guide](/concepts/input/) for fixed-rate simulation advice.
+Read the [input guide](@/concepts/input.md) for fixed-rate simulation advice.

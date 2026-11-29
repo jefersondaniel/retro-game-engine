@@ -36,4 +36,4 @@ pub fn controls_prompt(ctx: &FrameContext<'_>) -> &'static str {
 
 ## Learn More
 
-Change bindings from a controls screen with [InputBindings](/reference/input-bindings/). Read the [input guide](/concepts/input/) for the complete workflow.
+Change bindings from a controls screen with [InputBindings](@/reference/input-bindings.md). Read the [input guide](@/concepts/input.md) for the complete workflow.

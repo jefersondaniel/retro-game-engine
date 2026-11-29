@@ -19,16 +19,16 @@ show where the time goes.
 ## The Short Version
 
 Five habits cover most of what follows. The
-[Scroll a bigger level](/tutorials/scroll-a-level/) tutorial uses each one and
+[Scroll a bigger level](@/tutorials/scroll-a-level.md) tutorial uses each one and
 shows its effect on screen.
 
 | Habit | Why it helps | Details |
 |---|---|---|
 | Group many small pictures in a sprite sheet or an atlas | Sprites that share a picture are drawn together, in one draw call | [What splits a batch](#what-splits-a-batch-and-what-to-do) |
 | Move a layer for a camera, not every item on it | A layer's offset is applied by the GPU; moving items rebuilds their layer | [Unchanged layers](#unchanged-layers-cost-nothing) |
-| Fade a layer, not every item on it | A layer's color is applied by the GPU; recoloring items rebuilds their layer | [Fading a layer](/concepts/layers-transforms/#fading-a-layer) |
+| Fade a layer, not every item on it | A layer's color is applied by the GPU; recoloring items rebuilds their layer | [Fading a layer](@/concepts/layers-transforms.md#fading-a-layer) |
 | Put what changes every frame on its own layer | Layers where nothing changed are reused as they are | [Unchanged layers](#unchanged-layers-cost-nothing) |
-| Hide items you will show again, instead of destroying them | Hidden items cost nothing to draw, and showing one again is one call that keeps its place in the draw order | [Hiding an item](/concepts/typed-mutations-diagnostics/#hiding-an-item) |
+| Hide items you will show again, instead of destroying them | Hidden items cost nothing to draw, and showing one again is one call that keeps its place in the draw order | [Hiding an item](@/concepts/typed-mutations-diagnostics.md#hiding-an-item) |
 | Prewarm what must appear without a delay | Pictures are copied to the GPU the first time they are drawn | [First appearance stutters](#first-appearance-stutters) |
 
 Things you do **not** need to do: skip off-screen items yourself (the
@@ -54,7 +54,7 @@ look alike to the GPU.
 
 | Splits a batch | What to do |
 |---|---|
-| Sprites from different image files, interleaved | Group pictures drawn together: a sprite sheet when they come packed, an atlas when they are separate files ([Sprite sheets and atlases](/concepts/sprite-sheets-atlases/)) |
+| Sprites from different image files, interleaved | Group pictures drawn together: a sprite sheet when they come packed, an atlas when they are separate files ([Sprite sheets and atlases](@/concepts/sprite-sheets-atlases.md)) |
 | Sprites from different atlases, interleaved | Draw one atlas's sprites together, on their own layer or `z` range |
 | Alternating blend modes (normal, add, normal, add) | Put glows and other additive sprites on their own layer or `z`, so they draw together |
 | Different clips | Group clipped items, or clip a whole layer once |
@@ -122,7 +122,7 @@ layer each frame.
 
 **Recoloring a layer does not rebuild it either.** `set_layer_color` is the
 same kind of update, so a screen fade uploads no geometry
-([Fading a layer](/concepts/layers-transforms/#fading-a-layer)).
+([Fading a layer](@/concepts/layers-transforms.md#fading-a-layer)).
 
 Three things need the final positions on the CPU, so a layer that has them
 is rebuilt when it moves:
@@ -169,7 +169,7 @@ Two things follow:
 - A picture used only off screen uploads when it first comes into view, in
   that frame, which makes the frame slower for a large one. Prewarm pictures
   that must not slow the frame they scroll in on
-  ([Loading screens](/concepts/assets-loading/#loading-screens)).
+  ([Loading screens](@/concepts/assets-loading.md#loading-screens)).
 - Hiding an item (`visible(false)`) is still how to take an item out of
   view on purpose; `culled_items` counts only what the camera cannot see.
 
@@ -226,7 +226,7 @@ frame slower, and `texture_bytes_over_upload_budget` says by how much it went
 past the [upload budget](#texture-budgets). To keep that cost off frames
 that matter, use a loading screen that **prewarms** the content: prewarm
 uploads are what the budget paces, a few MiB per frame.
-[Loading screens](/concepts/assets-loading/#loading-screens) shows how.
+[Loading screens](@/concepts/assets-loading.md#loading-screens) shows how.
 
 ## Textures That Change During Play
 
@@ -251,7 +251,7 @@ tiles. Two queries help when you do:
   the device's GPU accepts; older phones accept less than desktops. Check it
   when your game builds a big sheet of its own in code, or when a picture is
   meant for a mesh, which cannot be cut into tiles
-  ([Large pictures on a mesh](/concepts/meshes/#large-pictures-on-a-mesh)).
+  ([Large pictures on a mesh](@/concepts/meshes.md#large-pictures-on-a-mesh)).
 - `ctx.render_stats.resident_texture_bytes` is how much GPU memory textures
   use after the last frame. Hosts keep it under the
   [resident budget](#texture-budgets) (64 MiB by default) by dropping the
@@ -362,7 +362,7 @@ loading screen returns to whatever your `GameConfig` chose.
 - Load files when a screen starts, not in the middle of play.
 - Put items that come and go, such as bullets and particles, on a small layer
   of their own. Creating, destroying, hiding
-  ([Hiding an item](/concepts/typed-mutations-diagnostics/#hiding-an-item)) or
+  ([Hiding an item](@/concepts/typed-mutations-diagnostics.md#hiding-an-item)) or
   changing the `z` of one costs about the same there, however large the rest
   of the scene is, so use whichever suits your code. On a large layer, any of
   them rebuilds that layer.
@@ -371,8 +371,8 @@ loading screen returns to whatever your `GameConfig` chose.
 - Avoid rebuilding large meshes, palette variants, or bitmap fonts every
   frame; change positions and transforms instead. To animate a mesh's
   shape, edit its vertices with `update_mesh_vertices`
-  ([Moving shapes](/concepts/meshes/#moving-shapes)).
-- Move heavy calculations to a [background worker](/concepts/background-work/).
+  ([Moving shapes](@/concepts/meshes.md#moving-shapes)).
+- Move heavy calculations to a [background worker](@/concepts/background-work.md).
 
-The [Mesh Basics](/examples/mesh-basics/) and [Text HUD](/examples/text-hud/)
+The [Mesh Basics](@/examples/mesh-basics.md) and [Text HUD](@/examples/text-hud.md)
 examples are good places to watch the numbers change.

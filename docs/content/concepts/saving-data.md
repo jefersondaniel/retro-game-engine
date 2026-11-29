@@ -158,9 +158,9 @@ but the browser decides.
 To keep data somewhere else, return a backend from `Game::storage()`:
 `MemoryStorage` for builds that must not write anything, `FileStorage` with a
 custom root, or a custom `StorageBackend`. See
-[Storage](/reference/storage/) and [StorageBackend](/reference/storage-backend/)
+[Storage](@/reference/storage.md) and [StorageBackend](@/reference/storage-backend.md)
 for the full API.
 
-**Next:** [Screen size and scaling](/concepts/viewport-projection/) fits the
+**Next:** [Screen size and scaling](@/concepts/viewport-projection.md) fits the
 game to any screen. To save the whole state of a game in progress, see
-[Quick-save and rewind](/advanced/state-snapshots/).
+[Quick-save and rewind](@/advanced/state-snapshots.md).

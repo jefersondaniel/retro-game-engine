@@ -66,7 +66,7 @@ A physical controller button, named by position on a standard pad.
 | [engine::ControllerButton::South](#api-engine-3a-3aControllerButton-3a-3aSouth) | <code>South</code> | Bottom face button (Xbox A, PlayStation Cross, RetroPad B). |
 | [engine::ControllerButton::Start](#api-engine-3a-3aControllerButton-3a-3aStart) | <code>Start</code> | Right center button (Start, Menu, Options). |
 | [engine::ControllerButton::West](#api-engine-3a-3aControllerButton-3a-3aWest) | <code>West</code> | Left face button (Xbox X, PlayStation Square, RetroPad Y). |
-| [engine::ControllerButton::index](#api-engine-3a-3aControllerButton-3a-3aindex) | <code>const fn index(self) -&gt; usize</code> | Dense zero-based position in [`ControllerButton::ALL`]. |
+| [engine::ControllerButton::index](#api-engine-3a-3aControllerButton-3a-3aindex) | <code>const fn index(self) -&gt; usize</code> | Dense zero-based position in [`ControllerButton::ALL`](@/reference/controller-button.md#api-engine-3a-3aControllerButton-3a-3aALL). |
 
 <a id="api-engine-3a-3aControllerButton-3a-3aALL"></a>
 
@@ -310,7 +310,7 @@ Implementation bounds:
 impl engine::ControllerButton
 ```
 
-Dense zero-based position in [`ControllerButton::ALL`](/reference/controller-button/#api-engine-3a-3aControllerButton-3a-3aALL).
+Dense zero-based position in [`ControllerButton::ALL`](@/reference/controller-button.md#api-engine-3a-3aControllerButton-3a-3aALL).
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/controller.rs#L91)
 
@@ -464,7 +464,7 @@ and Y grows downward on every host.
 | [engine::ControllerAxis::LeftY](#api-engine-3a-3aControllerAxis-3a-3aLeftY) | <code>LeftY</code> | Left stick, negative up and positive down. |
 | [engine::ControllerAxis::RightX](#api-engine-3a-3aControllerAxis-3a-3aRightX) | <code>RightX</code> | Right stick, negative left and positive right. |
 | [engine::ControllerAxis::RightY](#api-engine-3a-3aControllerAxis-3a-3aRightY) | <code>RightY</code> | Right stick, negative up and positive down. |
-| [engine::ControllerAxis::index](#api-engine-3a-3aControllerAxis-3a-3aindex) | <code>const fn index(self) -&gt; usize</code> | Dense zero-based position in [`ControllerAxis::ALL`]. |
+| [engine::ControllerAxis::index](#api-engine-3a-3aControllerAxis-3a-3aindex) | <code>const fn index(self) -&gt; usize</code> | Dense zero-based position in [`ControllerAxis::ALL`](@/reference/controller-button.md#api-engine-3a-3aControllerAxis-3a-3aALL). |
 
 <a id="api-engine-3a-3aControllerAxis-3a-3aALL"></a>
 
@@ -564,7 +564,7 @@ Implementation bounds:
 impl engine::ControllerAxis
 ```
 
-Dense zero-based position in [`ControllerAxis::ALL`](/reference/controller-button/#api-engine-3a-3aControllerAxis-3a-3aALL).
+Dense zero-based position in [`ControllerAxis::ALL`](@/reference/controller-button.md#api-engine-3a-3aControllerAxis-3a-3aALL).
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/controller.rs#L124)
 
@@ -695,4 +695,4 @@ impl<T> core::convert::From<T> for T
 
 ## Learn More
 
-Read pads through [controller snapshots](/reference/controller-snapshot/). Read the [input guide](/concepts/input/) for the complete workflow.
+Read pads through [controller snapshots](@/reference/controller-snapshot.md). Read the [input guide](@/concepts/input.md) for the complete workflow.

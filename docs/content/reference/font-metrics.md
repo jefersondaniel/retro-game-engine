@@ -198,6 +198,6 @@ impl<T> core::convert::From<T> for T
 
 ## Continue
 
-Related types: [Font](/reference/font/), [TextInit](/reference/text-init/), [TextOptions](/reference/text-options/).
+Related types: [Font](@/reference/font.md), [TextInit](@/reference/text-init.md), [TextOptions](@/reference/text-options.md).
 
-[Text and fonts](/concepts/text-fonts/) connects fonts to retained labels.
+[Text and fonts](@/concepts/text-fonts.md) connects fonts to retained labels.
