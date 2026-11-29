@@ -83,14 +83,14 @@ fn render_examples_index(model: &WorkspaceModel) -> String {
     );
     out.push_str("Runnable examples use the same platform-neutral game crates from the workspace. The gallery pages show expected behavior, controls, local commands, browser notes, and syntax-highlighted source copied from the real example files.\n\n");
     out.push_str("## Suggested Learning Path\n\n");
-    out.push_str("1. [`Clear Color`](/examples/clear-color/) - lifecycle, configuration, and the smallest visible result.\n");
-    out.push_str("2. [`Bouncing Sprite`](/examples/bouncing-sprite/) - loading, a retained sprite, direct input, pointer mapping, and sound.\n");
-    out.push_str("3. [`Sprite Animation`](/examples/sprite-animation/) - sprite regions and source mutation.\n");
-    out.push_str("4. [`Palette Sprite`](/examples/palette-sprite/) and [`Text HUD`](/examples/text-hud/) - specialized resources on the retained renderer.\n");
-    out.push_str("5. [`Logical Viewport`](/examples/logical-viewport/), [`Blend and Clip`](/examples/blend-clip/), and [`Mesh Basics`](/examples/mesh-basics/) - output and advanced draw state.\n");
-    out.push_str("6. [`Platform Scene`](/examples/platform-scene/) - integrated layers, actions, sprite mutation, text, and audio.\n");
-    out.push_str("7. [`Custom Loader Sprite Sheet`](/examples/custom-loader-sprite-sheet/) - typed custom data and dependent assets.\n");
-    out.push_str("8. [`Background Worker`](/examples/background-worker/) - simulation in a worker with message passing.\n\n");
+    out.push_str("1. [`Clear Color`](@/examples/clear-color.md) - lifecycle, configuration, and the smallest visible result.\n");
+    out.push_str("2. [`Bouncing Sprite`](@/examples/bouncing-sprite.md) - loading, a retained sprite, direct input, pointer mapping, and sound.\n");
+    out.push_str("3. [`Sprite Animation`](@/examples/sprite-animation.md) - sprite regions and source mutation.\n");
+    out.push_str("4. [`Palette Sprite`](@/examples/palette-sprite.md) and [`Text HUD`](@/examples/text-hud.md) - specialized resources on the retained renderer.\n");
+    out.push_str("5. [`Logical Viewport`](@/examples/logical-viewport.md), [`Blend and Clip`](@/examples/blend-clip.md), and [`Mesh Basics`](@/examples/mesh-basics.md) - output and advanced draw state.\n");
+    out.push_str("6. [`Platform Scene`](@/examples/platform-scene.md) - integrated layers, actions, sprite mutation, text, and audio.\n");
+    out.push_str("7. [`Custom Loader Sprite Sheet`](@/examples/custom-loader-sprite-sheet.md) - typed custom data and dependent assets.\n");
+    out.push_str("8. [`Background Worker`](@/examples/background-worker.md) - simulation in a worker with message passing.\n\n");
     for category in &model.categories {
         out.push_str(&format!(
             "## {}\n\n{}\n\n",
@@ -101,7 +101,7 @@ fn render_examples_index(model: &WorkspaceModel) -> String {
             .filter(|example| example.category == category.name)
         {
             out.push_str(&format!(
-                "- [`{}`](/examples/{}/) - {}\n",
+                "- [`{}`](@/examples/{}.md) - {}\n",
                 example.display_name, example.slug, example.description
             ));
         }
@@ -188,15 +188,15 @@ fn render_example_page(root: &Path, example: &Example) -> Result<String, String>
     out.push_str("For wasm, open `http://localhost:3000/examples/wasm/` after serving the workspace root. Serving the root keeps paths such as `/examples/assets/...` valid.\n\n");
     if example.hosts.libretro {
         out.push_str(&format!(
-            "For libretro, load `target/debug/lib{}.so` in RetroArch on Linux. Use an `.rge` marker at the workspace root so example assets resolve. See [Libretro](/advanced/libretro/) for frontend launch, Flatpak access, other operating systems and controls.\n\n",
+            "For libretro, load `target/debug/lib{}.so` in RetroArch on Linux. Use an `.rge` marker at the workspace root so example assets resolve. See [Libretro](@/advanced/libretro.md) for frontend launch, Flatpak access, other operating systems and controls.\n\n",
             example.crate_name
         ));
     }
     if example.hosts.android {
-        out.push_str("For Android, connect a device with USB debugging enabled; the script installs and starts the APK through `adb`, and `adb logcat -s engine` shows host reports. See [Android app support](/advanced/android/) for requirements and touch and Back key behavior.\n\n");
+        out.push_str("For Android, connect a device with USB debugging enabled; the script installs and starts the APK through `adb`, and `adb logcat -s engine` shows host reports. See [Android app support](@/advanced/android.md) for requirements and touch and Back key behavior.\n\n");
     }
     if example.hosts.ios {
-        out.push_str("For iOS, run the script on a Mac with Xcode; it builds the app, then boots the iOS Simulator, installs, and launches it. See [iOS app support](/advanced/ios/) for physical devices, touch, and console output.\n\n");
+        out.push_str("For iOS, run the script on a Mac with Xcode; it builds the app, then boots the iOS Simulator, installs, and launches it. See [iOS app support](@/advanced/ios.md) for physical devices, touch, and console output.\n\n");
     }
     out.push_str("## Troubleshooting\n\n");
     out.push_str(
@@ -258,7 +258,7 @@ fn render_coverage_matrix() -> String {
             row.guide,
             row.feature,
             row.page,
-            row.page,
+            coverage::page_link(row.page),
             row.example,
             row.snippet,
             public_evidence_label(row.status)

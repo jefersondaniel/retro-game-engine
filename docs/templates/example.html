@@ -1,12 +1,19 @@
 {% extends "base.html" %}
 
+{% block head %}
+{% if page.extra.wasm %}
+  {# The game fetches its content from the site root, which may sit under a subpath. #}
+  <meta name="rge-asset-base" content="{{ get_url(path='/') }}">
+{% endif %}
+{% endblock head %}
+
 {% block content %}
 <article class="doc example-page">
   <h1>{{ page.title }}</h1>
   {% if page.extra.wasm %}
   <section class="runner-frame" aria-label="Runnable wasm example">
-    <p id="wasm-status">Loading <code>/wasm/{{ page.extra.package }}/wasm_example.js</code>...</p>
-    <p>Deployment builds load <code>/wasm/{{ page.extra.package }}/wasm_example.js</code>. Local debug builds use the shared <code>examples/wasm/</code> shell commands below.</p>
+    <p id="wasm-status">Loading <code>{{ get_url(path='wasm/' ~ page.extra.package ~ '/wasm_example.js') }}</code>...</p>
+    <p>Deployment builds load <code>{{ get_url(path='wasm/' ~ page.extra.package ~ '/wasm_example.js') }}</code>. Local debug builds use the shared <code>examples/wasm/</code> shell commands below.</p>
   </section>
   {% endif %}
   {{ page.content | safe }}
@@ -32,7 +39,7 @@
   {% if page.extra.wasm %}
   <script type="module">
     const status = document.getElementById("wasm-status");
-    import("/wasm/{{ page.extra.package }}/wasm_example.js")
+    import("{{ get_url(path='wasm/' ~ page.extra.package ~ '/wasm_example.js') }}")
       .then(({ default: init }) => init())
       .then(() => {
         if (status) status.textContent = "Example started. Click or focus the canvas before testing input or audio.";

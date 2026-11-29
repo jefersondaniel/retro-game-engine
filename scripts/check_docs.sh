@@ -20,6 +20,9 @@ echo "building Zola docs"
 zola --root docs build
 cargo run -p docs-generator -- reference-stage
 
+echo "checking the built site's links against its base URL"
+cargo run -p docs-generator -- site-check
+
 if rg -q "Welcome to Zola" docs/public/examples/index.html; then
   echo "examples index rendered Zola's fallback page; set its section template" >&2
   exit 1

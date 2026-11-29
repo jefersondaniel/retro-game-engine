@@ -245,8 +245,16 @@ pub fn required_pages() -> Vec<PathBuf> {
 }
 
 fn page_to_content_path(page: &str) -> PathBuf {
-    let trimmed = page.trim_matches('/');
-    PathBuf::from("docs/content")
-        .join(trimmed)
-        .with_extension("md")
+    PathBuf::from("docs/content").join(page_file(page))
+}
+
+/// A row's page as a Zola internal link (`@/concepts/audio.md`), which Zola
+/// resolves under the site's base URL and fails the build on when missing.
+pub fn page_link(page: &str) -> String {
+    format!("@/{}", page_file(page))
+}
+
+/// `/concepts/audio/` as its file under `docs/content`: `concepts/audio.md`.
+fn page_file(page: &str) -> String {
+    format!("{}.md", page.trim_matches('/'))
 }

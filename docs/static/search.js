@@ -1,5 +1,7 @@
 // Load Zola's local index only when a reader searches; navigation works without it.
 (() => {
+  // The site may sit under a subpath; the index files sit beside this script.
+  const siteRoot = new URL(".", document.currentScript.src);
   const input = document.getElementById("docs-search");
   const results = document.getElementById("search-results");
   const status = document.getElementById("search-status");
@@ -23,7 +25,7 @@
     status.textContent = "Loading search…";
     try {
       indexPromise ||= Promise.all([
-        script("/elasticlunr.min.js"), script("/search_index.en.js"),
+        script(new URL("elasticlunr.min.js", siteRoot)), script(new URL("search_index.en.js", siteRoot)),
       ]).then(() => window.elasticlunr.Index.load(window.searchIndex)).catch((error) => {
         indexPromise = undefined;
         throw error;
