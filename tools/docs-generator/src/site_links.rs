@@ -1,22 +1,30 @@
-//! Checks the links of a built site (`docs/public`) against the base URL it
-//! was built for, so the site works wherever that URL puts it, a subpath
-//! included.
+//! Checks a built site (`docs/public`) against the base URL it was built
+//! for, so the site works wherever that URL puts it, a subpath included.
 //!
 //! Zola already fails the build on a missing `@/` link. This covers what it
 //! does not see: plain paths in templates, `import()` calls in inline
 //! scripts, and the files the gallery and reference stages add after the
-//! build. Every `href`, `src` and `import("…")` in every HTML page must either
-//! leave the site (another host, `mailto:`, `data:`) or name a file of the
-//! built site: a page's `index.html`, or any other file. A path from the
-//! domain root that is outside the base path is an error even when such a
-//! file exists, because the deployed site has nothing there.
+//! build.
+//!
+//! - Every `href`, `src` and `import("…")` in every HTML page is resolved
+//!   against the page's URL as a browser does. It must either leave the site
+//!   (another host, `mailto:`, `data:`) or stay under the base URL and name
+//!   a file of the built site: a page's `index.html`, or any other file. A
+//!   URL on the site's host outside the base path is an error even when the
+//!   built site has such a file, because the deployed site has nothing there.
+//! - A page that imports a gallery game must set `rge-asset-base` to the base
+//!   URL: the game fetches its content from there, and from the domain root
+//!   without it.
+//! - The site's own scripts (`docs/static/*.js`) must not name a path from
+//!   the domain root: they find files relative to themselves.
 //!
 //! The base URL is read from the built `robots.txt`, whose sitemap line Zola
 //! writes from the base URL of that build.
 //!
-//! The wasm gallery (`wasm/`) is added by `build_wasm_gallery.sh`, which the
-//! ordinary docs check does not run. When a site has no `wasm/` folder, links
-//! into it are skipped, and the check says so; a gallery build checks them.
+//! The gallery's games (`wasm/`) are added by `build_wasm_gallery.sh`, which
+//! the ordinary docs check does not run. When a site has no `wasm/` folder,
+//! links into it are not looked up, and the check says so; a full gallery
+//! build checks them.
 
 use std::collections::BTreeSet;
 use std::fs;
@@ -28,11 +36,16 @@ const REPORTED_PROBLEMS: usize = 20;
 /// Where `build_wasm_gallery.sh` puts the gallery's games, in the built site.
 const GALLERY: &str = "wasm";
 
-/// Checks every HTML page under `site`.
-pub fn check(site: &Path) -> Result<(), String> {
+/// The `<meta>` a gallery page sets for its game's content base; the web
+/// host reads it (`engine-wasm`, `loader/web_root.rs`).
+const ASSET_BASE_META: &str = "rge-asset-base";
+
+/// Checks every HTML page under `site`, and the site's own scripts in
+/// `static_scripts`.
+pub fn check(site: &Path, static_scripts: &Path) -> Result<(), String> {
     let base = base_url(site)?;
     let mut pages = Vec::new();
-    html_files(site, &mut pages)?;
+    files_with_extension(site, "html", &mut pages)?;
     if pages.is_empty() {
         return Err(format!(
             "{}: no HTML pages; build the site first",
@@ -42,22 +55,49 @@ pub fn check(site: &Path) -> Result<(), String> {
     let gallery_built = site.join(GALLERY).is_dir();
     let mut problems = BTreeSet::new();
     for page in &pages {
-        let html = fs::read_to_string(page)
-            .map_err(|error| format!("failed to read {}: {error}", page.display()))?;
-        let page_dir = page
-            .parent()
-            .and_then(|dir| dir.strip_prefix(site).ok())
-            .unwrap_or(Path::new(""));
+        let html = read(page)?;
+        let relative = page.strip_prefix(site).unwrap_or(page);
+        let dir_url = page_dir_url(&base, relative);
+        let mut imports_game = false;
         for link in links(&html) {
-            if let Err(problem) = check_link(site, &base, page_dir, &link, gallery_built) {
-                let page = page.strip_prefix(site).unwrap_or(page).display();
-                problems.insert(format!("{page}: {problem}"));
+            let problem = match resolve(&base, &dir_url, &link) {
+                Resolved::Elsewhere => None,
+                Resolved::Outside => Some(format!(
+                    "`{link}` leaves the base path {} on the site's host",
+                    base.path
+                )),
+                Resolved::Local(path) => {
+                    let in_gallery = path.starts_with(&format!("{GALLERY}/"));
+                    imports_game |= in_gallery;
+                    let found = (!gallery_built && in_gallery) || names_file(site, &path);
+                    (!found).then(|| format!("`{link}` names no file of the built site"))
+                }
+            };
+            if let Some(problem) = problem {
+                problems.insert(format!("{}: {problem}", relative.display()));
             }
+        }
+        if imports_game && !sets_asset_base(&base, &dir_url, &html) {
+            problems.insert(format!(
+                "{}: imports a gallery game but does not set `{ASSET_BASE_META}` to {}/",
+                relative.display(),
+                base.url
+            ));
+        }
+    }
+    let mut scripts = Vec::new();
+    files_with_extension(static_scripts, "js", &mut scripts)?;
+    for script in &scripts {
+        for literal in root_path_literals(&read(script)?) {
+            problems.insert(format!(
+                "{}: names `{literal}` from the domain root",
+                script.display()
+            ));
         }
     }
     if problems.is_empty() {
         if !gallery_built {
-            println!("site-check: no {GALLERY}/ folder; gallery links were not checked");
+            println!("site-check: no {GALLERY}/ folder; gallery files were not looked up");
         }
         return Ok(());
     }
@@ -68,25 +108,26 @@ pub fn check(site: &Path) -> Result<(), String> {
         .collect::<Vec<_>>()
         .join("\n");
     Err(format!(
-        "{} broken or out-of-base links in {} (base URL {}):\n{shown}",
+        "{} link problems in {} (base URL {}):\n{shown}",
         problems.len(),
         site.display(),
         base.url
     ))
 }
 
-/// The base URL a site was built for, split for matching links.
+/// The base URL a site was built for, split for resolving links.
 struct Base {
     /// With no trailing `/`, for example `https://example.org/docs`.
     url: String,
+    /// `scheme://host[:port]`, for example `https://example.org`.
+    origin: String,
     /// The path part, ending in `/`: `/docs/`, or `/` at a domain root.
     path: String,
 }
 
 fn base_url(site: &Path) -> Result<Base, String> {
     let robots = site.join("robots.txt");
-    let text = fs::read_to_string(&robots)
-        .map_err(|error| format!("failed to read {}: {error}", robots.display()))?;
+    let text = read(&robots)?;
     let sitemap = text
         .lines()
         .find_map(|line| line.strip_prefix("Sitemap:"))
@@ -100,47 +141,190 @@ fn base_url(site: &Path) -> Result<Base, String> {
     let url = sitemap
         .strip_suffix("/sitemap.xml")
         .ok_or_else(|| format!("{}: unexpected sitemap URL {sitemap}", robots.display()))?;
-    let after_scheme = url
-        .split_once("://")
-        .map(|(_, rest)| rest)
+    let (origin, path) = split_url(url)
         .ok_or_else(|| format!("{}: base URL {url} has no scheme", robots.display()))?;
-    let path = match after_scheme.find('/') {
-        Some(start) => format!("{}/", &after_scheme[start..]),
-        None => "/".to_string(),
-    };
     Ok(Base {
         url: url.to_string(),
-        path,
+        origin,
+        path: format!("{}/", path.trim_end_matches('/')),
     })
 }
 
-fn html_files(dir: &Path, out: &mut Vec<PathBuf>) -> Result<(), String> {
+/// `https://host:1/a/b` as (`https://host:1`, `/a/b`); the path is `/` when
+/// the URL has none. `None` without a scheme.
+fn split_url(url: &str) -> Option<(String, String)> {
+    let (scheme, rest) = url.split_once("://")?;
+    let (authority, path) = match rest.find('/') {
+        Some(start) => (&rest[..start], &rest[start..]),
+        None => (rest, "/"),
+    };
+    Some((
+        format!(
+            "{}://{}",
+            scheme.to_ascii_lowercase(),
+            authority.to_ascii_lowercase()
+        ),
+        path.to_string(),
+    ))
+}
+
+/// The URL path of the folder holding a page: `/docs/guide/` for
+/// `guide/index.html` under base path `/docs/`.
+fn page_dir_url(base: &Base, page: &Path) -> String {
+    let mut url = base.path.clone();
+    if let Some(dir) = page.parent() {
+        for part in dir.components() {
+            url.push_str(&part.as_os_str().to_string_lossy());
+            url.push('/');
+        }
+    }
+    url
+}
+
+/// Where a link goes, seen from the deployed site.
+#[derive(Debug, PartialEq)]
+enum Resolved {
+    /// Another host, another scheme, or the page itself (`#top`).
+    Elsewhere,
+    /// The site's host, outside the base path.
+    Outside,
+    /// Under the base path: the file path below it, decoded.
+    Local(String),
+}
+
+/// Resolves `link` from a page whose folder is `dir_url` (a URL path).
+fn resolve(base: &Base, dir_url: &str, link: &str) -> Resolved {
+    let target = link.split(['#', '?']).next().unwrap_or("");
+    if target.is_empty() || leaves_site(target) {
+        return Resolved::Elsewhere;
+    }
+    let path = if target.contains("://") {
+        match split_url(target) {
+            Some((origin, path)) if origin == base.origin => path,
+            _ => return Resolved::Elsewhere,
+        }
+    } else if let Some(rest) = target.strip_prefix("//") {
+        let scheme = base.origin.split("://").next().unwrap_or("https");
+        match split_url(&format!("{scheme}://{rest}")) {
+            Some((origin, path)) if origin == base.origin => path,
+            _ => return Resolved::Elsewhere,
+        }
+    } else if target.starts_with('/') {
+        target.to_string()
+    } else {
+        format!("{dir_url}{target}")
+    };
+    let path = normalize_url_path(&path);
+    // `/docs` and `/docs/…` are under `/docs/`; `/docsx` is not.
+    let below = if path == base.path.trim_end_matches('/') {
+        Some("")
+    } else {
+        path.strip_prefix(&base.path)
+    };
+    match below {
+        Some(below) => Resolved::Local(percent_decode(below)),
+        None => Resolved::Outside,
+    }
+}
+
+/// Folds `.` and `..` in a URL path as a browser does: `..` above the root
+/// stays at the root. Keeps a trailing `/`.
+fn normalize_url_path(path: &str) -> String {
+    let segments: Vec<&str> = path.split('/').skip(1).collect();
+    let mut parts: Vec<&str> = Vec::new();
+    for (index, segment) in segments.iter().enumerate() {
+        let last = index + 1 == segments.len();
+        match *segment {
+            "." => {}
+            ".." => {
+                parts.pop();
+            }
+            other => parts.push(other),
+        }
+        // A path ending in `.` or `..` names a folder, as one ending in `/` does.
+        if last && matches!(*segment, "." | "..") {
+            parts.push("");
+        }
+    }
+    format!("/{}", parts.join("/"))
+}
+
+/// Whether a path below the base names a file: itself, or a folder's
+/// `index.html`.
+fn names_file(site: &Path, path: &str) -> bool {
+    let file = site.join(path.trim_start_matches('/'));
+    file.is_file() || file.join("index.html").is_file()
+}
+
+/// Whether the page sets `rge-asset-base` to the site's base URL.
+fn sets_asset_base(base: &Base, dir_url: &str, html: &str) -> bool {
+    let marker = format!("name=\"{ASSET_BASE_META}\"");
+    html.split('<')
+        .filter(|tag| tag.starts_with("meta ") && tag.contains(&marker))
+        .filter_map(|tag| attribute(tag, "content"))
+        .any(|content| resolve(base, dir_url, &content) == Resolved::Local(String::new()))
+}
+
+/// A tag's attribute value, decoded.
+fn attribute(tag: &str, name: &str) -> Option<String> {
+    let opener = format!(" {name}=\"");
+    let start = tag.find(&opener)? + opener.len();
+    let end = tag[start..].find('"')?;
+    Some(decode_references(&tag[start..start + end]))
+}
+
+fn files_with_extension(dir: &Path, extension: &str, out: &mut Vec<PathBuf>) -> Result<(), String> {
     for entry in fs::read_dir(dir).map_err(|error| format!("{}: {error}", dir.display()))? {
         let path = entry.map_err(|error| error.to_string())?.path();
         if path.is_dir() {
-            html_files(&path, out)?;
-        } else if path
-            .extension()
-            .is_some_and(|extension| extension == "html")
-        {
+            files_with_extension(&path, extension, out)?;
+        } else if path.extension().is_some_and(|found| found == extension) {
             out.push(path);
         }
     }
     Ok(())
 }
 
-/// The values of `href="…"`, `src="…"` and `import("…")` in a page, with
-/// character references decoded as a browser reads an attribute (Zola's
-/// templates write `/` as `&#x2F;` there).
+fn read(path: &Path) -> Result<String, String> {
+    fs::read_to_string(path).map_err(|error| format!("failed to read {}: {error}", path.display()))
+}
+
+/// The values of `href="…"` and `src="…"`, with character references decoded
+/// as a browser reads an attribute (Zola's templates write `/` as `&#x2F;`
+/// there), and of `import("…")` as written: a script's text is not decoded.
 fn links(html: &str) -> Vec<String> {
     let mut found = Vec::new();
-    for opener in [" href=\"", " src=\"", "import(\""] {
+    for (opener, decode) in [(" href=\"", true), (" src=\"", true), ("import(\"", false)] {
         let mut rest = html;
         while let Some(start) = rest.find(opener) {
             rest = &rest[start + opener.len()..];
             let Some(end) = rest.find('"') else { break };
-            found.push(decode_references(&rest[..end]));
+            let value = &rest[..end];
+            found.push(if decode {
+                decode_references(value)
+            } else {
+                value.to_string()
+            });
             rest = &rest[end..];
+        }
+    }
+    found
+}
+
+/// String literals in a script that start at the domain root: `"/x`, `'/x`
+/// or `` `/x ``, where `x` is a letter. Comments are not told apart; the
+/// site's scripts are small and keep such paths out of them.
+fn root_path_literals(script: &str) -> Vec<String> {
+    let mut found = Vec::new();
+    for (index, window) in script.as_bytes().windows(3).enumerate() {
+        if matches!(window[0], b'"' | b'\'' | b'`')
+            && window[1] == b'/'
+            && window[2].is_ascii_alphabetic()
+        {
+            let quote = window[0] as char;
+            let rest = &script[index + 1..];
+            let end = rest.find(quote).unwrap_or(rest.len());
+            found.push(rest[..end].to_string());
         }
     }
     found
@@ -185,71 +369,13 @@ fn decode_references(text: &str) -> String {
     out
 }
 
-fn check_link(
-    site: &Path,
-    base: &Base,
-    page_dir: &Path,
-    link: &str,
-    gallery_built: bool,
-) -> Result<(), String> {
-    let target = link.split(['#', '?']).next().unwrap_or("");
-    if target.is_empty() || leaves_site(target) {
-        return Ok(());
-    }
-    let local = if let Some(rest) = target.strip_prefix(&base.url) {
-        // `https://host/docs` and `https://host/docs/…`, not `https://host/docsx`.
-        match rest.strip_prefix('/') {
-            Some(path) => PathBuf::from(path),
-            None if rest.is_empty() => PathBuf::new(),
-            None => return Ok(()),
-        }
-    } else if target.contains("://") || target.starts_with("//") {
-        return Ok(());
-    } else if target.starts_with('/') {
-        let Some(path) = target.strip_prefix(&base.path) else {
-            return Err(format!(
-                "`{link}` starts at the domain root, outside the base path {}",
-                base.path
-            ));
-        };
-        PathBuf::from(path)
-    } else {
-        page_dir.join(target)
-    };
-    let local = normalize(&PathBuf::from(percent_decode(&local.to_string_lossy())));
-    if !gallery_built && local.starts_with(GALLERY) {
-        return Ok(());
-    }
-    let file = site.join(local);
-    if file.is_file() || file.join("index.html").is_file() {
-        Ok(())
-    } else {
-        Err(format!("`{link}` names no file of the built site"))
-    }
-}
-
 fn leaves_site(target: &str) -> bool {
-    ["mailto:", "data:", "javascript:", "tel:"]
+    ["mailto:", "data:", "javascript:", "tel:", "blob:"]
         .iter()
         .any(|scheme| target.starts_with(scheme))
 }
 
-/// Drops `.` and folds `..`, which `Path::join` keeps as written.
-fn normalize(path: &Path) -> PathBuf {
-    let mut out = PathBuf::new();
-    for component in path.components() {
-        match component {
-            std::path::Component::ParentDir => {
-                out.pop();
-            }
-            std::path::Component::Normal(part) => out.push(part),
-            _ => {}
-        }
-    }
-    out
-}
-
-/// `%20` and the like, as a browser decodes a path before asking for it.
+/// `%20` and the like, as a server decodes a path before looking it up.
 fn percent_decode(text: &str) -> String {
     let bytes = text.as_bytes();
     let mut out = Vec::with_capacity(bytes.len());
@@ -277,19 +403,27 @@ fn percent_decode(text: &str) -> String {
 mod tests {
     use super::*;
 
-    fn site(base: &str, pages: &[(&str, &str)]) -> tempdir::Dir {
+    /// A built site at `base` under `public/`, scripts under `static/`, and
+    /// `files` written relative to both.
+    fn site(base: &str, files: &[(&str, &str)]) -> tempdir::Dir {
         let dir = tempdir::Dir::new();
+        fs::create_dir_all(dir.path().join("static")).unwrap();
+        fs::create_dir_all(dir.path().join("public")).unwrap();
         fs::write(
-            dir.path().join("robots.txt"),
+            dir.path().join("public/robots.txt"),
             format!("Sitemap: {base}/sitemap.xml\n"),
         )
         .unwrap();
-        for (path, html) in pages {
+        for (path, text) in files {
             let file = dir.path().join(path);
             fs::create_dir_all(file.parent().unwrap()).unwrap();
-            fs::write(file, html).unwrap();
+            fs::write(file, text).unwrap();
         }
         dir
+    }
+
+    fn run(dir: &tempdir::Dir) -> Result<(), String> {
+        check(&dir.path().join("public"), &dir.path().join("static"))
     }
 
     #[test]
@@ -298,17 +432,17 @@ mod tests {
             "https://example.org/docs",
             &[
                 (
-                    "index.html",
-                    r#"<a href="https://example.org/docs/guide/">g</a> <link href="/docs/site.css">"#,
+                    "public/index.html",
+                    r#"<a href="https://example.org/docs/guide/">g</a> <link href="/docs/site.css"> <a href="//example.org/docs">h</a>"#,
                 ),
                 (
-                    "guide/index.html",
-                    r##"<a href="../">up</a> <script src="../site.css"></script> <a href="#top">t</a>"##,
+                    "public/guide/index.html",
+                    r##"<a href="../">up</a> <script src="../site.css"></script> <a href="#top">t</a> <a href="./">self</a>"##,
                 ),
-                ("site.css", ""),
+                ("public/site.css", ""),
             ],
         );
-        check(dir.path()).unwrap();
+        run(&dir).unwrap();
     }
 
     #[test]
@@ -316,12 +450,28 @@ mod tests {
         let dir = site(
             "https://example.org/docs",
             &[
-                ("index.html", r#"<a href="/guide/">g</a>"#),
-                ("guide/index.html", ""),
+                ("public/index.html", r#"<a href="/guide/">g</a>"#),
+                ("public/guide/index.html", ""),
             ],
         );
-        let error = check(dir.path()).unwrap_err();
-        assert!(error.contains("outside the base path /docs/"), "{error}");
+        let error = run(&dir).unwrap_err();
+        assert!(error.contains("leaves the base path /docs/"), "{error}");
+    }
+
+    #[test]
+    fn climbing_above_the_base_or_naming_the_host_outside_it_fails() {
+        let dir = site(
+            "https://example.org/docs",
+            &[
+                (
+                    "public/index.html",
+                    r#"<link href="../site.css"> <link href="https://EXAMPLE.org/site.css"> <a href="//example.org/x/">x</a> <a href="https://other.org/site.css">o</a>"#,
+                ),
+                ("public/site.css", ""),
+            ],
+        );
+        let error = run(&dir).unwrap_err();
+        assert!(error.starts_with("3 link problems"), "{error}");
     }
 
     #[test]
@@ -329,53 +479,98 @@ mod tests {
         let dir = site(
             "https://example.org",
             &[(
-                "index.html",
+                "public/index.html",
                 r#"<a href="/missing/">m</a> <script>import("/scripts/game.js")</script>"#,
             )],
         );
-        let error = check(dir.path()).unwrap_err();
-        assert!(error.starts_with("2 broken"), "{error}");
+        let error = run(&dir).unwrap_err();
+        assert!(error.starts_with("2 link problems"), "{error}");
         assert!(error.contains("/scripts/game.js"), "{error}");
     }
 
     #[test]
-    fn gallery_links_are_checked_only_once_the_gallery_is_built() {
+    fn gallery_files_are_looked_up_only_once_the_gallery_is_built() {
         let page = (
-            "index.html",
-            r#"<script>import("/wasm/game/wasm_example.js")</script>"#,
+            "public/index.html",
+            r#"<meta name="rge-asset-base" content="https://example.org/"><script>import("/wasm/game/wasm_example.js")</script>"#,
         );
-        let dir = site("https://example.org", &[page]);
-        check(dir.path()).unwrap();
-        let dir = site("https://example.org", &[page, ("wasm/other/x.js", "")]);
-        assert!(check(dir.path()).unwrap_err().contains("wasm_example.js"));
+        run(&site("https://example.org", &[page])).unwrap();
+        let built = site(
+            "https://example.org",
+            &[page, ("public/wasm/other/x.js", "")],
+        );
+        assert!(run(&built).unwrap_err().contains("wasm_example.js"));
     }
 
     #[test]
-    fn other_hosts_and_schemes_are_not_checked() {
-        let dir = site(
+    fn a_gallery_page_must_set_the_asset_base_to_the_base_url() {
+        let import =
+            r#"<script>import("https://example.org/docs/wasm/game/wasm_example.js")</script>"#;
+        let missing = site(
             "https://example.org/docs",
-            &[(
-                "index.html",
-                r#"<a href="https://docs.rs/x">x</a> <a href="https://example.org/docsx">y</a> <a href="mailto:a@b">m</a>"#,
-            )],
+            &[("public/a/index.html", import)],
         );
-        check(dir.path()).unwrap();
+        let error = run(&missing).unwrap_err();
+        assert!(error.contains("does not set `rge-asset-base`"), "{error}");
+        let root = format!(r#"<meta name="rge-asset-base" content="/">{import}"#);
+        let root = site(
+            "https://example.org/docs",
+            &[("public/a/index.html", &root)],
+        );
+        assert!(run(&root).unwrap_err().contains("rge-asset-base"));
+        let base = format!(
+            r#"<meta name="rge-asset-base" content="https:&#x2F;&#x2F;example.org&#x2F;docs&#x2F;">{import}"#
+        );
+        let base = site(
+            "https://example.org/docs",
+            &[("public/a/index.html", &base)],
+        );
+        run(&base).unwrap();
     }
 
     #[test]
-    fn character_references_in_attributes_are_decoded() {
+    fn the_sites_own_scripts_name_no_root_path() {
+        let dir = site(
+            "https://example.org",
+            &[
+                ("public/index.html", ""),
+                (
+                    "static/search.js",
+                    r#"load(new URL("index.js", root)); load("/index.js");"#,
+                ),
+            ],
+        );
+        let error = run(&dir).unwrap_err();
+        assert!(
+            error.contains("names `/index.js` from the domain root"),
+            "{error}"
+        );
+        assert!(root_path_literals("a / b; '//x'; \"/\";").is_empty());
+    }
+
+    #[test]
+    fn character_references_are_decoded_in_attributes_only() {
         let dir = site(
             "https://example.org/docs",
             &[
                 (
-                    "index.html",
+                    "public/index.html",
                     r#"<a href="https:&#x2F;&#x2F;example.org&#x2F;docs&#x2F;a&amp;b/">x</a>"#,
                 ),
-                ("a&b/index.html", ""),
+                ("public/a&b/index.html", ""),
             ],
         );
-        check(dir.path()).unwrap();
+        run(&dir).unwrap();
         assert_eq!(decode_references("&#47;&#x2f;&bogus; &"), "//&bogus; &");
+        assert_eq!(links(r#"import("&#x2F;x.js")"#), vec!["&#x2F;x.js"]);
+    }
+
+    #[test]
+    fn url_paths_fold_like_a_browser() {
+        assert_eq!(normalize_url_path("/docs/../../x"), "/x");
+        assert_eq!(normalize_url_path("/docs/a/./b/.."), "/docs/a/");
+        assert_eq!(normalize_url_path("/docs/a/"), "/docs/a/");
+        assert_eq!(normalize_url_path("/docs/a/."), "/docs/a/");
     }
 
     #[test]

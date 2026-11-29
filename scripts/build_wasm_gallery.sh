@@ -64,3 +64,10 @@ for package in "${examples[@]}"; do
 done
 
 echo "wrote ${report}"
+
+# A full gallery is what gets deployed: check what its pages import and link
+# against the files it really wrote. A build of named examples leaves the
+# others' pages pointing at games it did not build, so it skips the check.
+if [ "$#" -eq 0 ]; then
+  cargo run -p docs-generator -- site-check
+fi

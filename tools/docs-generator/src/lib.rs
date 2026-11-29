@@ -55,7 +55,7 @@ pub fn run() -> Result<(), String> {
             validate::validate_public_docs_avoid_mugen_terms(&root)
         }
         // After `zola build` and `reference-stage`: the built site's links.
-        "site-check" => site_links::check(&root.join("docs/public")),
+        "site-check" => site_links::check(&root.join("docs/public"), &root.join("docs/static")),
         "list-wasm" => {
             for example in model.public_examples().filter(|example| example.hosts.wasm) {
                 println!("{}", example.package);

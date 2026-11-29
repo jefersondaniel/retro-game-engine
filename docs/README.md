@@ -7,12 +7,13 @@ roots: `/quick-start`, `/concepts`, `/examples`, `/advanced`, `/tutorials`, and
 Run commands from the repository root with `CARGO_BUILD_JOBS=2`. For initial
 setup and API extraction, follow the compiler reference instructions below.
 
-Useful commands:
+Useful commands (the build is for a local preview: without `--base-url`, links
+point at the deployed site):
 
 ```bash
 cargo run -p docs-generator -- generate
 cargo run -p docs-generator -- check
-zola --root docs build
+zola --root docs build --base-url http://127.0.0.1:8000
 cargo run -p docs-generator -- reference-stage
 python3 -m http.server --directory docs/public 8000
 ./scripts/check_docs.sh
