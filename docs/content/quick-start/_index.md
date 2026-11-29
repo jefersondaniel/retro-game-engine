@@ -13,8 +13,11 @@ You need basic Rust: structs, traits, and returning errors with `Result` and
 
 ## Get The Engine
 
-The engine is not on crates.io yet. You work inside a copy of its repository,
-and your game lives there as a new package next to the engine's own:
+The engine is on crates.io as `rge-engine`. This walkthrough works inside a
+copy of its repository, for the example it starts from, the art it uses and
+the browser page, and your game lives there as a new package next to the
+engine's own. Step 3 shows the one line that changes for a game in its own
+folder:
 
 ```bash
 git clone https://github.com/jefersondaniel/retro-game-engine.git

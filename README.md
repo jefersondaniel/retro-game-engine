@@ -1,103 +1,114 @@
 # retro-game-engine
 
-`retro-game-engine` is a portable 2D Rust game framework with one shared
-`Game` implementation per project and host runners for native desktop, Android
-apps, iOS apps, web (wasm), and libretro.
+A Rust library for making 2D games, especially ones with a pixel-art or retro
+look: platformers, fighting games, shoot-'em-ups, puzzle and arcade games. You
+write your game once, and the same code runs as a desktop app (Linux, Windows,
+macOS), in a web browser, on Android and iOS phones, and inside RetroArch.
 
-- Documentation: <https://jefersondaniel.com/retro-game-engine/>, with a
-  quick start, tutorials, the API reference and examples that run in the
-  browser.
-- On crates.io the engine is [`rge-engine`](https://crates.io/crates/rge-engine).
-  A game depends on it alone; its library is called `engine`:
+- **Drawing:** sprites, sprite sheet animation, layers with a camera, text
+  with TrueType or pixel fonts, palette recoloring and color effects.
+- **Sound:** sound effects, looping music, volume settings, and sound your
+  game generates itself.
+- **Input:** keyboard, gamepads, mouse and touch, for several players.
+- **Files and saves:** loading that never freezes the game, and saved
+  settings and progress.
+- **Scaling:** pick a fixed resolution such as 320 x 180, and the engine fits
+  it to any window or screen.
 
-  ```toml
-  [dependencies]
-  rge-engine = "0.10.0" # x-release-please-version
-  ```
+There is no editor, physics or entity system: your game is plain Rust, and you
+add crates for those when you need them.
 
-  The other `rge-*` crates are its parts: hosts, renderers, audio, files.
+## Your First Game
 
-## Desktop Quick Start
+Create a game:
 
-Desktop games launch through the public engine facade:
+```bash
+cargo new --lib my-game
+cd my-game
+```
+
+Replace `Cargo.toml` with:
+
+<!-- x-release-please-start-version -->
+```toml
+[package]
+name = "my-game"
+edition = "2021"
+
+[features]
+native = ["engine/native"]
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+engine = { package = "rge-engine", version = "0.10.0" }
+```
+<!-- x-release-please-end -->
+
+The engine is the [`rge-engine`](https://crates.io/crates/rge-engine) crate,
+and its library is called `engine`. `native` turns on the desktop and phone
+window code.
+
+Replace `src/lib.rs` with:
 
 ```rust
-engine::run!(MyGame);
+use engine::prelude::*;
+
+pub struct MinimalGame;
+
+impl Game for MinimalGame {
+    fn config() -> GameConfig {
+        GameConfig {
+            title: "Minimal Game",
+            internal_resolution: uvec2(320, 240),
+            ..GameConfig::default()
+        }
+    }
+
+    fn new(ctx: &mut FrameContext<'_>) -> engine::Result<Self> {
+        ctx.renderer.set_clear_color(Color::rgb(0.08, 0.10, 0.14));
+        Ok(Self)
+    }
+
+    fn frame(&mut self, _ctx: &mut FrameContext<'_>) -> engine::Result<()> {
+        Ok(())
+    }
+}
+
+engine::run!(MinimalGame);
 ```
 
-Shared examples that are marked native-supported have a thin desktop launcher
-that calls the same macro. Run one from the workspace root with the `native`
-feature:
+Create `src/main.rs` with one line:
+
+```rust
+engine::run!(my_game::MinimalGame);
+```
+
+On Linux the desktop build also needs the sound and gamepad libraries:
+`sudo apt install libasound2-dev libudev-dev` (Debian, Ubuntu) or
+`sudo dnf install alsa-lib-devel systemd-devel` (Fedora).
+
+Run it:
 
 ```bash
-cargo run -p clear-color --features native
+cargo run --features native
 ```
 
-Audio-bearing native examples use the operating system output device through
-the desktop audio backend. Missing devices, unsupported formats, or permission
-errors are reported as startup/runtime errors.
-Production desktop launch does not fall back to silent playback.
-The private visual smoke fixtures may use a smoke-only silent backend so
-rendering can be captured on virtual-display machines, but real audio proof is
-handled by the separate audio callback smoke.
+A window titled **Minimal Game** opens. `new` runs once when the game starts,
+and `frame` runs about 60 times per second; that is where your game reads
+input and moves things.
 
-On Windows the same command works with the MSVC toolchain. To build a Windows
-`.exe` from Linux or macOS and run it under Wine, see
-[`docs/content/advanced/windows.md`](docs/content/advanced/windows.md).
+## Learn More
 
-## Android Quick Start
+The [documentation](https://jefersondaniel.com/retro-game-engine/) takes it
+from here: a quick start that puts a moving picture on screen and runs it in
+the browser, tutorials that build a small game, guides for Android, iOS and
+RetroArch, the API reference, and examples you can play in the browser.
 
-Android apps reuse the native host. Package an example as a debug-signed APK
-and run it on a phone connected with USB debugging:
+## Contributing
 
-```bash
-rustup target add thumbv7neon-linux-androideabi aarch64-linux-android
-scripts/android/build_apk.sh -p bouncing-sprite --assets examples/assets --run
-adb logcat -s engine
-```
-
-The script needs the Android SDK, an NDK (found through `ANDROID_NDK_HOME` or
-`~/Android/Sdk/ndk`), a Java runtime, and `zip`. See
-[`docs/content/tutorials/run-on-android.md`](docs/content/tutorials/run-on-android.md).
-
-## iOS Quick Start
-
-On a Mac with Xcode, iOS apps reuse the native host too. Build an example as
-an app and run it in the iOS Simulator:
-
-```bash
-rustup target add aarch64-apple-ios aarch64-apple-ios-sim
-scripts/ios/build_app.sh -p bouncing-sprite --assets examples/assets --run
-```
-
-Apps target iOS 15 and newer. Physical devices need a signing identity and a
-provisioning profile; see
-[`docs/content/advanced/ios.md`](docs/content/advanced/ios.md).
-
-## Desktop Verification
-
-For the desktop production-readiness gate, run:
-
-```bash
-./scripts/verify_production_desktop.sh
-```
-
-The verifier runs workspace tests, native example launch checks, native visual
-capture checks, real-device native audio callback smoke, wasm checks, libretro
-dependency-isolation checks and source inspections for platform routing. It is
-strict by default: unavailable display/audio hardware
-are recorded separately and still make the command fail because they do not
-prove production support.
-
-For headless diagnostics that should keep a report without claiming full
-production proof:
-
-```bash
-PRODUCTION_DESKTOP_VERIFY_ALLOW_UNAVAILABLE=1 ./scripts/verify_production_desktop.sh
-```
-
-More example-specific commands and smoke-test details live in
-[`examples/README.md`](examples/README.md).
+To work on the engine itself, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 

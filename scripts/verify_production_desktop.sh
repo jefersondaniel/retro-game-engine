@@ -402,23 +402,24 @@ rg -n -F "desktop launch requires the local" crates/engine/src/lib.rs
 
 run_source_check \
     "source:desktop-user-docs" \
-    "root README documents native desktop launch, real-audio expectations, and strict production verification" \
+    "README teaches a desktop game; CONTRIBUTING documents real-audio expectations and strict production verification" \
     "$log_dir/source_desktop_user_docs.log" \
     '
 set -euo pipefail
-rg -n "## Desktop Quick Start" README.md
-rg -n -F "engine::run!(MyGame)" README.md
-rg -n "cargo run -p clear-color --features native" README.md
-rg -n "operating system output device" README.md
-rg -n "does not fall back to silent playback" README.md
-rg -n "smoke-only silent backend" README.md
-rg -n "## Desktop Verification" README.md
-rg -n "./scripts/verify_production_desktop.sh" README.md
-rg -n "strict by default" README.md
-rg -n "PRODUCTION_DESKTOP_VERIFY_ALLOW_UNAVAILABLE=1" README.md
-rg -n "examples/README.md" README.md
-if rg -n "manual smoke testing as proof|silent playback fallback|desktop TODO|native TODO|compile-only desktop" README.md; then
-    echo "root README contains stale or misleading desktop production wording" >&2
+rg -n -F "engine::run!(MinimalGame)" README.md
+rg -n -F "cargo run --features native" README.md
+rg -n "CONTRIBUTING.md" README.md
+rg -n "cargo run -p clear-color --features native" CONTRIBUTING.md
+rg -n "operating system output device" CONTRIBUTING.md
+rg -n "does not fall back to silent playback" CONTRIBUTING.md
+rg -n "smoke-only silent backend" CONTRIBUTING.md
+rg -n "## Desktop Verification" CONTRIBUTING.md
+rg -n "./scripts/verify_production_desktop.sh" CONTRIBUTING.md
+rg -n "strict by default" CONTRIBUTING.md
+rg -n "PRODUCTION_DESKTOP_VERIFY_ALLOW_UNAVAILABLE=1" CONTRIBUTING.md
+rg -n "examples/README.md" CONTRIBUTING.md
+if rg -n "manual smoke testing as proof|silent playback fallback|desktop TODO|native TODO|compile-only desktop" README.md CONTRIBUTING.md; then
+    echo "README or CONTRIBUTING contains stale or misleading desktop production wording" >&2
     exit 1
 fi
 '
