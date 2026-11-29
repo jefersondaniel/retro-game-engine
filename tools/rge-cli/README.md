@@ -40,6 +40,7 @@ and writes one directory, by default `target/rge-web/<package>/`:
 | `assets/…` | each asset folder at its content-root-relative path |
 | `asset-index.txt` | the listing of those assets |
 | `app/…` | the `app://` files, with their own `asset-index.txt` |
+| anything else in `web/` | copied as it is: the page's styles, icons and scripts |
 
 The directory works at any URL path. A game's own page must import
 `./pkg/game.js` and set `<meta name="rge-asset-base" content="./">` and

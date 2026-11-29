@@ -10,7 +10,7 @@ if [ -z "${bindgen_version}" ]; then
   exit 1
 fi
 if [ "$(wasm-bindgen --version 2>/dev/null | awk '{ print $2 }')" != "${bindgen_version}" ]; then
-  echo "wasm-bindgen ${bindgen_version} is required (Cargo.lock). Install it with: cargo install wasm-bindgen-cli --version '=${bindgen_version}' --locked" >&2
+  echo "wasm-bindgen ${bindgen_version} is required (Cargo.lock). Install it with: cargo install wasm-bindgen-cli --version ${bindgen_version} --locked" >&2
   exit 1
 fi
 

@@ -112,7 +112,9 @@ pub(crate) fn parse_version(output: &str) -> Option<String> {
 /// Accepts `found` only when it equals `required`; the error names both and
 /// the command that installs the right one.
 pub(crate) fn check(executable: &Path, found: Option<&str>, required: &str) -> Result<()> {
-    let install = format!("cargo install wasm-bindgen-cli --version '={required}' --locked");
+    // A bare version is an exact one for `cargo install`, and needs no
+    // quoting in any shell (zsh expands an unquoted `=x`, cmd keeps quotes).
+    let install = format!("cargo install wasm-bindgen-cli --version {required} --locked");
     match found {
         Some(version) if version == required => Ok(()),
         Some(version) => bail!(
@@ -184,18 +186,18 @@ mod tests {
         assert!(error.contains("version 0.2.121"), "{error}");
         assert!(error.contains("links wasm-bindgen 0.2.122"), "{error}");
         assert!(
-            error.contains("cargo install wasm-bindgen-cli --version '=0.2.122' --locked"),
+            error.contains("cargo install wasm-bindgen-cli --version 0.2.122 --locked"),
             "{error}"
         );
         let error = check(executable, None, "0.2.122").unwrap_err().to_string();
         assert!(error.contains("no working wasm-bindgen"), "{error}");
-        assert!(error.contains("--version '=0.2.122'"), "{error}");
+        assert!(error.contains("--version 0.2.122 "), "{error}");
     }
 
     #[test]
     fn a_missing_executable_reports_the_install_line() {
         let missing = Path::new("/nonexistent/rge-cli-test/wasm-bindgen");
         let error = find(Some(missing), "0.2.122").unwrap_err().to_string();
-        assert!(error.contains("--version '=0.2.122'"), "{error}");
+        assert!(error.contains("--version 0.2.122 "), "{error}");
     }
 }

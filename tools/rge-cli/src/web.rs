@@ -12,9 +12,12 @@
 //! ```
 //!
 //! The page sets `rge-asset-base` to `./` and `rge-app-base` to `./app/`, so
-//! the directory works at any URL path. A game's own `web/index.html` must
-//! import `./pkg/game.js` and set both `<meta>` tags the same way; it is
-//! copied as it is, and a page missing either gets a warning.
+//! the directory works at any URL path. A game's own `web/` folder is copied
+//! into the export root as it is, so its page can load its own styles and
+//! icons; its `web/index.html` replaces the default page and must import
+//! `./pkg/game.js` and set both `<meta>` tags the same way (a page missing
+//! either gets a warning). A `web/` file may not take a name the export
+//! already uses.
 //!
 //! Order matters for predictability: the wasm-bindgen version is checked
 //! before the slow build, and the export directory is only replaced when it
@@ -114,6 +117,7 @@ pub(crate) fn run(options: &WebOptions) -> Result<()> {
         assets::copy_tree(app_dir, &app_out)?;
         asset_index::write(&app_out, &asset_index::collect(&app_out, &[""])?)?;
     }
+    copy_web_folder(&project.manifest_dir.join(WEB_FOLDER), &out)?;
     write_page(&project, &out)?;
     fs::write(out.join(EXPORT_MARKER), "")
         .with_context(|| format!("writing {}", out.join(EXPORT_MARKER).display()))?;
@@ -189,6 +193,42 @@ fn prepare_export_dir(out: &Path, sources: &[&Path]) -> Result<()> {
     fs::create_dir_all(out).with_context(|| format!("creating {}", out.display()))
 }
 
+/// Copies the game's `web/` folder, all but its page, into the export root.
+/// Runs after everything else is staged, so a name the export already holds
+/// (`pkg`, `app`, an asset folder, `asset-index.txt`) is refused, not
+/// overwritten.
+fn copy_web_folder(web: &Path, out: &Path) -> Result<()> {
+    if !web.is_dir() {
+        return Ok(());
+    }
+    let listing = fs::read_dir(web).with_context(|| format!("listing {}", web.display()))?;
+    for item in listing {
+        let item = item.with_context(|| format!("listing {}", web.display()))?;
+        let name = item.file_name();
+        if name.to_string_lossy().starts_with('.') || name == PAGE {
+            continue;
+        }
+        let to = out.join(&name);
+        if to.exists() || name == EXPORT_MARKER {
+            bail!(
+                "{} takes a name the web export already uses; rename it",
+                item.path().display()
+            );
+        }
+        let from = item.path();
+        if fs::metadata(&from)
+            .with_context(|| format!("reading {}", from.display()))?
+            .is_dir()
+        {
+            assets::copy_tree(&from, &to)?;
+        } else {
+            fs::copy(&from, &to)
+                .with_context(|| format!("copying {} to {}", from.display(), to.display()))?;
+        }
+    }
+    Ok(())
+}
+
 /// Writes `index.html`: the game's `web/index.html`, else the default page.
 fn write_page(project: &Project, out: &Path) -> Result<()> {
     let own = project.manifest_dir.join(WEB_FOLDER).join(PAGE);
@@ -247,6 +287,32 @@ mod tests {
         assert!(page.contains(r#"<meta name="rge-app-base" content="./app/" />"#));
         assert!(page_warnings(&page).is_empty());
         assert_eq!(page_warnings("<html></html>").len(), 3);
+    }
+
+    #[test]
+    fn the_web_folder_is_copied_beside_the_page_without_overwriting() {
+        let dir = TestDir::new("web-folder");
+        dir.write("web/index.html", b"<html></html>");
+        dir.write("web/style.css", b"body {}");
+        dir.write("web/icons/icon.png", b"png");
+        dir.write("web/.hidden", b"");
+        let out = dir.path().join("out");
+        fs::create_dir_all(out.join(GLUE_FOLDER)).unwrap();
+        copy_web_folder(&dir.path().join(WEB_FOLDER), &out).unwrap();
+        assert_eq!(fs::read(out.join("style.css")).unwrap(), b"body {}");
+        assert!(out.join("icons/icon.png").is_file());
+        // The page is written by write_page; hidden files stay behind.
+        assert!(!out.join(PAGE).exists() && !out.join(".hidden").exists());
+
+        // A web/ name the export already holds is refused, not overwritten.
+        dir.write("web/pkg/extra.js", b"");
+        let fresh = dir.path().join("fresh");
+        fs::create_dir_all(fresh.join(GLUE_FOLDER)).unwrap();
+        let error = copy_web_folder(&dir.path().join(WEB_FOLDER), &fresh)
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("already uses"), "{error}");
+        assert!(!fresh.join("pkg/extra.js").exists());
     }
 
     #[test]
