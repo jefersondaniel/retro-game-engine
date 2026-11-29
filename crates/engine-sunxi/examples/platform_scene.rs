@@ -1,6 +1,6 @@
 //! The `platform-scene` example as a program for the stick.
 //!
-//!     cargo build --release -p engine-sunxi --example platform_scene \
+//!     cargo build --release -p rge-sunxi --example platform_scene \
 //!         --target thumbv7neon-unknown-linux-gnueabihf
 //!
 //! Run it on the device with the repository root (the directory that holds

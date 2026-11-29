@@ -1,10 +1,17 @@
 [package]
-name = "engine-wasm"
+name = "rge-wasm"
+description = "Web host of rge-engine: WebGL, Web Audio and browser input. Use rge-engine."
 edition.workspace = true
 license.workspace = true
 version.workspace = true
+repository.workspace = true
+homepage.workspace = true
+
+[package.metadata.docs.rs]
+targets = ["wasm32-unknown-unknown"]
 
 [lib]
+name = "engine_wasm"
 crate-type = ["rlib", "cdylib"]
 
 [dependencies]

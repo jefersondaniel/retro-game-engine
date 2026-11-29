@@ -10,6 +10,11 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Instant;
 
+/// The core crate's package, documented first.
+const CORE_PACKAGE: &str = "rge-core";
+/// The facade's package, documented with each configuration's features.
+const FACADE_PACKAGE: &str = "rge-engine";
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Config {
@@ -127,7 +132,9 @@ pub fn extract(root: &Path) -> Result<()> {
             output.parent().and_then(Path::parent)
         }
         .ok_or("invalid compiler output directory")?;
-        for package in ["engine-core", "engine"] {
+        // Package names: the libraries, and so rustdoc's JSON files, keep
+        // the names `engine_core` and `engine` (ADR 0102).
+        for package in [CORE_PACKAGE, FACADE_PACKAGE] {
             let mut command = Command::new("cargo");
             command
                 .current_dir(root)
@@ -138,7 +145,7 @@ pub fn extract(root: &Path) -> Result<()> {
             if !cfg.target.is_empty() {
                 command.args(["--target", &cfg.target]);
             }
-            if package == "engine" && !cfg.features.is_empty() {
+            if package == FACADE_PACKAGE && !cfg.features.is_empty() {
                 command.args(["--features", &cfg.features]);
             }
             command.args([

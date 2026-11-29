@@ -210,7 +210,7 @@ run_native_example() {
     shift 3
     example_build_failed=0
     if ! build_artifact "$target" example "$log.build" \
-        "$cargo_bin" build ${target_args[@]+"${target_args[@]}"} -p engine-native --features smoke --example "$target" --message-format=json; then
+        "$cargo_bin" build ${target_args[@]+"${target_args[@]}"} -p rge-native --features smoke --example "$target" --message-format=json; then
         printf 'native smoke example build or artifact selection failed; see %s\n' "$log.build" >"$log"
         example_build_failed=1
         return 1
@@ -325,14 +325,14 @@ fi
 test_build_log="$log_dir/native_test_build.log"
 test_artifact=""
 if build_artifact engine_native lib "$test_build_log" \
-    "$cargo_bin" test ${target_args[@]+"${target_args[@]}"} -p engine-native --features smoke --lib --no-run --message-format=json; then
+    "$cargo_bin" test ${target_args[@]+"${target_args[@]}"} -p rge-native --features smoke --lib --no-run --message-format=json; then
     test_artifact="$built_artifact"
 fi
 
 audio_test_build_log="$log_dir/shared_audio_test_build.log"
 audio_test_artifact=""
 if artifact_package=engine-audio build_artifact engine_audio lib "$audio_test_build_log" \
-    "$cargo_bin" test ${target_args[@]+"${target_args[@]}"} -p engine-audio --lib --no-run --message-format=json; then
+    "$cargo_bin" test ${target_args[@]+"${target_args[@]}"} -p rge-audio --lib --no-run --message-format=json; then
     audio_test_artifact="$built_artifact"
 fi
 

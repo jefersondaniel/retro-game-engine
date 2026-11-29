@@ -1,0 +1,102 @@
+#!/usr/bin/env python3
+"""Publishes the workspace's crates to crates.io, or checks that they would publish.
+
+    python3 scripts/publish_crates.py            # publish (CARGO_REGISTRY_TOKEN set)
+    python3 scripts/publish_crates.py --dry-run  # package and verify, upload nothing
+
+The crates are the workspace members without `publish = false`: the engine's
+`rge-*` crates. Examples, docs snippets and tools are never published.
+
+A crate whose version is already on crates.io is left out, so running this
+again after a release that stopped halfway publishes only what is missing,
+and a release with nothing new to publish does nothing. The remaining crates
+go to one `cargo publish -p … -p …`, which publishes them in dependency order
+and verifies each one built against the others.
+
+The Release workflow runs it with a short-lived token from crates.io trusted
+publishing (ADR 0102); the first publish of a new crate needs an API token.
+"""
+
+import argparse
+import json
+import subprocess
+import sys
+import urllib.error
+import urllib.request
+
+INDEX = "https://index.crates.io"
+# crates.io asks automated clients to name themselves.
+USER_AGENT = "retro-game-engine-release (https://github.com/jefersondaniel/retro-game-engine)"
+
+
+def publishable_crates():
+    """(name, version) of every workspace member that may be published."""
+    metadata = json.loads(
+        subprocess.run(
+            ["cargo", "metadata", "--no-deps", "--format-version", "1", "--locked"],
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout
+    )
+    members = set(metadata["workspace_members"])
+    return sorted(
+        (package["name"], package["version"])
+        for package in metadata["packages"]
+        if package["id"] in members and package["publish"] != []
+    )
+
+
+def index_path(name):
+    """A crate's file in the crates.io sparse index."""
+    name = name.lower()
+    if len(name) <= 2:
+        return f"{len(name)}/{name}"
+    if len(name) == 3:
+        return f"3/{name[0]}/{name}"
+    return f"{name[:2]}/{name[2:4]}/{name}"
+
+
+def published_versions(name):
+    """The versions of `name` on crates.io; empty for a crate not published yet."""
+    request = urllib.request.Request(
+        f"{INDEX}/{index_path(name)}", headers={"User-Agent": USER_AGENT}
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=30) as response:
+            lines = response.read().decode().splitlines()
+    except urllib.error.HTTPError as error:
+        if error.code == 404:
+            return set()
+        raise
+    return {json.loads(line)["vers"] for line in lines if line.strip()}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument(
+        "--dry-run", action="store_true", help="package and verify without uploading"
+    )
+    args = parser.parse_args()
+
+    pending = []
+    for name, version in publishable_crates():
+        if version in published_versions(name):
+            print(f"{name} {version}: already on crates.io")
+        else:
+            pending.append(name)
+    if not pending:
+        print("nothing to publish")
+        return 0
+
+    command = ["cargo", "publish", "--locked"]
+    if args.dry_run:
+        command.append("--dry-run")
+    for name in pending:
+        command += ["-p", name]
+    print("+", " ".join(command), flush=True)
+    return subprocess.run(command).returncode
+
+
+if __name__ == "__main__":
+    sys.exit(main())

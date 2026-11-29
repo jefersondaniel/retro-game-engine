@@ -1,8 +1,15 @@
 [package]
-name = "engine-libretro"
+name = "rge-libretro"
+description = "Libretro host of rge-engine: a game as a RetroArch core. Use rge-engine."
 edition.workspace = true
 license.workspace = true
 version.workspace = true
+repository.workspace = true
+homepage.workspace = true
+
+# The library keeps its name: code says `engine_libretro::`.
+[lib]
+name = "engine_libretro"
 
 [dependencies]
 anyhow.workspace = true

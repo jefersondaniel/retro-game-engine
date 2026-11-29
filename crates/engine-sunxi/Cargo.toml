@@ -1,8 +1,15 @@
 [package]
-name = "engine-sunxi"
+name = "rge-sunxi"
+description = "Host of rge-engine for Allwinner sticks with no GPU (display engine, ION, HDMI audio). Tested on one device."
 edition.workspace = true
 license.workspace = true
 version.workspace = true
+repository.workspace = true
+homepage.workspace = true
+
+# The library keeps its name: code says `engine_sunxi::`.
+[lib]
+name = "engine_sunxi"
 
 [dependencies]
 anyhow.workspace = true

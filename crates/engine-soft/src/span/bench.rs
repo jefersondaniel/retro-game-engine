@@ -3,7 +3,7 @@
 //!
 //! This is the only check that a loop is vectorised (`wide.rs`): the tests
 //! say every copy gives the right bytes, and a copy the compiler left scalar
-//! gives them too. Run `cargo run --release -p engine-soft --example
+//! gives them too. Run `cargo run --release -p rge-soft --example
 //! kernel_bench` after changing a loop or the compiler, and compare.
 //!
 //! Public and hidden: an example cannot reach the loops, which are private.

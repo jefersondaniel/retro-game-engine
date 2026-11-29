@@ -3,7 +3,7 @@
 //! screen under each projection, the colour around it, a change of logical
 //! size, a picture that is kept (`ClearMode::Never`), and a repeated frame.
 //!
-//!     cargo build --release -p engine-sunxi --example host_check \
+//!     cargo build --release -p rge-sunxi --example host_check \
 //!         --target thumbv7neon-unknown-linux-gnueabihf
 //!
 //! It moves to the next step when the file `next` appears in its directory

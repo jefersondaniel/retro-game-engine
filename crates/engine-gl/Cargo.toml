@@ -1,8 +1,15 @@
 [package]
-name = "engine-gl"
+name = "rge-gl"
+description = "OpenGL-family renderer planning shared by rge-engine's GL hosts. Use rge-engine."
 edition.workspace = true
 license.workspace = true
 version.workspace = true
+repository.workspace = true
+homepage.workspace = true
+
+# The library keeps its name: code says `engine_gl::`.
+[lib]
+name = "engine_gl"
 
 [features]
 # Times the parts of rebuilding a layer run, for measuring tools

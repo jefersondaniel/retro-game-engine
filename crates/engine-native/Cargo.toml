@@ -1,8 +1,15 @@
 [package]
-name = "engine-native"
+name = "rge-native"
+description = "Desktop, Android and iOS host of rge-engine, on winit. Use rge-engine."
 edition.workspace = true
 license.workspace = true
 version.workspace = true
+repository.workspace = true
+homepage.workspace = true
+
+# The library keeps its name: code says `engine_native::`.
+[lib]
+name = "engine_native"
 
 [dependencies]
 anyhow.workspace = true

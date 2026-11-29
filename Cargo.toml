@@ -43,17 +43,26 @@ exclude = [
 [workspace.package]
 edition = "2021"
 license = "MIT OR Apache-2.0"
+repository = "https://github.com/jefersondaniel/retro-game-engine"
+homepage = "https://jefersondaniel.github.io/retro-game-engine"
 version = "0.9.0"
 
 [workspace.dependencies]
+# The engine's own crates, published as rge-*. release-please bumps their
+# versions with the workspace version (release-please-config.json).
+engine-core = { package = "rge-core", path = "crates/engine-core", version = "0.9.0" }
+engine-gl = { package = "rge-gl", path = "crates/engine-gl", version = "0.9.0" }
+engine-glow = { package = "rge-glow", path = "crates/engine-glow", version = "0.9.0" }
+engine-soft = { package = "rge-soft", path = "crates/engine-soft", version = "0.9.0" }
+engine-audio = { package = "rge-audio", path = "crates/engine-audio", version = "0.9.0" }
+engine-files = { package = "rge-files", path = "crates/engine-files", version = "0.9.0" }
+engine-native = { package = "rge-native", path = "crates/engine-native", version = "0.9.0" }
+engine-wasm = { package = "rge-wasm", path = "crates/engine-wasm", version = "0.9.0" }
+engine-libretro = { package = "rge-libretro", path = "crates/engine-libretro", version = "0.9.0" }
+
+# Third-party crates.
 ab_glyph_rasterizer = { version = "0.1.10", default-features = false, features = ["std"] }
 anyhow = "1.0"
-engine-core = { path = "crates/engine-core" }
-engine-gl = { path = "crates/engine-gl" }
-engine-glow = { path = "crates/engine-glow" }
-engine-soft = { path = "crates/engine-soft" }
-engine-files = { path = "crates/engine-files" }
-engine-audio = { path = "crates/engine-audio" }
 etagere = { version = "0.3", default-features = false }
 glam = { version = "0.30", default-features = false, features = ["std", "scalar-math", "serde"] }
 glow = "0.17"

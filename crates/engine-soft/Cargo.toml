@@ -1,8 +1,15 @@
 [package]
-name = "engine-soft"
+name = "rge-soft"
+description = "CPU renderer of rge-engine, for hosts without a GPU. Use rge-engine."
 edition.workspace = true
 license.workspace = true
 version.workspace = true
+repository.workspace = true
+homepage.workspace = true
+
+# The library keeps its name: code says `engine_soft::`.
+[lib]
+name = "engine_soft"
 
 [dependencies]
 anyhow.workspace = true

@@ -29,8 +29,21 @@
         },
         {
           "type": "toml",
+          "path": "Cargo.toml",
+          "jsonpath": "$.workspace.dependencies[?(@.path)].version"
+        },
+        {
+          "type": "toml",
           "path": "Cargo.lock",
           "jsonpath": "$.package[?(!@.source)].version"
+        },
+        {
+          "type": "generic",
+          "path": "crates/engine/README.md"
+        },
+        {
+          "type": "generic",
+          "path": "README.md"
         }
       ]
     }
