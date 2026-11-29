@@ -115,6 +115,37 @@ log, and does not ask again for that game. A frontend that refuses to be
 told a new frame size is told once and not again; each frame still carries
 its own size.
 
+### Output Quality
+
+When the frame is smaller than your game resolution, the core option
+**Output quality** chooses how finely it is drawn, with OpenGL:
+
+| Value | The scene |
+|---|---|
+| Fast | Drawn at the frame's size: quickest, and thin lines and letters lose pixels |
+| Smooth (default) | Drawn at 1.5 times the frame on each side, then scaled down to it smoothly |
+| Sharp | Drawn at twice the frame on each side, then scaled down |
+
+The scene is never drawn larger than your game resolution, and the frontend
+gets the same frame whichever you choose. Drawn straight at a smaller size,
+pixel art keeps only some of its rows and columns, so strokes break, the
+same letter looks different in two places and slow scrolling shimmers;
+drawn larger and scaled down, every row and column counts. Smooth draws
+about 2.25 times the pixels of Fast and Sharp about 4 times: on a Mali-400
+handheld with a 480x272 screen, a 1280x720 game held 60 frames a second
+with Smooth nearly all the time, and dropped below it for half of a fight
+with Sharp. A change applies at once, without reloading.
+
+It applies whatever chose the frame's size, Auto or a number, so if you
+lower Output size to make a slow device faster, set Output quality to Fast
+too. The CPU renderer always draws as Fast. If the graphics driver cannot
+make the larger picture, the core draws as Fast and says so in the log; a
+smaller one, Smooth after Sharp, is still tried.
+
+Text that must stay crisp drawn smaller can use `TextSnap::WhenMinified`:
+its letters land on whole pixels only while the game is drawn smaller than
+its game resolution (see [Text](/advanced/advanced-text/)).
+
 ## Phones And Screen Orientation
 
 An Android app built from your game stays in landscape by default (see
@@ -273,8 +304,9 @@ and play it in the frontend there.
 | Black screen or "failed to load" right away | Video driver is `gl`; the frontend log names the OpenGL version it got. If the core option Renderer is set to OpenGL, a video driver without it fails the load: set it to Auto |
 | The game loads and nothing is drawn | The frontend accepted an OpenGL request and never created the context. Set the core option Renderer to CPU |
 | A message says "drawing on the CPU" and the game is slow | The frontend gave the core no OpenGL context; choose the `gl` video driver |
-| The game is slow on a small handheld or TV stick | Set the core option Output size to a smaller number, such as 640 or 512; Auto can only see the screen with OpenGL on Linux and Android |
-| The picture looks softer than the game | Output size is drawing fewer pixels than your game resolution: set it to Game resolution |
+| The game is slow on a small handheld or TV stick | Set the core option Output quality to Fast, then Output size to a smaller number, such as 640 or 512; Auto can only see the screen with OpenGL on Linux and Android |
+| The picture looks softer than the game | Output size is drawing fewer pixels than your game resolution: set it to Game resolution, or Output quality to Sharp |
+| Thin lines and letters break up on a small screen | Output quality is Fast: set it to Smooth or Sharp |
 | Images or sounds missing | The `.rge` file sits next to the game's files, and a sandboxed frontend can see that folder |
 | Buttons do nothing | The frontend's controller settings for port 1 (Settings > Input) |
 | The game stops with a message | Your `frame` returned an error; the message and the frontend log say which |

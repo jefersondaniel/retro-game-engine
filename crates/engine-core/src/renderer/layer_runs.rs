@@ -55,7 +55,6 @@ use std::hash::BuildHasherDefault;
 use glam::UVec2;
 
 use crate::planning_probe::{measure, ProbePart};
-use crate::text::TextSnap;
 use crate::Transform2D;
 
 use super::changed_layers::{ChangeMarks, ChangedLayers};
@@ -490,7 +489,9 @@ impl Renderer {
         else {
             return nothing;
         };
-        let baked = measure(ProbePart::LayerScan, || self.layer_needs_baking(span.layer));
+        let baked = measure(ProbePart::LayerScan, || {
+            self.layer_needs_baking(span.layer, output_context)
+        });
         let viewport = self.viewport.size;
         let (space, cull) = if baked {
             (LayerSpace::Baked, Cull::screen(viewport))
@@ -590,10 +591,13 @@ impl Renderer {
 
     /// Whether a layer's positions must include its transform: its clip is
     /// in layer space, or one of its items clips in its own space, or one of
-    /// its texts snaps to physical pixels. Scissors and snapping are
-    /// computed on the CPU from final positions. Decided for the whole layer,
-    /// so all of its runs agree.
-    fn layer_needs_baking(&self, layer: LayerId) -> bool {
+    /// its texts snaps to physical pixels through `output`. Scissors and
+    /// snapping are computed on the CPU from final positions. Decided for
+    /// the whole layer, so all of its runs agree. Text that snaps only
+    /// when minified (`TextSnap::WhenMinified`) bakes nothing at the
+    /// logical size; a change of output changes every run's stamp
+    /// (`output_epoch`), so the decision is made again then.
+    fn layer_needs_baking(&self, layer: LayerId, output: RendererOutputContext) -> bool {
         let Some(state) = self.layers.get(&layer) else {
             return false;
         };
@@ -614,7 +618,7 @@ impl Renderer {
                     OrderedItemKind::Text(item) => {
                         self.texts.at(ordered.slot, item).is_some_and(|text| {
                             matches!(text.clip, Some(ItemClip::Local(_)))
-                                || text.options.snap != TextSnap::Never
+                                || text.options.snap.snaps_in(output)
                         })
                     }
                 })

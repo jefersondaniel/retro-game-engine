@@ -129,7 +129,9 @@ Two settings decide how many pixels there are:
   default, the picture is drawn at the window's size, so a 640x360 game in
   a 4K window draws 36 times the pixels it would under `Logical`. Under
   `Logical` it is drawn at your game's size and scaled, which is also what
-  a libretro core does unless its core option "Output size" caps it.
+  a libretro core does unless its core option "Output size" caps it. The
+  core option "Output quality" does not apply: the CPU renderer draws the
+  frame's pixels only.
 - The window's size. Resizing the window smaller makes `Output` cheaper.
 
 On x86-64 the renderer uses AVX2 when the processor has it (those since

@@ -145,6 +145,15 @@ Line breaks and positions never move when the window size changes.
 pixels, which keeps still text crisp; `Never` lets sliding text move
 smoothly between pixels.
 
+`TextSnap::WhenMinified` puts letters on whole pixels only while the game
+is drawn with fewer pixels than its game resolution, as on a small
+handheld screen, and leaves them exactly where you placed them otherwise.
+Drawn smaller, a letter between two pixels loses different rows and
+columns of its art depending on where it falls, so the same letter can
+look different twice in one word; snapped, every copy comes out the same.
+Use it for pixel-art text that must keep its exact sub-pixel place at full
+size.
+
 ## Hard Edges
 
 TrueType letters are smoothed: pixels on a letter's edge are partly

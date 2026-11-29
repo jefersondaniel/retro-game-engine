@@ -89,7 +89,9 @@ current value, and `ctx.renderer.set_render_resolution(..)` switches from the
 next rendered frame. Libretro ignores the setting, because the frontend does
 the enlarging: it draws at the size its core option "Output size" chooses,
 by default the logical size or, on a smaller screen, no more than the screen
-shows (see [Libretro](/advanced/libretro/#output-size)).
+shows (see [Libretro](/advanced/libretro/#output-size)); such a smaller
+frame is drawn at 1.5 times its size and scaled down smoothly by default,
+as its core option "Output quality" says.
 
 ## Drawing Over The Last Frame
 

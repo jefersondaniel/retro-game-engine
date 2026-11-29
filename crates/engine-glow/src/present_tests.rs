@@ -2,7 +2,7 @@
 //!
 //! The loader resolves only what the presenter calls; a missing symbol
 //! panics through glow, so an unexpected call fails the test.
-use super::present::LogicalPresenter;
+use super::present::{ImageFailure, LogicalPresenter};
 use engine_core::{
     uvec2, Color, PresentColor, PresentFilter, Projection, ProjectionFit, UVec2, ViewportConfig,
 };
@@ -14,6 +14,14 @@ thread_local! {
     static BUFFER_UPLOADS: Cell<u32> = const { Cell::new(0) };
     static BUFFER_UPLOAD_BYTES: Cell<isize> = const { Cell::new(0) };
     static NEXT_NAME: Cell<u32> = const { Cell::new(1) };
+    /// Whether the driver refuses every framebuffer as incomplete.
+    static REFUSE_FRAMEBUFFERS: Cell<bool> = const { Cell::new(false) };
+    /// Whether allocating texture storage runs out of memory, while
+    /// framebuffers are still called complete.
+    static OUT_OF_MEMORY: Cell<bool> = const { Cell::new(false) };
+    /// The error `glGetError` reports next.
+    static PENDING_ERROR: Cell<u32> = const { Cell::new(glow::NO_ERROR) };
+    static TEXTURE_DELETIONS: Cell<i32> = const { Cell::new(0) };
 }
 
 fn reset_counts() {
@@ -52,7 +60,7 @@ unsafe extern "system" fn ignore_attribute_pointer(
 ) {
 }
 #[allow(clippy::too_many_arguments)]
-unsafe extern "system" fn ignore_texture_image(
+unsafe extern "system" fn texture_image(
     _: u32,
     _: i32,
     _: i32,
@@ -63,6 +71,15 @@ unsafe extern "system" fn ignore_texture_image(
     _: u32,
     _: *const c_void,
 ) {
+    if OUT_OF_MEMORY.with(Cell::get) {
+        PENDING_ERROR.with(|error| error.set(glow::OUT_OF_MEMORY));
+    }
+}
+unsafe extern "system" fn get_error() -> u32 {
+    PENDING_ERROR.with(|error| error.replace(glow::NO_ERROR))
+}
+unsafe extern "system" fn delete_textures(count: i32, _: *const u32) {
+    TEXTURE_DELETIONS.with(|n| n.set(n.get() + count));
 }
 unsafe extern "system" fn get_string(parameter: u32) -> *const u8 {
     if parameter == glow::VERSION {
@@ -96,7 +113,11 @@ unsafe extern "system" fn uniform_location(_: u32, _: *const i8) -> i32 {
     0
 }
 unsafe extern "system" fn framebuffer_complete(_: u32) -> u32 {
-    glow::FRAMEBUFFER_COMPLETE
+    if REFUSE_FRAMEBUFFERS.with(Cell::get) {
+        glow::FRAMEBUFFER_INCOMPLETE_ATTACHMENT
+    } else {
+        glow::FRAMEBUFFER_COMPLETE
+    }
 }
 unsafe extern "system" fn buffer_data(_: u32, size: isize, _: *const c_void, _: u32) {
     BUFFER_UPLOADS.with(|n| n.set(n.get() + 1));
@@ -131,13 +152,13 @@ fn context() -> glow::Context {
             "glGetShaderiv" | "glGetProgramiv" => status_ok as *const c_void,
             "glGetUniformLocation" => uniform_location as *const c_void,
             "glBindAttribLocation" => ignore_bind_location as *const c_void,
-            "glTexImage2D" => ignore_texture_image as *const c_void,
+            "glTexImage2D" => texture_image as *const c_void,
+            "glGetError" => get_error as *const c_void,
             "glTexParameteri" => ignore_texture_parameter as *const c_void,
             "glFramebufferTexture2D" => ignore_framebuffer_texture as *const c_void,
             "glCheckFramebufferStatus" => framebuffer_complete as *const c_void,
-            "glDeleteTextures" | "glDeleteFramebuffers" | "glDeleteBuffers" => {
-                ignore_delete as *const c_void
-            }
+            "glDeleteTextures" => delete_textures as *const c_void,
+            "glDeleteFramebuffers" | "glDeleteBuffers" => ignore_delete as *const c_void,
             "glViewport" => ignore_four_ints as *const c_void,
             "glClearColor" => ignore_four_floats as *const c_void,
             "glUniform1i" => ignore_uniform_int as *const c_void,
@@ -245,5 +266,83 @@ fn without_an_image_nothing_is_presented_or_counted() {
     );
     assert_eq!(pass, engine_gl::PresentPass::default());
     assert_eq!(counts(), (0, 0, 0));
+    presenter.delete_with_current_context(&gl);
+}
+
+#[test]
+fn an_image_the_driver_refuses_is_an_error_that_leaves_no_image_behind() {
+    let gl = context();
+    let mut presenter = LogicalPresenter::new(&gl, ShaderDialect::GlslEs100).unwrap();
+    presenter.begin(&gl, uvec2(320, 240), Color::BLACK).unwrap();
+    // A larger image, as a scene drawn larger than the output asks for.
+    REFUSE_FRAMEBUFFERS.with(|refuse| refuse.set(true));
+    let refused = presenter.begin(&gl, uvec2(640, 480), Color::BLACK);
+    REFUSE_FRAMEBUFFERS.with(|refuse| refuse.set(false));
+    assert!(refused.is_err(), "an incomplete framebuffer is an error");
+    reset_counts();
+    let pass = present(
+        &mut presenter,
+        &gl,
+        fit(Projection::Stretch, uvec2(320, 240)),
+        PresentFilter::Linear,
+    );
+    assert_eq!(
+        pass.draw_calls, 0,
+        "the old image went, the new one never came"
+    );
+    // The output-sized image a host falls back to can still be made, and
+    // starts from the clear color.
+    assert!(!presenter.begin(&gl, uvec2(320, 240), Color::BLACK).unwrap());
+    presenter.delete_with_current_context(&gl);
+}
+
+#[test]
+fn storage_the_driver_runs_out_of_memory_for_is_a_refusal_even_with_a_complete_framebuffer() {
+    let gl = context();
+    let mut presenter = LogicalPresenter::new(&gl, ShaderDialect::GlslEs100).unwrap();
+    presenter.begin(&gl, uvec2(320, 240), Color::BLACK).unwrap();
+    TEXTURE_DELETIONS.with(|n| n.set(0));
+    OUT_OF_MEMORY.with(|refuse| refuse.set(true));
+    let refused = presenter.begin(&gl, uvec2(640, 480), Color::BLACK);
+    OUT_OF_MEMORY.with(|refuse| refuse.set(false));
+    let error = refused.expect_err("out of memory is an error");
+    assert!(format!("{error:#}").contains("0x0505"), "{error:#}");
+    assert_eq!(
+        TEXTURE_DELETIONS.with(Cell::get),
+        2,
+        "the old image's texture and the one that got no storage"
+    );
+    assert_eq!(
+        PENDING_ERROR.with(Cell::get),
+        glow::NO_ERROR,
+        "the error was read, not left for the next upload"
+    );
+    reset_counts();
+    let pass = present(
+        &mut presenter,
+        &gl,
+        fit(Projection::Stretch, uvec2(320, 240)),
+        PresentFilter::Linear,
+    );
+    assert_eq!(pass.draw_calls, 0, "nothing is drawn through the image");
+    assert!(!presenter.begin(&gl, uvec2(320, 240), Color::BLACK).unwrap());
+    presenter.delete_with_current_context(&gl);
+}
+
+#[test]
+fn an_error_pending_before_the_image_is_not_the_images_and_refuses_nothing() {
+    let gl = context();
+    let mut presenter = LogicalPresenter::new(&gl, ShaderDialect::GlslEs100).unwrap();
+    // Left by earlier work, the frontend's or this renderer's.
+    PENDING_ERROR.with(|error| error.set(glow::INVALID_OPERATION));
+    match presenter.begin(&gl, uvec2(640, 480), Color::BLACK) {
+        Err(ImageFailure::ErrorAlreadyPending(error)) => {
+            assert!(format!("{error:#}").contains("0x0502"), "{error:#}")
+        }
+        Err(ImageFailure::Refused(error)) => panic!("taken as a refusal: {error:#}"),
+        Ok(_) => panic!("a pending error went unnoticed"),
+    }
+    // With nothing pending, the same image is made.
+    assert!(!presenter.begin(&gl, uvec2(640, 480), Color::BLACK).unwrap());
     presenter.delete_with_current_context(&gl);
 }

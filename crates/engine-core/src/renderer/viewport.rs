@@ -59,7 +59,9 @@ pub enum ClearMode {
     /// and everywhere while the game asks for `FrameImage::Kept`. The web
     /// host draws a cleared frame at those resolutions straight onto the
     /// canvas when the image would only be copied 1:1 (ADR 0084), and
-    /// libretro and `Output` keep no image for cleared frames. Else the image
+    /// `Output` and libretro keep no image for cleared frames, except
+    /// libretro frames drawn larger than the frame and scaled down (core
+    /// option "Output quality", ADR 0101). Else the image
     /// starts from the clear color. The clear color still fills the bars
     /// around the image.
     Never,
@@ -67,8 +69,9 @@ pub enum ClearMode {
 
 /// Whether frames that are cleared are drawn into the offscreen image the
 /// host keeps (ADR 0060). It matters where cleared frames don't go through
-/// an image: `Output`, libretro, and the web host at the logical resolutions
-/// when the image would only be copied 1:1 (ADR 0084). There, the frames
+/// an image: `Output`, libretro frames drawn at their own size (all but
+/// those "Output quality" draws larger, ADR 0101), and the web host at the
+/// logical resolutions when the image would only be copied 1:1 (ADR 0084). There, the frames
 /// before the first `ClearMode::Never` frame are kept only under `Kept`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum FrameImage {

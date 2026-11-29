@@ -13,6 +13,13 @@ are, and a SET_SYSTEM_AV_INFO is applied as RetroArch 1.7.4 does: the context is
 destroyed and made again before the call returns (--system-av-info accept), or
 refused (reject); --set-geometry reject refuses SET_GEOMETRY. --output-scenario
 runs one output-size check instead of the default run.
+
+--output-quality sets the core option rge_output_quality, which the frontend
+also changes while the game runs (GET_VARIABLE_UPDATE) in the output-quality
+scenario (ADR 0101); --refuse-offscreen-wider-than makes the driver refuse every
+offscreen image the core makes wider than that: its framebuffer is incomplete, or
+under --refuse-offscreen-with out-of-memory, allocating its storage reports
+GL_OUT_OF_MEMORY while the framebuffer is still complete.
 """
 import argparse
 import ctypes as C
@@ -161,6 +168,22 @@ class Frontend:
         self.logs = []
         self.shutdown = False
         self.hw_reset = self.hw_destroy = None
+        # Core option values the frontend holds, and whether one changed
+        # since the core last asked (GET_VARIABLE_UPDATE).
+        self.options = {}
+        if args.output_size:
+            self.options[b"rge_output_size"] = args.output_size.encode()
+        if args.output_quality:
+            self.options[b"rge_output_quality"] = args.output_quality.encode()
+        self.options_updated = False
+        self.option_queries = 0
+        # Width of the last texture the core allocated, the sizes of all it
+        # allocated, the images refused (--refuse-offscreen-wider-than), and
+        # the GL error the wrapped glGetError reports next.
+        self.last_texture_width = 0
+        self.allocated_textures = []
+        self.refused_images = 0
+        self.pending_error = 0
         self.install_callbacks()
         self.api("retro_init", None)()
         self.api("retro_load_game", B, C.POINTER(GameInfo))
@@ -227,7 +250,16 @@ class Frontend:
             ("glTexSubImage2D", [U, I, I, I, I, I, U, U, P]),
         ]:
             actual = self.egl.gl(name, None, *arguments)
-            def upload(*values, actual=actual):
+            def upload(*values, actual=actual, allocates=name == "glTexImage2D"):
+                if allocates:
+                    self.last_texture_width = values[3]
+                    self.allocated_textures.append((values[3], values[4]))
+                    # Only storage allocated without pixels, which in the core
+                    # is the offscreen image's; images it uploads keep theirs.
+                    if (not values[-1] and self.refuses_texture()
+                            and self.args.refuse_offscreen_with == "out-of-memory"):
+                        self.refused_images += 1
+                        self.pending_error = 0x0505  # GL_OUT_OF_MEMORY
                 if values[-1] and self.unpack_subimage:
                     for parameter in (0x0CF2, 0x0CF3, 0x0CF4):
                         value = I(-1)
@@ -272,6 +304,28 @@ class Frontend:
                     self.untinted_linked += 1
         self.proc_wrappers[b"glGetProgramiv"] = self.callback(
             None, [U, U, C.POINTER(I)], get_program)
+        # Under --refuse-offscreen-wider-than, a framebuffer whose texture the
+        # core just allocated wider than that is incomplete, unless the
+        # allocation already ran out of memory (see `upload`).
+        framebuffer_status = self.egl.gl("glCheckFramebufferStatus", U, U)
+        def check_framebuffer_status(target):
+            status = framebuffer_status(target)
+            if self.refuses_texture() and self.args.refuse_offscreen_with == "incomplete":
+                self.refused_images += 1
+                return 0x8CD6  # GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT
+            return status
+        self.proc_wrappers[b"glCheckFramebufferStatus"] = self.callback(
+            U, [U], check_framebuffer_status, 0)
+        driver_error = self.egl.gl("glGetError", U)
+        def get_error():
+            error, self.pending_error = self.pending_error, 0
+            return error or driver_error()
+        self.proc_wrappers[b"glGetError"] = self.callback(U, [], get_error, 0)
+
+    def refuses_texture(self):
+        """Whether the texture the core allocated last is one --refuse-offscreen-wider-than refuses."""
+        limit = self.args.refuse_offscreen_wider_than
+        return limit is not None and self.last_texture_width > limit
 
     def log(self, level, _format, message):
         # The core logs every line through "%s\n" with one string (libretro-core's Logger);
@@ -336,11 +390,17 @@ class Frontend:
             return True
         if command == 15:  # GET_VARIABLE
             variable = C.cast(data, C.POINTER(Variable)).contents
-            if variable.key == b"rge_output_size" and self.args.output_size:
-                self.option_value = self.args.output_size.encode()
-                variable.value = self.option_value
-                return True
-            return False
+            value = self.options.get(variable.key)
+            if value is None:
+                return False
+            # Kept alive by self.options until it changes; the core copies it.
+            variable.value = value
+            return True
+        if command == 17:  # GET_VARIABLE_UPDATE
+            self.option_queries += 1
+            C.cast(data, C.POINTER(B))[0] = self.options_updated
+            self.options_updated = False
+            return True
         if command == 27:  # GET_LOG_INTERFACE
             C.cast(data, C.POINTER(LogCallback)).contents.log = C.cast(self.log_callback, P).value
             return True
@@ -686,17 +746,165 @@ class Frontend:
         report = dict(api="GLES" + str(self.args.gles), scenario=self.args.output_scenario,
                       screen=self.args.screen, announced_at_load=self.announced,
                       geometry_updates=self.geometry_updates, system_av_info_requests=self.av_requests,
-                      captures=self.snapshots, frames=self.video_count)
+                      captures=self.snapshots, frames=self.video_count,
+                      **getattr(self, "report_extra", {}))
         self.hw_destroy()
         self.core.retro_unload_game()
         self.core.retro_deinit()
         (self.output / "report.json").write_text(json.dumps(report, indent=2) + "\n")
         print(json.dumps(report, indent=2))
 
+    def set_option(self, key, value):
+        """Change a core option while the game runs, as a frontend's menu does."""
+        self.options[key.encode()] = value.encode()
+        self.options_updated = True
+
+    def scene_lines(self):
+        """What the core said of how its scenes are drawn, since the scenario began."""
+        return [text for _, text in self.logs[self.logs_before:] if "the scene is drawn" in text]
+
+    def scenario_output_quality(self):
+        """Output quality (ADR 0101): the scene drawn at the frame's size (Fast), or larger and
+        scaled down to it (Smooth, Sharp), changed while the game runs, then through a lost
+        context and a controlled reset. The frame handed over never changes size.
+
+        Run with --screen smaller than the game, on a desktop (the game's size is announced at
+        load), with a core whose picture holds still without input, such as the host
+        conformance fixture; --moving-picture runs it on any other, checking what the core says
+        and the images it makes, not what it draws. Each new scene size makes a new image while
+        the game runs. Under --refuse-offscreen-wider-than below a scene's width, the core warns
+        once, draws that scene as Fast does, and says so."""
+        logical = self.announced
+        assert self.egl.width < logical[0] or self.egl.height < logical[1], \
+            "Run with --screen smaller than the game"
+        def settle():
+            for _ in range(3):
+                self.frame(contaminated=True)
+        def expected_scene(quality, frame):
+            factor = {"fast": None, "smooth": 1.5, "sharp": 2.0}[quality]
+            if factor is None or (frame[0] >= logical[0] and frame[1] >= logical[1]):
+                return None
+            # Rounded half away from zero, as the core rounds.
+            scene = tuple(min(max(math.floor(side * factor + 0.5), side), limit)
+                          for side, limit in zip(frame, logical))
+            return None if scene == tuple(frame) else scene
+        refusing = self.args.refuse_offscreen_wider_than is not None
+        moving = self.args.moving_picture
+        def drawn_scene(quality, frame):
+            """The scene the core draws: the one asked for, unless its image is refused."""
+            scene = expected_scene(quality, frame)
+            if refusing and scene is not None and scene[0] > self.args.refuse_offscreen_wider_than:
+                return None
+            return scene
+        def drawn_scene_of(scene):
+            return None if refusing and scene[0] > self.args.refuse_offscreen_wider_than else scene
+        def described(quality, frame, scene):
+            label = quality.capitalize()
+            if scene is None:
+                return f"the scene is drawn at the frame's size, {frame[0]}x{frame[1]} (Output quality {label})"
+            return (f"the scene is drawn at {scene[0]}x{scene[1]} and scaled down to the "
+                    f"{frame[0]}x{frame[1]} frame (Output quality {label})")
+        settle()
+        frame = self.submitted
+        assert frame[0] < logical[0] or frame[1] < logical[1], \
+            ("The frame is not smaller than the game", frame, logical)
+        captures, scenes = {}, {}
+        sequence = ("fast", "smooth", "sharp", "fast", "smooth")
+        # The image the core holds: the default Smooth's, made while settling.
+        # It stays while Fast draws straight to the frame.
+        held = drawn_scene("smooth", frame)
+        for step, quality in enumerate(sequence):
+            allocated_before = len(self.allocated_textures)
+            self.set_option("rge_output_quality", quality)
+            settle()
+            assert self.submitted == frame, ("The frame changed size with the quality", self.submitted)
+            scene = drawn_scene(quality, frame)
+            scenes[quality] = scene
+            line = self.scene_lines()[-1]
+            assert line.endswith(described(quality, frame, scene)), (line, scene)
+            if scene is not None and scene != held:
+                made = self.allocated_textures[allocated_before:]
+                assert scene in made, ("No image made for the new scene size", scene, made)
+                held = scene
+            pixels = self.capture(f"quality-{step}-{quality}")
+            if quality in captures and not moving:
+                assert pixels == captures[quality], f"{quality} drew another picture the second time"
+            captures[quality] = pixels
+        # Said once a change, whatever the frames between.
+        changes = 1 + len(sequence)
+        assert len(self.scene_lines()) == changes, self.scene_lines()
+        refused_scenes = {scene for scene in (expected_scene(q, frame) for q in sequence)
+                          if scene is not None and drawn_scene_of(scene) is None} \
+            if refusing else set()
+        if moving:
+            pass
+        elif refusing and not any(scenes.values()):
+            assert captures["smooth"] == captures["fast"] == captures["sharp"], \
+                "A refused scene image did not draw as Fast"
+        elif not refusing:
+            assert captures["smooth"] != captures["fast"], "Smooth drew what Fast does"
+            same = scenes["smooth"] == scenes["sharp"]
+            assert (captures["smooth"] == captures["sharp"]) == same, \
+                ("Sharp and Smooth scenes", scenes["smooth"], scenes["sharp"])
+        if refusing:
+            # Each refused size once in this context: a smaller one may still be tried.
+            refusals = [text for _, text in self.logs[self.logs_before:]
+                        if "larger than the output; scenes that large" in text]
+            assert len(refusals) == len(refused_scenes) == self.refused_images, \
+                (refusals, refused_scenes, self.refused_images)
+        refused_before_resets = self.refused_images
+        # A context lost without a destroy, then a controlled destroy: the
+        # scene image is made again in the new context, and the picture comes
+        # back. The fixture moves a marker on each graphics reset, so the
+        # picture matches the one before but there, and Smooth still draws
+        # other than Fast afterwards.
+        def changed_pixels(first, second):
+            return sum(first[i:i+3] != second[i:i+3] for i in range(0, len(first), 4))
+        before = captures["smooth"]
+        for name, lost in (("loss-reset", True), ("controlled-reset", False)):
+            if not lost:
+                self.hw_destroy()
+            self.egl.recreate()
+            self.prepare_targets()
+            self.hw_reset()
+            settle()
+            assert self.submitted == frame, self.submitted
+            restored = self.capture(f"quality-{name}")
+            if moving:
+                colors = {restored[i:i+3] for i in range(0, len(restored), 4)}
+                assert len(colors) > 16, f"The picture did not come back after a {name}"
+            else:
+                changed = changed_pixels(restored, before)
+                assert 0 < changed < frame[0] * frame[1] // 50, \
+                    (f"The picture did not come back after a {name}", changed)
+            self.set_option("rge_output_quality", "fast")
+            settle()
+            fast = self.capture(f"quality-{name}-fast")
+            self.set_option("rge_output_quality", "smooth")
+            settle()
+            if not moving:
+                assert self.capture(f"quality-{name}-smooth") == restored, \
+                    f"Smooth drew another picture after a {name}"
+                assert (fast == restored) == (scenes["smooth"] is None), \
+                    f"Smooth and Fast after a {name}"
+            before = restored
+        # Each reset switched to Fast and back.
+        assert len(self.scene_lines()) == changes + 4, self.scene_lines()
+        if refusing:
+            # A new context tries Smooth's image again, and is refused again
+            # if it was before.
+            again = 2 if expected_scene("smooth", frame) in refused_scenes else 0
+            assert self.refused_images == refused_before_resets + again, self.refused_images
+        assert self.option_queries >= self.video_count, "The core does not ask for option changes"
+        self.report_extra = dict(frame=frame, logical=logical, scenes=scenes,
+                                 scene_lines=self.scene_lines(),
+                                 refused_images=self.refused_images)
+
     def scenario_small_screen(self):
         """Auto on a screen smaller than the game: the frame is the screen's size, by SET_GEOMETRY alone.
 
-        Run with --screen 240x135: three quarters of the 320x180 fixture each way."""
+        Run with --screen 240x135: three quarters of the 320x180 fixture each way. The default
+        Output quality, Smooth, draws its scene at the fixture's own 320x180 (ADR 0101)."""
         assert (self.egl.width, self.egl.height) == (240, 135), "Run with --screen 240x135"
         # Also on ARM, where Auto starts small: a game within 512 announces itself.
         assert self.announced == (320, 180), ("Auto starts at a game's size within 512", self.announced)
@@ -944,12 +1152,23 @@ def main():
     parser.add_argument("--screen", default="1920x1080",
                         help="Size of the pbuffer standing for the frontend's screen, WIDTHxHEIGHT")
     parser.add_argument("--output-size", help="Value of the core option rge_output_size (default: no option)")
+    parser.add_argument("--output-quality", choices=("fast", "smooth", "sharp"),
+                        help="Value of the core option rge_output_quality (default: no option)")
+    parser.add_argument("--refuse-offscreen-wider-than", type=int,
+                        help="Refuse offscreen images the core makes wider than this")
+    parser.add_argument("--moving-picture", action="store_true",
+                        help="In the output-quality scenario, the core's picture moves on its own")
+    parser.add_argument("--refuse-offscreen-with", choices=("incomplete", "out-of-memory"),
+                        default="incomplete",
+                        help="How an image is refused: an incomplete framebuffer, or GL_OUT_OF_MEMORY "
+                             "from its allocation with a complete framebuffer")
     parser.add_argument("--system-av-info", choices=("accept", "reject"), default="accept",
                         help="Answer to SET_SYSTEM_AV_INFO; accepting recreates the context inside the call")
     parser.add_argument("--set-geometry", choices=("accept", "reject"), default="accept",
                         help="Answer to SET_GEOMETRY")
     parser.add_argument("--output-scenario",
-                        choices=("small-screen", "refused-growth", "refused-geometry", "full-small-screen"),
+                        choices=("small-screen", "refused-growth", "refused-geometry", "full-small-screen",
+                                 "output-quality"),
                         help="Run one output-size check on the host conformance fixture instead")
     args = parser.parse_args()
     if args.output_scenario:

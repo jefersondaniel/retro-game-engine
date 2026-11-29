@@ -181,6 +181,58 @@ fn layer_space_clips_and_snapped_text_bake_the_layer_transform() -> Result<()> {
     Ok(())
 }
 
+/// The run list of a frame drawn at `physical` pixels, extracted whole.
+fn runs_at(renderer: &mut Renderer, physical: UVec2) -> Vec<RenderRun> {
+    let context = RendererOutputContext::from_projection_fit(
+        renderer.viewport().fit_to_physical_output(physical),
+    );
+    let mut runs = begin_frame_runs(renderer, context);
+    for (index, run) in runs.iter_mut().enumerate() {
+        run.transform = extract_run_into(renderer, index, context, &mut Vec::new()).transform;
+    }
+    runs
+}
+
+#[test]
+fn text_that_snaps_when_minified_bakes_its_layer_only_on_a_smaller_scene() -> Result<()> {
+    let mut renderer = test_renderer(RendererConfig::default())?;
+    let font = renderer.create_ttf_font(kenney_ttf())?;
+    let layer = renderer.create_layer(LayerConfig::default())?;
+    renderer.create_text(
+        TextInit::new(font, layer)
+            .text("A")
+            .font_size_px(24)
+            .options(TextOptions::default().snap(TextSnap::WhenMinified)),
+    )?;
+    let logical = renderer.viewport().size;
+    let camera = Transform2D::translation(vec2(3.0, 0.0));
+    renderer.set_layer_transform(layer, camera)?;
+
+    // At the logical size and above, the layer moves on the GPU as one
+    // without the text would (ADR 0044).
+    for physical in [logical, logical * 2] {
+        let first = runs_at(&mut renderer, physical);
+        assert_eq!(first[0].transform, camera, "at {physical}");
+        let moved_camera = Transform2D::translation(vec2(4.0, 0.0));
+        renderer.set_layer_transform(layer, moved_camera)?;
+        let moved = runs_at(&mut renderer, physical);
+        assert_eq!(moved[0].stamp, first[0].stamp, "at {physical}");
+        assert_eq!(moved[0].transform, moved_camera);
+        renderer.set_layer_transform(layer, camera)?;
+        runs_at(&mut renderer, physical);
+    }
+
+    // On a scene smaller than the logical size the text snaps, so its
+    // layer is extracted with its final positions, and moving it changes
+    // the run.
+    let half = logical / 2;
+    let first = runs_at(&mut renderer, half);
+    assert_eq!(first[0].transform, Transform2D::identity());
+    renderer.set_layer_transform(layer, Transform2D::translation(vec2(4.0, 0.0)))?;
+    assert_ne!(runs_at(&mut renderer, half)[0].stamp, first[0].stamp);
+    Ok(())
+}
+
 #[test]
 fn layer_space_extraction_draws_where_baked_extraction_does() -> Result<()> {
     let mut renderer = test_renderer(RendererConfig::default())?;

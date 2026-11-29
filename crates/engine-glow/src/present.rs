@@ -1,9 +1,15 @@
 //! The offscreen image of glow hosts (ADR 0040, ADR 0049, ADR 0060).
 //!
 //! The scene renders into an RGBA8 framebuffer object of the size the render
-//! resolution chose; `present` then clears the host's drawable to the bars'
-//! color and draws that texture once over the projection fit's content rect
-//! with the present filter. The image is kept between frames, so a frame that
+//! resolution chose, or the larger one a host asked the scene to be drawn
+//! at (`GlowRenderer::render_supersampled`); `present` then clears the
+//! host's drawable to the bars' color and draws that texture once over the
+//! projection fit's content rect with the present filter, linear for a
+//! scene drawn larger. An image the driver refuses, by a GL error when its
+//! storage is allocated or an incomplete framebuffer, is an error from
+//! `begin`, with no image left behind; `offscreen.rs` decides what then. A
+//! GL error already pending when the image is made is not the image's, and
+//! `begin` says so apart (`ImageFailure`). The image is kept between frames, so a frame that
 //! isn't cleared (`ClearMode::Never`) draws over the one before. It starts
 //! from the clear color when it is new or resized, as its texels are
 //! undefined, and when a frame went straight to the drawable since it was
@@ -23,6 +29,32 @@ use engine_gl::{
     PRESENT_VERTEX_FLOATS,
 };
 use glow::HasContext;
+
+/// Why the offscreen image could not be bound.
+#[derive(Debug)]
+pub(super) enum ImageFailure {
+    /// The driver refused this image: making the present program failed,
+    /// allocating its storage raised a GL error, or its framebuffer is
+    /// incomplete. An image only a supersampled scene asked for is optional,
+    /// so that frame falls back to the output's size.
+    Refused(anyhow::Error),
+    /// A GL error was already pending before the image's storage was
+    /// allocated: earlier work's, the frontend's or this renderer's, not the
+    /// image's. It fails the frame as it would at the next upload check, and
+    /// refuses nothing.
+    ErrorAlreadyPending(anyhow::Error),
+}
+
+impl std::fmt::Display for ImageFailure {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Refused(error) => write!(formatter, "{error:#}"),
+            Self::ErrorAlreadyPending(error) => write!(formatter, "{error:#}"),
+        }
+    }
+}
+
+impl std::error::Error for ImageFailure {}
 
 pub(super) struct LogicalPresenter {
     program: glow::NativeProgram,
@@ -106,7 +138,7 @@ impl LogicalPresenter {
         gl: &glow::Context,
         size: UVec2,
         clear: Color,
-    ) -> anyhow::Result<bool> {
+    ) -> Result<bool, ImageFailure> {
         if self.target.as_ref().map(|target| target.size) != Some(size) {
             self.delete_target(gl);
             self.target = Some(create_target(gl, size)?);
@@ -218,9 +250,23 @@ impl LogicalPresenter {
     }
 }
 
-fn create_target(gl: &glow::Context, size: UVec2) -> anyhow::Result<Target> {
+/// Make the image's texture and framebuffer. Only an error raised by
+/// allocating them is the image's (`ImageFailure::Refused`); one pending
+/// before is not, and is given back as it was found. Runs only when the image
+/// is made or resized, so the extra error read costs no frame.
+fn create_target(gl: &glow::Context, size: UVec2) -> Result<Target, ImageFailure> {
+    let named =
+        |error: anyhow::Error| error.context(format!("offscreen target {}x{}", size.x, size.y));
     unsafe {
-        let texture = gl.create_texture().map_err(anyhow::Error::msg)?;
+        if let Err(error) =
+            super::upload::check_error(gl.get_error(), "work before the offscreen target")
+        {
+            return Err(ImageFailure::ErrorAlreadyPending(named(error)));
+        }
+        let refused = |error: anyhow::Error| ImageFailure::Refused(named(error));
+        let texture = gl
+            .create_texture()
+            .map_err(|error| refused(anyhow::Error::msg(error)))?;
         gl.bind_texture(glow::TEXTURE_2D, Some(texture));
         gl.tex_image_2d(
             glow::TEXTURE_2D,
@@ -233,6 +279,16 @@ fn create_target(gl: &glow::Context, size: UVec2) -> anyhow::Result<Target> {
             glow::UNSIGNED_BYTE,
             glow::PixelUnpackData::Slice(None),
         );
+        // A driver short of memory may say so only here, and still call the
+        // framebuffer complete below; left queued, the error would fail the
+        // frame's next upload instead of refusing the image. Nothing was
+        // pending before, so the error is the allocation's.
+        if let Err(error) =
+            super::upload::check_error(gl.get_error(), "offscreen target allocation")
+        {
+            gl.delete_texture(texture);
+            return Err(refused(error));
+        }
         for (parameter, value) in [
             (glow::TEXTURE_MIN_FILTER, glow::NEAREST),
             (glow::TEXTURE_MAG_FILTER, glow::NEAREST),
@@ -245,7 +301,7 @@ fn create_target(gl: &glow::Context, size: UVec2) -> anyhow::Result<Target> {
             Ok(framebuffer) => framebuffer,
             Err(error) => {
                 gl.delete_texture(texture);
-                return Err(anyhow::Error::msg(error));
+                return Err(refused(anyhow::Error::msg(error)));
             }
         };
         gl.bind_framebuffer(glow::FRAMEBUFFER, Some(framebuffer));
@@ -260,11 +316,9 @@ fn create_target(gl: &glow::Context, size: UVec2) -> anyhow::Result<Target> {
         if status != glow::FRAMEBUFFER_COMPLETE {
             gl.delete_framebuffer(framebuffer);
             gl.delete_texture(texture);
-            anyhow::bail!(
-                "offscreen target {}x{} is incomplete (status {status:#x})",
-                size.x,
-                size.y
-            );
+            return Err(refused(anyhow::anyhow!(
+                "the framebuffer is incomplete (status {status:#x})"
+            )));
         }
         Ok(Target {
             framebuffer,

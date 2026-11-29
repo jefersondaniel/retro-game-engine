@@ -54,7 +54,7 @@ that hold the full history.
 | [0010](0010-gl-family-baseline.md) | WebGL1/GLES2-compatible GL-family baseline | Superseded by 0026 |
 | [0011](0011-logical-viewport-and-coordinates.md) | Logical viewport, projection, and coordinate conventions | Accepted; amended by 0100 (libretro frames no larger than the screen) |
 | [0012](0012-indexed-images-cpu-palettes.md) | Indexed images become CPU-converted palette variants | Superseded by 0030 |
-| [0013](0013-text-rendering.md) | One `Font`/`Text` path for TTF and bitmap fonts | Accepted; fonts read as 0072 says, fallback faces in 0073 |
+| [0013](0013-text-rendering.md) | One `Font`/`Text` path for TTF and bitmap fonts | Accepted; fonts read as 0072 says, fallback faces in 0073; amended by 0101 (`TextSnap::WhenMinified`) |
 | [0014](0014-direct-call-audio.md) | Direct-call audio over a host-owned `AudioBackend` | Superseded by 0034 |
 | [0015](0015-audio-formats-and-budgets.md) | Built-in audio formats, resident budget, and streaming | Superseded by 0035 |
 | [0016](0016-portable-input.md) | Portable player input and controller mapping | Superseded by 0036 |
@@ -85,12 +85,12 @@ that hold the full history.
 | [0041](0041-explicit-image-shrinking.md) | Oversized mesh images warn, and only the game shrinks images | Accepted |
 | [0042](0042-game-set-texture-budgets.md) | Games set the texture upload and resident budgets | Accepted |
 | [0043](0043-explicit-atlases.md) | Images get their own texture; atlases are explicit | Superseded by 0068 (how unloaded space returns only) |
-| [0044](0044-cached-layer-runs.md) | Unchanged layers are reused, and layer transforms move on the GPU | Superseded by 0052 (shared buffers and tail upload) and 0053 (shared-priority stamps) |
+| [0044](0044-cached-layer-runs.md) | Unchanged layers are reused, and layer transforms move on the GPU | Superseded by 0052 (shared buffers and tail upload) and 0053 (shared-priority stamps); amended by 0101 (`TextSnap::WhenMinified` bakes only while minified) |
 | [0045](0045-region-texture-uploads.md) | Textures that change in place upload only what changed | Accepted |
 | [0046](0046-culling-at-extraction.md) | Items that cannot show are culled at extraction | Accepted |
 | [0047](0047-missing-assets-fail-with-asset-not-found.md) | Missing assets fail with `AssetNotFound`; `take_binary` returns the bytes | Accepted |
 | [0048](0048-honest-ranged-reads.md) | Ranged reads report what they fetched; the end of a file behaves the same everywhere | Accepted |
-| [0049](0049-capped-offscreen-image-and-present-filter.md) | An offscreen image capped at the output, and a present filter | Accepted; amended by 0084 (the web canvas store) and 0100 (libretro frames follow its rule) |
+| [0049](0049-capped-offscreen-image-and-present-filter.md) | An offscreen image capped at the output, and a present filter | Accepted; amended by 0084 (the web canvas store), 0100 (libretro frames follow its rule) and 0101 (a scene drawn larger than the output) |
 | [0050](0050-keep-the-screen-on.md) | Games choose when the screen stays on, and the dependency set | Superseded by 0068 (dependency set only) |
 | [0051](0051-whole-layer-color.md) | A whole-layer color is a uniform folded in the vertex shader | Accepted |
 | [0052](0052-a-gpu-buffer-per-layer-run.md) | Each layer run keeps its geometry in GPU buffers of its own, replaced whole | Accepted |
@@ -101,7 +101,7 @@ that hold the full history.
 | [0057](0057-palette-text-hard-edged-fonts-and-font-metrics.md) | Palette text, hard-edged TrueType fonts and font metrics | Accepted; amended by 0063 (fonts of both page kinds) |
 | [0058](0058-mesh-vertex-homogeneous-weight.md) | A mesh vertex carries a homogeneous weight for perspective | Accepted |
 | [0059](0059-exact-blend-weights.md) | Blend weights are exact floats, not 255ths | Accepted |
-| [0060](0060-clear-mode-keeps-the-frame-in-an-offscreen-image.md) | A clear mode that keeps the frame in an offscreen image | Accepted |
+| [0060](0060-clear-mode-keeps-the-frame-in-an-offscreen-image.md) | A clear mode that keeps the frame in an offscreen image | Accepted; amended by 0101 (supersampled libretro frames go through the image) |
 | [0061](0061-optional-loads-for-searches.md) | Optional loads for searches, and a content root that says where it came from | Accepted |
 | [0062](0062-premultiplied-alpha-textures-and-image-filters.md) | Premultiplied-alpha textures, and images that choose their filter | Accepted |
 | [0063](0063-bitmap-fonts-of-both-page-kinds.md) | Bitmap fonts of both page kinds, drawn in letter order | Accepted |
@@ -141,4 +141,5 @@ that hold the full history.
 | [0097](0097-vector-loops-for-other-processors-are-the-compilers.md) | The CPU renderer's loops for other processors are written for the compiler to vectorise, with AVX2 chosen at run time and one loop in intrinsics | Accepted |
 | [0098](0098-whole-files-can-load-mapped.md) | Whole files can load mapped, as `FileBytes`: a read-only mapping where the host can map, else the heap | Accepted |
 | [0099](0099-engine-files-maps-files-with-memmap2.md) | `engine-files` maps files for the native hosts, with `memmap2` | Accepted; dependency set superseded by 0100 |
-| [0100](0100-libretro-frames-no-larger-than-the-screen.md) | Libretro frames are no larger than the screen by default (core option "Output size"), within a maximum that grows on demand; `libc` for the EGL probe | Accepted |
+| [0100](0100-libretro-frames-no-larger-than-the-screen.md) | Libretro frames are no larger than the screen by default (core option "Output size"), within a maximum that grows on demand; `libc` for the EGL probe | Accepted; amended by 0101 (core option "Output quality") |
+| [0101](0101-libretro-frames-smaller-than-the-game-are-supersampled.md) | Libretro frames smaller than the game are drawn at 1.5 times by default and scaled down (core option "Output quality"), and `TextSnap::WhenMinified` snaps text only while the scene is minified | Accepted |

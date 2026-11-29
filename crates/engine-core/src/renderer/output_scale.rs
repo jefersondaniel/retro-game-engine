@@ -36,6 +36,16 @@ impl RendererOutputContext {
         QuantizedOutputScale::from_actual_with_hysteresis(actual, previous)
     }
 
+    /// Whether the scene is drawn with fewer pixels than the logical
+    /// viewport on either axis: what `TextSnap::WhenMinified` snaps in.
+    pub(crate) fn is_minified(self) -> bool {
+        let scale = self.fit.logical_to_physical_scale;
+        !self.fit.is_empty() && (scale.x < 1.0 || scale.y < 1.0)
+    }
+
+    /// `positions` moved by the one delta that puts the first on the
+    /// floor of its pixel in the fit's physical grid, so the quad keeps its
+    /// size and shape.
     pub(crate) fn snap_quad_origin(self, positions: [Vec2; 4]) -> [Vec2; 4] {
         let fit = self.fit;
         let scale = fit.logical_to_physical_scale;
