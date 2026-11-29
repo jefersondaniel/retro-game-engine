@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-10-31
+- Amended by: [0103](0103-rge-cli-builds-and-packages-games.md) (`cargo rge asset-index` writes the index)
 
 ## Context
 

@@ -3,6 +3,7 @@
 - Status: Accepted
 - Date: 2026-11-29
 - Amends: [0029](0029-releases-and-docs-deploys.md) (a release also publishes the crates; the docs deploy to GitHub Pages; CI runs on every pull request) and [0003](0003-workspace-crate-boundaries.md) (published package names)
+- Amended by: [0103](0103-rge-cli-builds-and-packages-games.md) (the `rge-cli` tool is published too)
 
 ## Context
 

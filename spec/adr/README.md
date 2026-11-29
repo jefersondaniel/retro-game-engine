@@ -80,7 +80,7 @@ that hold the full history.
 | [0036](0036-input-events-raw-devices-and-runtime-bindings.md) | Input: shared collector, ordered events, raw devices, and runtime bindings | Accepted |
 | [0037](0037-frame-time-pacing-and-focus.md) | Frame time, pacing, and focus on `FrameContext` | Accepted |
 | [0038](0038-log-facade-and-window-effects.md) | Game logging through the `log` facade, window host effects, and the dependency set | Superseded by 0050 (dependency set only) |
-| [0039](0039-asset-sources-and-queries.md) | Asset sources, path policy, metadata queries, and ranged reads | Accepted |
+| [0039](0039-asset-sources-and-queries.md) | Asset sources, path policy, metadata queries, and ranged reads | Accepted; amended by 0103 (`cargo rge asset-index` writes the index) |
 | [0040](0040-logical-render-resolution.md) | Optional rendering at the logical resolution | Accepted; amended by 0084 (the web canvas store) and 0100 (libretro draws at its output size) |
 | [0041](0041-explicit-image-shrinking.md) | Oversized mesh images warn, and only the game shrinks images | Accepted |
 | [0042](0042-game-set-texture-budgets.md) | Games set the texture upload and resident budgets | Accepted |
@@ -143,4 +143,5 @@ that hold the full history.
 | [0099](0099-engine-files-maps-files-with-memmap2.md) | `engine-files` maps files for the native hosts, with `memmap2` | Accepted; dependency set superseded by 0100 |
 | [0100](0100-libretro-frames-no-larger-than-the-screen.md) | Libretro frames are no larger than the screen by default (core option "Output size"), within a maximum that grows on demand; `libc` for the EGL probe | Accepted; amended by 0101 (core option "Output quality") |
 | [0101](0101-libretro-frames-smaller-than-the-game-are-supersampled.md) | Libretro frames smaller than the game are drawn at 1.5 times by default and scaled down (core option "Output quality"), and `TextSnap::WhenMinified` snaps text only while the scene is minified | Accepted |
-| [0102](0102-crates-io-and-github-pages.md) | Crates on crates.io as `rge-*` with their library names kept, published by trusted publishing; docs on GitHub Pages; CI on every pull request | Accepted |
+| [0102](0102-crates-io-and-github-pages.md) | Crates on crates.io as `rge-*` with their library names kept, published by trusted publishing; docs on GitHub Pages; CI on every pull request | Accepted; amended by 0103 (`rge-cli` is published) |
+| [0103](0103-rge-cli-builds-and-packages-games.md) | `rge-cli` (`cargo rge`) builds and packages games from their own folder: content root is the package folder, `[package.metadata.rge]`, artifacts from Cargo's messages, exact wasm-bindgen match without downloads; `web` and `asset-index` first | Accepted |
