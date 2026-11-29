@@ -91,6 +91,10 @@ Run it:
 cargo run --features native
 ```
 
+On Linux the desktop build also needs the sound and gamepad libraries:
+`sudo apt install libasound2-dev libudev-dev` (Debian, Ubuntu) or
+`sudo dnf install alsa-lib-devel systemd-devel` (Fedora).
+
 A window titled **Minimal Game** opens. `new` runs once when the game starts,
 and `frame` runs about 60 times per second; that is where your game reads
 input and moves things.
