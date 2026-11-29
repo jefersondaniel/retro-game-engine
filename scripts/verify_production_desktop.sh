@@ -347,7 +347,7 @@ run_required_step \
     "wasm:workspace-check" \
     "wasm workspace compile check passes" \
     "$log_dir/wasm_workspace_check.log" \
-    "$cargo_bin" check --target wasm32-unknown-unknown --workspace
+    "$cargo_bin" check --target wasm32-unknown-unknown --workspace --exclude docs-generator --exclude rge-cli
 
 run_required_step \
     "libretro:clear-color-check" \

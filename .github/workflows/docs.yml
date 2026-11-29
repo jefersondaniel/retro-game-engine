@@ -39,4 +39,4 @@ jobs:
           tool: zola@0.22.1
       - run: ./scripts/check_docs.sh
       - run: cargo check --workspace
-      - run: cargo check --target wasm32-unknown-unknown --workspace --exclude docs-generator
+      - run: cargo check --target wasm32-unknown-unknown --workspace --exclude docs-generator --exclude rge-cli

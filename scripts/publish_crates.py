@@ -5,7 +5,8 @@
     python3 scripts/publish_crates.py --dry-run  # package and verify, upload nothing
 
 The crates are the workspace members without `publish = false`: the engine's
-`rge-*` crates. Examples, docs snippets and tools are never published.
+`rge-*` crates and the `rge-cli` tool (ADR 0103). Examples, docs snippets and
+the other tools are never published.
 
 A crate whose version is already on crates.io is left out, so running this
 again after a release that stopped halfway publishes only what is missing,

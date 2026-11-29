@@ -1,0 +1,30 @@
+[package]
+name = "rge-cli"
+description = "Builds and packages rge-engine games: `cargo rge web` exports a browser build, `cargo rge asset-index` lists content."
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+repository.workspace = true
+homepage.workspace = true
+readme = "README.md"
+keywords = ["gamedev", "rge-engine", "wasm", "cargo-subcommand", "packaging"]
+categories = ["command-line-utilities", "development-tools::cargo-plugins", "game-development"]
+
+# A host tool (ADR 0103): it runs Cargo and wasm-bindgen as programs and
+# depends on no engine crate, so installing it builds none of the engine.
+[[bin]]
+name = "cargo-rge"
+path = "src/main.rs"
+
+[dependencies]
+anyhow.workspace = true
+cargo_metadata = "0.23"
+clap = { version = "4.5", features = ["derive"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# `--serve`: tower-http's ServeDir answers HEAD and byte ranges (206 with
+# Content-Range, 416 with `bytes */<size>`) and sends wasm as
+# application/wasm; axum and tokio run it.
+axum = { version = "0.8", default-features = false, features = ["http1", "tokio"] }
+tokio = { version = "1", default-features = false, features = ["rt", "net"] }
+tower-http = { version = "0.7", default-features = false, features = ["fs"] }

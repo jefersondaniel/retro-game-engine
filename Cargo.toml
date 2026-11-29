@@ -30,6 +30,7 @@ members = [
     "docs/snippets/reference-audio-input",
     "docs/snippets/reference-core",
     "tools/docs-generator",
+    "tools/rge-cli",
 ]
 resolver = "2"
 # Measuring tools, each with its own workspace (see their READMEs).
