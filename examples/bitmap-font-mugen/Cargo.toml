@@ -27,3 +27,9 @@ native = true
 libretro = true
 android = true
 ios = true
+
+# Asset paths are relative to the repository root (`examples/assets/...`),
+# so every example shares one asset folder (ADR 0103).
+[package.metadata.rge]
+content-root = "../.."
+assets = ["examples/assets"]

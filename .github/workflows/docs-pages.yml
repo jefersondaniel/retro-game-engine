@@ -90,7 +90,12 @@ jobs:
       - uses: taiki-e/install-action@v2
         with:
           tool: zola@0.22.1
-      - run: cargo install wasm-bindgen-cli --version 0.2.122 --locked
+      # The executable must be the version the release's Cargo.lock resolves
+      # (ADR 0103); build_wasm_gallery.sh checks it.
+      - name: Install the wasm-bindgen CLI Cargo.lock pins
+        run: |
+          version="$(awk '/^name = "wasm-bindgen"$/ { getline; gsub(/version = |"/, ""); print; exit }' Cargo.lock)"
+          cargo install wasm-bindgen-cli --version "=$version" --locked
       - run: ./scripts/extract_reference.sh
       - run: cargo run -p docs-generator -- check
       # Builds the site, stages the reference, builds every gallery game, and

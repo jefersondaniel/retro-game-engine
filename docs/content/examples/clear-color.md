@@ -28,7 +28,7 @@ The shared `Game` implementation uses only `engine::prelude::*`. Host launchers 
 
 <div class="example-runner" data-example="clear-color">
   <canvas id="engine-canvas" tabindex="0" aria-label="Clear Color canvas"></canvas>
-  <p class="runner-note">Gallery artifacts are generated for deployment. Locally, build them with <code>./scripts/build_wasm_gallery.sh clear-color</code> or use the shared shell commands below.</p>
+  <p class="runner-note">Gallery artifacts are generated for deployment. Locally, build them with <code>./scripts/build_wasm_gallery.sh clear-color</code> or run <code>cargo rge web</code> below.</p>
 </div>
 
 Runtime diagnostics are reported in the developer console.
@@ -40,12 +40,10 @@ cargo run -p clear-color --features native
 cargo build -p clear-color --features libretro --lib
 scripts/android/build_apk.sh -p clear-color --assets examples/assets --run
 scripts/ios/build_app.sh -p clear-color --assets examples/assets --run
-cargo build --target wasm32-unknown-unknown -p clear-color --lib
-wasm-bindgen --target web --out-dir examples/wasm/target --out-name wasm_example target/wasm32-unknown-unknown/debug/clear_color.wasm
-python3 -m http.server 3000 --bind 0.0.0.0 --directory .
+cargo rge web -p clear-color --serve
 ```
 
-For wasm, open `http://localhost:3000/examples/wasm/` after serving the workspace root. Serving the root keeps paths such as `/examples/assets/...` valid.
+For wasm, `cargo rge web` builds the example with its assets into `target/rge-web/<package>/` and serves it at `http://127.0.0.1:3000/`. In this repository `cargo rge` runs the workspace's `rge-cli`; it needs the `wasm-bindgen` CLI at the version `Cargo.lock` pins, and says which when it is missing.
 
 For libretro, load `target/debug/libclear_color.so` in RetroArch on Linux. Use an `.rge` marker at the workspace root so example assets resolve. See [Libretro](@/advanced/libretro.md) for frontend launch, Flatpak access, other operating systems and controls.
 
@@ -55,9 +53,8 @@ For iOS, run the script on a Mac with Xcode; it builds the app, then boots the i
 
 ## Troubleshooting
 
-- Missing `wasm_example.js`: run the wasm build and `wasm-bindgen` commands above.
-- Asset 404s: serve the workspace root, not only the shell directory.
-- Missing `python3`: use an equivalent static server that serves the workspace root.
+- `wasm-bindgen` missing or another version: run the `cargo install` line `cargo rge web` prints.
+- Asset 404s in the browser: the example's `[package.metadata.rge]` must list the folder its paths start with.
 ## Source Files
 
 Start with the expanded shared `Game` implementation. The page turns each rendered source section into an accessible disclosure when JavaScript is available; without JavaScript, all syntax-highlighted source remains visible.

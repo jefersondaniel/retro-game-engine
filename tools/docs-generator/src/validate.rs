@@ -311,11 +311,9 @@ pub fn validate_wasm_bindgen_pin(root: &Path) -> Result<(), String> {
     }
     .ok_or_else(|| "Cargo.lock does not contain a wasm-bindgen package version".to_string())?;
     let expected = format!("wasm-bindgen-cli --version {version} --locked");
-    for relative in [
-        "docs/content/quick-start/_index.md",
-        "scripts/build_wasm_gallery.sh",
-        ".github/workflows/docs-pages.yml",
-    ] {
+    // The gallery build and the Pages workflow read the version from
+    // Cargo.lock themselves; only prose still names it.
+    for relative in ["docs/content/quick-start/_index.md"] {
         let path = root.join(relative);
         let contents = fs::read_to_string(&path)
             .map_err(|error| format!("failed to read {relative}: {error}"))?;

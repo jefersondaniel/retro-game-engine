@@ -1,0 +1,5 @@
+# Inside this repository `cargo rge …` runs the workspace's own rge-cli
+# (ADR 0103), so contributors and CI use the tool at this commit rather than
+# an installed one. Outside it, `cargo install rge-cli` provides `cargo rge`.
+[alias]
+rge = "run -q -p rge-cli --"

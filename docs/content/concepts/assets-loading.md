@@ -373,8 +373,8 @@ if let Some(handle) = self.listing {
 
 A missing file probes as "not found"; listing a missing folder fails. The
 web origin and Android's APK cannot list their own files: they answer from an
-`asset-index.txt` that `scripts/asset_index.sh <dir>` writes (Android
-packaging runs it for you).
+`asset-index.txt` that `cargo rge asset-index <dir>` writes (`cargo rge web`
+and Android packaging write it for you).
 
 ### When A File Is Missing
 

@@ -44,17 +44,13 @@ For maintainer smoke coverage, run:
 
 ## Web Smoke Test
 
-Build any wasm-capable example into the shared static shell:
+Build any wasm-capable example for the browser and serve it:
 
 ```bash
-cargo build --target wasm32-unknown-unknown -p clear-color --lib
-wasm-bindgen --target web --out-dir examples/wasm/target --out-name wasm_example target/wasm32-unknown-unknown/debug/clear_color.wasm
-python3 -m http.server 3000 --bind 0.0.0.0 --directory .
+cargo rge web -p clear-color --serve
 ```
 
-Open `http://localhost:3000/examples/wasm/`.
-
-The shared shell imports generated `examples/wasm/target/wasm_example.js`, which is ignored build output. Serve the workspace root so root-relative asset paths such as `/examples/assets/...` resolve. Browser runtime diagnostics are written to the developer console.
+Open `http://127.0.0.1:3000/`. `cargo rge` is this repository's alias for its `rge-cli` (`.cargo/config.toml`); it needs the `wasm-bindgen` CLI at the version `Cargo.lock` pins. The export, in `target/rge-web/<package>/`, holds the page, the bindgen output and the example's assets at their repository paths (`examples/assets/...`), as `[package.metadata.rge]` lists them. Browser runtime diagnostics are written to the developer console. [`wasm/`](./wasm/README.md) keeps a shared page for building by hand.
 
 ## Libretro Cores
 

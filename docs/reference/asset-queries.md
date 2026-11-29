@@ -6,7 +6,7 @@ title = "Asset queries"
 
 `Assets::load_binary_range(path, start..end)` reads part of a file, for formats that keep an index of their contents: read the header, then only the parts you need. A range past the end is shortened, and one starting exactly at the end is empty; one that starts past the end fails with [AssetRangePastEnd](@/reference/asset-range-past-end.md). Requests for the same path and range share a handle. `take_binary` returns exactly the range; `take_binary_range` returns a [BinaryRange](@/reference/binary-range.md) with everything that was fetched, which can be the whole file. [Reading part of a big file](@/concepts/assets-loading.md#reading-part-of-a-big-file) shows what this costs on each platform.
 
-Entry names keep the case the source stores, which matters under `AssetPathCase::Insensitive`. The web origin and the Android APK cannot list themselves: they answer from `asset-index.txt`, which `scripts/asset_index.sh` writes (Android packaging runs it). Without the index, web probes use HTTP `HEAD` and listings fail.
+Entry names keep the case the source stores, which matters under `AssetPathCase::Insensitive`. The web origin and the Android APK cannot list themselves: they answer from `asset-index.txt`, which `cargo rge asset-index <dir>` writes (`cargo rge web` and Android packaging write it for you). Without the index, web probes use HTTP `HEAD` and listings fail.
 
 ## Use it
 

@@ -2,6 +2,14 @@
 
 This directory is a shared static shell for running examples in a browser. It is not a Rust crate and should not contain per-example game logic.
 
+The shorter route builds an example with its assets into its own directory and serves it, with no shell to share (ADR 0103):
+
+```bash
+cargo rge web -p clear-color --serve
+```
+
+The commands below build into this shell by hand instead.
+
 Generated `wasm-bindgen` output goes in `examples/wasm/target/`, which is ignored by git.
 
 ## Build
