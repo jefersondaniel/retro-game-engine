@@ -17,8 +17,9 @@ patched to its unpacked package, and there is no lockfile, so dependencies
 resolve fresh. It checks the desktop host, the browser (wasm32) and a
 libretro core. Network access is needed to resolve dependencies.
 
-CI runs it on every pull request, and publish_crates.py runs it before it
-uploads anything.
+CI runs it on every pull request, and the Release workflow before it
+uploads anything (in a job without publishing rights, through
+`publish_crates.py --check-only`).
 """
 
 import json

@@ -77,8 +77,39 @@ jobs:
           fi
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
 
-  crates:
+  # Builds a game made outside the workspace against the crates about to be
+  # published (scripts/check_standalone_game.py). It compiles freshly
+  # resolved third-party code, whose build scripts run, so it has no
+  # publishing rights; the crates job uploads only after it passes.
+  standalone-game:
     needs: release-please
+    if: needs.release-please.outputs.tag != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      CARGO_BUILD_JOBS: 2
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ needs.release-please.outputs.tag }}
+      - name: Install Linux build dependencies
+        run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends libasound2-dev libudev-dev
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      # A tag from before the check has nothing to run; its publisher never
+      # asked for it.
+      - name: Check a standalone game builds against the pending crates
+        run: |
+          if [ ! -f scripts/check_standalone_game.py ]; then
+            echo "this tag predates the standalone check"
+            exit 0
+          fi
+          python3 scripts/publish_crates.py --check-only
+
+  crates:
+    needs: [release-please, standalone-game]
     if: needs.release-please.outputs.tag != ''
     runs-on: ubuntu-latest
     permissions:
@@ -96,11 +127,7 @@ jobs:
       # host links ALSA and udev on Linux.
       - name: Install Linux build dependencies
         run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends libasound2-dev libudev-dev
-      # wasm32: before uploading, the publisher builds a standalone game for
-      # the browser too (scripts/check_standalone_game.py).
       - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: wasm32-unknown-unknown
       # What gets published is the version in the tag's Cargo.toml; it must
       # be the version the tag names.
       - name: Check the tag names the workspace version
@@ -118,6 +145,8 @@ jobs:
       - name: Publish the crates not on crates.io yet
         env:
           CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
+          # The standalone-game job ran the check without the token.
+          RGE_STANDALONE_CHECKED: "1"
         run: python3 scripts/publish_crates.py
 
   docs:

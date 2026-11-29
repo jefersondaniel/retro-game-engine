@@ -15,7 +15,11 @@ and verifies each one built against the others.
 
 Before uploading anything it runs check_standalone_game.py, so crates that
 build inside the workspace but not for a game made with `cargo new` are
-never published.
+never published. That check builds freshly resolved third-party code, so the
+Release workflow runs it in a job without publishing rights
+(`--check-only`), and the publishing job sets RGE_STANDALONE_CHECKED=1 to
+skip it. An environment variable rather than a flag: a by-hand rerun of an
+older tag runs that tag's publisher, which ignores it.
 
 The Release workflow runs it with a short-lived token from crates.io trusted
 publishing (ADR 0102); the first publish of a new crate needs an API token.
@@ -23,6 +27,7 @@ publishing (ADR 0102); the first publish of a new crate needs an API token.
 
 import argparse
 import json
+import os
 import subprocess
 import sys
 import urllib.error
@@ -30,6 +35,9 @@ import urllib.request
 from pathlib import Path
 
 INDEX = "https://index.crates.io"
+# Set by the Release workflow's publishing job: the check ran in a job
+# without publishing rights.
+CHECKED_ENV = "RGE_STANDALONE_CHECKED"
 # crates.io asks automated clients to name themselves.
 USER_AGENT = "retro-game-engine-release (https://github.com/jefersondaniel/retro-game-engine)"
 
@@ -82,6 +90,11 @@ def main():
     parser.add_argument(
         "--dry-run", action="store_true", help="package and verify without uploading"
     )
+    parser.add_argument(
+        "--check-only",
+        action="store_true",
+        help="when something is pending, only build a standalone game against it",
+    )
     args = parser.parse_args()
 
     pending = []
@@ -95,11 +108,16 @@ def main():
         return 0
 
     # A game outside the workspace must build against these crates first.
-    check = Path(__file__).resolve().parent / "check_standalone_game.py"
-    print("+", "python3", check.name, flush=True)
-    if subprocess.run([sys.executable, str(check)]).returncode != 0:
-        print("a standalone game does not build against these crates; nothing published")
-        return 1
+    if os.environ.get(CHECKED_ENV) == "1" and not args.check_only:
+        print(f"{CHECKED_ENV}=1: the standalone check already ran")
+    else:
+        check = Path(__file__).resolve().parent / "check_standalone_game.py"
+        print("+", "python3", check.name, flush=True)
+        if subprocess.run([sys.executable, str(check)]).returncode != 0:
+            print("a standalone game does not build against these crates; nothing published")
+            return 1
+    if args.check_only:
+        return 0
 
     command = ["cargo", "publish", "--locked"]
     if args.dry_run:
