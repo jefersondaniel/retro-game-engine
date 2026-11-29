@@ -1,4 +1,4 @@
-base_url = "https://jefersondaniel.github.io/retro-game-engine"
+base_url = "https://jefersondaniel.com/retro-game-engine"
 title = "Retro Game Engine"
 description = "Documentation for a portable 2D Rust game framework."
 compile_sass = false

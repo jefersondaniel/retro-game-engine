@@ -49,7 +49,7 @@ impl Game for MinimalGame {
 engine::run!(MinimalGame);
 ```
 
-The [documentation](https://jefersondaniel.github.io/retro-game-engine) has a
+The [documentation](https://jefersondaniel.com/retro-game-engine) has a
 quick start, tutorials, concepts, the API reference and examples that run in
 the browser. The source is on
 [GitHub](https://github.com/jefersondaniel/retro-game-engine).

@@ -34,7 +34,8 @@ minutes.
   publish needs an API token: crates.io sets up trusted publishing only for a
   crate that exists.
 - **Docs.** The site is served by GitHub Pages under the project's subpath
-  (`base_url` in `docs/config.toml`), deployed from the release tag after the
+  (`base_url` in `docs/config.toml`; the owner's Pages custom domain, which
+  project sites share), deployed from the release tag after the
   crates by `docs-pages.yml` (`upload-pages-artifact`, `deploy-pages`). It
   still shows only releases. The Worker, `wrangler.jsonc` and its secrets
   are gone.

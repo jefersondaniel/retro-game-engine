@@ -58,9 +58,11 @@ python3 -m http.server --directory target/docs-preview 8000
 ## Deployment
 
 The public site is served by GitHub Pages at
-<https://jefersondaniel.github.io/retro-game-engine/>, the `base_url` in
-`config.toml` ([ADR 0102](../spec/adr/0102-crates-io-and-github-pages.md)).
-The repository's Pages source is "GitHub Actions" (Settings > Pages).
+<https://jefersondaniel.com/retro-game-engine/>, the `base_url` in
+`config.toml` ([ADR 0102](../spec/adr/0102-crates-io-and-github-pages.md)):
+the owner's GitHub Pages site has a custom domain, which project sites share,
+so `jefersondaniel.github.io/retro-game-engine/` redirects there. The
+repository's Pages source is "GitHub Actions" (Settings > Pages).
 
 The site only ever shows a release, never `main`. When a release-please PR is
 merged, the `Release` workflow tags the version, publishes the crates, and
