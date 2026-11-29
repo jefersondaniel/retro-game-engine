@@ -38,6 +38,9 @@ GAME_SOURCES = REPO / "docs/snippets/minimal-game/src"
 # The snippet's own package name: its `main.rs` refers to the library by it.
 GAME_PACKAGE = "minimal-game-snippet"
 FACADE = "rge-engine"
+# Publishable host tools: packaged with the rest, so their archives are
+# checked too, but never a game's dependency, so never patched in.
+HOST_TOOLS = {"rge-cli"}
 # What a game builds, as the quick start and the libretro tutorial build it.
 CHECKS = [
     ["check", "--features", "native"],
@@ -89,6 +92,7 @@ def main():
     patches = "\n".join(
         f'{name} = {{ path = "{(unpacked / f"{name}-{version}").as_posix()}" }}'
         for name, version in crates
+        if name not in HOST_TOOLS
     )
     (game / "Cargo.toml").write_text(
         f"""[package]

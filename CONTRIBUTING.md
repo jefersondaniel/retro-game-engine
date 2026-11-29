@@ -21,6 +21,14 @@ On Windows the same command works with the MSVC toolchain. To build a Windows
 `.exe` from Linux or macOS and run it under Wine, see
 [`docs/content/advanced/windows.md`](docs/content/advanced/windows.md).
 
+Build one for the browser and serve it on `http://127.0.0.1:3000/` (needs the
+`wasm32-unknown-unknown` target and the `wasm-bindgen` CLI at the version
+`Cargo.lock` pins; `cargo rge` is this repository's alias for its `rge-cli`):
+
+```bash
+cargo rge web -p bouncing-sprite --serve
+```
+
 Package one as a debug-signed Android APK and run it on a phone connected with
 USB debugging (needs the Android SDK, an NDK found through `ANDROID_NDK_HOME`
 or `~/Android/Sdk/ndk`, a Java runtime, and `zip`):
