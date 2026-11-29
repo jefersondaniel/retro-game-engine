@@ -12,11 +12,16 @@
 //!   a file of the built site: a page's `index.html`, or any other file. A
 //!   URL on the site's host outside the base path is an error even when the
 //!   built site has such a file, because the deployed site has nothing there.
-//! - A page that imports a gallery game must set `rge-asset-base` to the base
-//!   URL: the game fetches its content from there, and from the domain root
-//!   without it.
+//! - A page that imports a gallery game (`import()` of a file under `wasm/`)
+//!   must set `rge-asset-base` to the base URL in its first such `<meta>`, the
+//!   one the web host reads: the game fetches its content from there, and
+//!   from the domain root without it.
 //! - The site's own scripts (`docs/static/*.js`) must not name a path from
-//!   the domain root: they find files relative to themselves.
+//!   the domain root (a string starting with one `/`): they find files
+//!   relative to themselves.
+//!
+//! HTML comments are dropped before reading a page, as a browser ignores
+//! them.
 //!
 //! The base URL is read from the built `robots.txt`, whose sitemap line Zola
 //! writes from the base URL of that build.
@@ -55,11 +60,11 @@ pub fn check(site: &Path, static_scripts: &Path) -> Result<(), String> {
     let gallery_built = site.join(GALLERY).is_dir();
     let mut problems = BTreeSet::new();
     for page in &pages {
-        let html = read(page)?;
+        let html = without_comments(&read(page)?);
         let relative = page.strip_prefix(site).unwrap_or(page);
         let dir_url = page_dir_url(&base, relative);
         let mut imports_game = false;
-        for link in links(&html) {
+        for (link, kind) in links(&html) {
             let problem = match resolve(&base, &dir_url, &link) {
                 Resolved::Elsewhere => None,
                 Resolved::Outside => Some(format!(
@@ -68,7 +73,7 @@ pub fn check(site: &Path, static_scripts: &Path) -> Result<(), String> {
                 )),
                 Resolved::Local(path) => {
                     let in_gallery = path.starts_with(&format!("{GALLERY}/"));
-                    imports_game |= in_gallery;
+                    imports_game |= in_gallery && kind == LinkKind::Import;
                     let found = (!gallery_built && in_gallery) || names_file(site, &path);
                     (!found).then(|| format!("`{link}` names no file of the built site"))
                 }
@@ -158,14 +163,18 @@ fn split_url(url: &str) -> Option<(String, String)> {
         Some(start) => (&rest[..start], &rest[start..]),
         None => (rest, "/"),
     };
-    Some((
-        format!(
-            "{}://{}",
-            scheme.to_ascii_lowercase(),
-            authority.to_ascii_lowercase()
-        ),
-        path.to_string(),
-    ))
+    let scheme = scheme.to_ascii_lowercase();
+    let authority = authority.to_ascii_lowercase();
+    // `https://host:443` is `https://host`: a browser drops a scheme's own port.
+    let default_port = match scheme.as_str() {
+        "https" => Some(":443"),
+        "http" => Some(":80"),
+        _ => None,
+    };
+    let authority = default_port
+        .and_then(|port| authority.strip_suffix(port))
+        .unwrap_or(&authority);
+    Some((format!("{scheme}://{authority}"), path.to_string()))
 }
 
 /// The URL path of the folder holding a page: `/docs/guide/` for
@@ -256,13 +265,14 @@ fn names_file(site: &Path, path: &str) -> bool {
     file.is_file() || file.join("index.html").is_file()
 }
 
-/// Whether the page sets `rge-asset-base` to the site's base URL.
+/// Whether the page's first `rge-asset-base` names the site's base URL.
 fn sets_asset_base(base: &Base, dir_url: &str, html: &str) -> bool {
     let marker = format!("name=\"{ASSET_BASE_META}\"");
+    // The web host reads the first such element, as `querySelector` does.
     html.split('<')
-        .filter(|tag| tag.starts_with("meta ") && tag.contains(&marker))
-        .filter_map(|tag| attribute(tag, "content"))
-        .any(|content| resolve(base, dir_url, &content) == Resolved::Local(String::new()))
+        .find(|tag| tag.starts_with("meta ") && tag.contains(&marker))
+        .and_then(|tag| attribute(tag, "content"))
+        .is_some_and(|content| resolve(base, dir_url, &content) == Resolved::Local(String::new()))
 }
 
 /// A tag's attribute value, decoded.
@@ -289,38 +299,64 @@ fn read(path: &Path) -> Result<String, String> {
     fs::read_to_string(path).map_err(|error| format!("failed to read {}: {error}", path.display()))
 }
 
+/// The page without `<!-- … -->` comments, which a browser does not read.
+fn without_comments(html: &str) -> String {
+    let mut out = String::with_capacity(html.len());
+    let mut rest = html;
+    while let Some(start) = rest.find("<!--") {
+        out.push_str(&rest[..start]);
+        match rest[start + 4..].find("-->") {
+            Some(end) => rest = &rest[start + 4 + end + 3..],
+            None => return out,
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+/// How a page refers to a URL.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum LinkKind {
+    /// `href="…"` or `src="…"`.
+    Attribute,
+    /// `import("…")` in a script: how a gallery page loads its game.
+    Import,
+}
+
 /// The values of `href="…"` and `src="…"`, with character references decoded
 /// as a browser reads an attribute (Zola's templates write `/` as `&#x2F;`
 /// there), and of `import("…")` as written: a script's text is not decoded.
-fn links(html: &str) -> Vec<String> {
+fn links(html: &str) -> Vec<(String, LinkKind)> {
     let mut found = Vec::new();
-    for (opener, decode) in [(" href=\"", true), (" src=\"", true), ("import(\"", false)] {
+    for (opener, kind) in [
+        (" href=\"", LinkKind::Attribute),
+        (" src=\"", LinkKind::Attribute),
+        ("import(\"", LinkKind::Import),
+    ] {
         let mut rest = html;
         while let Some(start) = rest.find(opener) {
             rest = &rest[start + opener.len()..];
             let Some(end) = rest.find('"') else { break };
             let value = &rest[..end];
-            found.push(if decode {
-                decode_references(value)
-            } else {
-                value.to_string()
-            });
+            let value = match kind {
+                LinkKind::Attribute => decode_references(value),
+                LinkKind::Import => value.to_string(),
+            };
+            found.push((value, kind));
             rest = &rest[end..];
         }
     }
     found
 }
 
-/// String literals in a script that start at the domain root: `"/x`, `'/x`
-/// or `` `/x ``, where `x` is a letter. Comments are not told apart; the
-/// site's scripts are small and keep such paths out of them.
+/// String literals in a script that start at the domain root: `"/"`,
+/// `"/x…"`, and the same in `'` or `` ` `` quotes; `"//host"` names another
+/// host. Comments are not told apart; the site's scripts are small and keep
+/// such strings out of them.
 fn root_path_literals(script: &str) -> Vec<String> {
     let mut found = Vec::new();
     for (index, window) in script.as_bytes().windows(3).enumerate() {
-        if matches!(window[0], b'"' | b'\'' | b'`')
-            && window[1] == b'/'
-            && window[2].is_ascii_alphabetic()
-        {
+        if matches!(window[0], b'"' | b'\'' | b'`') && window[1] == b'/' && window[2] != b'/' {
             let quote = window[0] as char;
             let rest = &script[index + 1..];
             let end = rest.find(quote).unwrap_or(rest.len());
@@ -529,6 +565,51 @@ mod tests {
     }
 
     #[test]
+    fn a_commented_out_or_second_asset_base_does_not_count() {
+        let import = r#"<script>import("/wasm/game/wasm_example.js")</script>"#;
+        for meta in [
+            r#"<!-- <meta name="rge-asset-base" content="https://example.org/"> -->"#,
+            r#"<meta name="rge-asset-base" content="/x/"><meta name="rge-asset-base" content="https://example.org/">"#,
+        ] {
+            let page = format!("{meta}{import}");
+            let dir = site("https://example.org", &[("public/index.html", &page)]);
+            assert!(run(&dir).unwrap_err().contains("rge-asset-base"), "{meta}");
+        }
+    }
+
+    #[test]
+    fn a_plain_link_into_the_gallery_is_not_a_game() {
+        let dir = site(
+            "https://example.org",
+            &[
+                (
+                    "public/index.html",
+                    r#"<a href="/wasm/gallery-size-report.tsv">sizes</a>"#,
+                ),
+                ("public/wasm/gallery-size-report.tsv", ""),
+            ],
+        );
+        run(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_scheme_default_port_is_the_same_host() {
+        let dir = site(
+            "https://example.org/docs",
+            &[
+                (
+                    "public/index.html",
+                    r#"<link href="https://example.org:443/site.css"><a href="https://example.org:443/docs/">d</a>"#,
+                ),
+                ("public/site.css", ""),
+            ],
+        );
+        let error = run(&dir).unwrap_err();
+        assert!(error.starts_with("1 link problems"), "{error}");
+        assert!(error.contains(":443/site.css"), "{error}");
+    }
+
+    #[test]
     fn the_sites_own_scripts_name_no_root_path() {
         let dir = site(
             "https://example.org",
@@ -545,7 +626,8 @@ mod tests {
             error.contains("names `/index.js` from the domain root"),
             "{error}"
         );
-        assert!(root_path_literals("a / b; '//x'; \"/\";").is_empty());
+        assert!(root_path_literals("a / b; '//x';").is_empty());
+        assert_eq!(root_path_literals(r#"new URL("/", s)"#), vec!["/"]);
     }
 
     #[test]
@@ -562,7 +644,10 @@ mod tests {
         );
         run(&dir).unwrap();
         assert_eq!(decode_references("&#47;&#x2f;&bogus; &"), "//&bogus; &");
-        assert_eq!(links(r#"import("&#x2F;x.js")"#), vec!["&#x2F;x.js"]);
+        assert_eq!(
+            links(r#"import("&#x2F;x.js")"#),
+            vec![("&#x2F;x.js".to_string(), LinkKind::Import)]
+        );
     }
 
     #[test]
