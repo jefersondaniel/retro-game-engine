@@ -113,6 +113,7 @@ scripts/android/cargo.sh build --target thumbv7neon-linux-androideabi -p clear-c
 scripts/android/build_apk.sh -p clear-color --run        # Android APK on a connected device (adb)
 scripts/ios/build_app.sh -p clear-color --run            # iOS app in the Simulator (macOS with Xcode)
 bash scripts/tests/production_source_checks.sh          # CI source checks
+python3 scripts/check_standalone_game.py                # a game outside the workspace on the packaged crates
 scripts/smoke_native_desktop.sh                          # native window/audio smoke (display needed)
 NATIVE_DESKTOP_SMOKE_RENDERER=software scripts/smoke_native_desktop.sh  # the same captures drawn by the CPU renderer
 NATIVE_DESKTOP_SMOKE_TARGET=x86_64-pc-windows-msvc scripts/smoke_native_desktop.sh  # Windows build under Wine (cargo-xwin)
