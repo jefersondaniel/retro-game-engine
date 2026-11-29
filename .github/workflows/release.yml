@@ -2,17 +2,31 @@ name: Release
 
 # release-please keeps one release PR open with the next version, the
 # CHANGELOG.md entry built from Conventional Commits, and the version bumped in
-# Cargo.toml and Cargo.lock (release-please-config.json, ADR 0029). Merging that
-# PR tags vX.Y.Z, publishes a GitHub release, and deploys the docs for it.
+# Cargo.toml, Cargo.lock and the facade's README (release-please-config.json,
+# ADR 0029). Merging that PR tags vX.Y.Z and publishes a GitHub release; this
+# workflow then publishes the crates to crates.io and deploys the docs for
+# that tag to GitHub Pages (ADR 0102).
+#
+# Publishing uses crates.io trusted publishing: each rge-* crate trusts this
+# repository and this file (release.yml), and the job exchanges its GitHub
+# identity for a token that lasts 30 minutes. There is no crates.io secret.
+#
+# To retry a release that stopped halfway, run this workflow by hand from
+# main with the release tag: it publishes the crates of that tag that are not
+# on crates.io yet, then deploys the tag's docs.
 
 on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to publish again, for example v0.10.0 (empty runs release-please only)
+        required: false
+        type: string
 
 permissions:
-  contents: write
-  pull-requests: write
+  contents: read
 
 concurrency:
   group: release
@@ -21,22 +35,80 @@ concurrency:
 jobs:
   release-please:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
     outputs:
-      release_created: ${{ steps.release.outputs.release_created }}
-      tag_name: ${{ steps.release.outputs.tag_name }}
+      tag: ${{ steps.tag.outputs.tag }}
     steps:
-      # Like any PR, the release PR runs CI only when the `run-ci` label is
-      # added (engine-tests.yml).
       - id: release
         uses: googleapis/release-please-action@v4
         with:
+          # Pull requests opened with GITHUB_TOKEN start no workflows. With a
+          # RELEASE_PLEASE_TOKEN secret (a fine-grained token with contents
+          # and pull-request write access), the release PR runs CI like any
+          # other; without it, start CI on the release PR by hand.
+          token: ${{ secrets.RELEASE_PLEASE_TOKEN || secrets.GITHUB_TOKEN }}
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
+      # The tag to publish: the release just created, or the tag of a manual
+      # run. Anything but a `v*` tag is refused.
+      - id: tag
+        env:
+          CREATED: ${{ steps.release.outputs.release_created }}
+          CREATED_TAG: ${{ steps.release.outputs.tag_name }}
+          REQUESTED_TAG: ${{ inputs.tag }}
+        run: |
+          tag=""
+          if [ "$CREATED" = "true" ]; then
+            tag="$CREATED_TAG"
+          elif [ -n "$REQUESTED_TAG" ]; then
+            tag="$REQUESTED_TAG"
+          fi
+          case "$tag" in
+            "") ;;
+            v[0-9]*) ;;
+            *)
+              echo "::error title=Release refused::Only release tags (v*) are published; got '$tag'."
+              exit 1
+              ;;
+          esac
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+  crates:
+    needs: release-please
+    if: needs.release-please.outputs.tag != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # The GitHub identity token crates.io trusted publishing checks.
+      id-token: write
+    env:
+      CARGO_BUILD_JOBS: 2
+    steps:
+      # refs/tags/ makes a branch named like a release fail instead of publish.
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ needs.release-please.outputs.tag }}
+      # `cargo publish` builds each crate before uploading it; the desktop
+      # host links ALSA and udev on Linux.
+      - name: Install Linux build dependencies
+        run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends libasound2-dev libudev-dev
+      - uses: dtolnay/rust-toolchain@stable
+      - id: auth
+        uses: rust-lang/crates-io-auth-action@v1
+      - name: Publish the crates not on crates.io yet
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
+        run: python3 scripts/publish_crates.py
 
   docs:
-    needs: release-please
-    if: needs.release-please.outputs.release_created == 'true'
-    uses: ./.github/workflows/docs-wasm-gallery.yml
+    needs: [release-please, crates]
+    if: needs.release-please.outputs.tag != ''
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/docs-pages.yml
     with:
-      tag: ${{ needs.release-please.outputs.tag_name }}
-    secrets: inherit
+      tag: ${{ needs.release-please.outputs.tag }}

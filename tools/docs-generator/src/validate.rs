@@ -314,7 +314,7 @@ pub fn validate_wasm_bindgen_pin(root: &Path) -> Result<(), String> {
     for relative in [
         "docs/content/quick-start/_index.md",
         "scripts/build_wasm_gallery.sh",
-        ".github/workflows/docs-wasm-gallery.yml",
+        ".github/workflows/docs-pages.yml",
     ] {
         let path = root.join(relative);
         let contents = fs::read_to_string(&path)

@@ -71,8 +71,8 @@ and ADR 0027 for iOS.
    decision from the user:
    - general gameplay helpers (collision, tilemaps, cameras): Gameplay and
      World Helpers;
-   - first-release hardening: versioning, crates.io packaging, and the
-     host-author reference.
+   - first-release hardening: the host-author reference (versioning and
+     crates.io publishing are done, ADR 0102).
 
 Before the first public launch, also finish the backlog entries marked
 `Open (v1)`: removing the deprecated handle `id()` methods. Runtime
