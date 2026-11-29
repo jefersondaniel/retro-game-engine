@@ -13,6 +13,10 @@ and a release with nothing new to publish does nothing. The remaining crates
 go to one `cargo publish -p … -p …`, which publishes them in dependency order
 and verifies each one built against the others.
 
+Before uploading anything it runs check_standalone_game.py, so crates that
+build inside the workspace but not for a game made with `cargo new` are
+never published.
+
 The Release workflow runs it with a short-lived token from crates.io trusted
 publishing (ADR 0102); the first publish of a new crate needs an API token.
 """
@@ -23,6 +27,7 @@ import subprocess
 import sys
 import urllib.error
 import urllib.request
+from pathlib import Path
 
 INDEX = "https://index.crates.io"
 # crates.io asks automated clients to name themselves.
@@ -88,6 +93,13 @@ def main():
     if not pending:
         print("nothing to publish")
         return 0
+
+    # A game outside the workspace must build against these crates first.
+    check = Path(__file__).resolve().parent / "check_standalone_game.py"
+    print("+", "python3", check.name, flush=True)
+    if subprocess.run([sys.executable, str(check)]).returncode != 0:
+        print("a standalone game does not build against these crates; nothing published")
+        return 1
 
     command = ["cargo", "publish", "--locked"]
     if args.dry_run:

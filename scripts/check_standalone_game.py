@@ -16,6 +16,9 @@ would receive), unpacks them, and builds the quick start's game
 patched to its unpacked package, and there is no lockfile, so dependencies
 resolve fresh. It checks the desktop host, the browser (wasm32) and a
 libretro core. Network access is needed to resolve dependencies.
+
+CI runs it on every pull request, and publish_crates.py runs it before it
+uploads anything.
 """
 
 import json
