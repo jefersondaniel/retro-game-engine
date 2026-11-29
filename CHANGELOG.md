@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.10.0](https://github.com/jefersondaniel/retro-game-engine/compare/v0.9.0...v0.10.0) (2026-11-29)
+
+
+### ⚠ BREAKING CHANGES
+
+* a project depending on the engine by path names the package: `engine = { package = "rge-engine", path = "…/crates/engine" }`.
+
+### Features
+
+* **libretro:** supersample frames smaller than the game, with an Output quality option ([#116](https://github.com/jefersondaniel/retro-game-engine/issues/116)) ([e1597e9](https://github.com/jefersondaniel/retro-game-engine/commit/e1597e91faa6f48acb2eb951eb28fc3e3e62ee8b))
+* publish the engine as rge-* on crates.io, docs on GitHub Pages, CI on every PR ([#120](https://github.com/jefersondaniel/retro-game-engine/issues/120)) ([05b299f](https://github.com/jefersondaniel/retro-game-engine/commit/05b299f8d68c2db849670f95722a1f7e0a9280ec))
+
+
+### Bug Fixes
+
+* **docs:** build the site for the Pages custom domain ([#122](https://github.com/jefersondaniel/retro-game-engine/issues/122)) ([5b65e10](https://github.com/jefersondaniel/retro-game-engine/commit/5b65e106bc8df418c1a39e90d8e402e4b1dc3956))
+
+
+### Documentation
+
+* serve the site under any base path, and check its links after the build ([#118](https://github.com/jefersondaniel/retro-game-engine/issues/118)) ([21d871a](https://github.com/jefersondaniel/retro-game-engine/commit/21d871ab2ed4cf396827480cd06efe2abc555c67))
+
 ## [0.9.0](https://github.com/jefersondaniel/retro-game-engine/compare/v0.8.0...v0.9.0) (2026-11-28)
 
 
