@@ -26,9 +26,8 @@ hound.workspace = true
 image.workspace = true
 log.workspace = true
 postcard.workspace = true
-serde.workspace = true
+# `derive`: built-in image decoding crosses into a Web Worker as a
+# serialized job (loading/off_thread.rs).
+serde = { workspace = true, features = ["derive"] }
 thiserror.workspace = true
 thunderdome.workspace = true
-
-[dev-dependencies]
-serde = { workspace = true, features = ["derive"] }

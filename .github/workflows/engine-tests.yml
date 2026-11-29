@@ -30,6 +30,23 @@ jobs:
       - run: bash scripts/tests/gallery_discovery.sh
       - run: bash scripts/tests/production_source_checks.sh
 
+  standalone-game:
+    # A game made with `cargo new` against the crates as they would be
+    # published: fresh dependency versions and only the features the crates
+    # ask for themselves, which the workspace's lockfile and its other
+    # members can hide.
+    runs-on: ubuntu-latest
+    env:
+      CARGO_BUILD_JOBS: 2
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Linux build dependencies
+        run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends libasound2-dev libudev-dev
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - run: python3 scripts/check_standalone_game.py
+
   android-compile:
     # Compile and link only; Android runtime evidence comes from device runs
     # (ADR 0024). The runner image ships an Android SDK and NDK. 32-bit builds
