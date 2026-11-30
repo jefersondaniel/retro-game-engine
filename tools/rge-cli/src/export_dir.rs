@@ -335,7 +335,7 @@ fn overlap(a: &Path, b: &Path) -> bool {
 /// by default) `Assets/dist` is inside a missing `assets/`. On a
 /// case-sensitive filesystem this also refuses a folder whose name differs
 /// from an input's only in case: harmless, and the same answer everywhere.
-fn within(path: &Path, base: &Path) -> bool {
+pub(crate) fn within(path: &Path, base: &Path) -> bool {
     let mut path = path.components();
     base.components().all(|base| {
         path.next().is_some_and(|component| {

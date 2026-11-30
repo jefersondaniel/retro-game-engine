@@ -74,8 +74,8 @@ fn open_apk_asset(path: &str) -> anyhow::Result<ndk::asset::Asset> {
     // and have no permissions, so it means the file was not packaged.
     Ok(android_app().asset_manager().open(&name).ok_or_else(|| {
         AssetNotFound::new(path).hint(
-            "not in the APK assets/ directory; package the game's asset directories \
-             with scripts/android/build_apk.sh --assets",
+            "not in the APK assets/ directory; list the game's asset directories \
+             in [package.metadata.rge] assets for cargo rge apk",
         )
     })?)
 }
@@ -102,7 +102,7 @@ fn read_open_asset(mut asset: ndk::asset::Asset, path: &str) -> anyhow::Result<V
 /// which is mapped read-only and closed at once: no `AAsset` and no
 /// descriptor is kept, and the offset need not be page-aligned. A
 /// compressed asset has no such descriptor and is read as `read_apk_asset`
-/// reads it. Packaging decides which: `build_apk.sh --no-compress EXT`
+/// reads it. Packaging decides which: `cargo rge apk --no-compress EXT`
 /// stores files with those extensions.
 pub(super) fn read_apk_asset_mapped(path: &str) -> anyhow::Result<FileBytes> {
     let asset = open_apk_asset(path)?;

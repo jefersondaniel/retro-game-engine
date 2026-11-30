@@ -1,6 +1,6 @@
 [package]
 name = "rge-cli"
-description = "Builds and packages rge-engine games: `cargo rge web` exports a browser build, `cargo rge asset-index` lists content."
+description = "Builds and packages rge-engine games: `cargo rge web` exports a browser build, `cargo rge apk` an Android APK, `cargo rge asset-index` lists content."
 edition.workspace = true
 license.workspace = true
 version.workspace = true
@@ -9,11 +9,14 @@ homepage.workspace = true
 readme = "README.md"
 # std::fs::File::lock (1.89) and the locked graph (cargo-platform 0.3, 1.91).
 rust-version = "1.91"
-keywords = ["gamedev", "rge-engine", "wasm", "cargo-subcommand", "packaging"]
+keywords = ["gamedev", "rge-engine", "wasm", "android", "cargo-subcommand"]
+# The packaging fixtures are for this repository's CI, not the crate.
+exclude = ["tests/fixtures"]
 categories = ["command-line-utilities", "development-tools::cargo-plugins", "game-development"]
 
-# A host tool (ADR 0103): it runs Cargo and wasm-bindgen as programs and
-# depends on no engine crate, so installing it builds none of the engine.
+# A host tool (ADR 0103): it runs Cargo, wasm-bindgen and the Android SDK's
+# tools as programs and depends on no engine crate, so installing it builds
+# none of the engine.
 [[bin]]
 name = "cargo-rge"
 path = "src/main.rs"
@@ -32,3 +35,6 @@ serde_json = "1"
 axum = { version = "0.8", default-features = false, features = ["http1", "tokio"] }
 tokio = { version = "1", default-features = false, features = ["rt", "net"] }
 tower-http = { version = "0.7", default-features = false, features = ["fs"] }
+# `apk`: adds the native libraries to aapt2's output, so packaging needs no
+# Unix `zip` (Windows has none). Deflate only, through the pure-Rust zlib-rs.
+zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }

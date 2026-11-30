@@ -14,9 +14,9 @@
 //!    while holding the build lock and released before it.
 //!
 //! A run never holds the export lock without the build lock, so a run
-//! waiting for the build lock holds nothing another run needs. Commands that
-//! package other artifacts (an APK, say) are to take the same build lock the same
-//! way. Both are `std::fs::File::lock`: released when the file is closed,
+//! waiting for the build lock holds nothing another run needs. `cargo rge apk`
+//! takes the same build lock the same way, from before its builds until the
+//! libraries are in the APK, then its work folder's lock. Both are `std::fs::File::lock`: released when the file is closed,
 //! including when the process dies, so a crash leaves no stale lock.
 
 use std::fs::{self, File, OpenOptions, TryLockError};

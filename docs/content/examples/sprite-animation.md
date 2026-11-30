@@ -38,7 +38,7 @@ Runtime diagnostics are reported in the developer console.
 ```bash
 cargo run -p sprite-animation --features native
 cargo build -p sprite-animation --features libretro --lib
-scripts/android/build_apk.sh -p sprite-animation --assets examples/assets --run
+cargo rge apk -p sprite-animation --run
 scripts/ios/build_app.sh -p sprite-animation --assets examples/assets --run
 cargo rge web -p sprite-animation --serve
 ```

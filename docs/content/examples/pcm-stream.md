@@ -43,7 +43,7 @@ Click or focus the canvas before testing controls or audio. Runtime diagnostics 
 ```bash
 cargo run -p pcm-stream --features native
 cargo build -p pcm-stream --features libretro --lib
-scripts/android/build_apk.sh -p pcm-stream --assets examples/assets --run
+cargo rge apk -p pcm-stream --run
 scripts/ios/build_app.sh -p pcm-stream --assets examples/assets --run
 cargo rge web -p pcm-stream --serve
 ```

@@ -38,7 +38,7 @@ Runtime diagnostics are reported in the developer console.
 ```bash
 cargo run -p custom-loader-sprite-sheet --features native
 cargo build -p custom-loader-sprite-sheet --features libretro --lib
-scripts/android/build_apk.sh -p custom-loader-sprite-sheet --assets examples/assets --run
+cargo rge apk -p custom-loader-sprite-sheet --run
 scripts/ios/build_app.sh -p custom-loader-sprite-sheet --assets examples/assets --run
 cargo rge web -p custom-loader-sprite-sheet --serve
 ```

@@ -44,7 +44,7 @@ Click or focus the canvas before testing controls or audio. Runtime diagnostics 
 ```bash
 cargo run -p logical-viewport --features native
 cargo build -p logical-viewport --features libretro --lib
-scripts/android/build_apk.sh -p logical-viewport --assets examples/assets --run
+cargo rge apk -p logical-viewport --run
 scripts/ios/build_app.sh -p logical-viewport --assets examples/assets --run
 cargo rge web -p logical-viewport --serve
 ```

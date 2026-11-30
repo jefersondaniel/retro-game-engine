@@ -29,13 +29,13 @@ Build one for the browser and serve it on `http://127.0.0.1:3000/` (needs the
 cargo rge web -p bouncing-sprite --serve
 ```
 
-Package one as a debug-signed Android APK and run it on a phone connected with
-USB debugging (needs the Android SDK, an NDK found through `ANDROID_NDK_HOME`
-or `~/Android/Sdk/ndk`, a Java runtime, and `zip`):
+Package one as a development-signed Android APK and run it on a phone
+connected with USB debugging (needs the Android SDK, an NDK found through
+`ANDROID_NDK_HOME` or the SDK's `ndk/` folder, and a JDK):
 
 ```bash
 rustup target add thumbv7neon-linux-androideabi aarch64-linux-android
-scripts/android/build_apk.sh -p bouncing-sprite --assets examples/assets --run
+cargo rge apk -p bouncing-sprite --run
 adb logcat -s engine
 ```
 

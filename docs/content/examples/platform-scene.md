@@ -45,7 +45,7 @@ Click or focus the canvas before testing controls or audio. Runtime diagnostics 
 ```bash
 cargo run -p platform-scene --features native
 cargo build -p platform-scene --features libretro --lib
-scripts/android/build_apk.sh -p platform-scene --assets examples/assets --run
+cargo rge apk -p platform-scene --run
 scripts/ios/build_app.sh -p platform-scene --assets examples/assets --run
 cargo rge web -p platform-scene --serve
 ```

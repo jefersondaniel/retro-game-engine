@@ -517,7 +517,7 @@ If your game reads parts of a file on Android, store that kind of file
 uncompressed when you build the APK:
 
 ```bash
-scripts/android/build_apk.sh -p my-game --assets assets --no-compress pak
+cargo rge apk -p my-game --no-compress pak
 ```
 
 The price is a bigger APK, so do this only for the files you read in parts.
@@ -599,7 +599,7 @@ file uncompressed to have it mapped, as for ranged reads
 ([above](#android-store-these-files-uncompressed)):
 
 ```bash
-scripts/android/build_apk.sh -p my-game --assets assets --no-compress pak
+cargo rge apk -p my-game --no-compress pak
 ```
 
 ### Only for files that stay as they are

@@ -19,7 +19,7 @@ You need:
 
 - the Android SDK (platform jar and build-tools) and an NDK, for example
   under `~/Android/Sdk` and `~/Android/Sdk/ndk/<version>`;
-- a Java runtime (the SDK's `apksigner` and `keytool` run on it) and `zip`;
+- a JDK (the SDK's `apksigner` and the JDK's `keytool` run on it);
 - the Rust targets for 32-bit and 64-bit ARM phones:
 
 ```sh
@@ -32,18 +32,21 @@ debugging, connect it, and accept the prompt. `adb devices` should list it.
 ## Build, install, and start an APK
 
 ```sh
-scripts/android/build_apk.sh -p bouncing-sprite --assets examples/assets --run
+cargo rge apk -p bouncing-sprite --run
 ```
 
-The script builds the game library with the `native` feature, writes an app
-manifest, copies `examples/assets` into the APK, signs it with your debug key,
+`cargo rge` runs the repository's own packaging tool. It builds the game
+library with the `native` feature, writes an app manifest, copies the
+example's asset folder `examples/assets` (named in its `Cargo.toml`) into the
+APK, signs it with your development key,
 installs it, and starts it full screen, with the status and navigation bars
 hidden. Hold a finger on the screen and the flag follows it. Press Home and
 reopen the app: it resumes where it was, still full screen.
 
-The default target is 32-bit ARM, which every phone can run. Add
-`--target aarch64-linux-android` (the flag can repeat) to include a 64-bit
-library as well.
+The APK holds a 32-bit and a 64-bit ARM library, so it installs on every
+phone, including 64-bit-only ones; that builds the game twice. Pass one
+`--target`, for example `--target aarch64-linux-android`, for a faster build
+while you test on one phone.
 
 Read engine reports and panic messages from the phone:
 
@@ -63,14 +66,22 @@ crate-type = ["cdylib", "rlib"]
 native = ["engine/native"]
 ```
 
-Then name the crate and each asset directory your game loads from:
+Your game loads files by paths from the repository root, so tell the
+packager so, and name each folder it loads from, in `my-game/Cargo.toml`:
 
-```sh
-scripts/android/build_apk.sh -p my-game --assets my-game/assets --app-id com.example.mygame --label "My Game" --run
+```toml
+[package.metadata.rge]
+content-root = ".."
+assets = ["my-game/assets"]
 ```
 
-`--assets` names each folder your game loads files from, as a path from the
-repository root. The app keeps the same path inside, so
+Then:
+
+```sh
+cargo rge apk -p my-game --app-id com.example.mygame --label "My Game" --run
+```
+
+The app keeps each folder's path inside, so
 `ctx.assets.load_image("my-game/assets/player.png")` from the
 [Quick Start](@/quick-start/_index.md) loads the same file on the desktop and on the
 phone. `--app-id` is the app's unique name on the phone, written like a

@@ -38,7 +38,7 @@ Runtime diagnostics are reported in the developer console.
 ```bash
 cargo run -p clear-color --features native
 cargo build -p clear-color --features libretro --lib
-scripts/android/build_apk.sh -p clear-color --assets examples/assets --run
+cargo rge apk -p clear-color --run
 scripts/ios/build_app.sh -p clear-color --assets examples/assets --run
 cargo rge web -p clear-color --serve
 ```

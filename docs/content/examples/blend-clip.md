@@ -38,7 +38,7 @@ Runtime diagnostics are reported in the developer console.
 ```bash
 cargo run -p blend-clip --features native
 cargo build -p blend-clip --features libretro --lib
-scripts/android/build_apk.sh -p blend-clip --assets examples/assets --run
+cargo rge apk -p blend-clip --run
 scripts/ios/build_app.sh -p blend-clip --assets examples/assets --run
 cargo rge web -p blend-clip --serve
 ```

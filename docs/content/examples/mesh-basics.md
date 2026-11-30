@@ -39,7 +39,7 @@ Runtime diagnostics are reported in the developer console.
 ```bash
 cargo run -p mesh-basics --features native
 cargo build -p mesh-basics --features libretro --lib
-scripts/android/build_apk.sh -p mesh-basics --assets examples/assets --run
+cargo rge apk -p mesh-basics --run
 scripts/ios/build_app.sh -p mesh-basics --assets examples/assets --run
 cargo rge web -p mesh-basics --serve
 ```

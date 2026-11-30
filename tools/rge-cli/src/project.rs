@@ -20,6 +20,8 @@ use anyhow::{bail, Context, Result};
 use cargo_metadata::{DependencyKind, MetadataCommand, Package, PackageId};
 use serde::Deserialize;
 
+use crate::android::settings::AndroidSettings;
+
 /// The facade crate a game depends on; members that depend on it are games.
 pub(crate) const ENGINE_PACKAGE: &str = "rge-engine";
 
@@ -51,6 +53,8 @@ pub(crate) struct Settings {
     pub(crate) assets: Option<Vec<String>>,
     /// The folder of `app://` files, relative to the manifest's folder.
     pub(crate) app_dir: Option<String>,
+    /// `[package.metadata.rge.android]`, read by `cargo rge apk`.
+    pub(crate) android: Option<AndroidSettings>,
     /// Keys this version does not know, reported once so a typo is visible.
     #[serde(flatten)]
     pub(crate) unknown: BTreeMap<String, serde_json::Value>,
@@ -72,6 +76,8 @@ impl Settings {
 #[derive(Debug, Clone)]
 pub(crate) struct Project {
     pub(crate) name: String,
+    /// The package version, as Cargo.toml writes it.
+    pub(crate) version: String,
     pub(crate) id: PackageId,
     pub(crate) manifest_path: PathBuf,
     pub(crate) manifest_dir: PathBuf,
@@ -128,10 +134,21 @@ impl Project {
                 package.name
             );
         }
+        for key in settings
+            .android
+            .iter()
+            .flat_map(|android| android.unknown.keys())
+        {
+            eprintln!(
+                "warning: ignoring unknown key `{key}` in [package.metadata.rge.android] of {}",
+                package.name
+            );
+        }
         let manifest_dir = dirs[chosen].clone();
         let content_root = resolve_content_root(&manifest_dir, settings.content_root.as_deref())?;
         Ok(Self {
             name: package.name.to_string(),
+            version: package.version.to_string(),
             id: package.id.clone(),
             manifest_path: package.manifest_path.clone().into_std_path_buf(),
             manifest_dir,
@@ -514,7 +531,8 @@ mod tests {
                 "content-root": "../..",
                 "assets": ["examples/assets"],
                 "app-dir": "app-files",
-                "android": { "app-id": "x" }
+                "android": { "app-id": "x" },
+                "ios": {}
             },
             "example": { "name": "Other tool's table" }
         });
@@ -522,7 +540,14 @@ mod tests {
         assert_eq!(settings.content_root.as_deref(), Some("../.."));
         assert_eq!(settings.assets, Some(vec!["examples/assets".to_string()]));
         assert_eq!(settings.app_dir.as_deref(), Some("app-files"));
-        assert_eq!(settings.unknown.keys().collect::<Vec<_>>(), ["android"]);
+        assert_eq!(
+            settings
+                .android
+                .as_ref()
+                .and_then(|android| android.app_id.as_deref()),
+            Some("x")
+        );
+        assert_eq!(settings.unknown.keys().collect::<Vec<_>>(), ["ios"]);
         assert_eq!(
             Settings::from_package_metadata(&serde_json::Value::Null).unwrap(),
             Settings::default()
@@ -553,6 +578,7 @@ mod tests {
     fn default_assets_are_reserved_only_when_discovery_applies() {
         let mut project = Project {
             name: "game".into(),
+            version: "0.1.0".into(),
             id: cargo_metadata::PackageId {
                 repr: "game".into(),
             },

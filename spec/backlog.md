@@ -412,14 +412,14 @@ these come next.
 ### Android App Host Follow-ups
 
 - Status: Open
-- Source: [ADR 0024](adr/0024-android-app-host.md), [ADR 0031](adr/0031-android-api-22-and-opensl-es.md), `crates/engine-native/src/app/android/`, `crates/engine-native/src/app/audio/device_opensles.rs`, `crates/engine-native/src/app/input/controller_android.rs`, `crates/engine-native/src/app/input/android_pads.rs`, `scripts/android/build_apk.sh`
+- Source: [ADR 0024](adr/0024-android-app-host.md), [ADR 0031](adr/0031-android-api-22-and-opensl-es.md), `crates/engine-native/src/app/android/`, `crates/engine-native/src/app/audio/device_opensles.rs`, `crates/engine-native/src/app/input/controller_android.rs`, `crates/engine-native/src/app/input/android_pads.rs`, `tools/rge-cli/src/android/`
 - Deferred because: The first Android slice runs games as debug-signed NativeActivity APKs with one touch pointer and a GL context that is expected to survive a pause. That covers the examples on the test device, not every phone or a store release.
 - Revisit when: A game ships to a store, a physical pad misbehaves, a game uses multi-touch, or a device loses its EGL context on resume.
 - Notes:
   - Controllers ([ADR 0054](adr/0054-android-input-without-winit.md)): tested with virtual pads on API 27 and injected events on API 22, never a physical one. Try an Xbox-style, a Switch-style and a PlayStation-style pad, and a key-only D-pad device, on both. The run-time correction of pads with four stick axes, its thresholds, and the key codes taken from SDL's list for raw Sony pads and label-named faces are the parts most in need of that. The Switch Pro's entries in SDL's list were not taken.
   - Touch: only the first finger drives the pointer. Multi-touch needs a portable touch snapshot (a public API shape and an ADR).
   - Context loss: `resume_surface` fails with an error if `eglMakeCurrent` fails; recreate the context and run the graphics-reset path instead.
-  - Release packaging: release signing, Android App Bundles, version codes, icons, and 16 KB page-size alignment for newer devices.
+  - Release packaging: release signing, Android App Bundles and icons. `cargo rge apk` signs with the development key only; version codes are an explicit `version-code` setting, and the 64-bit library links with 16 KB page alignment (ADR 0103).
   - Full screen: sticky immersive mode is always on. Display cutouts (notches) are not requested yet (`layoutInDisplayCutoutMode`, API 28+), and games cannot opt out; Android ignores `HostEffect::SetFullscreen`, which could cover both.
   - Audio: OpenSL ES on every version (ADR 0031). AAudio on API 26+ would lower latency but needs a second backend loaded at run time; measure first. The device queue holds four 10 ms buffers, and AudioFlinger reports underruns only at start and resume while the ring fills.
   - Back: games that ignore `SystemButton::Back` cannot be left with Back, only with Home. A default (finish on Back unless the game opts out) would be a host policy decision.
@@ -538,10 +538,10 @@ these come next.
 ### Packaging Commands In `rge-cli`
 
 - Status: Open (v1)
-- Source: [ADR 0103](adr/0103-rge-cli-builds-and-packages-games.md), `tools/rge-cli/`, `scripts/android/build_apk.sh`, `scripts/android/cargo.sh`, `scripts/ios/build_app.sh`
-- Deferred because: The first slice of `cargo rge` covers the browser build and the asset index; Android and iOS packaging still run from scripts that build inside this repository.
-- Revisit when: Next: `cargo rge apk` and `cargo rge ios` on the shared package selection, metadata, staging and artifact resolution, then the docs teach a game in its own folder.
-- Notes: Android needs the NDK environment for CI's workspace check as well as `apk` (keep `cargo.sh` as a thin wrapper over it), Windows packaging without Unix `zip`, and an APK check that `no-compress` assets stay stored. iOS needs one resolved Simulator UDID and the device-signing path. The docs gallery keeps its own wasm build (ADR 0103).
+- Source: [ADR 0103](adr/0103-rge-cli-builds-and-packages-games.md), `tools/rge-cli/`, `scripts/ios/build_app.sh`
+- Deferred because: `cargo rge` covers the browser build, Android APKs and the asset index; iOS packaging still runs from a script that builds inside this repository.
+- Revisit when: Next: `cargo rge ios` on the shared package selection, metadata, staging and artifact resolution, then the docs teach a game in its own folder.
+- Notes: iOS needs one resolved Simulator UDID and the device-signing path. The docs gallery keeps its own wasm build (ADR 0103). An APK from `cargo rge apk` has been checked as a file (CI on Linux and Windows, aapt2, apksigner) but not yet launched on a device.
 
 ## Closed
 
