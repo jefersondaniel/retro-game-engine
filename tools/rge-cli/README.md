@@ -97,8 +97,10 @@ Android 5.1 (API 22), the minimum.
 The APK holds the asset folders under its `assets/` at the same paths as in
 the content root, the `app-dir` files under `assets/app/`, one
 `asset-index.txt`, and `lib/<abi>/lib<name>.so` named after the game's
-`[lib]`. It is built beside the output and replaces it only when every step
-succeeded. It is always signed with the development key
+`[lib]`. The build happens in `target/rge-android/<package>/`, a folder rge
+owns (it empties and rewrites it, so keep nothing of yours there); only when
+every step succeeded is the APK copied to `--out`, replacing an earlier
+`.apk` file and touching nothing else beside it. It is always signed with the development key
 (`~/.android/debug.keystore`, or `ANDROID_DEBUG_KEYSTORE`, created with
 `keytool` when missing), `--release` included: it is for testing on your own
 devices, not for a store.

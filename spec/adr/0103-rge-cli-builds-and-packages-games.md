@@ -118,8 +118,13 @@ manifest's folder; Godot's and LÖVE's content root is the project folder.
   the manifest (NativeActivity, no code, API 22 minimum, the newest
   installed platform as target), the zip crate adds the libraries (no Unix
   `zip`), then zipalign and apksigner; the signed APK is read back (indexed
-  assets and libraries present, no-compress ones stored). It is built in
-  `<out>.rge-staging` and replaces `<out>` (a `.apk`) only on success.
+  assets and libraries present, no-compress ones stored). The work
+  happens in `<target>/rge-android/<package>/`, which the tool owns under
+  the web export's rules (marker, lock, stage inside it). The APK goes to
+  `--out` (default `<target>/rge-android/<package>.apk`) only on success,
+  through a temporary file created exclusively in the destination's folder
+  and renamed over it: only a regular `.apk` file is replaced, a link or
+  folder there is refused, and nothing else beside it is touched.
   APKs are always signed with the development keystore
   (`ANDROID_DEBUG_KEYSTORE`, else `~/.android/debug.keystore`, created
   with `keytool`), `--release` included; release signing stays deferred.
