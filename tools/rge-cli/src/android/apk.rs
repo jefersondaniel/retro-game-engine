@@ -42,6 +42,7 @@ use super::ndk_env::{self, MIN_API};
 use super::output::{ApkFile, ANDROID_IN_TARGET};
 use super::package::{self, Library, APK_ASSETS};
 use super::settings::{ApkFlags, ApkSettings, DEFAULT_APP_ID_PREFIX};
+use super::target::AndroidTarget;
 use super::toolchain::{self, process_env, HostOs, Ndk, Sdk};
 use crate::artifact::{CargoBuild, TargetSelection};
 use crate::export_dir::ExportDir;
@@ -116,6 +117,7 @@ pub(crate) fn run(options: &ApkOptions) -> Result<()> {
     let sdk = Sdk::find(&process_env, host)?;
     let ndk = Ndk::find(&process_env, host)?;
     ndk.check_api(&settings.targets, MIN_API)?;
+    check_rust_targets(&project.manifest_dir, &settings.targets)?;
     let android_dir = project.target_dir.join(ANDROID_IN_TARGET);
     let out = options
         .out
@@ -293,6 +295,43 @@ pub(crate) fn run(options: &ApkOptions) -> Result<()> {
     Ok(())
 }
 
+/// Refuses targets whose Rust standard library is not installed, before
+/// building, with the `rustup` line that installs them. Read from
+/// `rustc --print sysroot` in the game's folder, so a toolchain file there
+/// counts; when rustc cannot say, Cargo reports it instead.
+fn check_rust_targets(game_dir: &Path, targets: &[AndroidTarget]) -> Result<()> {
+    let rustc = std::env::var_os("RUSTC").unwrap_or_else(|| "rustc".into());
+    let Ok(output) = std::process::Command::new(&rustc)
+        .args(["--print", "sysroot"])
+        .current_dir(game_dir)
+        .output()
+    else {
+        return Ok(());
+    };
+    if !output.status.success() {
+        return Ok(());
+    }
+    let sysroot = PathBuf::from(String::from_utf8_lossy(&output.stdout).trim());
+    let missing = missing_targets(&sysroot, targets);
+    if !missing.is_empty() {
+        bail!(
+            "the Rust standard library for {} is not installed; run `rustup target add {}` (or pass --target for the ones you have)",
+            missing.join(", "),
+            missing.join(" ")
+        );
+    }
+    Ok(())
+}
+
+/// The triples of `targets` with no `lib/rustlib/<triple>` in `sysroot`.
+fn missing_targets(sysroot: &Path, targets: &[AndroidTarget]) -> Vec<&'static str> {
+    targets
+        .iter()
+        .map(|target| target.triple())
+        .filter(|triple| !sysroot.join("lib").join("rustlib").join(triple).is_dir())
+        .collect()
+}
+
 /// The `lib<name>.so` among a build's files, and `<name>`.
 fn shared_library(files: &[PathBuf]) -> Option<(PathBuf, String)> {
     files.iter().find_map(|file| {
@@ -305,6 +344,19 @@ fn shared_library(files: &[PathBuf]) -> Option<(PathBuf, String)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn missing_rust_targets_are_named() {
+        let dir = crate::test_dir::TestDir::new("rust-targets");
+        dir.write(
+            "lib/rustlib/thumbv7neon-linux-androideabi/lib/libstd.rlib",
+            b"",
+        );
+        assert_eq!(
+            missing_targets(dir.path(), &AndroidTarget::DEFAULTS),
+            ["aarch64-linux-android"]
+        );
+    }
 
     #[test]
     fn the_library_name_comes_from_the_built_file() {

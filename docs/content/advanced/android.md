@@ -49,15 +49,16 @@ Useful options:
 
 | Option | Default |
 |---|---|
-| `--target aarch64-linux-android` (repeatable) | `thumbv7neon-linux-androideabi` |
+| `--target aarch64-linux-android` (repeatable, replaces the default) | `thumbv7neon-linux-androideabi` and `aarch64-linux-android` |
 | `--orientation portrait` | `sensorLandscape` |
 | `--app-id com.example.mygame` | `dev.retrogameengine.<crate>`, a placeholder |
 | `--version-code 2` | `1` |
 | `--release` | debug profile |
 | `--no-compress pak` (repeatable) | The build tools choose: most files are compressed |
 
-Pass `--target` twice, with `thumbv7neon-linux-androideabi` and
-`aarch64-linux-android`, for an APK that holds both 32-bit and 64-bit code.
+By default the APK holds both 32-bit and 64-bit code, so it installs on
+64-bit-only phones too; pass one `--target` for a faster build that only
+runs on that kind of phone.
 For a 32-bit build that does not assume NEON, ask for
 `--target armv7-linux-androideabi` (after
 `rustup target add armv7-linux-androideabi`). Both 32-bit targets go into the

@@ -84,9 +84,15 @@ Studio's folder, and the NDK through `ANDROID_NDK_HOME` or
 `ANDROID_NDK_ROOT`, else the newest in the SDK; the NDK must still link for
 Android 5.1 (API 22), the minimum.
 
+By default the APK holds both a 32-bit (`thumbv7neon-linux-androideabi`) and
+a 64-bit (`aarch64-linux-android`) library, so it installs on older phones
+and on 64-bit-only ones such as a Pixel 7, as Google Play requires. That
+builds the game twice; pass one `--target` (or set `targets`) for a faster
+build while testing on a phone you know.
+
 | Flag | |
 |---|---|
-| `--target TRIPLE` | repeatable; `thumbv7neon-linux-androideabi` (32-bit, NEON, the default), `aarch64-linux-android` (64-bit) or `armv7-linux-androideabi` (32-bit without NEON); one 32-bit triple per APK |
+| `--target TRIPLE` | repeatable, replaces the default pair; `thumbv7neon-linux-androideabi` (32-bit, NEON), `aarch64-linux-android` (64-bit) or `armv7-linux-androideabi` (32-bit without NEON); one 32-bit triple per APK |
 | `--no-compress EXT` | repeatable; store files with that ending uncompressed, so the engine can seek in them and map them |
 | `--app-id`, `--label`, `--orientation`, `--version-code` | override the settings above |
 | `--release`, `-F FEATURES` | the profile, and features besides `native` |

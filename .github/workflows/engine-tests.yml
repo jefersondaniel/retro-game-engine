@@ -73,12 +73,13 @@ jobs:
           python3 -c "open('examples/clear-color/assets/ci-check.pak', 'wb').write(bytes(range(256)) * 256)"
       - name: Package clear-color with the repository's cargo rge
         run: cargo rge apk -p clear-color --no-compress pak
-      - run: python3 scripts/tests/check_apk.py target/rge-android/clear-color.apk --lib lib/armeabi-v7a/libclear_color.so --stored assets/ci-check.pak
+      # The default APK holds both ABIs.
+      - run: python3 scripts/tests/check_apk.py target/rge-android/clear-color.apk --lib lib/armeabi-v7a/libclear_color.so --lib lib/arm64-v8a/libclear_color.so --stored assets/ci-check.pak
       # A library that builds C++ through `cc` needs the NDK's
       # libc++_shared.so in the APK, or NativeActivity cannot load it.
       - name: Package the C++ fixture
         run: cargo rge apk --manifest-path tools/rge-cli/tests/fixtures/cxx-game/Cargo.toml
-      - run: python3 scripts/tests/check_apk.py tools/rge-cli/tests/fixtures/cxx-game/target/rge-android/cxx-game.apk --lib lib/armeabi-v7a/libcxx_game.so --lib lib/armeabi-v7a/libc++_shared.so
+      - run: python3 scripts/tests/check_apk.py tools/rge-cli/tests/fixtures/cxx-game/target/rge-android/cxx-game.apk --lib lib/armeabi-v7a/libcxx_game.so --lib lib/armeabi-v7a/libc++_shared.so --lib lib/arm64-v8a/libcxx_game.so --lib lib/arm64-v8a/libc++_shared.so
       # The installed command: Cargo passes `rge` before the arguments,
       # which the repository alias does not. Outside the repository the
       # alias does not apply, so Cargo runs cargo-rge from the PATH.
@@ -88,7 +89,7 @@ jobs:
           export PATH="$PWD/target/$(rustc --print host-tuple)/debug:$PATH"
           cd "$RUNNER_TEMP"
           cargo rge apk --manifest-path "$GITHUB_WORKSPACE/examples/clear-color/Cargo.toml" --no-compress pak --out "$RUNNER_TEMP/installed/clear-color.apk"
-          python3 "$GITHUB_WORKSPACE/scripts/tests/check_apk.py" "$RUNNER_TEMP/installed/clear-color.apk" --lib lib/armeabi-v7a/libclear_color.so --stored assets/ci-check.pak
+          python3 "$GITHUB_WORKSPACE/scripts/tests/check_apk.py" "$RUNNER_TEMP/installed/clear-color.apk" --lib lib/armeabi-v7a/libclear_color.so --lib lib/arm64-v8a/libclear_color.so --stored assets/ci-check.pak
 
   android-windows:
     # The same APK packaged on Windows: no Unix zip, .cmd NDK wrappers,

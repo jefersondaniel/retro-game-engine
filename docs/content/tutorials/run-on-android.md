@@ -43,9 +43,10 @@ installs it, and starts it full screen, with the status and navigation bars
 hidden. Hold a finger on the screen and the flag follows it. Press Home and
 reopen the app: it resumes where it was, still full screen.
 
-The default target is 32-bit ARM, which every phone can run. Add
-`--target aarch64-linux-android` (the flag can repeat) to include a 64-bit
-library as well.
+The APK holds a 32-bit and a 64-bit ARM library, so it installs on every
+phone, including 64-bit-only ones; that builds the game twice. Pass one
+`--target`, for example `--target aarch64-linux-android`, for a faster build
+while you test on one phone.
 
 Read engine reports and panic messages from the phone:
 

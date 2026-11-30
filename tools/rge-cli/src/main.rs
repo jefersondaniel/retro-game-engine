@@ -129,9 +129,9 @@ struct ApkArgs {
     /// Features of the game to enable besides `native`.
     #[arg(long, short = 'F', value_name = "FEATURES")]
     features: Vec<String>,
-    /// A Rust target to build, one per ABI (repeatable) [default:
-    /// thumbv7neon-linux-androideabi; also aarch64-linux-android and
-    /// armv7-linux-androideabi].
+    /// A Rust target to build, one per ABI (repeatable; replaces the
+    /// default) [default: thumbv7neon-linux-androideabi and
+    /// aarch64-linux-android; also armv7-linux-androideabi].
     #[arg(long = "target", value_name = "TRIPLE")]
     targets: Vec<String>,
     /// A content-root-relative directory to bundle, instead of the

@@ -106,7 +106,11 @@ manifest's folder; Godot's and LÖVE's content root is the project folder.
   from `[package.metadata.rge.android]`: `app-id` (default
   `dev.retrogameengine.<package>`, reported as a placeholder), `label`
   (the package name), `orientation` (`sensorLandscape`), `targets`
-  (`thumbv7neon-linux-androideabi`; one triple per `lib/<abi>/`, ADR 0089),
+  (`thumbv7neon-linux-androideabi` and `aarch64-linux-android`: 64-bit-only
+  phones such as a Pixel 7 cannot install a 32-bit-only APK and Google Play
+  requires 64-bit, at the cost of building twice; one triple per
+  `lib/<abi>/`, ADR 0089; targets whose Rust standard library is missing
+  are named before building, with the `rustup target add` line),
   `no-compress` (endings aapt2 stores, ADR 0048) and `version-code` (an
   integer, default 1, never derived from semver; `versionName` is the
   package version). Flags override them and replace lists. The library is

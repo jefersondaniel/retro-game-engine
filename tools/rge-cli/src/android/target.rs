@@ -20,8 +20,10 @@ pub(crate) enum AndroidTarget {
 impl AndroidTarget {
     /// Every target, in the order the NDK environment configures them.
     pub(crate) const ALL: [AndroidTarget; 3] = [Self::Thumbv7Neon, Self::Armv7, Self::Aarch64];
-    /// The target an APK holds when the game names none.
-    pub(crate) const DEFAULT: AndroidTarget = Self::Thumbv7Neon;
+    /// The targets an APK holds when the game names none: 32-bit (NEON) for
+    /// older phones and 64-bit, which 64-bit-only phones (a Pixel 7) need
+    /// to install the APK at all and Google Play requires.
+    pub(crate) const DEFAULTS: [AndroidTarget; 2] = [Self::Thumbv7Neon, Self::Aarch64];
 
     pub(crate) fn triple(self) -> &'static str {
         match self {

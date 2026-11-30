@@ -118,9 +118,11 @@ impl ApkSettings {
             );
         }
         let triples = if flags.targets.is_empty() {
-            manifest
-                .targets
-                .unwrap_or_else(|| vec![AndroidTarget::DEFAULT.triple().to_string()])
+            manifest.targets.unwrap_or_else(|| {
+                AndroidTarget::DEFAULTS
+                    .map(|target| target.triple().to_string())
+                    .to_vec()
+            })
         } else {
             flags.targets.clone()
         };
@@ -202,7 +204,10 @@ mod tests {
         assert!(settings.app_id_is_default);
         assert_eq!(settings.label, "my-game");
         assert_eq!(settings.orientation, "sensorLandscape");
-        assert_eq!(settings.targets, [AndroidTarget::Thumbv7Neon]);
+        assert_eq!(
+            settings.targets,
+            [AndroidTarget::Thumbv7Neon, AndroidTarget::Aarch64]
+        );
         assert!(settings.no_compress.is_empty());
         // The code is an integer of its own, never derived from semver.
         assert_eq!(settings.version_code, 1);
