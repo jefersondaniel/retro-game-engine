@@ -1,26 +1,35 @@
 # retro-game-engine
 
-A Rust library for making 2D games, especially ones with a pixel-art or retro
-look: platformers, fighting games, shoot-'em-ups, puzzle and arcade games. You
-write your game once, and the same code runs as a desktop app (Linux, Windows,
-macOS), in a web browser, on Android and iOS phones, and inside RetroArch.
+A Rust library for 2D games with a pixel-art or retro look. You write the game
+once, and it runs on the desktop (Linux, Windows, macOS), in a web browser, on
+Android and iOS, and inside RetroArch.
 
-- **Drawing:** sprites, sprite sheet animation, layers with a camera, text
-  with TrueType or pixel fonts, palette recoloring and color effects.
-- **Sound:** sound effects, looping music, volume settings, and sound your
-  game generates itself.
-- **Input:** keyboard, gamepads, mouse and touch, for several players.
-- **Files and saves:** loading that never freezes the game, and saved
-  settings and progress.
-- **Scaling:** pick a fixed resolution such as 320 x 180, and the engine fits
-  it to any window or screen.
+**[Read the documentation →](https://jefersondaniel.com/retro-game-engine/)**
 
-There is no editor, physics or entity system: your game is plain Rust, and you
-add crates for those when you need them.
+## Quick Start
 
-## Your First Game
+### 1. Install the tools
 
-Create a game:
+Install Rust 1.91 or newer with [rustup](https://rustup.rs). Then install
+`rge-cli`, which adds the `cargo rge` command that builds your game for the
+browser and packages it for phones:
+
+```bash
+cargo install rge-cli --locked
+```
+
+On Linux the desktop build also needs a C compiler, `pkg-config`, and the
+sound and gamepad libraries:
+
+```bash
+sudo apt install build-essential pkg-config libasound2-dev libudev-dev   # Debian, Ubuntu
+sudo dnf install gcc pkgconf-pkg-config alsa-lib-devel systemd-devel      # Fedora
+```
+
+On Windows, accept the C++ build tools rustup's installer offers. On macOS,
+run `xcode-select --install` if Apple's Command Line Tools are missing.
+
+### 2. Create a game
 
 ```bash
 cargo new --lib my-game
@@ -47,8 +56,8 @@ engine = { package = "rge-engine", version = "0.11.0" }
 <!-- x-release-please-end -->
 
 The engine is the [`rge-engine`](https://crates.io/crates/rge-engine) crate,
-and its library is called `engine`. `native` turns on the desktop and phone
-window code.
+and in your code it is called `engine`. The `native` feature turns on the
+desktop and phone window code.
 
 Replace `src/lib.rs` with:
 
@@ -85,15 +94,7 @@ Create `src/main.rs` with one line:
 engine::run!(my_game::MinimalGame);
 ```
 
-On Linux the desktop build also needs a C compiler, `pkg-config`, and the
-sound and gamepad libraries:
-`sudo apt install build-essential pkg-config libasound2-dev libudev-dev`
-(Debian, Ubuntu) or
-`sudo dnf install gcc pkgconf-pkg-config alsa-lib-devel systemd-devel`
-(Fedora). On macOS, run `xcode-select --install` if Apple's Command Line Tools
-are missing.
-
-Run it:
+### 3. Run it
 
 ```bash
 cargo run --features native
@@ -101,14 +102,34 @@ cargo run --features native
 
 A window titled **Minimal Game** opens. `new` runs once when the game starts,
 and `frame` runs about 60 times per second; that is where your game reads
-input and moves things.
+input and draws.
 
-## Learn More
+### 4. Run it in the browser
 
-The [documentation](https://jefersondaniel.com/retro-game-engine/) takes it
-from here: a quick start that puts a moving picture on screen and runs it in
-the browser, tutorials that build a small game, guides for Android, iOS and
-RetroArch, the API reference, and examples you can play in the browser.
+```bash
+rustup target add wasm32-unknown-unknown
+cargo rge web --serve
+```
+
+The first time, `cargo rge` stops and prints the exact
+`cargo install wasm-bindgen-cli …` line to run; run it, then run
+`cargo rge web --serve` again and open <http://127.0.0.1:3000/>.
+
+## Next Steps
+
+- The [Quick Start](https://jefersondaniel.com/retro-game-engine/quick-start/)
+  continues from here: it puts a picture on the screen and moves it.
+- [Tutorials](https://jefersondaniel.com/retro-game-engine/tutorials/) build a
+  small game step by step.
+- Run your game on
+  [Android](https://jefersondaniel.com/retro-game-engine/advanced/android/),
+  [iOS](https://jefersondaniel.com/retro-game-engine/advanced/ios/) or
+  [RetroArch](https://jefersondaniel.com/retro-game-engine/advanced/libretro/).
+- [Concepts](https://jefersondaniel.com/retro-game-engine/concepts/) explain
+  drawing, sound, input, files and saves.
+- [Examples](https://jefersondaniel.com/retro-game-engine/examples/) you can
+  play in the browser, and the
+  [API reference](https://jefersondaniel.com/retro-game-engine/reference/).
 
 ## Contributing
 
