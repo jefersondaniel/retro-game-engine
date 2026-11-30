@@ -56,11 +56,11 @@ manifest's folder; Godot's and LÖVE's content root is the project folder.
   replaces it). The tool owns the export folder, as trunk owns `dist/`
   and Cargo `target/`: rge empties and rewrites it, and nothing beside it
   is created, renamed or deleted. First use is unambiguous: the folder must
-  be missing, empty, or hold the marker `.rge-web-export` as a regular
+  be missing, empty, or hold the marker `.rge-export` as a regular
   file; a folder with other files is refused before anything is written.
   Cargo writes a package's `.wasm` to one path for every build, so two
   runs could export each other's code: a run holds the build lock
-  `<target>/rge-web/.build-lock` from before `cargo build` until
+  `<target>/rge/.build-lock` from before `cargo build` until
   wasm-bindgen has read the artifact. It then locks `<out>/.rge-lock`,
   always after the build lock, so runs never wait on each other in a
   cycle; both are released before `--serve`, and `cargo rge apk` and
