@@ -18,11 +18,18 @@
 //!   `application-identifier` and the team identifier stay rge's.
 //!
 //! Every key the game declares must be one the profile has, with a value it
-//! permits, by one rule ([`permits`]): a string equal to the profile's or
-//! matching its wildcard pattern (a profile `*` covers anything, so
-//! `applinks:*.example.com` passes under `*`); a boolean equal to the
-//! profile's; a non-empty array whose items are each permitted by an item
-//! of the profile's array, or all match the profile's wildcard string.
+//! permits, by two rules:
+//!
+//! - the shape follows the profile ([`permits`]): under an array, a
+//!   non-empty array whose items an item of it permits (equal, or matching
+//!   its wildcard); under a wildcard string, a string or non-empty array
+//!   matching it (a profile `*` covers anything, so `applinks:*.example.com`
+//!   passes under `*`); under any other string or boolean, an equal value
+//!   of the same type;
+//! - no unresolved wildcards ([`unresolved`]): a declared string that is a
+//!   profile pattern itself (`*`, `TEAM.*`) is refused, since the app must
+//!   name the concrete store, service or group.
+//!
 //! Anything else is refused, with the key and what the profile allows.
 //! Nothing else is taken from the profile.
 //!
@@ -88,12 +95,12 @@ pub(crate) fn for_bundle(
     if let Some(allow) = allowed.get(GET_TASK_ALLOW).and_then(Value::as_boolean) {
         entitlements.insert(GET_TASK_ALLOW.into(), Value::Boolean(allow));
     }
-    let group = Value::String(identifier.clone());
+    let groups = Value::Array(vec![Value::String(identifier.clone())]);
     if allowed
         .get(KEYCHAIN_GROUPS)
-        .is_some_and(|groups| permits(groups, &group))
+        .is_some_and(|allowed| permits(allowed, &groups))
     {
-        entitlements.insert(KEYCHAIN_GROUPS.into(), Value::Array(vec![group]));
+        entitlements.insert(KEYCHAIN_GROUPS.into(), groups);
     }
 
     for (key, wanted) in declared.into_iter().flatten() {
@@ -102,6 +109,11 @@ pub(crate) fn for_bundle(
                 "entitlement {key} is not in the provisioning profile; enable the capability for the app id in your developer account and download the profile again, or remove it"
             );
         };
+        if let Some(pattern) = unresolved(ceiling, wanted) {
+            bail!(
+                "entitlement {key} declares the profile's wildcard {pattern:?} itself; declare the concrete value the app uses"
+            );
+        }
         if !permits(ceiling, wanted) {
             bail!(
                 "entitlement {key} = {} is not allowed by the provisioning profile, which allows {}",
@@ -121,34 +133,56 @@ pub(crate) fn for_bundle(
     Ok(entitlements)
 }
 
-/// Whether the profile's `ceiling` permits `wanted`; see the module
-/// comment. The types must agree: a string needs a profile string (or a
-/// profile array holding a permitting one), a boolean an equal boolean, an
-/// array a profile array or a wildcard string.
+/// Whether the profile's `ceiling` permits `wanted`. The shape follows the
+/// profile: under an array, a non-empty array whose items an item of it
+/// permits; under a wildcard string, a string or a non-empty array of
+/// strings matching it; under any other value, an equal value of the same
+/// type.
 fn permits(ceiling: &Value, wanted: &Value) -> bool {
     match (ceiling, wanted) {
-        (Value::String(pattern), Value::String(value)) => matches(pattern, value),
-        (Value::Array(allowed), Value::String(_)) => {
-            allowed.iter().any(|allowed| permits(allowed, wanted))
-        }
-        (Value::Boolean(allowed), Value::Boolean(value)) => allowed == value,
         (Value::Array(allowed), Value::Array(items)) => {
             !items.is_empty()
-                && items.iter().all(|item| {
-                    item.as_string().is_some()
-                        && allowed.iter().any(|allowed| permits(allowed, item))
-                })
+                && items
+                    .iter()
+                    .all(|item| allowed.iter().any(|allowed| permits_item(allowed, item)))
         }
-        (Value::String(pattern), Value::Array(items)) => {
-            pattern.contains(WILDCARD)
-                && !items.is_empty()
-                && items.iter().all(|item| {
-                    item.as_string()
-                        .is_some_and(|value| matches(pattern, value))
-                })
-        }
-        _ => false,
+        (Value::Array(_), _) => false,
+        (Value::String(pattern), _) if pattern.contains(WILDCARD) => match wanted {
+            Value::String(_) => permits_item(ceiling, wanted),
+            Value::Array(items) => {
+                !items.is_empty() && items.iter().all(|item| permits_item(ceiling, item))
+            }
+            _ => false,
+        },
+        _ => ceiling == wanted,
     }
+}
+
+/// Whether profile item `allowed` permits one declared string or scalar
+/// `item`: equal, or a string matching its wildcard.
+fn permits_item(allowed: &Value, item: &Value) -> bool {
+    match (allowed, item) {
+        (Value::String(pattern), Value::String(value)) => matches(pattern, value),
+        _ => allowed == item,
+    }
+}
+
+/// A declared string (or array item) that is one of the profile's wildcard
+/// patterns itself (`*`, `TEAM.*`): a capability left unresolved.
+fn unresolved<'a>(ceiling: &Value, wanted: &'a Value) -> Option<&'a str> {
+    let patterns: Vec<&str> = match ceiling {
+        Value::String(pattern) => vec![pattern.as_str()],
+        Value::Array(items) => items.iter().filter_map(Value::as_string).collect(),
+        _ => Vec::new(),
+    };
+    let declared: Vec<&str> = match wanted {
+        Value::String(value) => vec![value.as_str()],
+        Value::Array(items) => items.iter().filter_map(Value::as_string).collect(),
+        _ => Vec::new(),
+    };
+    declared
+        .into_iter()
+        .find(|value| value.contains(WILDCARD) && patterns.iter().any(|pattern| pattern == value))
 }
 
 /// Whether `value` matches profile pattern `pattern`, where each `*` stands
@@ -335,10 +369,6 @@ mod tests {
             entitlements.get("com.apple.developer.associated-domains"),
             links.get("com.apple.developer.associated-domains")
         );
-        // A wildcard string declared under a wildcard is covered too; a
-        // device decides what it means.
-        let services = dictionary(&[("com.apple.developer.icloud-services", text("*"))]);
-        assert!(sign(Some(&services)).is_ok());
         // But not a pattern wider than the profile's.
         let wider = dictionary(&[(
             "com.apple.developer.ubiquity-kvstore-identifier",
@@ -359,18 +389,48 @@ mod tests {
             (GET_TASK_ALLOW, Value::Boolean(false)),
             // A boolean under a string.
             ("aps-environment", Value::Boolean(true)),
+            // A string under an array.
+            (
+                "com.apple.developer.icloud-container-identifiers",
+                text("iCloud.com.example.game"),
+            ),
+            // An array item the profile's array does not hold.
+            (KEYCHAIN_GROUPS, strings(&["com.apple.other"])),
         ] {
             let error = sign(Some(&dictionary(&[(key, value)])))
                 .unwrap_err()
                 .to_string();
             assert!(error.contains("is not allowed"), "{key}: {error}");
         }
-        // A string in the profile's array.
-        let container = dictionary(&[(
-            "com.apple.developer.icloud-container-identifiers",
-            text("iCloud.com.example.game"),
-        )]);
-        assert!(sign(Some(&container)).is_ok());
+        // A string under a wildcard string, or an array matching it.
+        for services in [text("CloudKit"), strings(&["CloudKit", "CloudDocuments"])] {
+            let declared = dictionary(&[("com.apple.developer.icloud-services", services)]);
+            assert!(sign(Some(&declared)).is_ok());
+        }
+    }
+
+    #[test]
+    fn a_profiles_wildcard_declared_as_is_is_refused() {
+        for (key, value) in [
+            ("com.apple.developer.icloud-services", text("*")),
+            (
+                "com.apple.developer.icloud-services",
+                strings(&["CloudKit", "*"]),
+            ),
+            (
+                "com.apple.developer.ubiquity-kvstore-identifier",
+                text("AB12CD34EF.*"),
+            ),
+            (KEYCHAIN_GROUPS, strings(&["AB12CD34EF.*"])),
+        ] {
+            let error = sign(Some(&dictionary(&[(key, value)])))
+                .unwrap_err()
+                .to_string();
+            assert!(
+                error.contains("declare the concrete value"),
+                "{key}: {error}"
+            );
+        }
     }
 
     #[test]
