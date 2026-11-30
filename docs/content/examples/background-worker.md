@@ -32,14 +32,17 @@ The shared `Game` implementation uses only `engine::prelude::*`. Host launchers 
 
 <div class="example-runner" data-example="background-worker">
   <canvas id="engine-canvas" tabindex="0" aria-label="Background Worker canvas"></canvas>
-  <p class="runner-note">Gallery artifacts are generated for deployment. Locally, build them with <code>./scripts/build_wasm_gallery.sh background-worker</code> or run <code>cargo rge web</code> below.</p>
 </div>
 
 Click or focus the canvas before testing controls or audio. Runtime diagnostics are reported in the developer console.
 
-## Local Commands
+## Run It From The Repository
+
+This example lives in the engine's repository, with its files under `examples/`. To run it on your machine, clone the repository and run the commands in its folder. There, `cargo rge` runs the repository's own copy of `rge-cli`, so it needs no install. To make a game of your own, follow the [Quick Start](@/quick-start/_index.md) instead.
 
 ```bash
+git clone https://github.com/jefersondaniel/retro-game-engine.git
+cd retro-game-engine
 cargo run -p background-worker --features native
 cargo build -p background-worker --features libretro --lib
 cargo rge apk -p background-worker --run
@@ -47,11 +50,11 @@ cargo rge ios -p background-worker --run
 cargo rge web -p background-worker --serve
 ```
 
-For wasm, `cargo rge web` builds the example with its assets into `target/rge-web/<package>/` and serves it at `http://127.0.0.1:3000/`. In this repository `cargo rge` runs the workspace's `rge-cli`; it needs the `wasm-bindgen` CLI at the version `Cargo.lock` pins, and says which when it is missing.
+For the browser, `cargo rge web` builds the example with its files into `target/rge-web/<package>/` and serves it at `http://127.0.0.1:3000/`. It needs the `wasm-bindgen` CLI at the version the repository's `Cargo.lock` pins, and prints the line that installs it when it is missing.
 
-For libretro, load `target/debug/libbackground_worker.so` in RetroArch on Linux. Use an `.rge` marker at the workspace root so example assets resolve. See [Libretro](@/advanced/libretro.md) for frontend launch, Flatpak access, other operating systems and controls.
+For libretro, load `target/debug/libbackground_worker.so` in RetroArch on Linux, with an empty `.rge` file at the repository's top folder as the content: the examples load their files by paths such as `examples/assets/...` from there. See [Libretro](@/advanced/libretro.md) for frontend launch, Flatpak access, other operating systems and controls.
 
-For Android, connect a device with USB debugging enabled; the script installs and starts the APK through `adb`, and `adb logcat -s engine` shows host reports. See [Android app support](@/advanced/android.md) for requirements and touch and Back key behavior.
+For Android, connect a device with USB debugging enabled; `cargo rge apk` packages the example with its files, installs and starts the APK through `adb`, and `adb logcat -s engine` shows host reports. See [Android app support](@/advanced/android.md) for requirements and touch and Back key behavior.
 
 For iOS, run `cargo rge ios` on a Mac with Xcode; it builds the app into `target/rge-ios/<package>/`, then boots an iOS Simulator, installs, and launches it. See [iOS app support](@/advanced/ios.md) for physical devices, touch, and console output.
 

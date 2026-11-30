@@ -4,7 +4,9 @@ template = "index.html"
 sort_by = "title"
 +++
 
-Runnable examples use the same platform-neutral game crates from the workspace. The gallery pages show expected behavior, controls, local commands, browser notes, and syntax-highlighted source copied from the real example files.
+These are the engine repository's own examples: small finished games, each showing a few engine features. Every page runs its game in the browser and shows its full source, so you can play it and read how it works. Each one is the same code on every platform.
+
+To make a game of your own, start with the [Quick Start](@/quick-start/_index.md): it sets up a game in its own folder on the published `rge-engine` crate. The examples are for reading and trying; to run one on your machine, the pages show the commands for a copy of the repository.
 
 ## Suggested Learning Path
 
