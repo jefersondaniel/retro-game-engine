@@ -2,7 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-11-29
-- Amends: [0102](0102-crates-io-and-github-pages.md) (one tool is published) and [0039](0039-asset-sources-and-queries.md) (the index writer)
+- Amends: [0102](0102-crates-io-and-github-pages.md) (one tool is published), [0039](0039-asset-sources-and-queries.md) (the index writer), and the Android packaging of [0024](0024-android-app-host.md) as kept by [0027](0027-ios-app-host.md): where 0024, 0031, 0048, 0089 and 0098 name `build_apk.sh`, `cargo rge apk` now holds that contract
 
 ## Context
 
@@ -102,6 +102,52 @@ manifest's folder; Godot's and LÖVE's content root is the project folder.
   `HEAD`, `application/wasm`, `206` with `Content-Range`, and `416` with
   `bytes */<size>`, which ranged reads need ([0048](0048-honest-ranged-reads.md)).
   A hand-written server would need the same range rules kept correct by us.
+- **`cargo rge apk`** replaces `scripts/android/build_apk.sh`. Settings come
+  from `[package.metadata.rge.android]`: `app-id` (default
+  `dev.retrogameengine.<package>`, reported as a placeholder), `label`
+  (the package name), `orientation` (`sensorLandscape`), `targets`
+  (`thumbv7neon-linux-androideabi`; one triple per `lib/<abi>/`, ADR 0089),
+  `no-compress` (endings aapt2 stores, ADR 0048) and `version-code` (an
+  integer, default 1, never derived from semver; `versionName` is the
+  package version). Flags override them and replace lists. The library is
+  built with `--lib --features native` per target and taken from Cargo's
+  messages, so `android.app.lib_name` follows `[lib] name`. Assets keep
+  their content-root-relative paths under the APK's `assets/`, `app-dir`
+  goes to `assets/app/` (ADR 0074), and one `asset-index.txt` covers both,
+  since the `app://` source is a folder of the APK's content. aapt2 links
+  the manifest (NativeActivity, no code, API 22 minimum, the newest
+  installed platform as target), the zip crate adds the libraries (no Unix
+  `zip`), then zipalign and apksigner; the signed APK is read back (indexed
+  assets and libraries present, no-compress ones stored). It is built in
+  `<out>.rge-staging` and replaces `<out>` (a `.apk`) only on success.
+  APKs are always signed with the development keystore
+  (`ANDROID_DEBUG_KEYSTORE`, else `~/.android/debug.keystore`, created
+  with `keytool`), `--release` included; release signing stays deferred.
+  `--install`/`--run` use the SDK's `adb` (else the `PATH`), `--device`
+  passes `-s`.
+- **The NDK environment** is one builder shared by `apk` and `cargo rge
+  android-cargo <cargo args>`, which runs any Cargo command with it and
+  exits with Cargo's status; `scripts/android/cargo.sh` is a thin wrapper
+  over the latter for this repository's CI and benchmarks. It is set on the
+  Cargo child only and keeps the script's rules: the NDK's clang wrapper at
+  API 22 as `CC_<triple>` and the linker, `llvm-ar` as `AR_<triple>`, each
+  unless the caller set it; `CXX_<triple>` only when the caller set no C++
+  compiler where `cc` reads first (hyphenated, underscored, `TARGET_CXX`,
+  `CXX`); `-mthumb -mfpu=neon` last in both spellings of the thumbv7neon
+  `CFLAGS`/`CXXFLAGS`. The SDK is `ANDROID_HOME`, `ANDROID_SDK_ROOT`, else
+  Android Studio's per-OS folder; the NDK `ANDROID_NDK_HOME`,
+  `ANDROID_NDK_ROOT`, else the newest under the SDK, and it must have the
+  API 22 wrappers for every target, checked before building. On Windows the
+  wrappers are `.cmd` and `apksigner` a `.bat`; every path is an argument,
+  never shell text, so spaces work.
+- **16 KiB pages.** The 64-bit library is linked with
+  `-z max-page-size=16384`, given to the game crate's own rustc through
+  `cargo rustc`: NDKs before r28 link aarch64 at 4 KiB, which Android 15+
+  devices with 16 KiB pages refuse to load, and the flag costs nothing
+  elsewhere. cargo-apk (`c34e836`) sets it through
+  `CARGO_ENCODED_RUSTFLAGS`, which would replace the caller's `RUSTFLAGS`
+  and config; 32-bit processes never run with 16 KiB pages. `android-cargo`
+  passes arguments as given and leaves alignment to the NDK.
 - **`cargo rge asset-index <dir>`** replaces `scripts/asset_index.sh`: the
   same lines, sorted by bytes, hidden entries skipped, but symbolic links
   followed (a link back to a folder it is inside is an error).
@@ -126,8 +172,10 @@ manifest's folder; Godot's and LÖVE's content root is the project folder.
   load `wasm/<example>/wasm_example.js` and share one asset tree, which an
   export per game would duplicate. Its wasm-bindgen version now comes from
   `Cargo.lock`.
-- Android and iOS packaging move into `cargo rge` next, reusing the package
-  selection, metadata, staging and artifact resolution; until then the
-  scripts of 0027 stay, and `build_apk.sh` writes its index with this tool.
-  The docs still teach the repository clone until those land (backlog:
-  Packaging Commands In `rge-cli`).
+- A game builds an APK with `cargo install rge-cli`, the SDK, an NDK and a
+  JDK, on Linux, macOS or Windows. CI packages one on Linux and on Windows
+  and checks the signed APK; launching it still needs a device.
+- iOS packaging moves into `cargo rge` next, reusing the same pieces; until
+  then `scripts/ios/build_app.sh` (0027) stays. The docs still teach the
+  repository clone until it lands (backlog: Packaging Commands In
+  `rge-cli`).

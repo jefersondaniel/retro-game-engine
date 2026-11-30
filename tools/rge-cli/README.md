@@ -7,6 +7,7 @@ subcommand, `cargo rge`:
 ```sh
 cargo install rge-cli --locked  # needs Rust 1.91 or newer
 cargo rge web --serve          # build for the browser and open http://127.0.0.1:3000/
+cargo rge apk --run            # build an Android APK, install it and start it
 cargo rge asset-index site/    # write site/asset-index.txt for content you deploy yourself
 ```
 
@@ -26,6 +27,15 @@ assets = ["assets"]
 # content-root = "."
 # Files the game loads through `app://`, relative to this folder.
 # app-dir = "app"
+
+[package.metadata.rge.android]
+# The application id (default: dev.retrogameengine.<package>, a placeholder).
+app-id = "com.example.my_game"
+# label = "My Game"                    # default: the package name
+# orientation = "sensorLandscape"
+# targets = ["thumbv7neon-linux-androideabi", "aarch64-linux-android"]
+# no-compress = ["pak"]                # endings stored uncompressed
+# version-code = 1                     # raise it for each release
 ```
 
 ## `cargo rge web`
@@ -61,6 +71,41 @@ downloads anything. `--wasm-bindgen PATH` picks another executable.
 
 `--serve` serves the directory on 127.0.0.1 (`--host`, `--port`), with the
 byte ranges the engine's browser host reads.
+
+## `cargo rge apk`
+
+Builds the game's library with `--features native` for each Android target
+and writes a development-signed APK, by default
+`target/rge-android/<package>.apk`. It needs the Android SDK (build-tools and
+a platform), an NDK, a JDK and the Rust targets
+(`rustup target add thumbv7neon-linux-androideabi aarch64-linux-android`).
+It finds the SDK through `ANDROID_HOME` or `ANDROID_SDK_ROOT`, else Android
+Studio's folder, and the NDK through `ANDROID_NDK_HOME` or
+`ANDROID_NDK_ROOT`, else the newest in the SDK; the NDK must still link for
+Android 5.1 (API 22), the minimum.
+
+| Flag | |
+|---|---|
+| `--target TRIPLE` | repeatable; `thumbv7neon-linux-androideabi` (32-bit, NEON, the default), `aarch64-linux-android` (64-bit) or `armv7-linux-androideabi` (32-bit without NEON); one 32-bit triple per APK |
+| `--no-compress EXT` | repeatable; store files with that ending uncompressed, so the engine can seek in them and map them |
+| `--app-id`, `--label`, `--orientation`, `--version-code` | override the settings above |
+| `--release`, `-F FEATURES` | the profile, and features besides `native` |
+| `--assets DIR` | replaces the `assets` list |
+| `--out PATH` | the `.apk` to write |
+| `--install`, `--run`, `--device SERIAL` | `adb install -r`, then start the app; `--device` picks the device |
+
+The APK holds the asset folders under its `assets/` at the same paths as in
+the content root, the `app-dir` files under `assets/app/`, one
+`asset-index.txt`, and `lib/<abi>/lib<name>.so` named after the game's
+`[lib]`. It is built beside the output and replaces it only when every step
+succeeded. It is always signed with the development key
+(`~/.android/debug.keystore`, or `ANDROID_DEBUG_KEYSTORE`, created with
+`keytool` when missing), `--release` included: it is for testing on your own
+devices, not for a store.
+
+`cargo rge android-cargo <cargo arguments>` runs any Cargo command with the
+same NDK compilers and linker configured (`ANDROID_API` changes the API
+level, default 22), for builds the APK command does not cover.
 
 The [documentation](https://jefersondaniel.com/retro-game-engine) covers the
 engine. The source is on
