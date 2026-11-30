@@ -48,10 +48,11 @@ jobs:
       - run: python3 scripts/check_standalone_game.py
 
   android-compile:
-    # Compile and link only; Android runtime evidence comes from device runs
-    # (ADR 0024). The runner image ships an Android SDK and NDK. 32-bit builds
-    # use the NEON target (ADR 0089); one example is also linked for the
-    # NEON-free triple, so that asking for it keeps working.
+    # Compile, link and package only; Android runtime evidence comes from
+    # device runs (ADR 0024). The runner image ships an Android SDK, an NDK
+    # (ANDROID_HOME, ANDROID_NDK_HOME) and a JDK. 32-bit builds use the NEON
+    # target (ADR 0089); one example is also linked for the NEON-free
+    # triple, so that asking for it keeps working.
     runs-on: ubuntu-latest
     env:
       CARGO_BUILD_JOBS: 2
@@ -64,6 +65,60 @@ jobs:
       - run: scripts/android/cargo.sh build --target thumbv7neon-linux-androideabi -p clear-color --features native --lib
       - run: scripts/android/cargo.sh build --target armv7-linux-androideabi -p clear-color --features native --lib
       - run: scripts/android/cargo.sh build --target aarch64-linux-android -p clear-color --features native --lib
+      # An asset with an ending aapt2 would compress, which --no-compress
+      # must leave stored in the signed APK (ADR 0048).
+      - name: Add a no-compress asset to clear-color
+        run: |
+          mkdir -p examples/clear-color/assets
+          python3 -c "open('examples/clear-color/assets/ci-check.pak', 'wb').write(bytes(range(256)) * 256)"
+      - name: Package clear-color with the repository's cargo rge
+        run: cargo rge apk -p clear-color --no-compress pak
+      - run: python3 scripts/tests/check_apk.py target/rge-android/clear-color.apk --lib lib/armeabi-v7a/libclear_color.so --stored assets/ci-check.pak
+      # The installed command: Cargo passes `rge` before the arguments,
+      # which the repository alias does not. Outside the repository the
+      # alias does not apply, so Cargo runs cargo-rge from the PATH.
+      - name: Package clear-color with the cargo-rge binary as a Cargo subcommand
+        run: |
+          cargo build -q -p rge-cli --target host-tuple
+          export PATH="$PWD/target/$(rustc --print host-tuple)/debug:$PATH"
+          cd "$RUNNER_TEMP"
+          cargo rge apk --manifest-path "$GITHUB_WORKSPACE/examples/clear-color/Cargo.toml" --no-compress pak --out "$RUNNER_TEMP/installed/clear-color.apk"
+          python3 "$GITHUB_WORKSPACE/scripts/tests/check_apk.py" "$RUNNER_TEMP/installed/clear-color.apk" --lib lib/armeabi-v7a/libclear_color.so --stored assets/ci-check.pak
+
+  android-windows:
+    # The same APK packaged on Windows: no Unix zip, .cmd NDK wrappers,
+    # apksigner.bat, and an SDK path with a space, reached through a
+    # junction. One 64-bit target keeps the job short. The runner image
+    # ships the SDK, an NDK and a JDK (ANDROID_HOME, ANDROID_NDK_HOME,
+    # JAVA_HOME).
+    runs-on: windows-latest
+    env:
+      CARGO_BUILD_JOBS: 2
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+      - name: Add a no-compress asset to clear-color
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force examples/clear-color/assets | Out-Null
+          python -c "open('examples/clear-color/assets/ci-check.pak', 'wb').write(bytes(range(256)) * 256)"
+      - name: Package clear-color from an SDK path with a space
+        shell: pwsh
+        run: |
+          $spaced = "C:\Android SDK"
+          New-Item -ItemType Junction -Path $spaced -Target $env:ANDROID_HOME | Out-Null
+          if ($env:ANDROID_NDK_HOME) {
+            $env:ANDROID_NDK_HOME = $env:ANDROID_NDK_HOME.Replace($env:ANDROID_HOME, $spaced)
+          }
+          $env:ANDROID_HOME = $spaced
+          Remove-Item Env:ANDROID_SDK_ROOT -ErrorAction SilentlyContinue
+          Write-Host "SDK $env:ANDROID_HOME, NDK $env:ANDROID_NDK_HOME"
+          cargo rge apk -p clear-color --target aarch64-linux-android --no-compress pak
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python scripts/tests/check_apk.py target/rge-android/clear-color.apk --lib lib/arm64-v8a/libclear_color.so --stored assets/ci-check.pak
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
   apple-compile:
     # macOS desktop and iOS compile and link only; runtime evidence comes from
