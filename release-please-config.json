@@ -44,6 +44,10 @@
         {
           "type": "generic",
           "path": "README.md"
+        },
+        {
+          "type": "generic",
+          "path": "docs/content/quick-start/_index.md"
         }
       ]
     }

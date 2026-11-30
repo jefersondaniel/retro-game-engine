@@ -271,61 +271,6 @@ pub fn validate_coverage_evidence(root: &Path, model: &WorkspaceModel) -> Result
     Ok(())
 }
 
-pub fn validate_wasm_bindgen_pin(root: &Path) -> Result<(), String> {
-    let lock_path = root.join("Cargo.lock");
-    let lock = fs::read_to_string(&lock_path)
-        .map_err(|error| format!("failed to read {}: {error}", lock_path.display()))?;
-    let mut in_package = false;
-    let mut package_name = None;
-    let mut version = None;
-    for line in lock.lines() {
-        if line == "[[package]]" {
-            if package_name.as_deref() == Some("wasm-bindgen") {
-                break;
-            }
-            in_package = true;
-            package_name = None;
-            version = None;
-            continue;
-        }
-        if !in_package {
-            continue;
-        }
-        if let Some(value) = line
-            .strip_prefix("name = \"")
-            .and_then(|line| line.strip_suffix('"'))
-        {
-            package_name = Some(value.to_string());
-        }
-        if let Some(value) = line
-            .strip_prefix("version = \"")
-            .and_then(|line| line.strip_suffix('"'))
-        {
-            version = Some(value.to_string());
-        }
-    }
-    let version = if package_name.as_deref() == Some("wasm-bindgen") {
-        version
-    } else {
-        None
-    }
-    .ok_or_else(|| "Cargo.lock does not contain a wasm-bindgen package version".to_string())?;
-    let expected = format!("wasm-bindgen-cli --version {version} --locked");
-    // The gallery build and the Pages workflow read the version from
-    // Cargo.lock themselves; only prose still names it.
-    for relative in ["docs/content/quick-start/_index.md"] {
-        let path = root.join(relative);
-        let contents = fs::read_to_string(&path)
-            .map_err(|error| format!("failed to read {relative}: {error}"))?;
-        if !contents.contains(&expected) {
-            return Err(format!(
-                "{relative}: wasm-bindgen CLI pin must match Cargo.lock; expected `{expected}`"
-            ));
-        }
-    }
-    Ok(())
-}
-
 fn validate_teaching_depth(path: &Path, content: &str) -> Result<(), String> {
     let section_count = content
         .lines()

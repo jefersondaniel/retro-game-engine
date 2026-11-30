@@ -25,7 +25,7 @@ impl Game for MinimalGame {
 
         // Ask for the picture. This returns at once; the file loads in the
         // background, and the sprite appears as soon as it is ready.
-        let image = ctx.assets.load_image("my-game/assets/player.png");
+        let image = ctx.assets.load_image("assets/characters/beige_front.png");
 
         // Items are drawn on layers; one layer is enough for now.
         let layer = ctx.renderer.create_layer(LayerConfig::default())?;

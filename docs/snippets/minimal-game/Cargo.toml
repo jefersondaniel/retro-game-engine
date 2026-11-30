@@ -16,3 +16,9 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 anyhow.workspace = true
 engine = { package = "rge-engine", path = "../../../crates/engine" }
+
+# The quick start's picture comes from the tutorial asset pack, whose source
+# is this folder (`assets/characters/beige_front.png`).
+[package.metadata.rge]
+content-root = "../../tutorial-assets"
+assets = ["assets"]

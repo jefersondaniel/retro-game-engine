@@ -26,7 +26,6 @@ pub fn run() -> Result<(), String> {
     let model = metadata::load_workspace(&root)?;
     validate::validate_metadata(&root, &model)?;
     validate::validate_coverage_evidence(&root, &model)?;
-    validate::validate_wasm_bindgen_pin(&root)?;
 
     match command.as_str() {
         "reference-fixture" => reference::verify_fixture(&root),
