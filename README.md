@@ -1,8 +1,44 @@
 # retro-game-engine
 
-A Rust library for 2D games with a pixel-art or retro look. You write the game
-once, and it runs on the desktop (Linux, Windows, macOS), in a web browser, on
-Android and iOS, and inside RetroArch.
+**Simple 2D games should run on any device.** retro-game-engine is a Rust
+library for 2D games that stay fast on cheap hardware: old Android phones,
+low-end ARMv7 boards, handhelds and TV sticks. The same game also runs on a
+desktop, in a browser and on an iPhone.
+
+Write your game once as plain Rust, and it runs on:
+
+- **Desktop:** Linux, Windows and macOS
+- **Web:** browsers with WebAssembly and WebGL
+- **Phones:** Android 5.1 and newer, and iOS 15 and newer
+- **RetroArch:** as a libretro core
+
+### Built for weak hardware
+
+- **Tested on cheap 32-bit ARM devices,** not just desktops.
+- **A CPU renderer** for devices with no graphics chip or no working graphics
+  driver, optimized for low-end processors: it keeps its work in the
+  processor's cache and uses vector instructions, such as ARM's NEON. It runs
+  on TV sticks as small as a dual-core Allwinner H133.
+- **A sound mixer tuned the same way,** with vector instructions in its inner
+  loops.
+- **Small fixed resolutions,** such as 320×180, scaled to fit any screen,
+  with whole-number scaling when you want crisp pixels.
+- **Asset requests that return at once,** and background workers for heavy
+  jobs where the platform has them.
+- **No custom shaders, on purpose.** Effects come from a fixed set: blend
+  modes, colour effects (tint, grey, invert, add) and palette swaps, so every
+  renderer, from a phone's GPU to the CPU renderer, supports the same effects.
+
+### What it gives you
+
+- **Drawing:** sprites, sprite-sheet animation, layers with a camera, palettes
+  and recolouring, blending, text with TrueType or pixel fonts.
+- **Sound:** effects, looping music, volume groups, and sound your game
+  generates itself.
+- **Input:** keyboard, gamepads, mouse and touch, for several players.
+- **Saves:** settings and progress, on every platform.
+- **`cargo rge`:** exports your game for the web and packages it for Android
+  and iOS.
 
 **[Read the documentation →](https://jefersondaniel.com/retro-game-engine/)**
 
@@ -105,8 +141,8 @@ cargo run --features native
 
 A window titled **Minimal Game** opens. `new` runs once when the game starts,
 and `frame` runs once for every frame drawn; that is where your game reads
-input and draws. Frames come at the display's rate, so multiply movement by
-`ctx.dt`, the time the last frame took.
+input and draws. Frames come at the display's rate, so for movement in pixels
+per second, multiply the speed by `ctx.dt.as_secs_f32()`.
 
 ### 4. Run it in the browser
 
