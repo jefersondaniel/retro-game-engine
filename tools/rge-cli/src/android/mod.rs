@@ -5,6 +5,8 @@
 //! - `ndk_env.rs`: the one NDK environment both commands set on Cargo;
 //! - `settings.rs`: `[package.metadata.rge.android]` and the flags over it;
 //! - `manifest.rs`: `AndroidManifest.xml`;
+//! - `elf.rs` and `libraries.rs`: the shared libraries a game library needs,
+//!   bundled from the NDK or provided by Android;
 //! - `package.rs`: aapt2, the libraries, zipalign, apksigner, the check;
 //! - `output.rs`: the work folder and the APK file at `--out`;
 //! - `apk.rs`: the `apk` command, in order;
@@ -15,6 +17,8 @@
 
 pub(crate) mod apk;
 pub(crate) mod cargo_wrapper;
+mod elf;
+mod libraries;
 mod manifest;
 mod ndk_env;
 mod output;

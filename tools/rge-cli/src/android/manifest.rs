@@ -57,6 +57,21 @@ pub(crate) fn render(settings: &ApkSettings, lib_name: &str, target_api: u32) ->
     )
 }
 
+/// Refuses a library name aapt2 would not keep as text: it compiles
+/// `android:value="true"` (any case, also `false`) as a boolean, and
+/// NativeActivity then loads `libmain.so` instead. Checked with aapt2 36:
+/// quoting keeps the quotes and escapes are decoded before the type is
+/// chosen, so no spelling keeps such a name a string. Rust library names
+/// cannot start with a digit, `@` or `?`, the other values aapt2 converts.
+pub(crate) fn check_lib_name(name: &str) -> anyhow::Result<()> {
+    if name.eq_ignore_ascii_case("true") || name.eq_ignore_ascii_case("false") {
+        anyhow::bail!(
+            "the game library is named `{name}`, which the Android manifest would read as a boolean; give [lib] another name"
+        );
+    }
+    Ok(())
+}
+
 /// A label aapt2 reads as text: a leading `@` or `?` would name a
 /// resource, so it is escaped.
 fn literal(label: &str) -> String {
@@ -102,6 +117,11 @@ mod tests {
             "density\"",
         ] {
             assert!(manifest.contains(expected), "{expected}\n{manifest}");
+        }
+        assert!(check_lib_name("runtime").is_ok());
+        assert!(check_lib_name("true_game").is_ok());
+        for name in ["true", "False", "TRUE"] {
+            assert!(check_lib_name(name).is_err(), "{name}");
         }
         settings.label = "@string/name".into();
         assert!(render(&settings, "runtime", 35).contains(r#"android:label="\@string/name""#));

@@ -97,7 +97,8 @@ Android 5.1 (API 22), the minimum.
 The APK holds the asset folders under its `assets/` at the same paths as in
 the content root, the `app-dir` files under `assets/app/`, one
 `asset-index.txt`, and `lib/<abi>/lib<name>.so` named after the game's
-`[lib]`. The build happens in `target/rge-android/<package>/`, a folder rge
+`[lib]`, with the shared libraries it needs that Android lacks: the NDK's
+`libc++_shared.so` when the game or a dependency builds C++. The build happens in `target/rge-android/<package>/`, a folder rge
 owns (it empties and rewrites it, so keep nothing of yours there); only when
 every step succeeded is the APK copied to `--out`, replacing an earlier
 `.apk` file and touching nothing else beside it. It is always signed with the development key

@@ -125,7 +125,14 @@ manifest's folder; Godot's and LÖVE's content root is the project folder.
   `cargo build` until the libraries are in the APK. On Windows, aapt2
   names nested assets with `\` (`assets/assets\x.pak`, build-tools 37),
   which the device would not find; the rewrite that adds the libraries
-  gives them `/`. The APK goes to
+  gives them `/`. Each library's `DT_NEEDED` entries are followed: one
+  whose stub the NDK keeps for API 22 (`sysroot/usr/lib/<target>/22/`) is
+  Android's; `libc++_shared.so`, which `cc` links for C++, and anything
+  else the NDK's `sysroot/usr/lib/<target>/` or the build's output folder
+  holds is bundled beside the game's; anything else is an error naming it
+  and the ABI. A `[lib]` named `true` or `false` is refused: aapt2 would
+  compile it as a boolean and NativeActivity would load `libmain.so`. The
+  APK goes to
   `--out` (default `<target>/rge-android/<package>.apk`) only on success,
   through a temporary file created exclusively in the destination's folder
   and renamed over it: only a regular `.apk` file is replaced, a link or

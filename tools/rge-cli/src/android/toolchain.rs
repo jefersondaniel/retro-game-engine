@@ -157,6 +157,18 @@ impl Ndk {
         self.bin.join(self.host.script(&name, "cmd"))
     }
 
+    /// `sysroot/usr/lib/<target>/`: the NDK's shared C++ runtime and, in
+    /// one folder per API level, the system libraries' link stubs.
+    pub(crate) fn sysroot_lib(&self, target: AndroidTarget) -> PathBuf {
+        self.bin
+            .parent()
+            .unwrap_or(&self.bin)
+            .join("sysroot")
+            .join("usr")
+            .join("lib")
+            .join(target.sysroot_name())
+    }
+
     pub(crate) fn ar(&self) -> PathBuf {
         self.bin.join(self.host.exe("llvm-ar"))
     }
@@ -249,15 +261,14 @@ impl Sdk {
                 root.join("build-tools").display()
             )
         })?;
-        let (platform_api, platform_jar) = subfolders(&root.join("platforms"))
+        let ((platform_api, _), platform_jar) = subfolders(&root.join("platforms"))
             .into_iter()
             .filter_map(|dir| {
-                let name = dir.file_name()?.to_str()?;
-                let api: u32 = name.strip_prefix("android-")?.parse().ok()?;
+                let level = platform_level(dir.file_name()?.to_str()?)?;
                 let jar = dir.join("android.jar");
-                jar.is_file().then_some((api, jar))
+                jar.is_file().then_some((level, jar))
             })
-            .max_by_key(|(api, _)| *api)
+            .max_by_key(|(level, _)| *level)
             .with_context(|| {
                 format!(
                     "no platform with android.jar under {}; install one with the SDK manager",
@@ -294,6 +305,15 @@ impl Sdk {
             PathBuf::from("adb")
         }
     }
+}
+
+/// A platform folder's API level: `android-36` is (36, 0), and the minor
+/// releases the SDK installs as `android-36.1` are (36, 1). The major is the
+/// `targetSdkVersion`. Previews named by letter are skipped.
+fn platform_level(folder: &str) -> Option<(u32, u32)> {
+    let level = folder.strip_prefix("android-")?;
+    let (major, minor) = level.split_once('.').unwrap_or((level, "0"));
+    Some((major.parse().ok()?, minor.parse().ok()?))
 }
 
 /// `keytool` from `JAVA_HOME`, else from the `PATH`.
@@ -516,7 +536,7 @@ pub(crate) mod tests {
         }
         // Tools without aapt2 are an unfinished install.
         dir.write("build-tools/36.0.0/zipalign", b"");
-        for platform in ["android-9", "android-34", "android-35"] {
+        for platform in ["android-9", "android-34", "android-35", "android-35.1"] {
             dir.write(&format!("platforms/{platform}/android.jar"), b"");
         }
         dir.write("platforms/android-36/package.xml", b"");
@@ -524,6 +544,13 @@ pub(crate) mod tests {
         let sdk = Sdk::find(&lookup, HostOs::Linux).unwrap();
         assert!(sdk.build_tools.ends_with("35.0.1"), "{sdk:?}");
         assert_eq!(sdk.platform_api, 35);
+        assert!(
+            sdk.platform_jar.ends_with("android-35.1/android.jar"),
+            "{sdk:?}"
+        );
+        assert_eq!(platform_level("android-36.1"), Some((36, 1)));
+        assert_eq!(platform_level("android-36"), Some((36, 0)));
+        assert_eq!(platform_level("android-Baklava"), None);
         assert_eq!(sdk.adb(), Path::new("adb"));
         dir.write("platform-tools/adb", b"");
         assert_eq!(sdk.adb(), dir.path().join("platform-tools/adb"));

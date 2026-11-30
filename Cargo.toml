@@ -39,6 +39,8 @@ exclude = [
     "tools/indexed-image-bench",
     "tools/indexed-sprite-bench",
     "tools/palette-variant-bench",
+    # A packaging fixture of rge-cli with its own workspace.
+    "tools/rge-cli/tests/fixtures/cxx-game",
 ]
 
 [workspace.package]

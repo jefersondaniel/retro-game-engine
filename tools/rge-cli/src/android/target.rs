@@ -49,6 +49,15 @@ impl AndroidTarget {
         }
     }
 
+    /// The NDK sysroot's folder of this target's libraries:
+    /// `sysroot/usr/lib/<name>/`, with one folder per API level in it.
+    pub(crate) fn sysroot_name(self) -> &'static str {
+        match self {
+            Self::Thumbv7Neon | Self::Armv7 => "arm-linux-androideabi",
+            Self::Aarch64 => "aarch64-linux-android",
+        }
+    }
+
     /// Flags for the game library's own link. 64-bit ARM devices with
     /// 16 KiB pages (Android 15 and later) load only libraries whose
     /// segments are 16 KiB-aligned; NDKs before r28 link at 4 KiB, and Rust

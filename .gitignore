@@ -1,5 +1,6 @@
 /target/
 /tools/*/target/
+/tools/rge-cli/tests/fixtures/*/target/
 /examples/wasm/target/
 /docs/public/
 /docs/static/wasm/

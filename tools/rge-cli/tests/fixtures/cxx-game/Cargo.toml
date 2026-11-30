@@ -1,0 +1,23 @@
+# A game library that links C++ through the `cc` crate, so its Android
+# build needs the NDK's libc++_shared.so in the APK. It is a packaging
+# fixture for `cargo rge apk`, not a game: it has no engine and does not
+# run. CI packages it and checks the APK holds lib/<abi>/libc++_shared.so.
+[package]
+name = "cxx-game"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+# Its own workspace, so the engine's workspace (and its wasm and Android
+# checks) never builds it.
+[workspace]
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[features]
+# The feature `cargo rge apk` turns on.
+native = []
+
+[build-dependencies]
+cc = "1.2"

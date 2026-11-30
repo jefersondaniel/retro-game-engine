@@ -22,7 +22,13 @@
 //!    the signed APK replaces the one at `--out`; a failed run leaves both
 //!    as they were.
 //!
-//! `--install` and `--run` use `adb`; `--device SERIAL` picks the device.
+//! Shared libraries the game library needs are bundled beside it when the
+//! NDK ships them (`libc++_shared.so`) and refused when Android does not
+//! provide them either (`libraries.rs`).
+//!
+//! `--install` and `--run` use `adb` on the work folder's copy, while its
+//! lock is held, so a concurrent run cannot swap the APK being installed;
+//! `--device SERIAL` picks the device.
 //! The APK is always signed with the debug key, even with `--release`.
 
 use std::fs;
@@ -30,6 +36,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{bail, Context, Result};
 
+use super::libraries::{self, LibrarySources};
 use super::manifest::{self, ACTIVITY};
 use super::ndk_env::{self, MIN_API};
 use super::output::{ApkFile, ANDROID_IN_TARGET};
@@ -156,6 +163,23 @@ pub(crate) fn run(options: &ApkOptions) -> Result<()> {
             }
             _ => lib_name = Some(name.clone()),
         }
+        manifest::check_lib_name(&name)?;
+        let sources = LibrarySources {
+            sysroot: ndk.sysroot_lib(*target),
+            api: MIN_API,
+            abi: target.abi(),
+        };
+        for needed in libraries::bundled(&file, &sources)? {
+            let needed_name = needed
+                .file_name()
+                .map(|name| name.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            eprintln!("bundling {needed_name} for {}", target.abi());
+            libraries.push(Library {
+                file: needed,
+                entry: format!("lib/{}/{needed_name}", target.abi()),
+            });
+        }
         libraries.push(Library {
             file,
             entry: format!("lib/{}/lib{name}.so", target.abi()),
@@ -212,9 +236,11 @@ pub(crate) fn run(options: &ApkOptions) -> Result<()> {
         }
         Ok(())
     })?;
-    apk.write(&work.out.join(SIGNED))?;
-    drop(work.finish());
+    // The libraries are read: another run may build now. The work folder
+    // stays locked, so the APK adb installs below is this run's.
     drop(build_lock);
+    let signed = work.out.join(SIGNED);
+    apk.write(&signed)?;
     eprintln!(
         "APK: {} ({}, signed with the development key {}; not for store release)",
         apk.path.display(),
@@ -229,7 +255,7 @@ pub(crate) fn run(options: &ApkOptions) -> Result<()> {
             device = vec!["-s".into(), serial.into()];
         }
         let mut install = device.clone();
-        install.extend(["install".into(), "-r".into(), apk.path.clone().into()]);
+        install.extend(["install".into(), "-r".into(), signed.clone().into()]);
         package::run(&adb, &install)?;
         if options.run {
             let mut start = device.clone();
@@ -249,6 +275,7 @@ pub(crate) fn run(options: &ApkOptions) -> Result<()> {
             println!("Logs: adb{serial} logcat -s {LOG_TAG}");
         }
     }
+    drop(work.finish());
     Ok(())
 }
 

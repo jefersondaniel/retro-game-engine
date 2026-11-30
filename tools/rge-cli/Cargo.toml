@@ -10,6 +10,8 @@ readme = "README.md"
 # std::fs::File::lock (1.89) and the locked graph (cargo-platform 0.3, 1.91).
 rust-version = "1.91"
 keywords = ["gamedev", "rge-engine", "wasm", "android", "cargo-subcommand"]
+# The packaging fixtures are for this repository's CI, not the crate.
+exclude = ["tests/fixtures"]
 categories = ["command-line-utilities", "development-tools::cargo-plugins", "game-development"]
 
 # A host tool (ADR 0103): it runs Cargo, wasm-bindgen and the Android SDK's
