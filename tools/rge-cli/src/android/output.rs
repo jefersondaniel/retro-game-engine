@@ -60,7 +60,7 @@ impl ApkFile {
         for owned in owned {
             if within(&path, &resolve(owned)?) {
                 bail!(
-                    "{} is inside {}, which rge empties on every build; choose another --out",
+                    "{} is inside {}, which rge owns; choose another --out",
                     path.display(),
                     owned.display()
                 );
@@ -218,7 +218,7 @@ mod tests {
         let error = ApkFile::new(&work.join("game.apk"), &[&work], &[])
             .unwrap_err()
             .to_string();
-        assert!(error.contains("empties"), "{error}");
+        assert!(error.contains("rge owns"), "{error}");
         let error = ApkFile::new(&assets.join("game.apk"), &[], &[&assets])
             .unwrap_err()
             .to_string();

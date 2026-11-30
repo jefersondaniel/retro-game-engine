@@ -46,7 +46,7 @@ use super::target::AndroidTarget;
 use super::toolchain::{self, process_env, HostOs, Ndk, Sdk};
 use crate::artifact::{CargoBuild, MissingStd, TargetSelection};
 use crate::export_dir::ExportDir;
-use crate::lock::BuildLock;
+use crate::lock::{self, BuildLock};
 use crate::project::{PackageChoice, Project, APP_FOLDER};
 use crate::{asset_index, assets};
 
@@ -134,7 +134,8 @@ pub(crate) fn run(options: &ApkOptions) -> Result<()> {
         None,
         ANDROID_IN_TARGET,
     )?;
-    let apk = ApkFile::new(&out, &[&work_dir], &sources)?;
+    let lock_folder = lock::lock_folder(&project.target_dir);
+    let apk = ApkFile::new(&out, &[&work_dir, &lock_folder], &sources)?;
 
     // Held until the libraries are in the APK: another run's build would
     // overwrite the same .so (lock.rs). Always before the work folder's lock.
