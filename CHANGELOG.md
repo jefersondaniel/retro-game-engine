@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.11.0](https://github.com/jefersondaniel/retro-game-engine/compare/v0.10.1...v0.11.0) (2026-11-30)
+
+
+### Features
+
+* **cli:** add rge-cli with `cargo rge web` and `cargo rge asset-index` ([#125](https://github.com/jefersondaniel/retro-game-engine/issues/125)) ([510b901](https://github.com/jefersondaniel/retro-game-engine/commit/510b901d80dee30d002e0f2a56b0c4a7ef796560))
+* **cli:** package Android APKs with `cargo rge apk` ([#129](https://github.com/jefersondaniel/retro-game-engine/issues/129)) ([4cfbc93](https://github.com/jefersondaniel/retro-game-engine/commit/4cfbc938a6ab1fdd35f22e3747326d97aa5f536c))
+* **cli:** package iOS apps with `cargo rge ios` ([#130](https://github.com/jefersondaniel/retro-game-engine/issues/130)) ([1532186](https://github.com/jefersondaniel/retro-game-engine/commit/153218617a4d20a8ccc386f8ec2c8b6784809d22))
+
+
+### Bug Fixes
+
+* **cli:** neutral names for the export marker and the build lock ([#133](https://github.com/jefersondaniel/retro-game-engine/issues/133)) ([ce7fdf5](https://github.com/jefersondaniel/retro-game-engine/commit/ce7fdf5980c9d6646bfb7f9ae8ef80a19c2a6be4))
+
+
+### Documentation
+
+* teach games made from crates.io, not a clone ([#131](https://github.com/jefersondaniel/retro-game-engine/issues/131)) ([089a044](https://github.com/jefersondaniel/retro-game-engine/commit/089a044578cc34690dde7cc1400c3d8739e31438))
+
 ## [0.10.1](https://github.com/jefersondaniel/retro-game-engine/compare/v0.10.0...v0.10.1) (2026-11-30)
 
 
