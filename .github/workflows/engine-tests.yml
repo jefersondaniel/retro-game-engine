@@ -1,10 +1,22 @@
 name: Engine regressions
 
-# Runs on every pull request, and by hand for any branch with
+# Runs on pull requests that change code, and by hand for any branch with
 # `gh workflow run engine-tests.yml --ref <branch>` (ADR 0102: public
-# repositories run standard runners at no cost).
+# repositories run standard runners at no cost). A pull request that changes
+# only prose skips it: the docs site, specs, Markdown and licences. The Docs
+# workflow runs on every pull request and covers what these jobs would check
+# in them: it tests the docs' snippets and runs the production verifier's
+# source checks. The docs' snippet code is not prose: changing it still runs
+# everything, since the standalone game is built from it.
 on:
   pull_request:
+    paths:
+      - "**"
+      - "!docs/**"
+      - "docs/snippets/**"
+      - "!spec/**"
+      - "!**/*.md"
+      - "!LICENSE-*"
   workflow_dispatch:
 
 permissions:
