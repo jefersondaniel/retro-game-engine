@@ -17,17 +17,19 @@ Write your game once as plain Rust, and it runs on:
 - **Tested on cheap 32-bit ARM devices,** not just desktops.
 - **A CPU renderer** for devices with no graphics chip or no working graphics
   driver. It draws the frame in bands small enough to stay in the processor's
-  cache, can split them across two cores, and uses hand-written NEON code on
-  32-bit ARM, so simple 2D games reach 60 fps even on a dual-core Allwinner
-  H133 stick.
+  cache, can split them across two cores, and uses hand-written NEON code in
+  `thumbv7neon` builds for 32-bit ARM. We measured 60 fps with it on a
+  dual-core Allwinner H133 stick.
 - **Small fixed resolutions,** such as 320×180, scaled to fit any screen,
   with whole-number scaling when you want crisp pixels.
 - **Asset requests that return at once,** and background workers for heavy
   jobs where the platform has them.
+- **Sound mixed in integers,** so in `thumbv7neon` builds for 32-bit ARM the
+  mixer runs as NEON vector code; MP3 and OGG decoding is built for NEON there
+  too.
 - **No custom shaders, on purpose.** Effects come from a fixed set: blend
-  modes, colour effects (tint, grey, invert, add) and palette swaps. That way
-  each one draws the same on a phone's GPU, an old graphics driver and the CPU
-  renderer.
+  modes, colour effects (tint, grey, invert, add) and palette swaps, so every
+  renderer, from a phone's GPU to the CPU renderer, supports the same effects.
 
 ### What it gives you
 
