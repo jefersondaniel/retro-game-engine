@@ -15,6 +15,12 @@ cargo test -p docs-generator
 cargo check -p minimal-game-snippet -p learning-paths-snippet \
   -p reference-core-snippet -p reference-audio-input-snippet
 cargo check -p minimal-game-snippet -p learning-paths-snippet --features native --all-targets
+# The snippets' own tests (the reference snippets check runtime results).
+cargo test -p minimal-game-snippet -p learning-paths-snippet \
+  -p reference-core-snippet -p reference-audio-input-snippet
+
+echo "checking the prose the production verifier asserts on"
+bash scripts/tests/production_source_checks.sh
 
 echo "building Zola docs"
 zola --root docs build

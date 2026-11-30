@@ -44,8 +44,10 @@ minutes.
   licence the crates declare (`MIT OR Apache-2.0`), and every package ships
   them.
 - **CI.** The Docs workflow runs on every pull request, and Engine
-  regressions on every pull request that changes more than documentation
-  (`docs/`, `spec/`, Markdown files, licences), which its jobs never read.
+  regressions on every pull request that changes more than prose (`docs/`
+  outside `docs/snippets/`, `spec/`, Markdown files, licences). Docs tests
+  the snippets and runs the production verifier's source checks, which read
+  that prose.
   Public repositories run standard runners at no cost; the `run-ci` label is
   gone.
 
