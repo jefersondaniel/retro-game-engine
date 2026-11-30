@@ -6,14 +6,20 @@
 //! as `cargo-rge <command>`. Commands:
 //!
 //! - `web`: a browser build in one directory, optionally served (`web.rs`);
+//! - `apk`: a development-signed Android APK, optionally installed and
+//!   started (`android/apk.rs`);
+//! - `android-cargo`: Cargo with the Android NDK's tools configured
+//!   (`android/cargo_wrapper.rs`);
 //! - `asset-index`: writes `asset-index.txt` for a content directory
 //!   (`asset_index.rs`).
 //!
 //! Choosing the game, its content root and metadata is `project.rs`; copying
 //! assets is `assets.rs`; running Cargo and reading what it built is
 //! `artifact.rs`. Those are shared by every packaging command. The tool
-//! depends on no engine crate: it drives Cargo and wasm-bindgen as programs.
+//! depends on no engine crate: it drives Cargo, wasm-bindgen and the Android
+//! SDK's tools as programs.
 
+mod android;
 mod artifact;
 mod asset_index;
 mod assets;
@@ -33,6 +39,8 @@ use std::process::ExitCode;
 
 use clap::{Args, Parser, Subcommand};
 
+use crate::android::apk::ApkOptions;
+use crate::android::settings::ApkFlags;
 use crate::project::PackageChoice;
 
 /// The name Cargo puts before the arguments of `cargo rge …`.
@@ -49,6 +57,17 @@ struct Cli {
 enum Command {
     /// Build the game for the browser into one directory, and optionally serve it.
     Web(WebArgs),
+    /// Build the game as a development-signed Android APK, and optionally
+    /// install and start it.
+    Apk(ApkArgs),
+    /// Run cargo with the Android NDK's compilers and linker configured,
+    /// passing every argument on (for example `build --target
+    /// aarch64-linux-android --lib`).
+    AndroidCargo {
+        /// The cargo command and its arguments.
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true, required = true)]
+        arguments: Vec<OsString>,
+    },
     /// Write asset-index.txt at the root of a content directory.
     AssetIndex {
         /// The directory to index (the web asset root, for example).
@@ -99,6 +118,57 @@ struct WebArgs {
     host: String,
 }
 
+#[derive(Debug, Args)]
+struct ApkArgs {
+    #[command(flatten)]
+    package: PackageArgs,
+    /// Build with the release profile. The APK is still signed with the
+    /// development key.
+    #[arg(long)]
+    release: bool,
+    /// Features of the game to enable besides `native`.
+    #[arg(long, short = 'F', value_name = "FEATURES")]
+    features: Vec<String>,
+    /// A Rust target to build, one per ABI (repeatable) [default:
+    /// thumbv7neon-linux-androideabi; also aarch64-linux-android and
+    /// armv7-linux-androideabi].
+    #[arg(long = "target", value_name = "TRIPLE")]
+    targets: Vec<String>,
+    /// A content-root-relative directory to bundle, instead of the
+    /// manifest's `assets` (repeatable).
+    #[arg(long = "assets", value_name = "DIR")]
+    assets: Vec<String>,
+    /// Store assets ending in EXT uncompressed, so the engine can seek and
+    /// map them (repeatable; replaces the manifest's list).
+    #[arg(long = "no-compress", value_name = "EXT")]
+    no_compress: Vec<String>,
+    /// The application id [default: dev.retrogameengine.<package>, a
+    /// placeholder].
+    #[arg(long, value_name = "ID")]
+    app_id: Option<String>,
+    /// The launcher label [default: the package name].
+    #[arg(long, value_name = "TEXT")]
+    label: Option<String>,
+    /// The activity's screen orientation [default: sensorLandscape].
+    #[arg(long, value_name = "VALUE")]
+    orientation: Option<String>,
+    /// android:versionCode, an integer raised per release [default: 1].
+    #[arg(long, value_name = "N")]
+    version_code: Option<u32>,
+    /// The APK to write [default: <target dir>/rge-android/<package>.apk].
+    #[arg(long, value_name = "PATH")]
+    out: Option<PathBuf>,
+    /// Install the APK with adb (replacing an installed copy).
+    #[arg(long)]
+    install: bool,
+    /// Install the APK and start it.
+    #[arg(long)]
+    run: bool,
+    /// The adb serial of the device to use.
+    #[arg(long, value_name = "SERIAL")]
+    device: Option<String>,
+}
+
 /// The process arguments without the `rge` Cargo adds for `cargo rge`.
 fn arguments(mut arguments: Vec<OsString>) -> Vec<OsString> {
     if arguments
@@ -113,6 +183,8 @@ fn arguments(mut arguments: Vec<OsString>) -> Vec<OsString> {
 fn main() -> ExitCode {
     let cli = Cli::parse_from(arguments(std::env::args_os().collect()));
     let result = match cli.command {
+        Command::AndroidCargo { arguments } => android::cargo_wrapper::run(&arguments),
+        Command::Apk(args) => android::apk::run(&apk_options(args)).map(|()| ExitCode::SUCCESS),
         Command::Web(args) => web::run(&web::WebOptions {
             package: PackageChoice {
                 manifest_path: args.package.manifest_path,
@@ -124,15 +196,40 @@ fn main() -> ExitCode {
             assets: args.assets,
             wasm_bindgen: args.wasm_bindgen,
             serve: args.serve.then_some((args.host, args.port)),
-        }),
-        Command::AssetIndex { dir } => asset_index::run(&dir),
+        })
+        .map(|()| ExitCode::SUCCESS),
+        Command::AssetIndex { dir } => asset_index::run(&dir).map(|()| ExitCode::SUCCESS),
     };
     match result {
-        Ok(()) => ExitCode::SUCCESS,
+        Ok(code) => code,
         Err(error) => {
             eprintln!("error: {error:#}");
             ExitCode::FAILURE
         }
+    }
+}
+
+fn apk_options(args: ApkArgs) -> ApkOptions {
+    ApkOptions {
+        package: PackageChoice {
+            manifest_path: args.package.manifest_path,
+            package: args.package.package,
+        },
+        release: args.release,
+        features: args.features,
+        assets: args.assets,
+        flags: ApkFlags {
+            app_id: args.app_id,
+            label: args.label,
+            orientation: args.orientation,
+            targets: args.targets,
+            no_compress: args.no_compress,
+            version_code: args.version_code,
+        },
+        out: args.out,
+        install: args.install,
+        run: args.run,
+        device: args.device,
     }
 }
 
@@ -186,5 +283,73 @@ mod tests {
         // A port means nothing without --serve.
         assert!(parse(&["cargo-rge", "web", "--port", "8080"]).is_err());
         assert!(parse(&["cargo-rge", "web"]).is_ok());
+    }
+
+    #[test]
+    fn apk_options_parse() {
+        let cli = parse(&[
+            "cargo-rge",
+            "rge",
+            "apk",
+            "-p",
+            "game",
+            "--target",
+            "aarch64-linux-android",
+            "--target",
+            "thumbv7neon-linux-androideabi",
+            "--no-compress",
+            "pak",
+            "--version-code",
+            "4",
+            "--run",
+            "--device",
+            "emulator-5554",
+        ])
+        .unwrap();
+        let Command::Apk(args) = cli.command else {
+            panic!("not apk");
+        };
+        let options = apk_options(args);
+        assert_eq!(options.package.package.as_deref(), Some("game"));
+        assert_eq!(options.flags.targets.len(), 2);
+        assert_eq!(options.flags.no_compress, ["pak"]);
+        assert_eq!(options.flags.version_code, Some(4));
+        assert!(options.run && !options.install);
+        assert_eq!(options.device.as_deref(), Some("emulator-5554"));
+    }
+
+    #[test]
+    fn android_cargo_passes_every_argument_on() {
+        let cli = parse(&[
+            "cargo-rge",
+            "rge",
+            "android-cargo",
+            "build",
+            "--target",
+            "aarch64-linux-android",
+            "-p",
+            "clear-color",
+            "--features",
+            "native",
+            "--help",
+        ])
+        .unwrap();
+        let Command::AndroidCargo { arguments } = cli.command else {
+            panic!("not android-cargo");
+        };
+        assert_eq!(
+            arguments,
+            [
+                "build",
+                "--target",
+                "aarch64-linux-android",
+                "-p",
+                "clear-color",
+                "--features",
+                "native",
+                "--help"
+            ]
+        );
+        assert!(parse(&["cargo-rge", "android-cargo"]).is_err());
     }
 }

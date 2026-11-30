@@ -123,6 +123,8 @@ pub(crate) fn run(options: &WebOptions) -> Result<()> {
         release: options.release,
         features: &options.features,
         selection: TargetSelection::Lib,
+        env: &[],
+        rustc_flags: &[],
     }
     .run()?;
     let wasm = files
