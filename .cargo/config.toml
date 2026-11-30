@@ -1,5 +1,7 @@
 # Inside this repository `cargo rge …` runs the workspace's own rge-cli
 # (ADR 0103), so contributors and CI use the tool at this commit rather than
 # an installed one. Outside it, `cargo install rge-cli` provides `cargo rge`.
+# `--target host-tuple` (Cargo 1.84+) keeps the tool a program for this
+# machine even when a Cargo config sets `build.target` to a game target.
 [alias]
-rge = "run -q -p rge-cli --"
+rge = "run -q -p rge-cli --target host-tuple --"
