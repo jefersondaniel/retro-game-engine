@@ -63,7 +63,8 @@ manifest's folder; Godot's and LÖVE's content root is the project folder.
   wasm-bindgen has read the artifact. It then locks `<out>/.rge-lock`,
   always after the build lock, so runs never wait on each other in a
   cycle; both are released before `--serve`, and commands packaging other
-  artifacts (an APK) are to take the same build lock. A run assembles the next export in `<out>/.rge-stage/`, and only
+  artifacts (an APK) are to take the same build lock. A run assembles
+  the next export in `<out>/.rge-stage/`, and only
   when every step succeeded removes the folder's other entries and moves
   the stage's in. A failure before that leaves the current export as it
   was; a failure while replacing names the path and the next run finishes
