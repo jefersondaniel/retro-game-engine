@@ -43,9 +43,9 @@ impl Game for SpriteAnimationGame {
         ctx.renderer.set_clear_color(Color::rgb(0.55, 0.78, 0.95));
 
         // One image holds every character picture; a sprite sheet lets us cut it up.
-        let sheet = ctx.assets.load_image(
-            "examples/assets/kenney-new-platformer-pack/spritesheets/spritesheet-characters-default.png",
-        );
+        let sheet = ctx
+            .assets
+            .load_image("assets/characters/spritesheet-characters-default.png");
         let sprite_sheet = ctx.renderer.create_sprite_sheet(sheet)?;
         // Each picture is a 128 x 128 rectangle of the sheet. The positions
         // come from the XML file that ships next to it.

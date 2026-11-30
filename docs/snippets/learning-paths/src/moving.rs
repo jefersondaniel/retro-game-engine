@@ -43,9 +43,7 @@ impl Game for MovingSpriteGame {
     fn new(ctx: &mut FrameContext<'_>) -> anyhow::Result<Self> {
         ctx.renderer.set_clear_color(Color::rgb(0.55, 0.78, 0.95)); // sky blue
 
-        let image = ctx.assets.load_image(
-            "examples/assets/kenney-new-platformer-pack/sprites/characters/default/character_beige_idle.png",
-        );
+        let image = ctx.assets.load_image("assets/characters/beige_idle.png");
         let world = ctx.renderer.create_layer(LayerConfig { priority: 0 })?;
 
         // Start in the middle of the ground.

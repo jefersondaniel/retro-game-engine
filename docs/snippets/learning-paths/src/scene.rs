@@ -52,9 +52,7 @@ impl Game for SceneOwnershipGame {
     }
 
     fn new(ctx: &mut FrameContext<'_>) -> anyhow::Result<Self> {
-        let font = ctx
-            .assets
-            .load_ttf("examples/assets/kenney-fonts/Fonts/Kenney Pixel.ttf");
+        let font = ctx.assets.load_ttf("assets/fonts/kenney_pixel.ttf");
         let screen = Screen::Title(TitleScreen::create(ctx, font, 0)?);
         Ok(Self {
             font,
@@ -146,9 +144,9 @@ impl Level {
     fn create(ctx: &mut FrameContext<'_>, font: Font) -> anyhow::Result<Self> {
         ctx.renderer.set_clear_color(Color::rgb(0.55, 0.78, 0.95));
 
-        let sheet = ctx.assets.load_image(
-            "examples/assets/kenney-new-platformer-pack/spritesheets/spritesheet-characters-default.png",
-        );
+        let sheet = ctx
+            .assets
+            .load_image("assets/characters/spritesheet-characters-default.png");
         let sprite_sheet = ctx.renderer.create_sprite_sheet(sheet)?;
         let mut picture = |x, y| -> anyhow::Result<SpriteRegion> {
             ctx.renderer
@@ -156,17 +154,11 @@ impl Level {
         };
         let idle = picture(645, 0)?;
         let walk = [picture(0, 129)?, picture(129, 129)?];
-        let coin_image = ctx.assets.load_image(
-            "examples/assets/kenney-new-platformer-pack/sprites/tiles/default/coin_gold.png",
-        );
-        let coin_sound = ctx
-            .assets
-            .load_audio("examples/assets/audio-formats/kenney-sfx-coin.wav");
+        let coin_image = ctx.assets.load_image("assets/tiles/coin_gold.png");
+        let coin_sound = ctx.assets.load_audio("assets/sounds/coin.wav");
 
         // Level music, looping until the level is freed.
-        let music = ctx
-            .assets
-            .load_audio("examples/assets/audio-formats/komiku-adventure-excerpt.ogg");
+        let music = ctx.assets.load_audio("assets/music/adventure.ogg");
         ctx.audio
             .play(music, PlayParams::default().looped().volume(0.5))?;
 
