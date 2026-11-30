@@ -56,9 +56,8 @@ fn walk(
     entries: &mut Vec<Entry>,
     ancestors: &mut Vec<PathBuf>,
 ) -> Result<()> {
-    let canonical = dir
-        .canonicalize()
-        .with_context(|| format!("reading {}", dir.display()))?;
+    let canonical =
+        dunce::canonicalize(dir).with_context(|| format!("reading {}", dir.display()))?;
     if ancestors.contains(&canonical) {
         bail!(
             "{} links back to {}, a folder it is inside; remove the link",

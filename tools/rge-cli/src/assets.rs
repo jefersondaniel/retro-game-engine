@@ -61,9 +61,8 @@ fn copy_dir(
     policy: CopyPolicy<'_>,
     ancestors: &mut Vec<PathBuf>,
 ) -> Result<()> {
-    let canonical = source
-        .canonicalize()
-        .with_context(|| format!("reading {}", source.display()))?;
+    let canonical =
+        dunce::canonicalize(source).with_context(|| format!("reading {}", source.display()))?;
     if ancestors.contains(&canonical) {
         bail!(
             "{} links back to {}, a folder it is inside; remove the link",
@@ -175,7 +174,7 @@ mod tests {
 
         fs::remove_file(content.path().join("assets/loop")).unwrap();
         std::os::unix::fs::symlink(bundle.path(), content.path().join("assets/out")).unwrap();
-        let avoid = [bundle.path().canonicalize().unwrap()];
+        let avoid = [dunce::canonicalize(bundle.path()).unwrap()];
         let policy = CopyPolicy {
             hidden: Hidden::Skip,
             avoid: &avoid,

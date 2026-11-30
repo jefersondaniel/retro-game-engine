@@ -311,11 +311,17 @@ fn lock(path: &Path) -> Result<File> {
 /// canonical (following symbolic links) before the next component, so a
 /// `..` after a link climbs from the link's target, not from its name. The
 /// part that does not exist yet is appended as written, `..` folded.
+///
+/// On Windows, `dunce` drops the `\\?\` prefix std's canonical paths carry
+/// whenever the path can be written without it: these paths reach Cargo,
+/// wasm-bindgen, messages and the browser, and many tools (Java's
+/// `apksigner`, `.bat` wrappers) reject the prefix. Every canonical path in
+/// this crate goes through `dunce`, so comparisons see one form.
 pub(crate) fn resolve(path: &Path) -> Result<PathBuf> {
     let absolute =
         std::path::absolute(path).with_context(|| format!("resolving {}", path.display()))?;
     let mut resolved = PathBuf::new();
-    for component in absolute.components() {
+    for component in dunce::simplified(&absolute).components() {
         match component {
             Component::CurDir => {}
             Component::ParentDir => {
@@ -323,7 +329,7 @@ pub(crate) fn resolve(path: &Path) -> Result<PathBuf> {
             }
             other => {
                 resolved.push(other);
-                if let Ok(canonical) = resolved.canonicalize() {
+                if let Ok(canonical) = dunce::canonicalize(&resolved) {
                     resolved = canonical;
                 }
             }
@@ -468,7 +474,7 @@ mod tests {
         assert!(other.try_lock().is_err(), "the lock is held while building");
         let served = places.finish();
         assert!(other.try_lock().is_ok(), "finish released the lock");
-        assert_eq!(served, out.canonicalize().unwrap());
+        assert_eq!(served, dunce::canonicalize(&out).unwrap());
     }
 
     #[test]
@@ -534,6 +540,20 @@ mod tests {
         assert!(ExportDir::new(&dir.path().join("out"), &[&web], None).is_ok());
     }
 
+    #[cfg(windows)]
+    #[test]
+    fn resolved_paths_carry_no_verbatim_prefix() {
+        let dir = TestDir::new("export-verbatim");
+        for path in [dir.path().to_path_buf(), dir.path().join("missing/child")] {
+            let resolved = resolve(&path).unwrap();
+            assert!(
+                !resolved.to_string_lossy().starts_with(r"\\?\"),
+                "{}",
+                resolved.display()
+            );
+        }
+    }
+
     /// `alias/..` climbs from the link's target, as the filesystem does.
     #[cfg(unix)]
     #[test]
@@ -545,7 +565,7 @@ mod tests {
         let out = dir.path().join("alias/../dist");
         assert_eq!(
             resolve(&out).unwrap(),
-            web.canonicalize().unwrap().join("dist")
+            dunce::canonicalize(&web).unwrap().join("dist")
         );
         let error = ExportDir::new(&out, &[&web], None).unwrap_err().to_string();
         assert!(error.contains("overlaps"), "{error}");

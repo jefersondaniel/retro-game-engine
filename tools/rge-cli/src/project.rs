@@ -93,7 +93,7 @@ impl Project {
         let metadata = command.exec().context("running `cargo metadata`")?;
         let members: Vec<&Package> = metadata.workspace_packages();
         let cwd = std::env::current_dir()
-            .and_then(|dir| dir.canonicalize())
+            .and_then(dunce::canonicalize)
             .context("reading the current directory")?;
         let dirs: Vec<PathBuf> = members
             .iter()
@@ -264,8 +264,7 @@ pub(crate) fn resolve_content_root(
     content_root: Option<&str>,
 ) -> Result<PathBuf> {
     let Some(content_root) = content_root else {
-        return manifest_dir
-            .canonicalize()
+        return dunce::canonicalize(manifest_dir)
             .with_context(|| format!("reading {}", manifest_dir.display()));
     };
     let as_path = Path::new(content_root);
@@ -273,7 +272,7 @@ pub(crate) fn resolve_content_root(
         bail!("content-root {content_root:?} in [package.metadata.rge] must be relative to the manifest's folder");
     }
     let root = manifest_dir.join(as_path);
-    root.canonicalize().with_context(|| {
+    dunce::canonicalize(&root).with_context(|| {
         format!(
             "content-root {content_root:?} in [package.metadata.rge]: {} is not a directory",
             root.display()
@@ -365,7 +364,7 @@ fn manifest_dir(manifest_path: &Path) -> PathBuf {
 }
 
 fn canonical_or_given(path: PathBuf) -> PathBuf {
-    path.canonicalize().unwrap_or(path)
+    dunce::canonicalize(&path).unwrap_or(path)
 }
 
 #[cfg(test)]
@@ -528,14 +527,14 @@ mod tests {
         let dir = TestDir::new("content-root");
         let member = dir.path().join("games/a");
         std::fs::create_dir_all(&member).unwrap();
-        let canonical_member = member.canonicalize().unwrap();
+        let canonical_member = dunce::canonicalize(&member).unwrap();
         assert_eq!(
             resolve_content_root(&member, None).unwrap(),
             canonical_member
         );
         assert_eq!(
             resolve_content_root(&member, Some("../..")).unwrap(),
-            dir.path().canonicalize().unwrap()
+            dunce::canonicalize(dir.path()).unwrap()
         );
         assert!(resolve_content_root(&member, Some("missing")).is_err());
         assert!(resolve_content_root(&member, Some("/")).is_err());
