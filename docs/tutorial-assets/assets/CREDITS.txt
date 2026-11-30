@@ -1,0 +1,32 @@
+Tutorial asset pack for the Retro Game Engine documentation
+https://jefersondaniel.com/retro-game-engine/
+
+Every file here is dedicated to the public domain under Creative Commons
+CC0 1.0 Universal (https://creativecommons.org/publicdomain/zero/1.0/).
+You may use, change and ship them in any game, commercial or not, without
+asking and without crediting anyone. The authors' own licence notes are in
+licenses/.
+
+characters/beige_front.png
+characters/beige_idle.png
+characters/spritesheet-characters-default.png
+characters/spritesheet-characters-default.xml
+tiles/terrain_grass_block_top.png
+tiles/bush.png
+tiles/coin_gold.png
+    New Platformer Pack 1.1 by Kenney (www.kenney.nl),
+    https://kenney.nl/assets/new-platformer-pack
+    The character pictures are the pack's character_beige_front.png and
+    character_beige_idle.png, renamed.
+
+sounds/coin.wav
+    The same pack's sounds/sfx_coin.ogg, converted to WAV.
+
+fonts/kenney_pixel.ttf
+    "Kenney Pixel" from Kenney Fonts by Kenney (www.kenney.nl),
+    https://kenney.nl/assets/kenney-fonts
+
+music/adventure.ogg
+    A 3-second excerpt of "The adventure" from "Poupi's Incredible
+    Adventures!" by Komiku (Monplaisir),
+    https://loyaltyfreakmusic.com/music/poupis-incredible-adventures/

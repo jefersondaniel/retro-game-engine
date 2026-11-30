@@ -23,6 +23,7 @@ fi
 # a local preview under the same subpath as the deployed site.
 zola --root docs build ${DOCS_BASE_URL:+--base-url "$DOCS_BASE_URL"}
 cargo run -p docs-generator -- reference-stage
+python3 scripts/pack_tutorial_assets.py
 
 mkdir -p docs/public/wasm
 mkdir -p docs/public/examples

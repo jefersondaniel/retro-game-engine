@@ -15,6 +15,7 @@ cargo run -p docs-generator -- generate
 cargo run -p docs-generator -- check
 zola --root docs build --base-url http://127.0.0.1:8000
 cargo run -p docs-generator -- reference-stage
+python3 scripts/pack_tutorial_assets.py
 python3 -m http.server --directory docs/public 8000
 ./scripts/check_docs.sh
 ```
@@ -30,6 +31,27 @@ The script writes generated wasm-bindgen files under `docs/public/wasm/` after a
 Zola build and mirrors committed `examples/assets/` into
 `docs/public/examples/assets/`, where the gallery's games find their content:
 each gallery page sets `rge-asset-base` to the site's base URL.
+
+## Reader pages and the tutorial asset pack
+
+The quick start and tutorials teach a game in its own folder, built on the
+published crates (`rge-engine`, and `rge-cli` for `cargo rge`); reader pages
+never assume a clone of this repository. Only the gallery's example pages
+show commands for a clone, for running the repository's own examples.
+Maintainer steps belong in this README, `CONTRIBUTING.md` and
+`examples/README.md`.
+
+Their pictures, sounds and font come from the tutorial asset pack,
+[`tutorial-assets/`](tutorial-assets/README.md), which readers download as
+`downloads/rge-tutorial-assets.zip` from the built site.
+`scripts/pack_tutorial_assets.py` writes that file after the Zola build, so
+run it before `site-check`. The snippet crates load the pack's paths
+(`assets/...`) with the pack as their content root.
+
+The quick start's `Cargo.toml` names the engine's current version between
+release-please's `x-release-please-start-version` and `x-release-please-end`
+comments, which `release-please-config.json` lists, so each release updates
+it; keep any other version number out of that block.
 
 ## Links and the base URL
 
