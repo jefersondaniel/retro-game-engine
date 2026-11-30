@@ -58,6 +58,12 @@ impl AndroidTarget {
         }
     }
 
+    /// Whether this ABI's libraries must load on 16 KiB-page devices: the
+    /// 64-bit one only.
+    pub(crate) fn needs_large_pages(self) -> bool {
+        self == Self::Aarch64
+    }
+
     /// Flags for the game library's own link. 64-bit ARM devices with
     /// 16 KiB pages (Android 15 and later) load only libraries whose
     /// segments are 16 KiB-aligned; NDKs before r28 link at 4 KiB, and Rust

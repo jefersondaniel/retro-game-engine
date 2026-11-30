@@ -58,15 +58,24 @@ pub(crate) fn render(settings: &ApkSettings, lib_name: &str, target_api: u32) ->
 }
 
 /// Refuses a library name aapt2 would not keep as text: it compiles
-/// `android:value="true"` (any case, also `false`) as a boolean, and
+/// `android:value` as a boolean (`true`, `false`, any case), an integer
+/// (`2048`, `0x10`) or a float (`1e5`) when it reads as one, and
 /// NativeActivity then loads `libmain.so` instead. Checked with aapt2 36:
-/// quoting keeps the quotes and escapes are decoded before the type is
-/// chosen, so no spelling keeps such a name a string. Rust library names
-/// cannot start with a digit, `@` or `?`, the other values aapt2 converts.
+/// quoting keeps the quotes in the value and escapes are decoded before the
+/// type is chosen, so no spelling keeps such a name a string; `12abc`,
+/// `nan` and `inf` stay strings. Rust library names hold only letters,
+/// digits and `_`, so `@…` and `?…` cannot occur.
 pub(crate) fn check_lib_name(name: &str) -> anyhow::Result<()> {
-    if name.eq_ignore_ascii_case("true") || name.eq_ignore_ascii_case("false") {
+    let boolean = name.eq_ignore_ascii_case("true") || name.eq_ignore_ascii_case("false");
+    let hex = name
+        .strip_prefix("0x")
+        .or_else(|| name.strip_prefix("0X"))
+        .is_some_and(|digits| !digits.is_empty() && digits.chars().all(|c| c.is_ascii_hexdigit()));
+    let number = name.starts_with(|c: char| c.is_ascii_digit()) && name.parse::<f64>().is_ok();
+    if boolean || hex || number {
         anyhow::bail!(
-            "the game library is named `{name}`, which the Android manifest would read as a boolean; give [lib] another name"
+            "the game library is named `{name}`, which the Android manifest would read as a {}, not a name; give [lib] another name",
+            if boolean { "boolean" } else { "number" }
         );
     }
     Ok(())
@@ -120,7 +129,12 @@ mod tests {
         }
         assert!(check_lib_name("runtime").is_ok());
         assert!(check_lib_name("true_game").is_ok());
-        for name in ["true", "False", "TRUE"] {
+        for name in ["12abc", "9_game", "nan", "inf", "x1"] {
+            assert!(check_lib_name(name).is_ok(), "{name}");
+        }
+        for name in [
+            "true", "False", "TRUE", "2048", "0x10", "0XFF", "1e5", "007",
+        ] {
             assert!(check_lib_name(name).is_err(), "{name}");
         }
         settings.label = "@string/name".into();

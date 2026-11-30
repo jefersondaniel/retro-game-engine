@@ -69,6 +69,13 @@ pub(crate) fn bundled(game: &Path, sources: &LibrarySources) -> Result<Vec<PathB
             if system.contains(&needed) || !seen.insert(needed.clone()) {
                 continue;
             }
+            if !is_bundle_name(&needed) {
+                bail!(
+                    "{} for {} needs {needed:?}, which cannot be bundled: Android installs only libraries named lib*.so, and loads a needed path with folders from that path; fix that library's SONAME (for example -Wl,-soname,libname.so) and relink",
+                    library.display(),
+                    sources.abi
+                );
+            }
             let candidates = [sources.sysroot.join(&needed), beside.join(&needed)];
             let Some(file) = candidates.into_iter().find(|file| file.is_file()) else {
                 bail!(
@@ -86,10 +93,39 @@ pub(crate) fn bundled(game: &Path, sources: &LibrarySources) -> Result<Vec<PathB
     Ok(found)
 }
 
+/// A name the APK can carry: a bare `lib*.so` file name. The API 22
+/// installer extracts only such names (`libextra.so.1` stays in the APK),
+/// and a newer linker loads a name with folders from that build-machine
+/// path.
+fn is_bundle_name(name: &str) -> bool {
+    !name.contains(['/', '\\'])
+        && name.len() > "lib.so".len()
+        && name.starts_with("lib")
+        && name.ends_with(".so")
+}
+
+/// The page size of 64-bit devices that need it: their linker refuses a
+/// library with a loadable segment aligned to less.
+pub(crate) const LARGE_PAGE: u64 = 0x4000;
+
+/// Refuses a library with a loadable segment aligned below 16 KiB. Called
+/// for each library of the 64-bit ABI; 32-bit processes never run with
+/// 16 KiB pages.
+pub(crate) fn check_large_pages(library: &Path, abi: &str) -> Result<()> {
+    let alignments = elf::load_alignments(library)?;
+    if let Some(small) = alignments.iter().find(|&&align| align < LARGE_PAGE) {
+        bail!(
+            "{} for {abi} has a segment aligned to {small:#x} bytes, below the 16 KiB ({LARGE_PAGE:#x}) that Android 15+ devices with 16 KiB pages require; relink it with -Wl,-z,max-page-size=16384 or with NDK r28 or later",
+            library.display()
+        );
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::android::elf::fixture::shared_library;
+    use crate::android::elf::fixture::{shared_library, shared_library_aligned};
     use crate::test_dir::TestDir;
 
     fn sources(dir: &TestDir) -> LibrarySources {
@@ -158,6 +194,49 @@ mod tests {
             error.contains("libaaudio.so")
                 && error.contains("armeabi-v7a")
                 && error.contains("API 22"),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn only_bare_lib_so_names_are_bundled() {
+        let dir = TestDir::new("libraries-names");
+        let sources = sources(&dir);
+        for bad in [
+            "/home/builder/out/libextra.so",
+            "libextra.so.1",
+            "extra.so",
+            "sub/libx.so",
+        ] {
+            dir.write("sysroot/libextra.so.1", &shared_library(false, &[]));
+            let game = dir.write("out/libgame.so", &shared_library(false, &["libc.so", bad]));
+            let error = bundled(&game, &sources).unwrap_err().to_string();
+            assert!(
+                error.contains(bad) && error.contains("SONAME"),
+                "{bad}: {error}"
+            );
+        }
+        assert!(is_bundle_name("libc++_shared.so"));
+        assert!(!is_bundle_name("lib.so"));
+    }
+
+    #[test]
+    fn arm64_libraries_need_16_kib_segments() {
+        let dir = TestDir::new("libraries-pages");
+        let aligned = dir.write(
+            "libgood.so",
+            &shared_library_aligned(true, &[], &[0x4000, 0x10000]),
+        );
+        check_large_pages(&aligned, "arm64-v8a").unwrap();
+        let small = dir.write(
+            "libsmall.so",
+            &shared_library_aligned(true, &[], &[0x4000, 0x1000]),
+        );
+        let error = check_large_pages(&small, "arm64-v8a")
+            .unwrap_err()
+            .to_string();
+        assert!(
+            error.contains("libsmall.so") && error.contains("0x1000"),
             "{error}"
         );
     }

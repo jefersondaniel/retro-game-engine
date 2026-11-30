@@ -3,7 +3,8 @@
 //!
 //! Only what `cargo rge apk` needs: little-endian ELF32 and ELF64 (every
 //! Android ABI), the section headers, the `SHT_DYNAMIC` section and the
-//! string table its `sh_link` names. The file is read with seeks, never
+//! string table its `sh_link` names, and the `PT_LOAD` alignments of the
+//! program headers. The file is read with seeks, never
 //! whole: a debug game library is a hundred megabytes. Deciding which
 //! libraries to bundle is `libraries.rs`.
 
@@ -20,6 +21,7 @@ const LITTLE_ENDIAN: u8 = 1;
 const SHT_DYNAMIC: u32 = 6;
 const DT_NULL: u64 = 0;
 const DT_NEEDED: u64 = 1;
+const PT_LOAD: u32 = 1;
 /// Section and dynamic sections far larger than any library has are a
 /// corrupt file, not an allocation to make.
 const MAX_TABLE: u64 = 64 << 20;
@@ -61,7 +63,55 @@ struct Section {
     link: u32,
 }
 
-fn needed_from(file: &mut (impl Read + Seek)) -> Result<Vec<String>> {
+/// The alignments of the file's loadable segments (`PT_LOAD` `p_align`),
+/// in file order. A 64-bit library loads on 16 KiB-page devices only when
+/// each is at least 16 KiB.
+pub(crate) fn load_alignments(path: &Path) -> Result<Vec<u64>> {
+    let mut file = File::open(path).with_context(|| format!("opening {}", path.display()))?;
+    load_alignments_from(&mut file)
+        .with_context(|| format!("reading the ELF file {}", path.display()))
+}
+
+fn load_alignments_from(file: &mut (impl Read + Seek)) -> Result<Vec<u64>> {
+    let (class, header) = read_header(file)?;
+    let (offset, entry_size, count) = if class.wide {
+        (
+            class.word(&header, 0x20),
+            u16_at(&header, 0x36),
+            u16_at(&header, 0x38),
+        )
+    } else {
+        (
+            class.word(&header, 0x1C),
+            u16_at(&header, 0x2A),
+            u16_at(&header, 0x2C),
+        )
+    };
+    if count == 0 {
+        return Ok(Vec::new());
+    }
+    let minimum = if class.wide { 56 } else { 32 };
+    if usize::from(entry_size) < minimum {
+        bail!("program headers of {entry_size} bytes are too small");
+    }
+    let table = read_at(file, offset, u64::from(entry_size) * u64::from(count))?;
+    Ok(table
+        .chunks_exact(usize::from(entry_size))
+        .filter(|entry| u32_at(entry, 0) == PT_LOAD)
+        .map(|entry| {
+            if class.wide {
+                class.word(entry, 48)
+            } else {
+                class.word(entry, 28)
+            }
+        })
+        .collect())
+}
+
+/// The ELF header, checked: little-endian, 32- or 64-bit.
+fn read_header(file: &mut (impl Read + Seek)) -> Result<(Class, [u8; 64])> {
+    file.seek(SeekFrom::Start(0))
+        .context("seeking in the file")?;
     let mut header = [0u8; 64];
     file.read_exact(&mut header[..52])
         .context("the file is too short for an ELF header")?;
@@ -80,6 +130,11 @@ fn needed_from(file: &mut (impl Read + Seek)) -> Result<Vec<String>> {
         }
         other => bail!("unknown ELF class {other}"),
     };
+    Ok((class, header))
+}
+
+fn needed_from(file: &mut (impl Read + Seek)) -> Result<Vec<String>> {
+    let (class, header) = read_header(file)?;
     let (section_offset, entry_size, count) = if class.wide {
         (
             class.word(&header, 0x28),
@@ -178,6 +233,16 @@ pub(crate) mod fixture {
     /// A little-endian ELF file of the given class whose dynamic section
     /// asks for `needed`.
     pub(crate) fn shared_library(wide: bool, needed: &[&str]) -> Vec<u8> {
+        shared_library_aligned(wide, needed, &[])
+    }
+
+    /// The same, with one `PT_LOAD` program header per `alignments`
+    /// entry, after a `PT_DYNAMIC` one that is not counted.
+    pub(crate) fn shared_library_aligned(
+        wide: bool,
+        needed: &[&str],
+        alignments: &[u64],
+    ) -> Vec<u8> {
         let header_size = if wide { 64 } else { 52 };
         let mut strings = vec![0u8];
         let mut offsets = Vec::new();
@@ -206,6 +271,13 @@ pub(crate) mod fixture {
         let dynamic_at = strings_at + strings.len() as u64;
         let sections_at = dynamic_at + dynamic.len() as u64;
         let entry_size: u16 = if wide { 64 } else { 40 };
+        let program_at = sections_at + 3 * u64::from(entry_size);
+        let program_size: u16 = if wide { 56 } else { 32 };
+        let program_count = if alignments.is_empty() {
+            0
+        } else {
+            alignments.len() as u16 + 1
+        };
 
         let mut file = vec![0u8; header_size];
         file[..4].copy_from_slice(b"\x7fELF");
@@ -215,10 +287,16 @@ pub(crate) mod fixture {
             file[0x28..0x30].copy_from_slice(&sections_at.to_le_bytes());
             file[0x3A..0x3C].copy_from_slice(&entry_size.to_le_bytes());
             file[0x3C..0x3E].copy_from_slice(&3u16.to_le_bytes());
+            file[0x20..0x28].copy_from_slice(&program_at.to_le_bytes());
+            file[0x36..0x38].copy_from_slice(&program_size.to_le_bytes());
+            file[0x38..0x3A].copy_from_slice(&program_count.to_le_bytes());
         } else {
             file[0x20..0x24].copy_from_slice(&(sections_at as u32).to_le_bytes());
             file[0x2E..0x30].copy_from_slice(&entry_size.to_le_bytes());
             file[0x30..0x32].copy_from_slice(&3u16.to_le_bytes());
+            file[0x1C..0x20].copy_from_slice(&(program_at as u32).to_le_bytes());
+            file[0x2A..0x2C].copy_from_slice(&program_size.to_le_bytes());
+            file[0x2C..0x2E].copy_from_slice(&program_count.to_le_bytes());
         }
         file.extend_from_slice(&strings);
         file.extend_from_slice(&dynamic);
@@ -240,6 +318,21 @@ pub(crate) mod fixture {
                 entry[24..28].copy_from_slice(&link.to_le_bytes());
             }
             file.extend_from_slice(&entry);
+        }
+        if !alignments.is_empty() {
+            // PT_DYNAMIC (2), then the loads (1).
+            for (kind, align) in
+                std::iter::once((2u32, 8u64)).chain(alignments.iter().map(|&align| (1u32, align)))
+            {
+                let mut entry = vec![0u8; usize::from(program_size)];
+                entry[0..4].copy_from_slice(&kind.to_le_bytes());
+                if wide {
+                    entry[48..56].copy_from_slice(&align.to_le_bytes());
+                } else {
+                    entry[28..32].copy_from_slice(&(align as u32).to_le_bytes());
+                }
+                file.extend_from_slice(&entry);
+            }
         }
         file
     }
@@ -263,6 +356,23 @@ mod tests {
         }
         let none = fixture::shared_library(true, &[]);
         assert!(needed_from(&mut Cursor::new(none)).unwrap().is_empty());
+    }
+
+    #[test]
+    fn load_alignments_come_from_the_program_headers() {
+        for wide in [false, true] {
+            let bytes = fixture::shared_library_aligned(wide, &["libc.so"], &[0x4000, 0x1000]);
+            assert_eq!(
+                load_alignments_from(&mut Cursor::new(bytes.clone())).unwrap(),
+                [0x4000, 0x1000]
+            );
+            // The sections are still found with program headers present.
+            assert_eq!(needed_from(&mut Cursor::new(bytes)).unwrap(), ["libc.so"]);
+        }
+        let none = fixture::shared_library(true, &[]);
+        assert!(load_alignments_from(&mut Cursor::new(none))
+            .unwrap()
+            .is_empty());
     }
 
     #[test]
@@ -291,6 +401,8 @@ mod tests {
             if library.is_file() {
                 let names = needed(&library).unwrap();
                 assert!(names.iter().any(|name| name == "libc.so"), "{names:?}");
+                let alignments = load_alignments(&library).unwrap();
+                assert!(!alignments.is_empty(), "{alignments:?}");
             }
         }
     }

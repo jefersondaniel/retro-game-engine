@@ -116,7 +116,8 @@ manifest's folder; Godot's and LÖVE's content root is the project folder.
   goes to `assets/app/` (ADR 0074), and one `asset-index.txt` covers both,
   since the `app://` source is a folder of the APK's content. aapt2 links
   the manifest (NativeActivity, no code, API 22 minimum, the newest
-  installed platform as target), the zip crate adds the libraries (no Unix
+  installed platform, `android-<major>[.<minor>][-ext<N>]` by all three,
+  as target), the zip crate adds the libraries (no Unix
   `zip`), then zipalign and apksigner; the signed APK is read back (indexed
   assets and libraries present, no-compress ones stored). The work
   happens in `<target>/rge-android/<package>/`, which the tool owns under
@@ -130,8 +131,12 @@ manifest's folder; Godot's and LÖVE's content root is the project folder.
   Android's; `libc++_shared.so`, which `cc` links for C++, and anything
   else the NDK's `sysroot/usr/lib/<target>/` or the build's output folder
   holds is bundled beside the game's; anything else is an error naming it
-  and the ABI. A `[lib]` named `true` or `false` is refused: aapt2 would
-  compile it as a boolean and NativeActivity would load `libmain.so`. The
+  and the ABI, as is a needed name that is not a bare `lib*.so` (a path
+  with folders, `libx.so.1`), which Android would not install or would
+  look up elsewhere. Every arm64-v8a library must have 16 KiB-aligned
+  loadable segments, or the build stops naming it. A `[lib]` name aapt2
+  would compile as a boolean or a number (`true`, `2048`, `0x10`, `1e5`)
+  is refused: NativeActivity would load `libmain.so`. The
   APK goes to
   `--out` (default `<target>/rge-android/<package>.apk`) only on success,
   through a temporary file created exclusively in the destination's folder

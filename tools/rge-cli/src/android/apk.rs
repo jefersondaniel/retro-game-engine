@@ -169,7 +169,13 @@ pub(crate) fn run(options: &ApkOptions) -> Result<()> {
             api: MIN_API,
             abi: target.abi(),
         };
-        for needed in libraries::bundled(&file, &sources)? {
+        let needed_libraries = libraries::bundled(&file, &sources)?;
+        if target.needs_large_pages() {
+            for library in needed_libraries.iter().chain([&file]) {
+                libraries::check_large_pages(library, target.abi())?;
+            }
+        }
+        for needed in needed_libraries {
             let needed_name = needed
                 .file_name()
                 .map(|name| name.to_string_lossy().into_owned())

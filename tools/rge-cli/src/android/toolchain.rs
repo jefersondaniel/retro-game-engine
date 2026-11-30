@@ -261,7 +261,7 @@ impl Sdk {
                 root.join("build-tools").display()
             )
         })?;
-        let ((platform_api, _), platform_jar) = subfolders(&root.join("platforms"))
+        let ((platform_api, _, _), platform_jar) = subfolders(&root.join("platforms"))
             .into_iter()
             .filter_map(|dir| {
                 let level = platform_level(dir.file_name()?.to_str()?)?;
@@ -307,13 +307,20 @@ impl Sdk {
     }
 }
 
-/// A platform folder's API level: `android-36` is (36, 0), and the minor
-/// releases the SDK installs as `android-36.1` are (36, 1). The major is the
-/// `targetSdkVersion`. Previews named by letter are skipped.
-fn platform_level(folder: &str) -> Option<(u32, u32)> {
+/// A platform folder's API level, as `android-<major>[.<minor>][-ext<N>]`:
+/// `android-36` is (36, 0, 0), the minor releases the SDK installs as
+/// `android-36.1` are (36, 1, 0), and SDK extension platforms such as
+/// `android-35-ext15` are (35, 0, 15). The newest by all three is linked
+/// against; the major is the `targetSdkVersion`. Previews named by letter
+/// are skipped.
+fn platform_level(folder: &str) -> Option<(u32, u32, u32)> {
     let level = folder.strip_prefix("android-")?;
+    let (level, extension) = match level.split_once("-ext") {
+        Some((level, extension)) => (level, extension.parse().ok()?),
+        None => (level, 0),
+    };
     let (major, minor) = level.split_once('.').unwrap_or((level, "0"));
-    Some((major.parse().ok()?, minor.parse().ok()?))
+    Some((major.parse().ok()?, minor.parse().ok()?, extension))
 }
 
 /// `keytool` from `JAVA_HOME`, else from the `PATH`.
@@ -548,9 +555,27 @@ pub(crate) mod tests {
             sdk.platform_jar.ends_with("android-35.1/android.jar"),
             "{sdk:?}"
         );
-        assert_eq!(platform_level("android-36.1"), Some((36, 1)));
-        assert_eq!(platform_level("android-36"), Some((36, 0)));
+        assert_eq!(platform_level("android-36.1"), Some((36, 1, 0)));
+        assert_eq!(platform_level("android-36"), Some((36, 0, 0)));
+        assert_eq!(platform_level("android-35-ext15"), Some((35, 0, 15)));
+        assert_eq!(platform_level("android-36-ext19"), Some((36, 0, 19)));
+        assert_eq!(platform_level("android-36.1-ext20"), Some((36, 1, 20)));
         assert_eq!(platform_level("android-Baklava"), None);
+        assert_eq!(platform_level("android-36-extra"), None);
+        // An extension platform is newer than its base, older than the next.
+        dir.write("platforms/android-35-ext15/android.jar", b"");
+        let sdk = Sdk::find(&lookup, HostOs::Linux).unwrap();
+        assert!(
+            sdk.platform_jar.ends_with("android-35.1/android.jar"),
+            "{sdk:?}"
+        );
+        dir.write("platforms/android-35.1-ext16/android.jar", b"");
+        let sdk = Sdk::find(&lookup, HostOs::Linux).unwrap();
+        assert!(
+            sdk.platform_jar.ends_with("android-35.1-ext16/android.jar"),
+            "{sdk:?}"
+        );
+        assert_eq!(sdk.platform_api, 35);
         assert_eq!(sdk.adb(), Path::new("adb"));
         dir.write("platform-tools/adb", b"");
         assert_eq!(sdk.adb(), dir.path().join("platform-tools/adb"));
