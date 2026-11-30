@@ -117,12 +117,15 @@ entitlements = "ios/entitlements.plist"
 </plist>
 ```
 
-Each value must be one the profile allows, in the profile's shape: where the
-profile has a list, a non-empty list of items it allows; where it has a
-wildcard such as `TEAMID.*` or `*`, the concrete identifier, service or
-domain the game uses (`applinks:*.example.com` is fine under `*`, but `*`
-itself is not), as a string or a list; otherwise the same string or
-boolean. A declared `keychain-access-groups` replaces the app's default group,
+Write each value with the type Apple documents for its key (a list for
+`keychain-access-groups`, app groups, iCloud services and containers and
+associated domains; a string for `aps-environment`, the iCloud container
+environment and the key-value store; any other key a string or a list).
+Each string must be one of the profile's choices, or match one of its
+wildcards with the concrete value the game uses: where the profile says
+`TEAMID.*` or `*`, write `TEAMID.com.example.game` or `CloudKit`, never the
+pattern. Only associated domains may hold `*` themselves
+(`applinks:*.example.com`). A declared `keychain-access-groups` replaces the app's default group,
 so list the app's own group in it too when it shares a keychain. A key the
 profile lacks or a value it does not cover stops the build and names the
 key.

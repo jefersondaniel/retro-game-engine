@@ -17,21 +17,24 @@
 //!   `keychain-access-groups` replaces the generated one, in its order;
 //!   `application-identifier` and the team identifier stay rge's.
 //!
-//! Every key the game declares must be one the profile has, with a value it
-//! permits, by two rules:
+//! Every key the game declares must be one the profile has, and is checked
+//! in two steps ([`check_declared`]):
 //!
-//! - the shape follows the profile ([`permits`]): under an array, a
-//!   non-empty array whose items an item of it permits (equal, or matching
-//!   its wildcard); under a wildcard string, a string or non-empty array
-//!   matching it (a profile `*` covers anything, so `applinks:*.example.com`
-//!   passes under `*`); under any other string or boolean, an equal value
-//!   of the same type;
-//! - no unresolved wildcards ([`unresolved`]): a declared string that is a
-//!   profile pattern itself (`*`, `TEAM.*`) is refused, since the app must
-//!   name the concrete store, service or group.
+//! 1. its type, from Apple's documented app-side type for the known keys
+//!    ([`KEY_TYPES`]: an array of strings, a string or a boolean; any other
+//!    key may be a string or an array of strings). Arrays must not be
+//!    empty;
+//! 2. its values against the profile's choices: a profile string is one
+//!    choice and an array's items are the choices, whatever the app-side
+//!    type (a profile may allow `["Development", "Production"]` for a
+//!    string key). Each declared string must equal or match a choice; a
+//!    boolean must be equal. A declared string that is a profile wildcard
+//!    itself (`*`, `TEAM.*`) is refused, and so is `*` anywhere in a
+//!    declared value, except for keys whose values Apple defines with
+//!    wildcards (`applinks:*.example.com` in associated domains).
 //!
-//! Anything else is refused, with the key and what the profile allows.
-//! Nothing else is taken from the profile.
+//! A failure names the key and what the profile allows. Nothing else is
+//! taken from the profile.
 //!
 //! The profile's `application-identifier` must cover the bundle id: equal to
 //! `<prefix>.<bundle id>`, or a pattern ending in `*` that it starts with.
@@ -47,6 +50,86 @@ const GET_TASK_ALLOW: &str = "get-task-allow";
 const WILDCARD: char = '*';
 /// The keys rge derives and a game may not change.
 const FIXED: [&str; 2] = [APPLICATION_IDENTIFIER, TEAM_IDENTIFIER];
+
+/// The app-side type of an entitlement value.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Kind {
+    Strings,
+    String,
+    Boolean,
+}
+
+/// A known key: its type, and whether its values may hold `*`.
+struct KeyType {
+    key: &'static str,
+    kind: Kind,
+    wildcards: bool,
+}
+
+/// Apple's documented types for the entitlements games commonly declare,
+/// from each key's page under
+/// <https://developer.apple.com/documentation/bundleresources/entitlements>
+/// (`keychain-access-groups`, `com.apple.security.application-groups`,
+/// `com.apple.developer.icloud-services`,
+/// `com.apple.developer.icloud-container-identifiers`,
+/// `com.apple.developer.ubiquity-container-identifiers`,
+/// `com.apple.developer.associated-domains`,
+/// `com.apple.developer.icloud-container-environment`,
+/// `com.apple.developer.ubiquity-kvstore-identifier`, `aps-environment`,
+/// `get-task-allow`). Only associated domains define values with `*`
+/// (`applinks:*.example.com`).
+const KEY_TYPES: [KeyType; 10] = [
+    KeyType {
+        key: KEYCHAIN_GROUPS,
+        kind: Kind::Strings,
+        wildcards: false,
+    },
+    KeyType {
+        key: "com.apple.security.application-groups",
+        kind: Kind::Strings,
+        wildcards: false,
+    },
+    KeyType {
+        key: "com.apple.developer.icloud-services",
+        kind: Kind::Strings,
+        wildcards: false,
+    },
+    KeyType {
+        key: "com.apple.developer.icloud-container-identifiers",
+        kind: Kind::Strings,
+        wildcards: false,
+    },
+    KeyType {
+        key: "com.apple.developer.ubiquity-container-identifiers",
+        kind: Kind::Strings,
+        wildcards: false,
+    },
+    KeyType {
+        key: "com.apple.developer.associated-domains",
+        kind: Kind::Strings,
+        wildcards: true,
+    },
+    KeyType {
+        key: "com.apple.developer.icloud-container-environment",
+        kind: Kind::String,
+        wildcards: false,
+    },
+    KeyType {
+        key: "com.apple.developer.ubiquity-kvstore-identifier",
+        kind: Kind::String,
+        wildcards: false,
+    },
+    KeyType {
+        key: "aps-environment",
+        kind: Kind::String,
+        wildcards: false,
+    },
+    KeyType {
+        key: GET_TASK_ALLOW,
+        kind: Kind::Boolean,
+        wildcards: false,
+    },
+];
 
 /// The entitlements for `bundle_id` from a decoded profile (the XML
 /// `security cms -D` prints) and the game's `declared` ones.
@@ -98,7 +181,7 @@ pub(crate) fn for_bundle(
     let groups = Value::Array(vec![Value::String(identifier.clone())]);
     if allowed
         .get(KEYCHAIN_GROUPS)
-        .is_some_and(|allowed| permits(allowed, &groups))
+        .is_some_and(|allowed| check_declared(KEYCHAIN_GROUPS, allowed, &groups).is_ok())
     {
         entitlements.insert(KEYCHAIN_GROUPS.into(), groups);
     }
@@ -109,18 +192,7 @@ pub(crate) fn for_bundle(
                 "entitlement {key} is not in the provisioning profile; enable the capability for the app id in your developer account and download the profile again, or remove it"
             );
         };
-        if let Some(pattern) = unresolved(ceiling, wanted) {
-            bail!(
-                "entitlement {key} declares the profile's wildcard {pattern:?} itself; declare the concrete value the app uses"
-            );
-        }
-        if !permits(ceiling, wanted) {
-            bail!(
-                "entitlement {key} = {} is not allowed by the provisioning profile, which allows {}",
-                show(wanted),
-                show(ceiling)
-            );
-        }
+        check_declared(key, ceiling, wanted)?;
         if FIXED.contains(&key.as_str()) && entitlements.get(key) != Some(wanted) {
             bail!(
                 "entitlement {key} = {} conflicts with the {} rge signs for this bundle id; remove it from the game's entitlements",
@@ -133,56 +205,72 @@ pub(crate) fn for_bundle(
     Ok(entitlements)
 }
 
-/// Whether the profile's `ceiling` permits `wanted`. The shape follows the
-/// profile: under an array, a non-empty array whose items an item of it
-/// permits; under a wildcard string, a string or a non-empty array of
-/// strings matching it; under any other value, an equal value of the same
-/// type.
-fn permits(ceiling: &Value, wanted: &Value) -> bool {
-    match (ceiling, wanted) {
-        (Value::Array(allowed), Value::Array(items)) => {
-            !items.is_empty()
-                && items
-                    .iter()
-                    .all(|item| allowed.iter().any(|allowed| permits_item(allowed, item)))
+/// Checks the game's value `wanted` for `key` against the profile's
+/// `ceiling`; see the module comment.
+fn check_declared(key: &str, ceiling: &Value, wanted: &Value) -> Result<()> {
+    let known = KEY_TYPES.iter().find(|known| known.key == key);
+    let wildcards = known.is_some_and(|known| known.wildcards);
+    let refuse = || -> Result<()> {
+        bail!(
+            "entitlement {key} = {} is not allowed by the provisioning profile, which allows {}",
+            show(wanted),
+            show(ceiling)
+        )
+    };
+    let kind = known.map(|known| known.kind);
+    let values: Vec<&str> = match (kind, wanted) {
+        (Some(Kind::Boolean), Value::Boolean(value)) => {
+            return match ceiling.as_boolean() {
+                Some(allowed) if allowed == *value => Ok(()),
+                _ => refuse(),
+            };
         }
-        (Value::Array(_), _) => false,
-        (Value::String(pattern), _) if pattern.contains(WILDCARD) => match wanted {
-            Value::String(_) => permits_item(ceiling, wanted),
-            Value::Array(items) => {
-                !items.is_empty() && items.iter().all(|item| permits_item(ceiling, item))
+        (Some(Kind::String) | None, Value::String(value)) => vec![value.as_str()],
+        (Some(Kind::Strings) | None, Value::Array(items)) if !items.is_empty() => {
+            match items
+                .iter()
+                .map(Value::as_string)
+                .collect::<Option<Vec<_>>>()
+            {
+                Some(values) => values,
+                None => bail!("entitlement {key}: every item must be a string"),
             }
-            _ => false,
-        },
-        _ => ceiling == wanted,
-    }
-}
-
-/// Whether profile item `allowed` permits one declared string or scalar
-/// `item`: equal, or a string matching its wildcard.
-fn permits_item(allowed: &Value, item: &Value) -> bool {
-    match (allowed, item) {
-        (Value::String(pattern), Value::String(value)) => matches(pattern, value),
-        _ => allowed == item,
-    }
-}
-
-/// A declared string (or array item) that is one of the profile's wildcard
-/// patterns itself (`*`, `TEAM.*`): a capability left unresolved.
-fn unresolved<'a>(ceiling: &Value, wanted: &'a Value) -> Option<&'a str> {
-    let patterns: Vec<&str> = match ceiling {
-        Value::String(pattern) => vec![pattern.as_str()],
+        }
+        _ => bail!(
+            "entitlement {key} = {} has the wrong type; Apple's type for it is {}",
+            show(wanted),
+            match kind {
+                Some(Kind::Strings) => "a non-empty array of strings",
+                Some(Kind::String) => "a string",
+                Some(Kind::Boolean) => "a boolean",
+                None => "a string or a non-empty array of strings",
+            }
+        ),
+    };
+    let choices: Vec<&str> = match ceiling {
+        Value::String(choice) => vec![choice.as_str()],
         Value::Array(items) => items.iter().filter_map(Value::as_string).collect(),
         _ => Vec::new(),
     };
-    let declared: Vec<&str> = match wanted {
-        Value::String(value) => vec![value.as_str()],
-        Value::Array(items) => items.iter().filter_map(Value::as_string).collect(),
-        _ => Vec::new(),
-    };
-    declared
-        .into_iter()
-        .find(|value| value.contains(WILDCARD) && patterns.iter().any(|pattern| pattern == value))
+    for value in values {
+        if choices
+            .iter()
+            .any(|choice| choice.contains(WILDCARD) && *choice == value)
+        {
+            bail!(
+                "entitlement {key} declares the profile's wildcard {value:?} itself; declare the concrete value the app uses"
+            );
+        }
+        if value.contains(WILDCARD) && !wildcards {
+            bail!(
+                "entitlement {key} value {value:?} holds `*`; declare the concrete value the app uses"
+            );
+        }
+        if !choices.iter().any(|choice| matches(choice, value)) {
+            return refuse();
+        }
+    }
+    Ok(())
 }
 
 /// Whether `value` matches profile pattern `pattern`, where each `*` stands
@@ -256,6 +344,8 @@ mod tests {
     <key>com.apple.developer.associated-domains</key><string>*</string>
     <key>com.apple.developer.icloud-container-identifiers</key><array><string>iCloud.com.example.game</string></array>
     <key>aps-environment</key><string>development</string>
+    <key>com.apple.developer.icloud-container-environment</key><array><string>Development</string><string>Production</string></array>
+    <key>com.apple.developer.nfc.readersession.formats</key><array><string>NDEF</string><string>TAG</string></array>
   </dict>
   <key>TeamIdentifier</key><array><string>AB12CD34EF</string></array>
   <key>Version</key><integer>1</integer>
@@ -378,10 +468,16 @@ mod tests {
     }
 
     #[test]
-    fn types_must_agree() {
+    fn types_follow_apple_and_values_the_profiles_choices() {
         for (key, value) in [
-            // An array under a plain string.
+            // An array for a string key.
             ("aps-environment", strings(&["development"])),
+            (
+                "com.apple.developer.icloud-container-environment",
+                strings(&["Development"]),
+            ),
+            // A string for an array key, even under the profile's `*`.
+            ("com.apple.developer.icloud-services", text("CloudKit")),
             // An empty array, even under a wildcard.
             ("com.apple.developer.icloud-services", strings(&[])),
             // A string under a boolean, a boolean that differs.
@@ -389,34 +485,66 @@ mod tests {
             (GET_TASK_ALLOW, Value::Boolean(false)),
             // A boolean under a string.
             ("aps-environment", Value::Boolean(true)),
-            // A string under an array.
             (
                 "com.apple.developer.icloud-container-identifiers",
                 text("iCloud.com.example.game"),
             ),
-            // An array item the profile's array does not hold.
+            // An item the profile's choices do not hold.
             (KEYCHAIN_GROUPS, strings(&["com.apple.other"])),
+            // A key outside the table: a choice it lacks, or a `*`.
+            (
+                "com.apple.developer.nfc.readersession.formats",
+                strings(&["ISO15693"]),
+            ),
+            (
+                "com.apple.developer.nfc.readersession.formats",
+                strings(&["T*"]),
+            ),
         ] {
-            let error = sign(Some(&dictionary(&[(key, value)])))
-                .unwrap_err()
-                .to_string();
-            assert!(error.contains("is not allowed"), "{key}: {error}");
+            let error = sign(Some(&dictionary(&[(key, value)])));
+            assert!(error.is_err(), "{key} accepted");
         }
-        // A string under a wildcard string, or an array matching it.
-        for services in [text("CloudKit"), strings(&["CloudKit", "CloudDocuments"])] {
-            let declared = dictionary(&[("com.apple.developer.icloud-services", services)]);
-            assert!(sign(Some(&declared)).is_ok());
+        for (key, value) in [
+            // A string key whose profile lists the choices.
+            (
+                "com.apple.developer.icloud-container-environment",
+                text("Development"),
+            ),
+            (
+                "com.apple.developer.icloud-services",
+                strings(&["CloudKit"]),
+            ),
+            (
+                "com.apple.developer.icloud-services",
+                strings(&["CloudKit", "CloudDocuments"]),
+            ),
+            (KEYCHAIN_GROUPS, strings(&["AB12CD34EF.shared.accounts"])),
+            (
+                "com.apple.developer.nfc.readersession.formats",
+                strings(&["TAG"]),
+            ),
+            (
+                "com.apple.developer.nfc.readersession.formats",
+                text("NDEF"),
+            ),
+        ] {
+            assert!(
+                sign(Some(&dictionary(&[(key, value.clone())]))).is_ok(),
+                "{key} = {value:?}"
+            );
         }
     }
 
     #[test]
     fn a_profiles_wildcard_declared_as_is_is_refused() {
         for (key, value) in [
-            ("com.apple.developer.icloud-services", text("*")),
+            ("com.apple.developer.icloud-services", strings(&["*"])),
             (
                 "com.apple.developer.icloud-services",
                 strings(&["CloudKit", "*"]),
             ),
+            // A pattern of its own, where only associated domains allow one.
+            (KEYCHAIN_GROUPS, strings(&["AB12CD34EF.shared.*"])),
             (
                 "com.apple.developer.ubiquity-kvstore-identifier",
                 text("AB12CD34EF.*"),
