@@ -24,16 +24,32 @@
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-# The tool is built for this machine without the caller's RUSTFLAGS, which
+# The tool is built for this machine without the caller's Rust flags, which
 # are meant for the Android build (an Android-only link argument would break
-# the host link), then run with the caller's environment unchanged, so the
-# Android build still gets them.
-artifacts="$(env -u RUSTFLAGS -u CARGO_ENCODED_RUSTFLAGS -u CARGO_BUILD_RUSTFLAGS \
+# the host link): an empty CARGO_ENCODED_RUSTFLAGS overrides RUSTFLAGS and
+# every rustflags of Cargo's config ([build], [target.<host>]). It then runs
+# with the caller's environment unchanged, so the Android build gets them.
+# Its path comes from Cargo's JSON messages, read with Python so that any
+# path (spaces, quotes) works.
+tool="$(env -u RUSTFLAGS -u CARGO_BUILD_RUSTFLAGS CARGO_ENCODED_RUSTFLAGS= \
   cargo build -q --manifest-path "$repo_root/Cargo.toml" -p rge-cli --target host-tuple \
-  --message-format=json-render-diagnostics)"
-tool="$(printf '%s\n' "$artifacts" | sed -n 's/.*"executable":"\([^"]*\)".*/\1/p' | tail -n 1)"
+  --message-format=json-render-diagnostics |
+  python3 -c '
+import json, sys
+executable = ""
+for line in sys.stdin:
+    try:
+        message = json.loads(line)
+    except ValueError:
+        continue
+    if (message.get("reason") == "compiler-artifact"
+            and message.get("target", {}).get("name") == "cargo-rge"
+            and message.get("executable")):
+        executable = message["executable"]
+print(executable)
+')"
 if [[ -z "$tool" ]]; then
-  echo "scripts/android/cargo.sh: building rge-cli did not report its executable" >&2
+  echo "scripts/android/cargo.sh: building rge-cli failed or did not report its executable" >&2
   exit 1
 fi
 exec "$tool" android-cargo "$@"
