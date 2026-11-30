@@ -38,7 +38,7 @@ Runtime diagnostics are reported in the developer console.
 ```bash
 cargo run -p palette-sprite --features native
 cargo build -p palette-sprite --features libretro --lib
-scripts/android/build_apk.sh -p palette-sprite --assets examples/assets --run
+cargo rge apk -p palette-sprite --run
 scripts/ios/build_app.sh -p palette-sprite --assets examples/assets --run
 cargo rge web -p palette-sprite --serve
 ```

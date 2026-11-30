@@ -36,7 +36,7 @@ platform decides where that is:
 |---|---|
 | Desktop | The folder the game was started in, or the one given with `--content <folder>` (or the `RGE_CONTENT_DIR` environment variable) |
 | Browser | The web server's root |
-| Android | The folder passed to `build_apk.sh --assets`, packed into the APK |
+| Android | The game's asset folders, packed into the APK by `cargo rge apk` |
 | iOS | The folder packed into the app bundle |
 | RetroArch | The folder holding the `.rge` file |
 

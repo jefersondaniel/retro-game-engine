@@ -168,7 +168,7 @@ fn render_example_page(root: &Path, example: &Example) -> Result<String, String>
     }
     if example.hosts.android {
         out.push_str(&format!(
-            "scripts/android/build_apk.sh -p {} --assets examples/assets --run\n",
+            "cargo rge apk -p {} --run\n",
             example.package
         ));
     }
@@ -402,18 +402,19 @@ fn android_usage() -> &'static str {
     r#"
 ## Android Apps
 
-Package an Android-capable example as a debug-signed APK, then install and
-start it on a device connected with USB debugging:
+Package an Android-capable example as a development-signed APK, then install
+and start it on a device connected with USB debugging:
 
 ```bash
 rustup target add thumbv7neon-linux-androideabi aarch64-linux-android
-scripts/android/build_apk.sh -p clear-color --assets examples/assets --run
+cargo rge apk -p clear-color --run
 adb logcat -s engine
 ```
 
-The script needs the Android SDK, an NDK, and a Java runtime. The first finger
-acts as the pointer, and Back arrives as `SystemButton::Back`; examples do not
-quit on Back, so leave them with Home. See
+`cargo rge apk` needs the Android SDK, an NDK, and a JDK; it bundles the
+example's `[package.metadata.rge]` assets. The first finger acts as the
+pointer, and Back arrives as `SystemButton::Back`; examples do not quit on
+Back, so leave them with Home. See
 [Android app support](../docs/content/advanced/android.md) for details.
 "#
 }

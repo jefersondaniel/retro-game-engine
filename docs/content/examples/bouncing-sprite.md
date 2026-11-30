@@ -44,7 +44,7 @@ Click or focus the canvas before testing controls or audio. Runtime diagnostics 
 ```bash
 cargo run -p bouncing-sprite --features native
 cargo build -p bouncing-sprite --features libretro --lib
-scripts/android/build_apk.sh -p bouncing-sprite --assets examples/assets --run
+cargo rge apk -p bouncing-sprite --run
 scripts/ios/build_app.sh -p bouncing-sprite --assets examples/assets --run
 cargo rge web -p bouncing-sprite --serve
 ```

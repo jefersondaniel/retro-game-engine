@@ -42,7 +42,7 @@ Click or focus the canvas before testing controls or audio. Runtime diagnostics 
 ```bash
 cargo run -p background-worker --features native
 cargo build -p background-worker --features libretro --lib
-scripts/android/build_apk.sh -p background-worker --assets examples/assets --run
+cargo rge apk -p background-worker --run
 scripts/ios/build_app.sh -p background-worker --assets examples/assets --run
 cargo rge web -p background-worker --serve
 ```

@@ -38,7 +38,7 @@ Runtime diagnostics are reported in the developer console.
 ```bash
 cargo run -p text-hud --features native
 cargo build -p text-hud --features libretro --lib
-scripts/android/build_apk.sh -p text-hud --assets examples/assets --run
+cargo rge apk -p text-hud --run
 scripts/ios/build_app.sh -p text-hud --assets examples/assets --run
 cargo rge web -p text-hud --serve
 ```
