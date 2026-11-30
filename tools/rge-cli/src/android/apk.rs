@@ -190,7 +190,7 @@ pub(crate) fn run(options: &ApkOptions) -> Result<()> {
             &settings.no_compress,
             &linked,
         )?;
-        package::add_libraries(&linked, &libraries, &unsigned)?;
+        package::add_libraries(&linked, &libraries, &unsigned, host == HostOs::Windows)?;
         package::align_and_sign(&sdk, &keytool, &keystore, &unsigned, &aligned, &signed)?;
         for ending in package::check(&signed, &indexed, &libraries, &settings.no_compress)? {
             eprintln!("warning: no-compress {ending:?} matched no asset");

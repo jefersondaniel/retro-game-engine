@@ -89,7 +89,18 @@ pub(crate) fn link(
 /// rewritten rather than appended to: appending rewrites the central
 /// directory with field values aapt2's local headers lack, which zipalign
 /// reports as mismatched headers.
-pub(crate) fn add_libraries(linked: &Path, libraries: &[Library], out: &Path) -> Result<()> {
+///
+/// With `fix_separators` (on Windows), names aapt2 wrote with `\` between
+/// folders are rewritten with `/`: aapt2 on Windows names nested assets
+/// `assets/assets\player.png` (seen in CI with build-tools 37), which the
+/// device's asset manager would not find as `assets/player.png`. Elsewhere
+/// `\` is a legal character of a file name and is kept.
+pub(crate) fn add_libraries(
+    linked: &Path,
+    libraries: &[Library],
+    out: &Path,
+    fix_separators: bool,
+) -> Result<()> {
     let source = File::open(linked).with_context(|| format!("opening {}", linked.display()))?;
     let mut source =
         ZipArchive::new(source).with_context(|| format!("reading {}", linked.display()))?;
@@ -99,12 +110,20 @@ pub(crate) fn add_libraries(linked: &Path, libraries: &[Library], out: &Path) ->
         let entry = source
             .by_index_raw(index)
             .with_context(|| format!("reading {}", linked.display()))?;
-        let name = entry
-            .name()
-            .map(|name| name.into_owned())
-            .unwrap_or_default();
-        zip.raw_copy_file(entry)
-            .with_context(|| format!("copying {name} from {}", linked.display()))?;
+        let name = entry.name().map(|name| name.into_owned());
+        let copied = match &name {
+            Ok(name) if fix_separators && name.contains('\\') => {
+                zip.raw_copy_file_rename(entry, name.replace('\\', "/"))
+            }
+            _ => zip.raw_copy_file(entry),
+        };
+        copied.with_context(|| {
+            format!(
+                "copying {} from {}",
+                name.as_deref().unwrap_or("an entry"),
+                linked.display()
+            )
+        })?;
     }
     let options = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
     for library in libraries {
@@ -307,7 +326,7 @@ mod tests {
         }];
         let linked = fake_apk(&dir);
         let apk = dir.path().join("with-libraries.apk");
-        add_libraries(&linked, &libraries, &apk).unwrap();
+        add_libraries(&linked, &libraries, &apk, false).unwrap();
         let mut zip = ZipArchive::new(File::open(&apk).unwrap()).unwrap();
         let mut library = zip.by_name("lib/armeabi-v7a/libruntime.so").unwrap();
         assert_eq!(library.compression(), CompressionMethod::Deflated);
@@ -337,5 +356,33 @@ mod tests {
             entry: "lib/arm64-v8a/libruntime.so".into(),
         }];
         assert!(check(&apk, &assets, &other, &[]).is_err());
+    }
+
+    #[test]
+    fn windows_separators_from_aapt2_become_slashes() {
+        let dir = TestDir::new("apk-separators");
+        let linked = dir.path().join("linked.apk");
+        let mut zip = ZipWriter::new(File::create(&linked).unwrap());
+        let stored = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
+        zip.start_file("assets/assets\\ci-check.pak", stored)
+            .unwrap();
+        zip.write_all(&[3; 64]).unwrap();
+        zip.finish().unwrap();
+        let names = |apk: &Path| -> Vec<String> {
+            let mut zip = ZipArchive::new(File::open(apk).unwrap()).unwrap();
+            (0..zip.len())
+                .map(|index| zip.by_index(index).unwrap().name().unwrap().into_owned())
+                .collect()
+        };
+        let fixed = dir.path().join("fixed.apk");
+        add_libraries(&linked, &[], &fixed, true).unwrap();
+        assert_eq!(names(&fixed), ["assets/assets/ci-check.pak"]);
+        let mut zip = ZipArchive::new(File::open(&fixed).unwrap()).unwrap();
+        let entry = zip.by_name("assets/assets/ci-check.pak").unwrap();
+        assert_eq!(entry.compression(), CompressionMethod::Stored);
+        drop(entry);
+        let kept = dir.path().join("kept.apk");
+        add_libraries(&linked, &[], &kept, false).unwrap();
+        assert_eq!(names(&kept), ["assets/assets\\ci-check.pak"]);
     }
 }
