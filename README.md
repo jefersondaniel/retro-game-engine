@@ -15,11 +15,12 @@ Write your game once as plain Rust, and it runs on:
 ### Built for weak hardware
 
 - **Tested on cheap 32-bit ARM devices,** not just desktops.
-- **Optimized for low-end processors:** the CPU renderer and the sound mixer
-  keep their work in the processor's cache and use vector instructions, such
-  as ARM's NEON, in their inner loops.
 - **A CPU renderer** for devices with no graphics chip or no working graphics
-  driver. We measured 60 fps with it on a dual-core Allwinner H133 stick.
+  driver, optimized for low-end processors: it keeps its work in the
+  processor's cache and uses vector instructions, such as ARM's NEON. We
+  measured 60 fps with it on a dual-core Allwinner H133 stick.
+- **A sound mixer tuned the same way,** with vector instructions in its inner
+  loops.
 - **Small fixed resolutions,** such as 320×180, scaled to fit any screen,
   with whole-number scaling when you want crisp pixels.
 - **Asset requests that return at once,** and background workers for heavy
