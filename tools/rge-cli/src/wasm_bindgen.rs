@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use anyhow::{bail, Context, Result};
-use cargo_metadata::{DependencyKind, Metadata, MetadataCommand, PackageId};
+use cargo_metadata::{CargoOpt, DependencyKind, Metadata, MetadataCommand, PackageId};
 
 use crate::project::Project;
 
@@ -26,21 +26,28 @@ const EXECUTABLE: &str = "wasm-bindgen";
 /// The browser target.
 pub(crate) const WASM_TARGET: &str = "wasm32-unknown-unknown";
 
-/// The version of `wasm-bindgen` the selected game links for the web.
-pub(crate) fn required_version(project: &Project) -> Result<String> {
-    let metadata = MetadataCommand::new()
+/// The version of `wasm-bindgen` the selected game links for the web, with
+/// the same `features` the build enables: a game can make the engine an
+/// optional dependency that a feature turns on.
+pub(crate) fn required_version(project: &Project, features: &[String]) -> Result<String> {
+    let mut command = MetadataCommand::new();
+    command
         .manifest_path(&project.manifest_path)
         .other_options(vec![
             "--filter-platform".to_string(),
             WASM_TARGET.to_string(),
-        ])
+        ]);
+    if !features.is_empty() {
+        command.features(CargoOpt::SomeFeatures(features.to_vec()));
+    }
+    let metadata = command
         .exec()
         .context("running `cargo metadata` to find the game's wasm-bindgen version")?;
     let versions = linked_versions(&metadata, &project.id, CRATE);
     match versions.len() {
         1 => Ok(versions.into_iter().next().expect("one version")),
         0 => bail!(
-            "{} does not depend on {CRATE} for {WASM_TARGET}; a web build needs rge-engine as a dependency",
+            "{} does not depend on {CRATE} for {WASM_TARGET}; a web build needs rge-engine as a dependency (enabled by --features, if it is optional)",
             project.name
         ),
         _ => bail!(
