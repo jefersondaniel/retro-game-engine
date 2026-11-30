@@ -17,10 +17,11 @@ use std::collections::BTreeMap;
 use std::path::{Component, Path, PathBuf};
 
 use anyhow::{bail, Context, Result};
-use cargo_metadata::{DependencyKind, MetadataCommand, Package, PackageId};
+use cargo_metadata::{DependencyKind, MetadataCommand, Package, PackageId, TargetKind};
 use serde::Deserialize;
 
 use crate::android::settings::AndroidSettings;
+use crate::ios::settings::IosSettings;
 
 /// The facade crate a game depends on; members that depend on it are games.
 pub(crate) const ENGINE_PACKAGE: &str = "rge-engine";
@@ -55,6 +56,8 @@ pub(crate) struct Settings {
     pub(crate) app_dir: Option<String>,
     /// `[package.metadata.rge.android]`, read by `cargo rge apk`.
     pub(crate) android: Option<AndroidSettings>,
+    /// `[package.metadata.rge.ios]`, read by `cargo rge ios`.
+    pub(crate) ios: Option<IosSettings>,
     /// Keys this version does not know, reported once so a typo is visible.
     #[serde(flatten)]
     pub(crate) unknown: BTreeMap<String, serde_json::Value>,
@@ -86,6 +89,10 @@ pub(crate) struct Project {
     /// Cargo's target directory (honours `CARGO_TARGET_DIR` and config).
     pub(crate) target_dir: PathBuf,
     pub(crate) settings: Settings,
+    /// The names of the package's `[[bin]]` targets, sorted.
+    pub(crate) bins: Vec<String>,
+    /// `default-run` in `[package]`.
+    pub(crate) default_run: Option<String>,
 }
 
 impl Project {
@@ -144,8 +151,21 @@ impl Project {
                 package.name
             );
         }
+        for key in settings.ios.iter().flat_map(|ios| ios.unknown.keys()) {
+            eprintln!(
+                "warning: ignoring unknown key `{key}` in [package.metadata.rge.ios] of {}",
+                package.name
+            );
+        }
         let manifest_dir = dirs[chosen].clone();
         let content_root = resolve_content_root(&manifest_dir, settings.content_root.as_deref())?;
+        let mut bins: Vec<String> = package
+            .targets
+            .iter()
+            .filter(|target| target.kind.contains(&TargetKind::Bin))
+            .map(|target| target.name.clone())
+            .collect();
+        bins.sort_unstable();
         Ok(Self {
             name: package.name.to_string(),
             version: package.version.to_string(),
@@ -155,6 +175,8 @@ impl Project {
             content_root,
             target_dir: metadata.target_directory.clone().into_std_path_buf(),
             settings,
+            bins,
+            default_run: package.default_run.clone(),
         })
     }
 
@@ -183,6 +205,12 @@ impl Project {
             .then(|| self.content_root.join(DEFAULT_ASSET_DIR))
     }
 
+    /// The binary to package as the app's executable: `bin` (`--bin`) when
+    /// given, else the package's `default-run`, else its only `[[bin]]`.
+    pub(crate) fn executable(&self, bin: Option<&str>) -> Result<String> {
+        choose_bin(&self.name, &self.bins, self.default_run.as_deref(), bin)
+    }
+
     /// The `app://` folder, when the metadata names one.
     pub(crate) fn app_dir(&self) -> Result<Option<PathBuf>> {
         let Some(dir) = &self.settings.app_dir else {
@@ -197,6 +225,39 @@ impl Project {
             );
         }
         Ok(Some(path))
+    }
+}
+
+/// See [`Project::executable`].
+fn choose_bin(
+    package: &str,
+    bins: &[String],
+    default_run: Option<&str>,
+    bin: Option<&str>,
+) -> Result<String> {
+    let listed = || bins.join(", ");
+    if let Some(name) = bin.or(default_run) {
+        if !bins.iter().any(|candidate| candidate == name) {
+            bail!(
+                "{package} has no binary named {name:?}; binaries: {}",
+                if bins.is_empty() {
+                    "none".to_string()
+                } else {
+                    listed()
+                }
+            );
+        }
+        return Ok(name.to_string());
+    }
+    match bins {
+        [only] => Ok(only.clone()),
+        [] => bail!(
+            "{package} has no binary; add src/main.rs with `engine::run!(MyGame);`, which the app runs"
+        ),
+        _ => bail!(
+            "{package} has several binaries ({}); pass --bin, or set default-run in [package]",
+            listed()
+        ),
     }
 }
 
@@ -532,7 +593,7 @@ mod tests {
                 "assets": ["examples/assets"],
                 "app-dir": "app-files",
                 "android": { "app-id": "x" },
-                "ios": {}
+                "ios": { "bundle-id": "dev.example.game" }
             },
             "example": { "name": "Other tool's table" }
         });
@@ -547,7 +608,14 @@ mod tests {
                 .and_then(|android| android.app_id.as_deref()),
             Some("x")
         );
-        assert_eq!(settings.unknown.keys().collect::<Vec<_>>(), ["ios"]);
+        assert_eq!(
+            settings
+                .ios
+                .as_ref()
+                .and_then(|ios| ios.bundle_id.as_deref()),
+            Some("dev.example.game")
+        );
+        assert!(settings.unknown.is_empty());
         assert_eq!(
             Settings::from_package_metadata(&serde_json::Value::Null).unwrap(),
             Settings::default()
@@ -587,6 +655,8 @@ mod tests {
             content_root: PathBuf::from("/w/game"),
             target_dir: PathBuf::from("/w/target"),
             settings: Settings::default(),
+            bins: Vec::new(),
+            default_run: None,
         };
         // No assets/ folder needed: it is reserved before it exists.
         assert_eq!(
@@ -596,6 +666,39 @@ mod tests {
         assert_eq!(project.default_asset_path(&["art".into()]), None);
         project.settings.assets = Some(vec!["art".into()]);
         assert_eq!(project.default_asset_path(&[]), None);
+    }
+
+    #[test]
+    fn the_executable_is_the_named_the_default_or_the_only_binary() {
+        let one = ["game".to_string()];
+        let several = ["editor".to_string(), "game".to_string()];
+        assert_eq!(choose_bin("p", &one, None, None).unwrap(), "game");
+        assert_eq!(
+            choose_bin("p", &several, None, Some("editor")).unwrap(),
+            "editor"
+        );
+        assert_eq!(
+            choose_bin("p", &several, Some("game"), None).unwrap(),
+            "game"
+        );
+        // --bin wins over default-run.
+        assert_eq!(
+            choose_bin("p", &several, Some("game"), Some("editor")).unwrap(),
+            "editor"
+        );
+        let error = choose_bin("p", &several, None, None)
+            .unwrap_err()
+            .to_string();
+        assert!(
+            error.contains("pass --bin") && error.contains("editor, game"),
+            "{error}"
+        );
+        let error = choose_bin("p", &[], None, None).unwrap_err().to_string();
+        assert!(error.contains("no binary"), "{error}");
+        let error = choose_bin("p", &one, Some("tool"), None)
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("no binary named \"tool\""), "{error}");
     }
 
     #[test]

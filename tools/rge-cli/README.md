@@ -8,6 +8,7 @@ subcommand, `cargo rge`:
 cargo install rge-cli --locked  # needs Rust 1.91 or newer
 cargo rge web --serve          # build for the browser and open http://127.0.0.1:3000/
 cargo rge apk --run            # build an Android APK, install it and start it
+cargo rge ios --run            # build an iOS app and run it in the Simulator (macOS)
 cargo rge asset-index site/    # write site/asset-index.txt for content you deploy yourself
 ```
 
@@ -36,6 +37,12 @@ app-id = "com.example.my_game"
 # targets = ["thumbv7neon-linux-androideabi", "aarch64-linux-android"]
 # no-compress = ["pak"]                # endings stored uncompressed
 # version-code = 1                     # raise it for each release
+[package.metadata.rge.ios]
+# bundle-id = "com.example.game"  # default: dev.retrogameengine.<package>, a placeholder
+# label = "My Game"               # the home-screen name; default: the package name
+# orientation = "landscape"       # or "portrait"
+# build-number = 1                # CFBundleVersion; raise it for each upload
+# entitlements = "ios/entitlements.plist"  # capabilities a device build signs (push, iCloud)
 ```
 
 ## `cargo rge web`
@@ -115,6 +122,30 @@ devices, not for a store.
 `cargo rge android-cargo <cargo arguments>` runs any Cargo command with the
 same NDK compilers and linker configured (`ANDROID_API` changes the API
 level, default 22), for builds the APK command does not cover.
+## `cargo rge ios`
+
+On macOS with Xcode and the `aarch64-apple-ios-sim` (Simulator) or
+`aarch64-apple-ios` (`--device`) Rust target, builds the game's binary with
+its `native` feature for iOS 15.0 and writes an app bundle, by default
+`target/rge-ios/<package>/<package>.app`, holding the executable, an
+`Info.plist` and the asset folders at their content-root-relative paths
+(`app-dir` goes to `app/`). The binary is `--bin`, else `default-run`, else
+the package's only one. The version shown is the package version; the build
+number is `build-number`. The export folder is owned like the web one.
+
+Simulator apps are signed ad hoc. `--run` picks one simulator, by default
+the newest iOS runtime's first iPhone (`--simulator NAME` or a UDID picks
+another), boots it, installs and launches the app.
+
+`--device` builds for a phone. With `IOS_SIGN_IDENTITY` (a signing identity
+from `security find-identity -v -p codesigning`) and
+`IOS_PROVISIONING_PROFILE` (a `.mobileprovision` for the bundle id) set, the
+profile is embedded and the app signed with the entitlements it allows for
+the bundle id (a wildcard profile works); otherwise the app is left
+unsigned. `--device --run` installs and launches with `xcrun devicectl`
+when `IOS_DEVICE` names a device it serves (iOS 17 and newer), else with
+`ios-deploy` (iOS 15 and 16). Sign from a Terminal in the Mac's
+desktop session: over SSH, `codesign` cannot read the login keychain.
 
 The [documentation](https://jefersondaniel.com/retro-game-engine) covers the
 engine. The source is on

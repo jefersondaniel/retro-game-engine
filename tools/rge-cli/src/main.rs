@@ -10,20 +10,23 @@
 //!   started (`android/apk.rs`);
 //! - `android-cargo`: Cargo with the Android NDK's tools configured
 //!   (`android/cargo_wrapper.rs`);
+//! - `ios`: an iOS app bundle for the Simulator or a device, optionally run
+//!   (`ios/`);
 //! - `asset-index`: writes `asset-index.txt` for a content directory
 //!   (`asset_index.rs`).
 //!
 //! Choosing the game, its content root and metadata is `project.rs`; copying
 //! assets is `assets.rs`; running Cargo and reading what it built is
 //! `artifact.rs`. Those are shared by every packaging command. The tool
-//! depends on no engine crate: it drives Cargo, wasm-bindgen and the Android
-//! SDK's tools as programs.
+//! depends on no engine crate: it drives Cargo, wasm-bindgen, the Android
+//! SDK's tools and Xcode's as programs.
 
 mod android;
 mod artifact;
 mod asset_index;
 mod assets;
 mod export_dir;
+mod ios;
 mod lock;
 mod project;
 mod serve;
@@ -41,6 +44,7 @@ use clap::{Args, Parser, Subcommand};
 
 use crate::android::apk::ApkOptions;
 use crate::android::settings::ApkFlags;
+use crate::ios::settings::IosFlags;
 use crate::project::PackageChoice;
 
 /// The name Cargo puts before the arguments of `cargo rge …`.
@@ -68,6 +72,8 @@ enum Command {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true, required = true)]
         arguments: Vec<OsString>,
     },
+    /// Build the game as an iOS app (on macOS with Xcode), and optionally run it.
+    Ios(IosArgs),
     /// Write asset-index.txt at the root of a content directory.
     AssetIndex {
         /// The directory to index (the web asset root, for example).
@@ -169,6 +175,55 @@ struct ApkArgs {
     device: Option<String>,
 }
 
+#[derive(Debug, Args)]
+struct IosArgs {
+    #[command(flatten)]
+    package: PackageArgs,
+    /// Build with the release profile.
+    #[arg(long)]
+    release: bool,
+    /// Features of the game to enable besides `native`.
+    #[arg(long, short = 'F', value_name = "FEATURES")]
+    features: Vec<String>,
+    /// The binary to package [default: the package's default-run, or its
+    /// only binary].
+    #[arg(long, value_name = "NAME")]
+    bin: Option<String>,
+    /// A content-root-relative directory to bundle, instead of the
+    /// manifest's `assets` (repeatable).
+    #[arg(long = "assets", value_name = "DIR")]
+    assets: Vec<String>,
+    /// The bundle identifier [default: dev.retrogameengine.<package>, a
+    /// placeholder].
+    #[arg(long, value_name = "ID")]
+    bundle_id: Option<String>,
+    /// The home-screen name [default: the package name].
+    #[arg(long, value_name = "TEXT")]
+    label: Option<String>,
+    /// landscape or portrait [default: landscape].
+    #[arg(long, value_name = "VALUE")]
+    orientation: Option<String>,
+    /// CFBundleVersion, an integer raised per upload [default: 1].
+    #[arg(long, value_name = "N")]
+    build_number: Option<u32>,
+    /// Build for a physical device (aarch64-apple-ios), signed with
+    /// IOS_SIGN_IDENTITY and IOS_PROVISIONING_PROFILE when both are set.
+    #[arg(long)]
+    device: bool,
+    /// The simulator for --run, by name or UDID [default: the newest iOS
+    /// runtime's first iPhone].
+    #[arg(long, value_name = "NAME|UDID", conflicts_with = "device")]
+    simulator: Option<String>,
+    /// The export folder [default: <target dir>/rge-ios/<package>]. rge
+    /// empties and rewrites this folder; don't keep your own files in it.
+    #[arg(long, value_name = "DIR")]
+    out: Option<PathBuf>,
+    /// Install and launch the app: in the Simulator, or with --device on the
+    /// connected device (ios-deploy, or devicectl with IOS_DEVICE).
+    #[arg(long)]
+    run: bool,
+}
+
 /// The process arguments without the `rge` Cargo adds for `cargo rge`.
 fn arguments(mut arguments: Vec<OsString>) -> Vec<OsString> {
     if arguments
@@ -196,6 +251,27 @@ fn main() -> ExitCode {
             assets: args.assets,
             wasm_bindgen: args.wasm_bindgen,
             serve: args.serve.then_some((args.host, args.port)),
+        })
+        .map(|()| ExitCode::SUCCESS),
+        Command::Ios(args) => ios::run(&ios::IosOptions {
+            package: PackageChoice {
+                manifest_path: args.package.manifest_path,
+                package: args.package.package,
+            },
+            release: args.release,
+            features: args.features,
+            bin: args.bin,
+            assets: args.assets,
+            out: args.out,
+            flags: IosFlags {
+                bundle_id: args.bundle_id,
+                label: args.label,
+                orientation: args.orientation,
+                build_number: args.build_number,
+            },
+            device: args.device,
+            simulator: args.simulator,
+            run: args.run,
         })
         .map(|()| ExitCode::SUCCESS),
         Command::AssetIndex { dir } => asset_index::run(&dir).map(|()| ExitCode::SUCCESS),
@@ -253,6 +329,37 @@ mod tests {
             let cli = parse(line).unwrap();
             assert!(matches!(cli.command, Command::AssetIndex { dir } if dir == Path::new("site")));
         }
+    }
+
+    #[test]
+    fn ios_options_parse() {
+        let cli = parse(&[
+            "cargo-rge",
+            "rge",
+            "ios",
+            "-p",
+            "game",
+            "--bin",
+            "game-main",
+            "--simulator",
+            "iPhone 17",
+            "--build-number",
+            "12",
+            "--orientation",
+            "portrait",
+            "--run",
+        ])
+        .unwrap();
+        let Command::Ios(args) = cli.command else {
+            panic!("not ios");
+        };
+        assert_eq!(args.bin.as_deref(), Some("game-main"));
+        assert_eq!(args.simulator.as_deref(), Some("iPhone 17"));
+        assert_eq!(args.build_number, Some(12));
+        assert!(args.run && !args.device);
+        // A simulator means nothing for a device build.
+        assert!(parse(&["cargo-rge", "ios", "--device", "--simulator", "x"]).is_err());
+        assert!(parse(&["cargo-rge", "ios", "--build-number", "x"]).is_err());
     }
 
     #[test]

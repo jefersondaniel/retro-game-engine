@@ -20,7 +20,8 @@
 //!    `app://` folder, the page's `web/`, the default `assets/` when
 //!    discovery applies, existing or not; names compared without regard to
 //!    case, see [`within`]) or lies in Cargo's target directory outside a
-//!    folder under `<target>/rge-web/`;
+//!    folder under the command's own folder there (`<target>/rge-web/`,
+//!    `<target>/rge-ios/`);
 //! 2. requires `<out>` to be missing, empty, or holding the marker as a
 //!    regular file, so first use is unambiguous. Steps 1 and 2 write nothing
 //!    ([`ExportDir::check`]) and run before the wasm-bindgen preflight and the
@@ -57,9 +58,13 @@ use std::path::{Component, Path, PathBuf};
 
 use anyhow::{bail, Context, Result};
 
-use crate::lock::{lock_file, TOOL_FOLDER_IN_TARGET};
+use crate::lock::lock_file;
+#[cfg(test)]
+use crate::lock::TOOL_FOLDER_IN_TARGET;
 
-/// Marks a folder as an export this tool may empty and rewrite.
+/// Marks a folder as an export this tool may empty and rewrite. iOS exports
+/// carry the same marker: the ownership rules are the same, and a folder
+/// one command exported to may be reused by another.
 pub(crate) const EXPORT_MARKER: &str = ".rge-web-export";
 /// Locked while a run builds into the folder.
 pub(crate) const LOCK_FILE: &str = ".rge-lock";
@@ -82,7 +87,12 @@ impl ExportDir {
     /// and takes its lock. `target_dir` is Cargo's target directory.
     #[cfg(test)]
     pub(crate) fn new(out: &Path, sources: &[&Path], target_dir: Option<&Path>) -> Result<Self> {
-        Self::open(Self::check(out, sources, target_dir)?)
+        Self::open(Self::check(
+            out,
+            sources,
+            target_dir,
+            TOOL_FOLDER_IN_TARGET,
+        )?)
     }
 
     /// Every check on `out` that needs no write: resolution, overlaps, the
@@ -93,6 +103,7 @@ impl ExportDir {
         out: &Path,
         sources: &[&Path],
         target_dir: Option<&Path>,
+        folder_in_target: &str,
     ) -> Result<PathBuf> {
         let out = resolve(out)?;
         if out.parent().is_none() {
@@ -110,9 +121,10 @@ impl ExportDir {
         }
         if let Some(target_dir) = target_dir {
             let target_dir = resolve(target_dir)?;
-            let tool_folder = target_dir.join(TOOL_FOLDER_IN_TARGET);
-            // `<target>/rge-web/` itself holds the build lock: only folders
-            // under it are exports.
+            let tool_folder = target_dir.join(folder_in_target);
+            // The command's folder itself is shared by every package (and
+            // `<target>/rge-web/` holds the build lock): only folders under
+            // it are exports.
             if overlap(&out, &target_dir)
                 && !(within(&out, &tool_folder)
                     && out.components().count() > tool_folder.components().count())
@@ -550,14 +562,19 @@ mod tests {
     fn checking_creates_nothing() {
         let dir = TestDir::new("export-check");
         let out = dir.path().join("deep/er/out");
-        let resolved = ExportDir::check(&out, &[], None).unwrap();
+        let resolved = ExportDir::check(&out, &[], None, TOOL_FOLDER_IN_TARGET).unwrap();
         assert!(!dir.path().join("deep").exists());
         // A default `assets/` that does not exist yet is still an input.
         let assets = dir.path().join("pkg/assets");
         for _ in 0..2 {
-            let error = ExportDir::check(&assets.join("dist"), &[&assets], None)
-                .unwrap_err()
-                .to_string();
+            let error = ExportDir::check(
+                &assets.join("dist"),
+                &[&assets],
+                None,
+                TOOL_FOLDER_IN_TARGET,
+            )
+            .unwrap_err()
+            .to_string();
             assert!(error.contains("overlaps"), "{error}");
             assert!(!dir.path().join("pkg").exists());
         }
@@ -585,6 +602,13 @@ mod tests {
             .to_string();
         assert!(error.contains("target directory"), "{error}");
         assert!(ExportDir::new(&target.join("rge-web/game"), &[], Some(&target)).is_ok());
+        // Each command writes under its own folder.
+        assert!(
+            ExportDir::check(&target.join("rge-ios/game"), &[], Some(&target), "rge-ios").is_ok()
+        );
+        assert!(
+            ExportDir::check(&target.join("rge-web/game"), &[], Some(&target), "rge-ios").is_err()
+        );
     }
 
     #[test]
@@ -610,7 +634,16 @@ mod tests {
             (dir.path().join("pkg-dir/Assets/dist"), &assets),
             (dir.path().join("PKG-DIR"), &assets),
         ] {
-            let error = ExportDir::check(&out, &[source], None)
+            let error = ExportDir::check(&out, &[source], None, TOOL_FOLDER_IN_TARGET)
+                .unwrap_err()
+                .to_string();
+            assert!(error.contains("overlaps"), "{error}");
+        }
+        // A file the run reads (a signing profile) may not be inside the
+        // folder, or its stage, which promotion empties.
+        let out = dir.path().join("out");
+        for profile in [out.join("dev.mobileprovision"), out.join(".rge-stage/p")] {
+            let error = ExportDir::check(&out, &[&profile], None, TOOL_FOLDER_IN_TARGET)
                 .unwrap_err()
                 .to_string();
             assert!(error.contains("overlaps"), "{error}");

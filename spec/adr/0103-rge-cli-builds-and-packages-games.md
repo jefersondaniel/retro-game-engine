@@ -2,7 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-11-29
-- Amends: [0102](0102-crates-io-and-github-pages.md) (one tool is published), [0039](0039-asset-sources-and-queries.md) (the index writer), and the Android packaging of [0024](0024-android-app-host.md) as kept by [0027](0027-ios-app-host.md): where 0024, 0031, 0048, 0089 and 0098 name `build_apk.sh`, `cargo rge apk` now holds that contract
+- Amends: [0102](0102-crates-io-and-github-pages.md) (one tool is published), [0039](0039-asset-sources-and-queries.md) (the index writer), the Android packaging of [0024](0024-android-app-host.md) as kept by [0027](0027-ios-app-host.md): where 0024, 0031, 0048, 0089 and 0098 name `build_apk.sh`, `cargo rge apk` now holds that contract; and the iOS packaging of 0027: `cargo rge ios` replaces `scripts/ios/build_app.sh`, with asset paths relative to the content root instead of the workspace
 
 ## Context
 
@@ -63,8 +63,8 @@ manifest's folder; Godot's and LÖVE's content root is the project folder.
   `<target>/rge-web/.build-lock` from before `cargo build` until
   wasm-bindgen has read the artifact. It then locks `<out>/.rge-lock`,
   always after the build lock, so runs never wait on each other in a
-  cycle; both are released before `--serve`, and commands packaging other
-  artifacts (an APK) are to take the same build lock. A run assembles
+  cycle; both are released before `--serve`, and `cargo rge apk` and
+  `cargo rge ios` take the same build lock. A run assembles
   the next export in `<out>/.rge-stage/`, and only
   when every step succeeded removes the folder's other entries and moves
   the stage's in. A failure before that leaves the current export as it
@@ -98,6 +98,83 @@ manifest's folder; Godot's and LÖVE's content root is the project folder.
   name="rge-app-base" content="./app/">`, so the export works under any URL
   path. Without `app-dir` the base still points at the missing `app/`, so
   `app://` loads fail as missing instead of reading the content.
+- **`cargo rge ios`** (macOS with Xcode; elsewhere it stops with that
+  message) builds the game's executable with `--features native` (plus
+  `-F`) for `aarch64-apple-ios-sim`, or `aarch64-apple-ios` with
+  `--device`, at `IPHONEOS_DEPLOYMENT_TARGET=15.0`. The executable is
+  `--bin`, else the package's `default-run`, else its only binary;
+  several without either is an error listing them. In the bundle it keeps
+  its name unless that is one the bundle uses (`app`, `Info.plist`,
+  `embedded.mobileprovision`, `_CodeSignature`, an asset folder's, in any
+  case); then `-bin` is appended, and `CFBundleExecutable` says so. The
+  export folder,
+  `<target dir>/rge-ios/<package>/` by default (`--out`), follows the
+  web export's ownership, checks, locks and stage, with the same marker,
+  and holds `<package>.app`: the executable, `Info.plist`, the asset
+  folders at their content-root-relative paths beside the executable
+  (where the iOS host reads content), `app/` for `app-dir` (where it
+  reads `app://`, [0074](0074-program-files-app-source.md)), and for a
+  signed device build `embedded.mobileprovision`, with the decoded
+  profile and its entitlements beside the bundle. No index is written:
+  the host lists the bundle's folders. Top-level asset folders may not
+  take the bundle's own names (`Info.plist`, `embedded.mobileprovision`,
+  `_CodeSignature`, `app`), in any case.
+  `[package.metadata.rge.ios]` sets `bundle-id` (default
+  `dev.retrogameengine.<package>`, `_` as `-`; a placeholder),
+  `label` (default the package name), `orientation` (`landscape`, both
+  sides, by default; or `portrait`) and `build-number`
+  (`CFBundleVersion`, default 1); the flags of the same names replace
+  them. `CFBundleShortVersionString` is the package version's
+  `major.minor.patch`, the form Apple accepts. The `Info.plist` keys are
+  0027's. Simulator apps are signed ad hoc. Device apps are signed only
+  when `IOS_SIGN_IDENTITY` and `IOS_PROVISIONING_PROFILE` are set: the
+  profile is decoded (`security cms -D`) before the build and embedded.
+  As in Xcode, the profile is a ceiling and the app declares what it
+  signs, since profiles carry wildcards a device refuses in a signature
+  (`application-identifier = TEAM.*`, `icloud-services = *`). rge signs
+  a base it derives: `application-identifier` =
+  `<ApplicationIdentifierPrefix>.<bundle id>`, the team identifier,
+  `get-task-allow` as the profile has it, and `keychain-access-groups =
+  [<that identifier>]` when the profile allows it. A game adds
+  capabilities with its own plist, `[package.metadata.rge.ios]
+  entitlements = "<path from the manifest's folder>"` (push as
+  `aps-environment = development`, iCloud, app groups, shared keychains;
+  a declared `keychain-access-groups` replaces the generated one, while
+  the app and team identifiers stay rge's). Each declared key must be in
+  the profile with a value of the same kind that it permits: a string
+  equal to the profile's or matching its wildcard (a profile `*` covers
+  anything), an equal boolean, or a non-empty array whose items an item
+  of the profile's array permits, or which all match the profile's
+  wildcard string. Anything else stops the run with the key and what the
+  profile allows. Nothing else is taken from the profile, whose bytes are
+  read once, decoded and embedded as that one snapshot. The plist, like
+  the profile, may not lie in the export folder; it is read only for
+  signed device builds. A profile whose
+  `application-identifier` (exact, `TEAM.*` or `TEAM.com.example.*`)
+  does not cover the bundle id is an error. Without both variables the
+  app is left unsigned and the command says so. The profile may not lie
+  in the export folder, which promotion empties. Signing happens in the
+  stage, so a failed signature leaves the last app in place. The build
+  lock is released once the bundle is complete; with `--run` the export
+  folder's lock is kept until the installer has read the bundle, so
+  another run cannot replace it mid-install. In the Simulator, `--run`
+  first resolves one simulator from `xcrun simctl list devices
+  available -j` to its UDID (`--simulator UDID`, or a name on the
+  newest iOS runtime that has it, or by default the newest runtime's
+  first simulator whose device type is an iPhone; a runtime older than
+  iOS 15.0 is refused either way, before building) and names that UDID
+  in `bootstatus -b`, `install` and `launch`, never `booted`, which is
+  ambiguous with several booted simulators and empty with none. On a
+  device it looks `IOS_DEVICE` up in `devicectl list devices` (by
+  CoreDevice identifier, UDID or name; several matches are an error
+  listing them): a device CoreDevice serves (iOS 17 and newer) gets
+  `xcrun devicectl` with its identifier; one whose pairing state is
+  `unsupported` (iOS 16 and older) gets `ios-deploy` with its hardware
+  UDID, or an error asking for the UDID when devicectl reports none; a
+  device devicectl does not list, or no `IOS_DEVICE`, gets `ios-deploy`
+  when on the `PATH`; otherwise an error names both routes. All of it is
+  decided before building;
+  `--device --run` without signing is refused before building.
 - **`--serve`** serves the export on 127.0.0.1:3000 (`--host`, `--port`)
   with tower-http's `ServeDir` on axum and tokio, the server bevy_cli uses:
   `HEAD`, `application/wasm`, `206` with `Content-Range`, and `416` with
@@ -208,7 +285,12 @@ manifest's folder; Godot's and LÖVE's content root is the project folder.
 - A game builds an APK with `cargo install rge-cli`, the SDK, an NDK and a
   JDK, on Linux, macOS or Windows. CI packages one on Linux and on Windows
   and checks the signed APK; launching it still needs a device.
-- iOS packaging moves into `cargo rge` next, reusing the same pieces; until
-  then `scripts/ios/build_app.sh` (0027) stays. The docs still teach the
-  repository clone until it lands (backlog: Packaging Commands In
-  `rge-cli`).
+- iOS packaging moved into `cargo rge ios`, and `scripts/ios/build_app.sh`
+  is gone. Compared with the script, assets are given by the metadata
+  (or `--assets`) relative to the content root, the shown version is the
+  package's instead of a fixed `0.1.0`, `app-dir` is bundled, and the
+  default simulator is whichever iPhone the newest runtime has instead
+  of a fixed `iPhone 17`. CI launches a Simulator app; signing for and
+  installing on a device are not exercised by CI.
+- The docs still teach the repository clone (backlog: Packaging Commands
+  In `rge-cli`).

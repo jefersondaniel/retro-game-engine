@@ -43,7 +43,7 @@ On a Mac with Xcode, build one as an iOS app and run it in the Simulator:
 
 ```bash
 rustup target add aarch64-apple-ios aarch64-apple-ios-sim
-scripts/ios/build_app.sh -p bouncing-sprite --assets examples/assets --run
+cargo rge ios -p bouncing-sprite --run
 ```
 
 ## Desktop Audio

@@ -39,7 +39,7 @@ Runtime diagnostics are reported in the developer console.
 cargo run -p blend-clip --features native
 cargo build -p blend-clip --features libretro --lib
 cargo rge apk -p blend-clip --run
-scripts/ios/build_app.sh -p blend-clip --assets examples/assets --run
+cargo rge ios -p blend-clip --run
 cargo rge web -p blend-clip --serve
 ```
 
@@ -49,7 +49,7 @@ For libretro, load `target/debug/libblend_clip.so` in RetroArch on Linux. Use an
 
 For Android, connect a device with USB debugging enabled; the script installs and starts the APK through `adb`, and `adb logcat -s engine` shows host reports. See [Android app support](@/advanced/android.md) for requirements and touch and Back key behavior.
 
-For iOS, run the script on a Mac with Xcode; it builds the app, then boots the iOS Simulator, installs, and launches it. See [iOS app support](@/advanced/ios.md) for physical devices, touch, and console output.
+For iOS, run `cargo rge ios` on a Mac with Xcode; it builds the app into `target/rge-ios/<package>/`, then boots an iOS Simulator, installs, and launches it. See [iOS app support](@/advanced/ios.md) for physical devices, touch, and console output.
 
 ## Troubleshooting
 

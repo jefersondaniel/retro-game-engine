@@ -1091,10 +1091,10 @@ The reference host runner:
 
 iOS is the same native runtime running as a UIKit app
 ([ADR 0027](../adr/0027-ios-app-host.md)). The desktop `fn main()` that
-`engine::run!` generates is the app executable. `scripts/ios/build_app.sh -p
-my-game --assets <dir>` builds a `.app` bundle for iOS 15+ (no Xcode project),
-copies each asset directory into it so workspace-relative paths resolve
-unchanged, signs it, and with `--run` installs and launches it in the
+`engine::run!` generates is the app executable. `cargo rge ios -p my-game`
+([ADR 0103](../adr/0103-rge-cli-builds-and-packages-games.md)) builds a `.app`
+bundle for iOS 15+ (no Xcode project), copies each asset directory into it at
+its content-root-relative path so asset paths resolve unchanged, signs it, and with `--run` installs and launches it in the
 Simulator.
 
 The reference host runner:

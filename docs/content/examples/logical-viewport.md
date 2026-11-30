@@ -45,7 +45,7 @@ Click or focus the canvas before testing controls or audio. Runtime diagnostics 
 cargo run -p logical-viewport --features native
 cargo build -p logical-viewport --features libretro --lib
 cargo rge apk -p logical-viewport --run
-scripts/ios/build_app.sh -p logical-viewport --assets examples/assets --run
+cargo rge ios -p logical-viewport --run
 cargo rge web -p logical-viewport --serve
 ```
 
@@ -55,7 +55,7 @@ For libretro, load `target/debug/liblogical_viewport.so` in RetroArch on Linux. 
 
 For Android, connect a device with USB debugging enabled; the script installs and starts the APK through `adb`, and `adb logcat -s engine` shows host reports. See [Android app support](@/advanced/android.md) for requirements and touch and Back key behavior.
 
-For iOS, run the script on a Mac with Xcode; it builds the app, then boots the iOS Simulator, installs, and launches it. See [iOS app support](@/advanced/ios.md) for physical devices, touch, and console output.
+For iOS, run `cargo rge ios` on a Mac with Xcode; it builds the app into `target/rge-ios/<package>/`, then boots an iOS Simulator, installs, and launches it. See [iOS app support](@/advanced/ios.md) for physical devices, touch, and console output.
 
 ## Troubleshooting
 
