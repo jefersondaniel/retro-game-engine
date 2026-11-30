@@ -8,9 +8,9 @@ desktop, in a browser and on an iPhone.
 Write your game once as plain Rust, and it runs on:
 
 - **Desktop:** Linux, Windows and macOS
-- **Web:** any modern browser, through WebAssembly
+- **Web:** browsers with WebAssembly and WebGL
 - **Phones:** Android 5.1 and newer, and iOS 15 and newer
-- **RetroArch:** as a libretro core, on anything RetroArch runs on
+- **RetroArch:** as a libretro core
 
 ### Built for weak hardware
 
@@ -19,7 +19,8 @@ Write your game once as plain Rust, and it runs on:
   driver.
 - **Small fixed resolutions,** such as 320×180, scaled to fit any screen,
   with whole-number scaling when you want crisp pixels.
-- **Asset loading and background work that never stall a frame.**
+- **Asset requests that return at once,** and background workers for heavy
+  jobs where the platform has them.
 
 ### What it gives you
 
@@ -134,8 +135,7 @@ cargo run --features native
 A window titled **Minimal Game** opens. `new` runs once when the game starts,
 and `frame` runs once for every frame drawn; that is where your game reads
 input and draws. Frames come at the display's rate, so for movement in pixels
-per second, multiply the speed by `ctx.dt.as_secs_f32()`, the time the last
-frame took.
+per second, multiply the speed by `ctx.dt.as_secs_f32()`.
 
 ### 4. Run it in the browser
 
