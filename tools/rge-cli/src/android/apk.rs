@@ -195,6 +195,12 @@ pub(crate) fn run(options: &ApkOptions) -> Result<()> {
         for ending in package::check(&signed, &indexed, &libraries, &settings.no_compress)? {
             eprintln!("warning: no-compress {ending:?} matched no asset");
         }
+        // The intermediate APKs are each as big as the result; only the
+        // signed one is kept.
+        for intermediate in [&linked, &unsigned, &aligned] {
+            fs::remove_file(intermediate)
+                .with_context(|| format!("removing {}", intermediate.display()))?;
+        }
         Ok(())
     })?;
     apk.write(&work.out.join(SIGNED))?;
