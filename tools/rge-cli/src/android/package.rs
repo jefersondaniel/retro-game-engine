@@ -236,10 +236,17 @@ pub(crate) fn check(
         }
     }
     if !missing.is_empty() {
+        // What is there instead shows a renaming (separators, case).
+        let present: Vec<&str> = zip
+            .file_names()
+            .filter(|name| name.starts_with(APK_ASSETS))
+            .take(20)
+            .collect();
         bail!(
-            "{} lacks files it should hold (aapt2 may skip some names): {}",
+            "{} lacks files it should hold (aapt2 may skip some names): {}; its assets entries: {}",
             apk.display(),
-            missing.join(", ")
+            missing.join(", "),
+            present.join(", ")
         );
     }
     if !compressed.is_empty() {
