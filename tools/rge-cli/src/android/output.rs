@@ -11,7 +11,9 @@
 //! file beside other files the tool does not own, so [`ApkFile::write`]
 //! touches nothing else: it copies the signed APK to a temporary file it
 //! creates exclusively in the destination's folder (a unique name, never
-//! one that exists), then renames that over the destination. An existing
+//! one that exists), then renames that over the destination. Folders are
+//! compared without regard to case, as the web export compares them. An
+//! existing
 //! destination is replaced only when it is a regular file ending in `.apk`;
 //! a folder, a link or anything else is refused before the build. On
 //! failure only the temporary file is removed.
@@ -23,7 +25,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use anyhow::{bail, Context, Result};
 
-use crate::export_dir::resolve;
+use crate::export_dir::{resolve, within};
 
 /// The folder of Cargo's target directory that holds APKs and work folders.
 pub(crate) const ANDROID_IN_TARGET: &str = "rge-android";
@@ -36,7 +38,7 @@ pub(crate) struct ApkFile {
 }
 
 impl ApkFile {
-    /// Resolves `out`, creating its folder, and refuses it when it is not a
+    /// Resolves `out` and refuses it, writing nothing, when it is not a
     /// `.apk` name, is something other than a regular file, or lies inside
     /// one of `owned` (folders the tool empties) or `sources` (folders the
     /// APK copies from).
@@ -51,12 +53,12 @@ impl ApkFile {
             Some(parent) if !parent.as_os_str().is_empty() => parent,
             _ => Path::new("."),
         };
-        fs::create_dir_all(folder).with_context(|| format!("creating {}", folder.display()))?;
+        // Nothing is written here: a refused or failed run creates nothing.
         // The folder is resolved, not the file: a link at the file's name
         // must be seen as a link, not followed.
         let path = resolve(folder)?.join(name);
         for owned in owned {
-            if path.starts_with(resolve(owned)?) {
+            if within(&path, &resolve(owned)?) {
                 bail!(
                     "{} is inside {}, which rge empties on every build; choose another --out",
                     path.display(),
@@ -65,7 +67,7 @@ impl ApkFile {
             }
         }
         for source in sources {
-            if path.starts_with(resolve(source)?) {
+            if within(&path, &resolve(source)?) {
                 bail!(
                     "{} is inside {}, which the APK copies from; choose another --out",
                     path.display(),
@@ -79,6 +81,8 @@ impl ApkFile {
 
     /// Puts a copy of `built` at the destination, replacing an earlier APK.
     pub(crate) fn write(&self, built: &Path) -> Result<()> {
+        let folder = self.path.parent().expect("a resolved file has a folder");
+        fs::create_dir_all(folder).with_context(|| format!("creating {}", folder.display()))?;
         check_replaceable(&self.path)?;
         let (temporary, mut file) = create_temporary(&self.path)?;
         let result = (|| {

@@ -9,7 +9,8 @@
 //!    environment (`ndk_env.rs`) on the Cargo child only, taking the `.so`
 //!    from Cargo's messages: its name is the manifest's `android.app.lib_name`.
 //!    The 64-bit library is linked with 16 KiB page alignment
-//!    (`target.rs`), through `cargo rustc` for that one crate;
+//!    (`target.rs`), through `cargo rustc` for that one crate. The build
+//!    lock (`lock.rs`) is held from here until the libraries are in the APK;
 //! 4. in the work folder's stage (`output.rs`), `assets/` with each asset
 //!    folder at its content-root-relative path (so `assets/player.png` is
 //!    `assets/assets/player.png` in the APK), the `app://` folder at
@@ -37,6 +38,7 @@ use super::settings::{ApkFlags, ApkSettings, DEFAULT_APP_ID_PREFIX};
 use super::toolchain::{self, process_env, HostOs, Ndk, Sdk};
 use crate::artifact::{CargoBuild, TargetSelection};
 use crate::export_dir::ExportDir;
+use crate::lock::BuildLock;
 use crate::project::{PackageChoice, Project, APP_FOLDER};
 use crate::{asset_index, assets};
 
@@ -112,12 +114,18 @@ pub(crate) fn run(options: &ApkOptions) -> Result<()> {
         .out
         .clone()
         .unwrap_or_else(|| android_dir.join(format!("{}.apk", project.name)));
+    let default_assets = project.default_asset_path(&options.assets);
     let mut sources: Vec<&Path> = asset_dirs.iter().map(|dir| dir.source.as_path()).collect();
     sources.extend(app_dir.as_deref());
-    // The work folder is the tool's own; it is chosen here, not by --out,
-    // so it needs no target-directory check. Its lock is held to the end.
-    let work = ExportDir::new(&android_dir.join(&project.name), &sources, None)?;
-    let apk = ApkFile::new(&out, &[&work.out], &sources)?;
+    sources.extend(default_assets.as_deref());
+    // Checks only, writing nothing. The work folder is the tool's own,
+    // chosen here and not by --out, so it needs no target-directory check.
+    let work_dir = ExportDir::check(&android_dir.join(&project.name), &sources, None)?;
+    let apk = ApkFile::new(&out, &[&work_dir], &sources)?;
+
+    // Held until the libraries are in the APK: another run's build would
+    // overwrite the same .so (lock.rs). Always before the work folder's lock.
+    let build_lock = BuildLock::acquire(&project.target_dir)?;
 
     let env = ndk_env::cargo_env(&ndk, MIN_API, &process_env);
     let mut features = vec![NATIVE_FEATURE.to_string()];
@@ -157,6 +165,7 @@ pub(crate) fn run(options: &ApkOptions) -> Result<()> {
 
     let keytool = toolchain::keytool(&process_env, host);
     let keystore = toolchain::debug_keystore(&process_env, host)?;
+    let work = ExportDir::open(work_dir)?;
     let avoid = work.avoid();
     work.replace_with(|staging| {
         let assets_root = staging.join(APK_ASSETS);
@@ -205,6 +214,7 @@ pub(crate) fn run(options: &ApkOptions) -> Result<()> {
     })?;
     apk.write(&work.out.join(SIGNED))?;
     drop(work.finish());
+    drop(build_lock);
     eprintln!(
         "APK: {} ({}, signed with the development key {}; not for store release)",
         apk.path.display(),

@@ -120,7 +120,12 @@ manifest's folder; Godot's and LÖVE's content root is the project folder.
   `zip`), then zipalign and apksigner; the signed APK is read back (indexed
   assets and libraries present, no-compress ones stored). The work
   happens in `<target>/rge-android/<package>/`, which the tool owns under
-  the web export's rules (marker, lock, stage inside it). The APK goes to
+  the web export's rules (marker, lock, stage inside it, checked before
+  anything is written), with the shared build lock held from the first
+  `cargo build` until the libraries are in the APK. On Windows, aapt2
+  names nested assets with `\` (`assets/assets\x.pak`, build-tools 37),
+  which the device would not find; the rewrite that adds the libraries
+  gives them `/`. The APK goes to
   `--out` (default `<target>/rge-android/<package>.apk`) only on success,
   through a temporary file created exclusively in the destination's folder
   and renamed over it: only a regular `.apk` file is replaced, a link or

@@ -578,6 +578,7 @@ mod tests {
     fn default_assets_are_reserved_only_when_discovery_applies() {
         let mut project = Project {
             name: "game".into(),
+            version: "0.1.0".into(),
             id: cargo_metadata::PackageId {
                 repr: "game".into(),
             },
