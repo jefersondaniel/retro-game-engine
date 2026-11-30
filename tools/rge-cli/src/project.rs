@@ -108,7 +108,18 @@ impl Project {
                 uses_engine: depends_on_engine(package),
             })
             .collect();
-        let chosen = select(&candidates, choice.package.as_deref(), &cwd)?;
+        // A manifest named on the command line chooses its own package, from
+        // wherever the command runs.
+        let named_dir = choice
+            .manifest_path
+            .as_deref()
+            .map(|path| canonical_or_given(manifest_dir(path)));
+        let chosen = select(
+            &candidates,
+            choice.package.as_deref(),
+            named_dir.as_deref(),
+            &cwd,
+        )?;
         let package = members[chosen];
         let settings = Settings::from_package_metadata(&package.metadata)?;
         for key in settings.unknown.keys() {
@@ -177,7 +188,12 @@ pub(crate) fn asset_dirs_under(content_root: &Path, listed: &[String]) -> Result
     let mut dirs: Vec<AssetDir> = Vec::new();
     for entry in listed {
         let relative = content_relative(entry, "asset directory")?;
-        if relative.split('/').next() == Some(APP_FOLDER) {
+        // Case-insensitive: on such a volume `App/` would be the app folder.
+        if relative
+            .split('/')
+            .next()
+            .is_some_and(|top| top.eq_ignore_ascii_case(APP_FOLDER))
+        {
             bail!(
                 "asset directory {entry:?}: `{APP_FOLDER}/` is reserved for app:// files; set app-dir in [package.metadata.rge] instead"
             );
@@ -275,11 +291,14 @@ pub(crate) struct Candidate<'a> {
 }
 
 /// The index of the member a command works on: the one named by `package`;
-/// else the innermost member whose folder holds `cwd`; else the only member
-/// that depends on `rge-engine`.
+/// else the member whose manifest `--manifest-path` named (`named_dir` is
+/// that manifest's canonical folder); else, for a virtual manifest or none,
+/// the innermost member whose folder holds `cwd`; else the only member that
+/// depends on `rge-engine`.
 pub(crate) fn select(
     candidates: &[Candidate<'_>],
     package: Option<&str>,
+    named_dir: Option<&Path>,
     cwd: &Path,
 ) -> Result<usize> {
     if let Some(name) = package {
@@ -292,6 +311,14 @@ pub(crate) fn select(
                     names(candidates.iter())
                 )
             });
+    }
+    if let Some(named_dir) = named_dir {
+        if let Some(index) = candidates
+            .iter()
+            .position(|candidate| candidate.manifest_dir == named_dir)
+        {
+            return Ok(index);
+        }
     }
     let enclosing = candidates
         .iter()
@@ -329,11 +356,12 @@ fn depends_on_engine(package: &Package) -> bool {
     })
 }
 
+/// The folder of a manifest; `.` for a bare `Cargo.toml`.
 fn manifest_dir(manifest_path: &Path) -> PathBuf {
-    manifest_path
-        .parent()
-        .map(Path::to_path_buf)
-        .unwrap_or_default()
+    match manifest_path.parent() {
+        Some(parent) if !parent.as_os_str().is_empty() => parent.to_path_buf(),
+        _ => PathBuf::from("."),
+    }
 }
 
 fn canonical_or_given(path: PathBuf) -> PathBuf {
@@ -357,9 +385,12 @@ mod tests {
     fn a_standalone_game_is_selected_from_anywhere() {
         let dir = PathBuf::from("/work/my-game");
         let members = [candidate("my-game", &dir, true)];
-        assert_eq!(select(&members, None, Path::new("/elsewhere")).unwrap(), 0);
         assert_eq!(
-            select(&members, None, Path::new("/work/my-game/src")).unwrap(),
+            select(&members, None, None, Path::new("/elsewhere")).unwrap(),
+            0
+        );
+        assert_eq!(
+            select(&members, None, None, Path::new("/work/my-game/src")).unwrap(),
             0
         );
     }
@@ -375,17 +406,34 @@ mod tests {
             candidate("b", &b, true),
         ];
         assert_eq!(
-            select(&members, None, Path::new("/work/games/b/src")).unwrap(),
+            select(&members, None, None, Path::new("/work/games/b/src")).unwrap(),
             2
         );
-        assert_eq!(select(&members, None, Path::new("/work/games")).unwrap(), 0);
+        assert_eq!(
+            select(&members, None, None, Path::new("/work/games")).unwrap(),
+            0
+        );
         // A folder that only shares a name prefix is not inside it.
         let ab = PathBuf::from("/work/games/ab");
         let members = [candidate("a", &a, true), candidate("ab", &ab, true)];
         assert_eq!(
-            select(&members, None, Path::new("/work/games/ab")).unwrap(),
+            select(&members, None, None, Path::new("/work/games/ab")).unwrap(),
             1
         );
+    }
+
+    #[test]
+    fn a_named_member_manifest_wins_over_the_current_directory() {
+        let root = PathBuf::from("/work");
+        let a = PathBuf::from("/work/games/a");
+        let b = PathBuf::from("/work/games/b");
+        let members = [candidate("a", &a, true), candidate("b", &b, true)];
+        // From inside a, `--manifest-path ../b/Cargo.toml` is b.
+        let inside_a = Path::new("/work/games/a/src");
+        assert_eq!(select(&members, None, Some(&b), inside_a).unwrap(), 1);
+        // `-p` still wins, and a virtual manifest falls back to the cwd.
+        assert_eq!(select(&members, Some("a"), Some(&b), inside_a).unwrap(), 0);
+        assert_eq!(select(&members, None, Some(&root), inside_a).unwrap(), 0);
     }
 
     #[test]
@@ -396,7 +444,7 @@ mod tests {
             candidate("tool", &tool, false),
             candidate("game", &game, true),
         ];
-        assert_eq!(select(&members, None, Path::new("/work")).unwrap(), 1);
+        assert_eq!(select(&members, None, None, Path::new("/work")).unwrap(), 1);
     }
 
     #[test]
@@ -409,12 +457,15 @@ mod tests {
             candidate("tool", &tool, false),
             candidate("a", &a, true),
         ];
-        let error = select(&members, None, Path::new("/work"))
+        let error = select(&members, None, None, Path::new("/work"))
             .unwrap_err()
             .to_string();
         assert!(error.contains("pass -p with one of: a, b"), "{error}");
-        assert_eq!(select(&members, Some("a"), Path::new("/work")).unwrap(), 2);
-        let error = select(&members, Some("c"), Path::new("/work"))
+        assert_eq!(
+            select(&members, Some("a"), None, Path::new("/work")).unwrap(),
+            2
+        );
+        let error = select(&members, Some("c"), None, Path::new("/work"))
             .unwrap_err()
             .to_string();
         assert!(error.contains("members: a, b, tool"), "{error}");
@@ -424,7 +475,7 @@ mod tests {
     fn no_game_member_is_an_error() {
         let tool = PathBuf::from("/work/tool");
         let members = [candidate("tool", &tool, false)];
-        let error = select(&members, None, Path::new("/work"))
+        let error = select(&members, None, None, Path::new("/work"))
             .unwrap_err()
             .to_string();
         assert!(error.contains("depends on rge-engine"), "{error}");
@@ -505,5 +556,7 @@ mod tests {
         assert!(asset_dirs_under(dir.path(), &["../x".to_string()]).is_err());
         let error = asset_dirs_under(dir.path(), &["app".to_string()]).unwrap_err();
         assert!(error.to_string().contains("reserved"), "{error}");
+        std::fs::create_dir_all(dir.path().join("App/x")).unwrap();
+        assert!(asset_dirs_under(dir.path(), &["App/x".to_string()]).is_err());
     }
 }
