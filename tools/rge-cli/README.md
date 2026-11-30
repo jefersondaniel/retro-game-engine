@@ -46,7 +46,9 @@ rge owns the export folder: it empties and rewrites it, so don't keep your
 own files in it. A folder that holds other files is refused the first time.
 The next export is assembled in `.rge-stage/` inside it and replaces the
 current contents only when the whole build succeeded, so a failed build
-leaves the last good export in place.
+leaves the last good export in place. Concurrent runs take turns: one
+build at a time per target directory (Cargo writes the `.wasm` to one
+path) and one export at a time per folder.
 
 The directory works at any URL path. A game's own page must import
 `./pkg/game.js` and set `<meta name="rge-asset-base" content="./">` and

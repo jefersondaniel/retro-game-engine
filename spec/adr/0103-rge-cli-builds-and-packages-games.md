@@ -57,8 +57,13 @@ manifest's folder; Godot's and LÖVE's content root is the project folder.
   is created, renamed or deleted. First use is unambiguous: the folder must
   be missing, empty, or hold the marker `.rge-web-export` as a regular
   file; a folder with other files is refused before anything is written.
-  A run locks `<out>/.rge-lock` while it builds (released before
-  `--serve`), assembles the next export in `<out>/.rge-stage/`, and only
+  Cargo writes a package's `.wasm` to one path for every build, so two
+  runs could export each other's code: a run holds the build lock
+  `<target>/rge-web/.build-lock` from before `cargo build` until
+  wasm-bindgen has read the artifact. It then locks `<out>/.rge-lock`,
+  always after the build lock, so runs never wait on each other in a
+  cycle; both are released before `--serve`, and commands packaging other
+  artifacts (an APK) are to take the same build lock. A run assembles the next export in `<out>/.rge-stage/`, and only
   when every step succeeded removes the folder's other entries and moves
   the stage's in. A failure before that leaves the current export as it
   was; a failure while replacing names the path and the next run finishes
@@ -72,7 +77,11 @@ manifest's folder; Godot's and LÖVE's content root is the project folder.
   resolved for every write; it may not overlap the asset, `app-dir` or
   `web/` folders, or the default `assets/` when discovery applies
   (existing or not), or lie in Cargo's target directory
-  outside `<target>/rge-web/`, where Cargo writes its own files. The export
+  outside a folder under `<target>/rge-web/`, where Cargo writes its own
+  files. Paths are compared component by component without regard to
+  case, since on a case-insensitive volume `Assets/dist` is inside a
+  missing `assets/`; on a case-sensitive filesystem that only also refuses
+  a name differing from an input's in case. The export
   holds:
   `index.html`, wasm-bindgen's complete `--target web` output in `pkg/`
   (`game.js`, `game_bg.wasm`, `snippets/`), the asset folders at their

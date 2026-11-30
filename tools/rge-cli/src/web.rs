@@ -22,8 +22,11 @@
 //! Order matters for predictability: the export folder and the wasm-bindgen
 //! version are checked before the slow build, and the export is assembled in
 //! the folder's `.rge-stage/`, whose contents replace the old export only
-//! when it is complete (`export_dir.rs`; the tool owns the export folder). The names the export generates are reserved, without
-//! regard to case, since a case-insensitive volume would merge them.
+//! when it is complete (`export_dir.rs`; the tool owns the export folder).
+//! The build lock is held from before the build until wasm-bindgen has read
+//! the artifact, so concurrent runs cannot export each other's code
+//! (`lock.rs`). The names the export generates are reserved, without regard
+//! to case, since a case-insensitive volume would merge them.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -33,6 +36,7 @@ use anyhow::{bail, Context, Result};
 use crate::artifact::{CargoBuild, TargetSelection};
 use crate::assets::{CopyPolicy, Hidden};
 use crate::export_dir::{ExportDir, EXPORT_MARKER, LOCK_FILE, STAGE_FOLDER};
+use crate::lock::BuildLock;
 use crate::project::{AssetDir, PackageChoice, Project, APP_FOLDER};
 use crate::{asset_index, assets, serve, wasm_bindgen};
 
@@ -110,6 +114,9 @@ pub(crate) fn run(options: &WebOptions) -> Result<()> {
     let required = wasm_bindgen::required_version(&project, &options.features)?;
     let bindgen = wasm_bindgen::find(options.wasm_bindgen.as_deref(), &required)?;
 
+    // Held until wasm-bindgen has read the artifact, which another run's
+    // build would overwrite; always before the export folder's lock.
+    let build_lock = BuildLock::acquire(&project.target_dir)?;
     let files = CargoBuild {
         project: &project,
         target: Some(wasm_bindgen::WASM_TARGET),
@@ -149,8 +156,9 @@ pub(crate) fn run(options: &WebOptions) -> Result<()> {
         }
         write_page(&project, stage)
     })?;
-    // The lock is for building; serving must not hold it.
+    // The locks are for building; serving must not hold them.
     let out = export.finish();
+    drop(build_lock);
     eprintln!("exported {} to {}", project.name, out.display());
 
     if let Some((host, port)) = &options.serve {

@@ -18,8 +18,9 @@
 //!    before each `..`, and uses that path for every check and write; refuses
 //!    it if it overlaps a folder the export copies from (asset folders, the
 //!    `app://` folder, the page's `web/`, the default `assets/` when
-//!    discovery applies, existing or not) or lies in Cargo's target
-//!    directory outside `<target>/rge-web/`;
+//!    discovery applies, existing or not; names compared without regard to
+//!    case, see [`within`]) or lies in Cargo's target directory outside a
+//!    folder under `<target>/rge-web/`;
 //! 2. requires `<out>` to be missing, empty, or holding the marker as a
 //!    regular file, so first use is unambiguous. Steps 1 and 2 write nothing
 //!    ([`ExportDir::check`]) and run before the wasm-bindgen preflight and the
@@ -27,7 +28,9 @@
 //!    then `<out>` and the marker are created (exclusively, so two first runs
 //!    agree);
 //! 3. takes the lock (trunk locks its `dist/` the same way), so runs for one
-//!    folder take turns; clears a stale stage and builds into a new one;
+//!    folder take turns; the caller already holds the build lock, which is
+//!    always taken first (`lock.rs`); clears a stale stage and builds into
+//!    a new one;
 //! 4. only when every step succeeded, removes every entry of `<out>` but the
 //!    marker, the lock and the stage, moves each stage entry in (renames in
 //!    one folder) and removes the empty stage;
@@ -48,11 +51,13 @@
 //! inside, or a bind mount from the same filesystem, is outside the
 //! guarantee: don't mount anything into an export folder.
 
-use std::fs::{self, File, OpenOptions, TryLockError};
+use std::fs::{self, File, OpenOptions};
 use std::io;
 use std::path::{Component, Path, PathBuf};
 
 use anyhow::{bail, Context, Result};
+
+use crate::lock::{lock_file, TOOL_FOLDER_IN_TARGET};
 
 /// Marks a folder as an export this tool may empty and rewrite.
 pub(crate) const EXPORT_MARKER: &str = ".rge-web-export";
@@ -60,8 +65,6 @@ pub(crate) const EXPORT_MARKER: &str = ".rge-web-export";
 pub(crate) const LOCK_FILE: &str = ".rge-lock";
 /// Where the next export is assembled.
 pub(crate) const STAGE_FOLDER: &str = ".rge-stage";
-/// The folder of Cargo's target directory exports may be written in.
-const EXPORTS_IN_TARGET: &str = "rge-web";
 
 /// The export folder of one run, holding its lock.
 #[derive(Debug)]
@@ -97,7 +100,7 @@ impl ExportDir {
         }
         for source in sources {
             let source = resolve(source)?;
-            if out.starts_with(&source) || source.starts_with(&out) {
+            if overlap(&out, &source) {
                 bail!(
                     "the export folder {} overlaps {}, which it copies from; choose another --out",
                     out.display(),
@@ -107,13 +110,17 @@ impl ExportDir {
         }
         if let Some(target_dir) = target_dir {
             let target_dir = resolve(target_dir)?;
-            if (out.starts_with(&target_dir) || target_dir.starts_with(&out))
-                && !out.starts_with(target_dir.join(EXPORTS_IN_TARGET))
+            let tool_folder = target_dir.join(TOOL_FOLDER_IN_TARGET);
+            // `<target>/rge-web/` itself holds the build lock: only folders
+            // under it are exports.
+            if overlap(&out, &target_dir)
+                && !(within(&out, &tool_folder)
+                    && out.components().count() > tool_folder.components().count())
             {
                 bail!(
                     "{} is in Cargo's target directory, where Cargo writes its own files; use a folder under {} or outside it",
                     out.display(),
-                    target_dir.join(EXPORTS_IN_TARGET).display()
+                    tool_folder.display()
                 );
             }
         }
@@ -147,7 +154,7 @@ impl ExportDir {
                 return Err(error).with_context(|| format!("writing {}", marker.display()))
             }
         }
-        let lock = lock(&out.join(LOCK_FILE))?;
+        let lock = lock_file(&out.join(LOCK_FILE), "another export to the same folder")?;
         let stage = out.join(STAGE_FOLDER);
         refuse_link(&stage)?;
         Ok(Self {
@@ -317,35 +324,25 @@ fn refuse_link(path: &Path) -> Result<()> {
     Ok(())
 }
 
-/// Opens and locks `path`, waiting for another run that holds it.
-fn lock(path: &Path) -> Result<File> {
-    if fs::symlink_metadata(path).is_ok() && !is_regular_file(path)? {
-        bail!(
-            "{} is not a regular file; refusing to lock it",
-            path.display()
-        );
-    }
-    let file = OpenOptions::new()
-        .create(true)
-        .truncate(false)
-        .write(true)
-        .open(path)
-        .with_context(|| format!("opening {}", path.display()))?;
-    match file.try_lock() {
-        Ok(()) => return Ok(file),
-        Err(TryLockError::WouldBlock) => {
-            eprintln!(
-                "waiting for another export to the same folder ({})",
-                path.display()
-            );
-        }
-        Err(TryLockError::Error(error)) => {
-            return Err(error).with_context(|| format!("locking {}", path.display()));
-        }
-    }
-    file.lock()
-        .with_context(|| format!("locking {}", path.display()))?;
-    Ok(file)
+/// Whether either path lies within the other, see [`within`].
+fn overlap(a: &Path, b: &Path) -> bool {
+    within(a, b) || within(b, a)
+}
+
+/// Whether `path` lies within `base` (or is it), comparing each component
+/// without regard to case. The part of a path that does not exist yet is
+/// compared as written, and on a case-insensitive volume (macOS and Windows
+/// by default) `Assets/dist` is inside a missing `assets/`. On a
+/// case-sensitive filesystem this also refuses a folder whose name differs
+/// from an input's only in case: harmless, and the same answer everywhere.
+fn within(path: &Path, base: &Path) -> bool {
+    let mut path = path.components();
+    base.components().all(|base| {
+        path.next().is_some_and(|component| {
+            component.as_os_str().to_string_lossy().to_lowercase()
+                == base.as_os_str().to_string_lossy().to_lowercase()
+        })
+    })
 }
 
 /// `path` as the filesystem sees it: absolute, each existing prefix made
@@ -582,6 +579,11 @@ mod tests {
                 .to_string();
             assert!(error.contains("target directory"), "{error}");
         }
+        // `rge-web/` itself holds the build lock.
+        let error = ExportDir::new(&target.join("rge-web"), &[], Some(&target))
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("target directory"), "{error}");
         assert!(ExportDir::new(&target.join("rge-web/game"), &[], Some(&target)).is_ok());
     }
 
@@ -599,6 +601,18 @@ mod tests {
         fs::create_dir_all(&web).unwrap();
         for out in [web.join("dist"), dir.path().join("pkg-dir")] {
             let error = ExportDir::new(&out, &[&web], None).unwrap_err().to_string();
+            assert!(error.contains("overlaps"), "{error}");
+        }
+        // A case-insensitive volume would put these inside the inputs.
+        let assets = dir.path().join("pkg-dir/assets");
+        for (out, source) in [
+            (dir.path().join("pkg-dir/Web/dist"), &web),
+            (dir.path().join("pkg-dir/Assets/dist"), &assets),
+            (dir.path().join("PKG-DIR"), &assets),
+        ] {
+            let error = ExportDir::check(&out, &[source], None)
+                .unwrap_err()
+                .to_string();
             assert!(error.contains("overlaps"), "{error}");
         }
         let relative = dir.path().join("pkg-dir/assets/../web/dist");
