@@ -48,6 +48,7 @@ bundle-id = "com.example.mygame"  # default: dev.retrogameengine.<package>, a pl
 label = "My Game"                 # the home-screen name; default: the package name
 orientation = "landscape"         # the default; or "portrait"
 build-number = 1                  # raise it for each upload
+entitlements = "ios/entitlements.plist"  # capabilities for device builds; see below
 ```
 
 The version the app shows is your package's `version`.
@@ -88,34 +89,72 @@ signed by a team it trusts:
    lists the certificate's name; Xcode keeps profiles under
    `~/Library/Developer/Xcode/UserData/Provisioning Profiles` (older Xcode:
    `~/Library/MobileDevice/Provisioning Profiles`).
-3. Choose how the app gets onto the device:
-   - **iOS 17 and newer:** Xcode's own `devicectl` does it, with nothing to
-     install. List the connected devices and set `IOS_DEVICE` to yours:
+3. With the device connected and unlocked, build, sign, install, and launch
+   it in one step. The bundle identifier must be the one in the profile. How
+   the app gets onto the device depends on its iOS version.
 
-     ```bash
-     xcrun devicectl list devices
-     export IOS_DEVICE=<the identifier it lists>
-     ```
+**iOS 17 and newer:** Xcode's own `devicectl` installs the app, with nothing
+else to install. List the connected devices, and set `IOS_DEVICE` to your
+device's identifier, UDID or name from that list:
 
-   - **iOS 15 and 16:** `devicectl` cannot reach them; install `ios-deploy`
-     (`brew install ios-deploy`), which works over USB on every iOS version.
-
-   When `ios-deploy` is on the `PATH`, `cargo rge ios` uses it; otherwise it
-   uses `devicectl` with `IOS_DEVICE`.
-4. With the device connected and unlocked, build, sign, install, and launch
-   it in one step. The bundle identifier must be the one in the profile:
+```bash
+xcrun devicectl list devices
+```
 
 ```bash
 IOS_SIGN_IDENTITY="Apple Development: you@example.com (TEAMID)" \
 IOS_PROVISIONING_PROFILE=path/to/profile.mobileprovision \
+IOS_DEVICE=00008110-000A1B2C3D4E5F60 \
   cargo rge ios --device --bundle-id com.example.mygame --run
 ```
 
-`cargo rge ios` embeds the profile, signs the app with the profile's
-entitlements, and installs and launches it with `ios-deploy` or `devicectl`.
-With `ios-deploy` and several devices connected, `IOS_DEVICE` picks the one
-to use. You can also leave out `--run` and install `target/rge-ios/my-game/my-game.app` from Xcode's Devices
-and Simulators window.
+**iOS 15 and 16:** `devicectl` cannot install on them, so install
+`ios-deploy` first (`brew install ios-deploy`). Then run the same command;
+leave out `IOS_DEVICE` when one device is connected, or set it to the
+device's UDID.
+
+`cargo rge ios` embeds the profile and signs the app with the entitlements the
+profile allows for your bundle identifier (a wildcard profile works). You can
+also leave out `--run` and install `target/rge-ios/my-game/my-game.app` from
+Xcode's Devices and Simulators window.
+
+### Capabilities
+
+A device build is signed with the entitlements every app needs, derived from
+the profile and the bundle identifier. Capabilities such as push
+notifications, iCloud or app groups must be enabled for the app identifier
+in your developer account, which puts them in the profile, and then
+declared by the game in a property list named in `Cargo.toml`:
+
+```toml
+[package.metadata.rge.ios]
+entitlements = "ios/entitlements.plist"
+```
+
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>aps-environment</key><string>development</string>
+</dict>
+</plist>
+```
+
+Every value must be one the profile allows: each string equal to one of its
+choices or matching one of its wildcards, each boolean equal. For the keys
+games commonly use (keychain and app groups, iCloud, push, associated
+domains, Wallet pass types, NFC formats, Game Center), `cargo rge ios` also checks
+the type Apple documents, and the value must be concrete: where the profile says
+`TEAMID.*` or `*`, write `TEAMID.com.example.game` or `CloudKit`, never the
+pattern. The exceptions are Apple's own: associated domains may hold `*`
+(`applinks:*.example.com`), and Wallet pass types are declared as the
+profile's `TEAMID.*`. Other keys are checked for permission only; their
+shape is yours, and `codesign` or the install refuses a wrong one. A
+declared `keychain-access-groups` replaces the app's default group,
+so list the app's own group in it too when it shares a keychain. A key the
+profile lacks or a value it does not cover stops the build and names the
+key.
 
 If the phone says **Untrusted Developer** the first time, trust your
 developer profile in Settings > General > VPN & Device Management and launch

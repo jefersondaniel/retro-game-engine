@@ -300,5 +300,6 @@ manifest's folder; Godot's and LÖVE's content root is the project folder.
   default simulator is whichever iPhone the newest runtime has instead
   of a fixed `iPhone 17`. CI launches a Simulator app; signing for and
   installing on a device are not exercised by CI.
-- The docs still teach the repository clone (backlog: Packaging Commands
-  In `rge-cli`).
+- The docs teach a game in its own folder that depends on the published
+  crates and is built with `cargo rge`; only the gallery's pages about the
+  repository's own examples show commands for a clone.
