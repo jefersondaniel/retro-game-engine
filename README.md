@@ -17,9 +17,8 @@ Write your game once as plain Rust, and it runs on:
 - **Tested on cheap 32-bit ARM devices,** not just desktops.
 - **A CPU renderer** for devices with no graphics chip or no working graphics
   driver, optimized for low-end processors: it keeps its work in the
-  processor's cache and uses vector instructions, such as ARM's NEON. We
-  measured 60 fps at HD resolution with it on a dual-core Allwinner H133
-  stick.
+  processor's cache and uses vector instructions, such as ARM's NEON. It runs
+  on TV sticks as small as a dual-core Allwinner H133.
 - **A sound mixer tuned the same way,** with vector instructions in its inner
   loops.
 - **Small fixed resolutions,** such as 320×180, scaled to fit any screen,
