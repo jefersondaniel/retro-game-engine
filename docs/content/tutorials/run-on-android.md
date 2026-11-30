@@ -86,8 +86,8 @@ cargo rge apk --run
 ```
 
 The command builds your game library with the `native` feature for both
-32-bit and 64-bit ARM, so the app runs on any Android phone, including those
-that only run 64-bit apps. It writes an app manifest, copies your `assets`
+32-bit and 64-bit ARM, so the app covers 32-bit ARM phones (armeabi-v7a
+with NEON) and 64-bit ARM phones, including 64-bit-only devices. It writes an app manifest, copies your `assets`
 folder into the app, signs it with your development key (it makes one the
 first time), installs it on the phone with `adb`, and starts it full screen.
 Your files keep their paths inside the app, so

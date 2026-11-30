@@ -48,7 +48,7 @@ bundle-id = "com.example.mygame"  # default: dev.retrogameengine.<package>, a pl
 label = "My Game"                 # the home-screen name; default: the package name
 orientation = "landscape"         # the default; or "portrait"
 build-number = 1                  # raise it for each upload
-entitlements = "ios/entitlements.plist"  # capabilities for device builds; see below
+# entitlements = "ios/entitlements.plist"  # only for capabilities; see Capabilities below
 ```
 
 The version the app shows is your package's `version`.
@@ -124,7 +124,8 @@ A device build is signed with the entitlements every app needs, derived from
 the profile and the bundle identifier. Capabilities such as push
 notifications, iCloud or app groups must be enabled for the app identifier
 in your developer account, which puts them in the profile, and then
-declared by the game in a property list named in `Cargo.toml`:
+declared by the game in a property list named in `Cargo.toml`. A game that
+uses no such capability needs no file and no `entitlements` line.
 
 ```toml
 [package.metadata.rge.ios]
@@ -149,8 +150,9 @@ the type Apple documents, and the value must be concrete: where the profile says
 `TEAMID.*` or `*`, write `TEAMID.com.example.game` or `CloudKit`, never the
 pattern. The exceptions are Apple's own: associated domains may hold `*`
 (`applinks:*.example.com`), and Wallet pass types are declared as the
-profile's `TEAMID.*`. Other keys are checked for permission only; their
-shape is yours, and `codesign` or the install refuses a wrong one. A
+profile's `TEAMID.*`. Other keys are checked against the profile only: their
+value may be a string, a boolean, or a non-empty array of those, and the
+profile must allow it; integers, dictionaries and empty arrays are refused. A
 declared `keychain-access-groups` replaces the app's default group,
 so list the app's own group in it too when it shares a keychain. A key the
 profile lacks or a value it does not cover stops the build and names the

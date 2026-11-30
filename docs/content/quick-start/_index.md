@@ -134,7 +134,7 @@ Every game has these three functions:
 
 `ctx` is the frame context: everything the game can use, such as the
 renderer, input, and sounds. `engine::run!(MinimalGame)` tells the engine
-which type is your game; for the browser, phones and RetroArch it creates the
+which type is your game; for the browser, Android and RetroArch it creates the
 entry points they call.
 
 The desktop and iOS run your game as a program, which needs a `main`
