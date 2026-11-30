@@ -2,7 +2,7 @@
 //!
 //! [`CargoBuild::run`] runs `cargo build` (or `cargo rustc` when the final
 //! crate needs flags of its own) for the selected package with
-//! `--message-format=json-render-diagnostics` and takes the output paths
+//! `--message-format=json` and takes the output paths
 //! from Cargo's `compiler-artifact` messages. Nothing is derived from the
 //! package name: a custom `[lib] name`, a `[[bin]]` with its own name, a
 //! custom target directory and `CARGO_TARGET_DIR` all resolve to the file
@@ -10,8 +10,13 @@
 //! Android packager for the `.so`; the iOS packager will ask for the
 //! executable the same way.
 //!
-//! Diagnostics still reach the terminal: Cargo renders them on stderr, which
-//! is inherited, and only the JSON on stdout is read here.
+//! Diagnostics reach the terminal as Cargo would show them: each
+//! `compiler-message` carries rustc's rendering (in colour when stderr is a
+//! terminal), printed to stderr as it arrives. Reading them is what lets a
+//! build that fails for want of a target's standard library (E0463,
+//! "can't find crate for `std`") end in a [`MissingStd`] error naming the
+//! target, after rustc's own message; which compiler Cargo uses is never
+//! guessed.
 
 use std::ffi::OsString;
 use std::io::BufReader;
@@ -19,6 +24,7 @@ use std::path::PathBuf;
 use std::process::{Command, Stdio};
 
 use anyhow::{bail, Context, Result};
+use cargo_metadata::diagnostic::Diagnostic;
 use cargo_metadata::{Message, PackageId, TargetKind};
 
 use crate::project::Project;
@@ -65,7 +71,7 @@ impl CargoBuild<'_> {
             self.project.manifest_path.clone().into(),
             "-p".into(),
             self.project.name.clone().into(),
-            "--message-format=json-render-diagnostics".into(),
+            message_format().into(),
         ];
         if let Some(target) = self.target {
             arguments.extend(["--target".into(), target.into()]);
@@ -102,15 +108,89 @@ impl CargoBuild<'_> {
             .spawn()
             .context("starting cargo")?;
         let stdout = child.stdout.take().expect("stdout is piped");
-        let messages = Message::parse_stream(BufReader::new(stdout))
-            .collect::<std::io::Result<Vec<_>>>()
-            .context("reading cargo's build messages")?;
+        let mut messages = Vec::new();
+        let mut missing_std = None;
+        for message in Message::parse_stream(BufReader::new(stdout)) {
+            let message = message.context("reading cargo's build messages")?;
+            if let Message::CompilerMessage(compiler) = &message {
+                if let Some(rendered) = &compiler.message.rendered {
+                    eprint!("{rendered}");
+                }
+                missing_std = missing_std.or_else(|| missing_std_target(&compiler.message));
+            }
+            messages.push(message);
+        }
         let status = child.wait().context("waiting for cargo")?;
         if !status.success() {
+            if let Some(triple) = missing_std
+                .or_else(|| self.target.map(str::to_string))
+                .filter(|_| missing_std_seen(&messages))
+            {
+                return Err(MissingStd { triple }.into());
+            }
             bail!("cargo build failed ({status})");
         }
         Ok(artifacts(messages, &self.project.id, &self.selection))
     }
+}
+
+/// `--message-format` for the build: rustc's renderings with colour when
+/// they go to a terminal.
+fn message_format() -> &'static str {
+    use std::io::IsTerminal;
+    if std::io::stderr().is_terminal() {
+        "--message-format=json-diagnostic-rendered-ansi"
+    } else {
+        "--message-format=json"
+    }
+}
+
+/// A build failed because the standard library of `triple` is missing,
+/// which `rustup target add` installs.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct MissingStd {
+    pub(crate) triple: String,
+}
+
+impl std::fmt::Display for MissingStd {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            formatter,
+            "the Rust standard library for {0} is not installed; run `rustup target add {0}`",
+            self.triple
+        )
+    }
+}
+
+impl std::error::Error for MissingStd {}
+
+/// Whether `message` is E0463 for `std` or `core`.
+fn is_missing_std(message: &Diagnostic) -> bool {
+    message
+        .code
+        .as_ref()
+        .is_some_and(|code| code.code == "E0463")
+        && (message.message.contains("`std`") || message.message.contains("`core`"))
+}
+
+/// The target rustc names in an E0463 for `std`/`core` ("the `X` target
+/// may not be installed"), when it names one.
+fn missing_std_target(message: &Diagnostic) -> Option<String> {
+    if !is_missing_std(message) {
+        return None;
+    }
+    message.children.iter().find_map(|child| {
+        let rest = child.message.strip_prefix("the `")?;
+        let (triple, tail) = rest.split_once('`')?;
+        tail.starts_with(" target may not be installed")
+            .then(|| triple.to_string())
+    })
+}
+
+fn missing_std_seen(messages: &[Message]) -> bool {
+    messages.iter().any(|message| {
+        matches!(message, Message::CompilerMessage(compiler) if is_missing_std(&compiler.message))
+    })
 }
 
 /// The Cargo executable: the one running this subcommand (`CARGO`), else
@@ -239,7 +319,10 @@ mod tests {
         };
         assert_eq!(
             line(&build),
-            "build --manifest-path /w/game/Cargo.toml -p game --message-format=json-render-diagnostics --target aarch64-linux-android --release --features native --lib"
+            format!(
+                "build --manifest-path /w/game/Cargo.toml -p game {} --target aarch64-linux-android --release --features native --lib",
+                message_format()
+            )
         );
         build.rustc_flags = &["-C", "link-arg=-Wl,-z,max-page-size=16384"];
         let rustc = line(&build);
@@ -247,6 +330,37 @@ mod tests {
         assert!(
             rustc.ends_with("--lib -- -C link-arg=-Wl,-z,max-page-size=16384"),
             "{rustc}"
+        );
+    }
+
+    /// rustc 1.95's E0463 for a target without its standard library, as
+    /// Cargo's `--message-format=json` carries it (trimmed explanation).
+    const MISSING_STD: &str = r#"{"reason":"compiler-message","package_id":"path+file:///w/e#0.1.0","manifest_path":"/w/e/Cargo.toml","target":{"kind":["lib"],"crate_types":["lib"],"name":"e","src_path":"/w/e/src/lib.rs","edition":"2021","doc":true,"doctest":true,"test":true},"message":{"rendered":"error[E0463]: can't find crate for `std`\n","$message_type":"diagnostic","children":[{"children":[],"code":null,"level":"note","message":"the `aarch64-linux-android` target may not be installed","rendered":null,"spans":[]},{"children":[],"code":null,"level":"help","message":"consider downloading the target with `rustup target add aarch64-linux-android`","rendered":null,"spans":[]}],"code":{"code":"E0463","explanation":"A crate was declared but cannot be found."},"level":"error","message":"can't find crate for `std`","spans":[]}}"#;
+
+    #[test]
+    fn a_missing_standard_library_names_its_target() {
+        let messages = Message::parse_stream(MISSING_STD.as_bytes())
+            .collect::<std::io::Result<Vec<_>>>()
+            .unwrap();
+        let Message::CompilerMessage(compiler) = &messages[0] else {
+            panic!("not a compiler message");
+        };
+        assert_eq!(
+            missing_std_target(&compiler.message).as_deref(),
+            Some("aarch64-linux-android")
+        );
+        assert!(missing_std_seen(&messages));
+        let other = MISSING_STD.replace("E0463", "E0425");
+        let messages = Message::parse_stream(other.as_bytes())
+            .collect::<std::io::Result<Vec<_>>>()
+            .unwrap();
+        assert!(!missing_std_seen(&messages));
+        assert_eq!(
+            MissingStd {
+                triple: "aarch64-linux-android".into()
+            }
+            .to_string(),
+            "the Rust standard library for aarch64-linux-android is not installed; run `rustup target add aarch64-linux-android`"
         );
     }
 }
