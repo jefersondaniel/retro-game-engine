@@ -36,9 +36,14 @@ use anyhow::{bail, Context, Result};
 use crate::artifact::{CargoBuild, TargetSelection};
 use crate::assets::{CopyPolicy, Hidden};
 use crate::export_dir::{ExportDir, EXPORT_MARKER, LOCK_FILE, STAGE_FOLDER};
-use crate::lock::{BuildLock, TOOL_FOLDER_IN_TARGET};
+use crate::lock::BuildLock;
+
 use crate::project::{AssetDir, PackageChoice, Project, APP_FOLDER};
 use crate::{asset_index, assets, serve, wasm_bindgen};
+
+/// The web command's folder of Cargo's target directory, where its exports
+/// go by default.
+pub(crate) const WEB_FOLDER_IN_TARGET: &str = "rge-web";
 
 /// The folder of wasm-bindgen's output in an export.
 const GLUE_FOLDER: &str = "pkg";
@@ -114,7 +119,7 @@ pub(crate) fn run(options: &WebOptions) -> Result<()> {
         &out,
         &sources,
         Some(&project.target_dir),
-        TOOL_FOLDER_IN_TARGET,
+        WEB_FOLDER_IN_TARGET,
     )?;
     let required = wasm_bindgen::required_version(&project, &options.features)?;
     let bindgen = wasm_bindgen::find(options.wasm_bindgen.as_deref(), &required)?;
@@ -329,7 +334,7 @@ mod tests {
             "web/PKG/extra.js",
             "web/App/x.ttf",
             "web/Asset-Index.txt",
-            "web/.rge-web-export",
+            "web/.rge-export",
             "web/Assets/x.png",
             "web/INDEX.HTML",
         ] {

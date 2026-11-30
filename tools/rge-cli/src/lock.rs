@@ -2,7 +2,7 @@
 //!
 //! Two locks, always taken in this order, so no two runs wait on each other:
 //!
-//! 1. the **build lock**, `<target>/rge-web/.build-lock` ([`BuildLock`]):
+//! 1. the **build lock**, `<target>/rge/.build-lock` ([`BuildLock`]):
 //!    Cargo writes a package's artifact (`<target>/<triple>/<profile>/game.wasm`)
 //!    to one path for every build, and Cargo's own lock only covers the
 //!    build itself. Between one run's build and its reading of the artifact,
@@ -29,12 +29,11 @@ use std::path::Path;
 
 use anyhow::{bail, Context, Result};
 
-/// The build lock's file, in the tool's own folder of Cargo's target
-/// directory.
+/// The build lock's file, in [`LOCK_FOLDER_IN_TARGET`].
 pub(crate) const BUILD_LOCK: &str = ".build-lock";
-/// The tool's own folder of Cargo's target directory, where exports go by
-/// default.
-pub(crate) const TOOL_FOLDER_IN_TARGET: &str = "rge-web";
+/// The folder of Cargo's target directory that holds the build lock, shared
+/// by every command; no export goes there.
+pub(crate) const LOCK_FOLDER_IN_TARGET: &str = "rge";
 
 /// Held from before a build until its artifact has been read.
 #[derive(Debug)]
@@ -46,7 +45,7 @@ impl BuildLock {
     /// Takes the build lock of Cargo target directory `target_dir`, waiting
     /// for another run that holds it.
     pub(crate) fn acquire(target_dir: &Path) -> Result<Self> {
-        let folder = target_dir.join(TOOL_FOLDER_IN_TARGET);
+        let folder = target_dir.join(LOCK_FOLDER_IN_TARGET);
         fs::create_dir_all(&folder).with_context(|| format!("creating {}", folder.display()))?;
         let file = lock_file(
             &folder.join(BUILD_LOCK),
@@ -98,7 +97,7 @@ mod tests {
         let target = dir.path().join("target");
         let first = BuildLock::acquire(&target).unwrap();
         assert!(target
-            .join(TOOL_FOLDER_IN_TARGET)
+            .join(LOCK_FOLDER_IN_TARGET)
             .join(BUILD_LOCK)
             .is_file());
         let (sender, receiver) = std::sync::mpsc::channel();
@@ -120,7 +119,7 @@ mod tests {
     fn a_link_in_place_of_the_build_lock_is_refused() {
         let dir = TestDir::new("build-lock-link");
         let elsewhere = dir.write("elsewhere.txt", b"keep");
-        let folder = dir.path().join("target").join(TOOL_FOLDER_IN_TARGET);
+        let folder = dir.path().join("target").join(LOCK_FOLDER_IN_TARGET);
         fs::create_dir_all(&folder).unwrap();
         std::os::unix::fs::symlink(&elsewhere, folder.join(BUILD_LOCK)).unwrap();
         let error = BuildLock::acquire(&dir.path().join("target"))

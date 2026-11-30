@@ -7,7 +7,7 @@
 //! renamed or deleted.
 //!
 //! ```text
-//! <out>/.rge-web-export   marker: this folder is an export (a regular file)
+//! <out>/.rge-export       marker: this folder is an export (a regular file)
 //! <out>/.rge-lock         locked by the run writing <out> while it builds
 //! <out>/.rge-stage/       the next export, assembled before it replaces the current one
 //! <out>/…                 the current export
@@ -60,12 +60,13 @@ use anyhow::{bail, Context, Result};
 
 use crate::lock::lock_file;
 #[cfg(test)]
-use crate::lock::TOOL_FOLDER_IN_TARGET;
+#[cfg(test)]
+use crate::web::WEB_FOLDER_IN_TARGET;
 
 /// Marks a folder as an export this tool may empty and rewrite. iOS exports
 /// carry the same marker: the ownership rules are the same, and a folder
 /// one command exported to may be reused by another.
-pub(crate) const EXPORT_MARKER: &str = ".rge-web-export";
+pub(crate) const EXPORT_MARKER: &str = ".rge-export";
 /// Locked while a run builds into the folder.
 pub(crate) const LOCK_FILE: &str = ".rge-lock";
 /// Where the next export is assembled.
@@ -87,12 +88,7 @@ impl ExportDir {
     /// and takes its lock. `target_dir` is Cargo's target directory.
     #[cfg(test)]
     pub(crate) fn new(out: &Path, sources: &[&Path], target_dir: Option<&Path>) -> Result<Self> {
-        Self::open(Self::check(
-            out,
-            sources,
-            target_dir,
-            TOOL_FOLDER_IN_TARGET,
-        )?)
+        Self::open(Self::check(out, sources, target_dir, WEB_FOLDER_IN_TARGET)?)
     }
 
     /// Every check on `out` that needs no write: resolution, overlaps, the
@@ -122,9 +118,9 @@ impl ExportDir {
         if let Some(target_dir) = target_dir {
             let target_dir = resolve(target_dir)?;
             let tool_folder = target_dir.join(folder_in_target);
-            // The command's folder itself is shared by every package (and
-            // `<target>/rge-web/` holds the build lock): only folders under
-            // it are exports.
+            // The command's folder itself is shared by every package: only
+            // folders under it are exports. The lock folder (`lock.rs`) is
+            // no command's folder, so it is refused like the rest of Cargo's.
             if overlap(&out, &target_dir)
                 && !(within(&out, &tool_folder)
                     && out.components().count() > tool_folder.components().count())
@@ -206,7 +202,7 @@ impl ExportDir {
 
     /// Replaces the folder's contents with the stage's.
     fn finalize(&self) -> Result<()> {
-        let reserved = [LOCK_FILE, EXPORT_MARKER, STAGE_FOLDER];
+        let reserved = [EXPORT_MARKER, LOCK_FILE, STAGE_FOLDER];
         for item in
             fs::read_dir(&self.out).with_context(|| format!("listing {}", self.out.display()))?
         {
@@ -429,7 +425,7 @@ mod tests {
         let dir = TestDir::new("export-first");
         let out = dir.path().join("out");
         export(&out, &[("index.html", "page")]).unwrap();
-        assert_eq!(listing(&out), [LOCK_FILE, EXPORT_MARKER, "index.html"]);
+        assert_eq!(listing(&out), [EXPORT_MARKER, LOCK_FILE, "index.html"]);
         // An empty folder is taken as well.
         fs::create_dir_all(dir.path().join("empty")).unwrap();
         export(&dir.path().join("empty"), &[]).unwrap();
@@ -457,7 +453,7 @@ mod tests {
         assert!(!out.join(STAGE_FOLDER).exists() && !out.join("half.js").exists());
 
         export(&out, &[("pkg/game.js", "2")]).unwrap();
-        assert_eq!(listing(&out), [LOCK_FILE, EXPORT_MARKER, "pkg"]);
+        assert_eq!(listing(&out), [EXPORT_MARKER, LOCK_FILE, "pkg"]);
         assert_eq!(fs::read(out.join("pkg/game.js")).unwrap(), b"2");
     }
 
@@ -468,7 +464,7 @@ mod tests {
         export(&out, &[("a.js", "")]).unwrap();
         fs::create_dir_all(out.join(STAGE_FOLDER).join("leftover")).unwrap();
         export(&out, &[("b.js", "")]).unwrap();
-        assert_eq!(listing(&out), [LOCK_FILE, EXPORT_MARKER, "b.js"]);
+        assert_eq!(listing(&out), [EXPORT_MARKER, LOCK_FILE, "b.js"]);
     }
 
     #[cfg(unix)]
@@ -492,7 +488,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn links_in_place_of_the_tools_own_files_are_refused() {
-        for name in [LOCK_FILE, EXPORT_MARKER, STAGE_FOLDER] {
+        for name in [EXPORT_MARKER, LOCK_FILE, STAGE_FOLDER] {
             let dir = TestDir::new("export-own-links");
             let target = dir.write("elsewhere/file", b"keep");
             let out = dir.path().join("out");
@@ -553,7 +549,7 @@ mod tests {
         drop(first);
         second.join().unwrap();
         receiver.recv().unwrap();
-        assert_eq!(listing(&out), [LOCK_FILE, EXPORT_MARKER, "b.js"]);
+        assert_eq!(listing(&out), [EXPORT_MARKER, LOCK_FILE, "b.js"]);
     }
 
     /// The checks write nothing, so a run that stops after them (a refused
@@ -562,19 +558,15 @@ mod tests {
     fn checking_creates_nothing() {
         let dir = TestDir::new("export-check");
         let out = dir.path().join("deep/er/out");
-        let resolved = ExportDir::check(&out, &[], None, TOOL_FOLDER_IN_TARGET).unwrap();
+        let resolved = ExportDir::check(&out, &[], None, WEB_FOLDER_IN_TARGET).unwrap();
         assert!(!dir.path().join("deep").exists());
         // A default `assets/` that does not exist yet is still an input.
         let assets = dir.path().join("pkg/assets");
         for _ in 0..2 {
-            let error = ExportDir::check(
-                &assets.join("dist"),
-                &[&assets],
-                None,
-                TOOL_FOLDER_IN_TARGET,
-            )
-            .unwrap_err()
-            .to_string();
+            let error =
+                ExportDir::check(&assets.join("dist"), &[&assets], None, WEB_FOLDER_IN_TARGET)
+                    .unwrap_err()
+                    .to_string();
             assert!(error.contains("overlaps"), "{error}");
             assert!(!dir.path().join("pkg").exists());
         }
@@ -596,11 +588,14 @@ mod tests {
                 .to_string();
             assert!(error.contains("target directory"), "{error}");
         }
-        // `rge-web/` itself holds the build lock.
-        let error = ExportDir::new(&target.join("rge-web"), &[], Some(&target))
-            .unwrap_err()
-            .to_string();
-        assert!(error.contains("target directory"), "{error}");
+        // The command's folder itself is shared by every package, and the
+        // build lock's folder belongs to no command.
+        for shared in ["rge-web", "rge", "rge/game"] {
+            let error = ExportDir::new(&target.join(shared), &[], Some(&target))
+                .unwrap_err()
+                .to_string();
+            assert!(error.contains("target directory"), "{error}");
+        }
         assert!(ExportDir::new(&target.join("rge-web/game"), &[], Some(&target)).is_ok());
         // Each command writes under its own folder.
         assert!(
@@ -634,7 +629,7 @@ mod tests {
             (dir.path().join("pkg-dir/Assets/dist"), &assets),
             (dir.path().join("PKG-DIR"), &assets),
         ] {
-            let error = ExportDir::check(&out, &[source], None, TOOL_FOLDER_IN_TARGET)
+            let error = ExportDir::check(&out, &[source], None, WEB_FOLDER_IN_TARGET)
                 .unwrap_err()
                 .to_string();
             assert!(error.contains("overlaps"), "{error}");
@@ -643,7 +638,7 @@ mod tests {
         // folder, or its stage, which promotion empties.
         let out = dir.path().join("out");
         for profile in [out.join("dev.mobileprovision"), out.join(".rge-stage/p")] {
-            let error = ExportDir::check(&out, &[&profile], None, TOOL_FOLDER_IN_TARGET)
+            let error = ExportDir::check(&out, &[&profile], None, WEB_FOLDER_IN_TARGET)
                 .unwrap_err()
                 .to_string();
             assert!(error.contains("overlaps"), "{error}");
