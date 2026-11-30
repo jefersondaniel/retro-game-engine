@@ -10,16 +10,10 @@ Android and iOS, and inside RetroArch.
 
 ### 1. Install the tools
 
-Install Rust 1.91 or newer with [rustup](https://rustup.rs). Then install
-`rge-cli`, which adds the `cargo rge` command that builds your game for the
-browser and packages it for phones:
+Install Rust 1.91 or newer with [rustup](https://rustup.rs).
 
-```bash
-cargo install rge-cli --locked
-```
-
-On Linux the desktop build also needs a C compiler, `pkg-config`, and the
-sound and gamepad libraries:
+On Linux, also install a C compiler, `pkg-config`, and the sound and gamepad
+libraries the desktop build links against:
 
 ```bash
 sudo apt install build-essential pkg-config libasound2-dev libudev-dev   # Debian, Ubuntu
@@ -28,6 +22,13 @@ sudo dnf install gcc pkgconf-pkg-config alsa-lib-devel systemd-devel      # Fedo
 
 On Windows, accept the C++ build tools rustup's installer offers. On macOS,
 run `xcode-select --install` if Apple's Command Line Tools are missing.
+
+Then install `rge-cli`, which adds the `cargo rge` command that builds your
+game for the browser and packages it for phones:
+
+```bash
+cargo install rge-cli --locked
+```
 
 ### 2. Create a game
 
@@ -46,18 +47,20 @@ edition = "2021"
 
 [features]
 native = ["engine/native"]
+libretro = ["engine/libretro"]
 
 [lib]
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
+anyhow = "1"
 engine = { package = "rge-engine", version = "0.11.0" }
 ```
 <!-- x-release-please-end -->
 
 The engine is the [`rge-engine`](https://crates.io/crates/rge-engine) crate,
 and in your code it is called `engine`. The `native` feature turns on the
-desktop and phone window code.
+desktop and phone window code, and `libretro` builds a RetroArch core.
 
 Replace `src/lib.rs` with:
 
@@ -101,8 +104,9 @@ cargo run --features native
 ```
 
 A window titled **Minimal Game** opens. `new` runs once when the game starts,
-and `frame` runs about 60 times per second; that is where your game reads
-input and draws.
+and `frame` runs once for every frame drawn; that is where your game reads
+input and draws. Frames come at the display's rate, so multiply movement by
+`ctx.dt`, the time the last frame took.
 
 ### 4. Run it in the browser
 
