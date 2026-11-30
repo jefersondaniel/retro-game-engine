@@ -20,7 +20,7 @@ your game's folder; the `cargo rge` ones come from
 |---|---|---|---|
 | Desktop | `cargo run --features native` | A program | [Quick Start](@/quick-start/_index.md), [Windows](@/advanced/windows.md) |
 | Browser | `cargo rge web` | A folder with a web page, the game as WebAssembly, and its files | [Quick Start](@/quick-start/_index.md#3-run-your-game-in-a-browser), [Browser games](@/advanced/web.md) |
-| Android | `cargo rge apk` | An APK app, Android 5.1 or newer | [Run on Android](@/tutorials/run-on-android.md), [Android](@/advanced/android.md) |
+| Android | `cargo rge apk` | An APK app for 32- and 64-bit ARM phones, Android 5.1 or newer | [Run on Android](@/tutorials/run-on-android.md), [Android](@/advanced/android.md) |
 | iOS | `cargo rge ios` (on a Mac) | An app for the Simulator or an iPhone | [iOS](@/advanced/ios.md) |
 | RetroArch | `cargo build --features libretro --lib` | A libretro core | [Make a libretro core](@/tutorials/create-a-libretro-core.md), [Libretro](@/advanced/libretro.md) |
 
@@ -73,8 +73,8 @@ exact paths.
 
 The five hosts above come with the engine. Making the engine run somewhere
 else, such as a game console SDK, means writing a new host, not changing
-games. [Project layout and custom hosts](@/advanced/host-integration.md) covers
-what a host does.
+games: it is work on the engine itself
+([Project layout](@/advanced/host-integration.md#the-engine-s-host-types)).
 
 **Next:** for deeper platform topics, see [Portable games](@/advanced/portability.md)
 and the platform guides under [Advanced](@/advanced/_index.md).

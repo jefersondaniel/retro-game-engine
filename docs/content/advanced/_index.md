@@ -30,4 +30,4 @@ you know the [Concepts](@/concepts/_index.md).
 12. [Windows](@/advanced/windows.md): building on Windows or from Linux and macOS, and release builds without a console window.
 13. [Libretro](@/advanced/libretro.md): ship the game as a core for RetroArch and other frontends.
 14. [The CPU renderer](@/advanced/cpu-renderer.md): draw without a graphics driver, on machines where OpenGL does not work, and to try a game for a device with no graphics chip.
-15. [Project layout and custom hosts](@/advanced/host-integration.md): how a game project is organized, where each platform reads its files, what to commit, and what a new platform needs.
+15. [Project layout](@/advanced/host-integration.md): how a game project is organized, where each platform reads its files, and what to commit.

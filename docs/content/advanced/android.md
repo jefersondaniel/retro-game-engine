@@ -29,7 +29,7 @@ else the folder Android Studio installs it to) and the NDK through
 `ANDROID_NDK_HOME` (or `ANDROID_NDK_ROOT`), else the newest NDK under the
 SDK's `ndk/` folder, and sets the NDK's compilers and linker for Cargo. The
 NDK must still build for Android 5.1 (API 22). `keytool` comes from
-`JAVA_HOME`, else the `PATH`. [Run on Android](@/tutorials/run-on-android.md)
+`JAVA_HOME` (the JDK's folder, which holds `bin/`), else the `PATH`. [Run on Android](@/tutorials/run-on-android.md)
 walks through installing them.
 
 ## Build and run an APK
@@ -67,7 +67,7 @@ Useful options:
 
 | Option | Default |
 |---|---|
-| `--target aarch64-linux-android` (repeatable) | `thumbv7neon-linux-androideabi` |
+| `--target aarch64-linux-android` (repeatable) | both `thumbv7neon-linux-androideabi` and `aarch64-linux-android` |
 | `--orientation portrait` | `sensorLandscape` |
 | `--app-id com.example.mygame` | `dev.retrogameengine.<package>`, a placeholder |
 | `--version-code 2` | `1` |
@@ -79,9 +79,10 @@ Useful options:
 The development key is for your own devices, not for a store: `--release`
 changes the build profile, not the signing.
 
-Pass `--target` twice, with `thumbv7neon-linux-androideabi` and
-`aarch64-linux-android`, for an APK that holds both 32-bit and 64-bit code.
-For a 32-bit build that does not assume NEON, ask for
+By default the APK holds both 32-bit and 64-bit code, so it installs on
+phones that run only 64-bit apps as well as on 32-bit ones. `--target` (or
+`targets` in the settings) builds only the targets you name: one target is
+faster while testing on a phone you know. For a 32-bit build that does not assume NEON, ask for
 `--target armv7-linux-androideabi` (after
 `rustup target add armv7-linux-androideabi`). Both 32-bit targets go into the
 APK's `lib/armeabi-v7a/` folder, so an APK holds one or the other. The

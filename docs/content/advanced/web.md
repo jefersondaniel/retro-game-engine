@@ -23,7 +23,7 @@ Run it in your game's folder. It compiles the game's library for the
 | `pkg/game.js` | The JavaScript that loads the game, with `game_bg.wasm` (the game) and `snippets/` beside it |
 | `assets/…` | Your asset folders, at the same paths as in your game's folder |
 | `asset-index.txt` | The list of those files, which the game reads to list folders and to match names without regard to case |
-| `app/…` | Your `app://` files, if you have any ([Program files](@/concepts/assets-loading.md#program-files-app)) |
+| `app/…` | Your `app://` files, when `app-dir` names their folder ([Program files](@/concepts/assets-loading.md#program-files-app)) |
 | anything else in `web/` | Copied as it is: your page's styles, icons and scripts |
 
 `cargo rge` owns this folder: each build empties and rewrites it, so keep
@@ -32,11 +32,13 @@ nothing of your own there. A failed build leaves the last good one in place.
 build you publish.
 
 By default the folder called `assets` is bundled. A game that loads from
-other folders lists them in its `Cargo.toml`:
+other folders lists them in its `Cargo.toml`, and `app/` is only made when
+the game names its `app://` folder:
 
 ```toml
 [package.metadata.rge]
 assets = ["assets", "levels"]
+app-dir = "app"   # the folder of app:// files, copied to app/
 ```
 
 ## Trying It Locally
@@ -89,8 +91,9 @@ page must do three things:
   game.
 - **Set `rge-asset-base` to `./`**, so the game loads `assets/…` from beside
   the page, and **`rge-app-base` to `./app/`**. Without them the game looks
-  for its files at the root of the web site, which only works when the page
-  is at the root. `cargo rge web` warns when your page lacks one.
+  for its content at the root of the web site, which only works when the page
+  is at the root, and for `app://` files in the page's own folder.
+  `cargo rge web` warns when your page lacks one.
 - **Optionally** give a `<canvas id="engine-canvas">` for the engine to draw
   in, so your CSS can place and size it. Without one, the engine adds a canvas
   at the end of the page.

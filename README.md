@@ -85,9 +85,13 @@ Create `src/main.rs` with one line:
 engine::run!(my_game::MinimalGame);
 ```
 
-On Linux the desktop build also needs the sound and gamepad libraries:
-`sudo apt install libasound2-dev libudev-dev` (Debian, Ubuntu) or
-`sudo dnf install alsa-lib-devel systemd-devel` (Fedora).
+On Linux the desktop build also needs a C compiler, `pkg-config`, and the
+sound and gamepad libraries:
+`sudo apt install build-essential pkg-config libasound2-dev libudev-dev`
+(Debian, Ubuntu) or
+`sudo dnf install gcc pkgconf-pkg-config alsa-lib-devel systemd-devel`
+(Fedora). On macOS, run `xcode-select --install` if Apple's Command Line Tools
+are missing.
 
 Run it:
 

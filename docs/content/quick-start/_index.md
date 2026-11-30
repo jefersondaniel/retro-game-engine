@@ -19,16 +19,17 @@ rustc --version
 cargo --version
 ```
 
-On Linux, also install the sound and gamepad libraries the desktop build
-links against:
+On Linux, also install a C compiler, `pkg-config`, and the sound and gamepad
+libraries the desktop build links against:
 
 ```bash
-sudo apt install libasound2-dev libudev-dev       # Debian, Ubuntu
-sudo dnf install alsa-lib-devel systemd-devel     # Fedora
+sudo apt install build-essential pkg-config libasound2-dev libudev-dev   # Debian, Ubuntu
+sudo dnf install gcc pkgconf-pkg-config alsa-lib-devel systemd-devel      # Fedora
 ```
 
 On Windows, rustup's installer also offers Microsoft's C++ build tools;
-accept them. macOS needs nothing extra. If a build stops with a message about
+accept them. On macOS, run `xcode-select --install` if Apple's Command Line
+Tools are not installed yet. If a build stops with a message about
 a missing system library, install the package it names.
 
 Then install `rge-cli`, the engine's build tool. It adds a `cargo rge`
@@ -83,8 +84,9 @@ Some lines need a word:
   for it with `--features native`. Browser builds leave it out, and
   `libretro` is for [RetroArch](@/tutorials/create-a-libretro-core.md).
 - `crate-type = ["cdylib", "rlib"]` builds your game as a library in two
-  forms. Browsers, phones and RetroArch load the `cdylib` form; the desktop
-  program in the next step links the `rlib` form.
+  forms. The browser, Android and RetroArch load the `cdylib` form directly.
+  The desktop and iOS run a program instead, `src/main.rs` in the next step,
+  which links the `rlib` form.
 
 Replace `src/lib.rs` with:
 
@@ -135,8 +137,8 @@ renderer, input, and sounds. `engine::run!(MinimalGame)` tells the engine
 which type is your game; for the browser, phones and RetroArch it creates the
 entry points they call.
 
-A desktop program also needs a `main` function. Create `src/main.rs` with one
-line:
+The desktop and iOS run your game as a program, which needs a `main`
+function. Create `src/main.rs` with one line:
 
 <!-- BEGIN COMPILED: minimal-game::native-main -->
 
@@ -148,7 +150,8 @@ engine::run!(my_game::MinimalGame);
 It is the same macro, this time creating `main`. It names the type through
 your library (`my_game::`, with an underscore, since Rust turns the package's
 dash into one). The game itself stays in `lib.rs`; `main.rs` never needs more
-than this line.
+than this line. Keep it even if you only aim at the browser for now: it is
+what `cargo run` and the iOS app start.
 
 Run it:
 
@@ -322,7 +325,8 @@ web server needs.
   See [Logging](@/concepts/frame-context.md#logging).
 - **The picture does not appear:** check the terminal (or the browser
   console) for a "not found" message. Paths are case-sensitive and start from
-  your game's folder, so run `cargo run` there, where `Cargo.toml` is.
+  your game's folder, so run `cargo run --features native` there, where
+  `Cargo.toml` is.
 - **`no such command: rge`:** install the tool with
   `cargo install rge-cli --locked`, and check that Cargo's `bin` folder
   (`~/.cargo/bin`, on Windows `%USERPROFILE%\.cargo\bin`) is on your `PATH`.

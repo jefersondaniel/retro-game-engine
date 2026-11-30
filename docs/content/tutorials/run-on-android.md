@@ -38,8 +38,9 @@ You need four things besides Rust:
   whose `keytool` makes your development key. Android Studio brings one; or
   install one, for example `sudo apt install openjdk-17-jdk` on Debian and
   Ubuntu, `sudo dnf install java-17-openjdk-devel` on Fedora, or
-  [Temurin](https://adoptium.net) on Windows and macOS. Put its `bin` folder
-  on the `PATH`, or set `JAVA_HOME` to it.
+  [Temurin](https://adoptium.net) on Windows and macOS. Set `JAVA_HOME` to the
+  JDK's folder (the one that holds `bin/`), or put its `bin` folder on the
+  `PATH`.
 - **The Rust targets** for 32-bit and 64-bit ARM phones:
 
   ```sh
@@ -84,8 +85,9 @@ you hand out.
 cargo rge apk --run
 ```
 
-The command builds your game library with the `native` feature for 32-bit
-ARM, which every phone can run, writes an app manifest, copies your `assets`
+The command builds your game library with the `native` feature for both
+32-bit and 64-bit ARM, so the app runs on any Android phone, including those
+that only run 64-bit apps. It writes an app manifest, copies your `assets`
 folder into the app, signs it with your development key (it makes one the
 first time), installs it on the phone with `adb`, and starts it full screen.
 Your files keep their paths inside the app, so
@@ -97,8 +99,10 @@ to other phones and install it there. A few useful options:
 
 - `--device SERIAL` picks one phone when several are connected; `adb devices`
   lists their serials.
-- `--target aarch64-linux-android --target thumbv7neon-linux-androideabi`
-  puts 64-bit code in the app as well as 32-bit.
+- `--target aarch64-linux-android` builds for that one target only, which
+  is faster while you test on a phone you know: most phones of the last years
+  are 64-bit (`aarch64-linux-android`); older ones need
+  `thumbv7neon-linux-androideabi`.
 - `--release` builds the faster release version. It is still signed with your
   development key: it is for testing on your own devices, not for an app
   store.

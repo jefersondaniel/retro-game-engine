@@ -64,12 +64,14 @@ Useful options:
 | `--bin my-game` | the package's `default-run`, or its only binary |
 | `--release` | debug profile |
 
-Host reports and panic messages go to stderr. To read them, launch the
-installed app with its console attached, using the Simulator's UDID that
-`cargo rge ios --run` prints and your bundle id:
+Host reports and panic messages go to stderr. To read them, relaunch the
+installed app with its console attached: after launching, `cargo rge ios --run`
+prints the exact command, with your Simulator and bundle id filled in. Copy
+it from the terminal; it looks like this:
 
-```bash
-xcrun simctl launch --console --terminate-running-process <udid> dev.retrogameengine.my-game
+```text
+Host reports go to stderr; to see them, relaunch with:
+  xcrun simctl launch --console --terminate-running-process <simulator UDID> <bundle id>
 ```
 
 ## Run on a device
@@ -86,9 +88,20 @@ signed by a team it trusts:
    lists the certificate's name; Xcode keeps profiles under
    `~/Library/Developer/Xcode/UserData/Provisioning Profiles` (older Xcode:
    `~/Library/MobileDevice/Provisioning Profiles`).
-3. Install `ios-deploy` (`brew install ios-deploy`), which installs and
-   launches apps over USB on every iOS version. Xcode's own `devicectl` only
-   works with iOS 17 and newer.
+3. Choose how the app gets onto the device:
+   - **iOS 17 and newer:** Xcode's own `devicectl` does it, with nothing to
+     install. List the connected devices and set `IOS_DEVICE` to yours:
+
+     ```bash
+     xcrun devicectl list devices
+     export IOS_DEVICE=<the identifier it lists>
+     ```
+
+   - **iOS 15 and 16:** `devicectl` cannot reach them; install `ios-deploy`
+     (`brew install ios-deploy`), which works over USB on every iOS version.
+
+   When `ios-deploy` is on the `PATH`, `cargo rge ios` uses it; otherwise it
+   uses `devicectl` with `IOS_DEVICE`.
 4. With the device connected and unlocked, build, sign, install, and launch
    it in one step. The bundle identifier must be the one in the profile:
 
@@ -99,10 +112,9 @@ IOS_PROVISIONING_PROFILE=path/to/profile.mobileprovision \
 ```
 
 `cargo rge ios` embeds the profile, signs the app with the profile's
-entitlements, and hands it to `ios-deploy`. With several devices connected,
-set `IOS_DEVICE` to the one to use. Without `ios-deploy`, set `IOS_DEVICE` to
-an identifier from `xcrun devicectl list devices` (iOS 17 and newer), or
-leave out `--run` and install `target/rge-ios/my-game/my-game.app` from Xcode's Devices
+entitlements, and installs and launches it with `ios-deploy` or `devicectl`.
+With `ios-deploy` and several devices connected, `IOS_DEVICE` picks the one
+to use. You can also leave out `--run` and install `target/rge-ios/my-game/my-game.app` from Xcode's Devices
 and Simulators window.
 
 If the phone says **Untrusted Developer** the first time, trust your

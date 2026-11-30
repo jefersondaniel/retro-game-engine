@@ -77,8 +77,13 @@ flatpak run --filesystem="$PWD":ro org.libretro.RetroArch \
   -L "$PWD/target/debug/libmy_game.so" "$PWD/my-game.rge"
 ```
 
-On macOS, use `.dylib` in place of `.so`. On Windows, from PowerShell in the
-game's folder (with RetroArch's folder on the `PATH`, or the full path to
+On macOS, with RetroArch in Applications:
+
+```sh
+/Applications/RetroArch.app/Contents/MacOS/RetroArch -L "$PWD/target/debug/libmy_game.dylib" "$PWD/my-game.rge"
+```
+
+On Windows, from PowerShell in the game's folder (with RetroArch's folder on the `PATH`, or the full path to
 `retroarch.exe`):
 
 ```powershell

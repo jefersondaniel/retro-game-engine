@@ -78,3 +78,40 @@ proof:
 ```bash
 PRODUCTION_DESKTOP_VERIFY_ALLOW_UNAVAILABLE=1 ./scripts/verify_production_desktop.sh
 ```
+
+## Writing A Host For A New Platform
+
+A **host** is the part of the engine that
+runs a game on one platform: it opens the window or surface, reads input,
+drives frames, plays audio, and reads files. The engine ships hosts for
+desktop, browsers, Android, iOS, and libretro. Supporting another platform
+means writing a new host crate next to them, using the pieces in
+`engine_core::host`; the game's `Game` code stays unchanged.
+
+A host's main jobs, each with a building block in `engine_core::host`:
+
+| Job | Building block |
+|---|---|
+| Create the game's renderer, audio, and assets | `RuntimeBuilder`: each part is taken once (`take_assets`, `take_renderer`, `take_audio_with_backend`) and stays on the game thread |
+| Read files | Answer the asset requests with the platform's file access |
+| Saved data | `StorageDriver`: finish its first load before creating the game, `pump` it after every frame, finish it on exit |
+| Workers | `Workers::new(WorkerRegistry::for_game::<G>(), executor)`; `thread_workers::<G>()` gives one thread per worker. `pump` before every frame, `shutdown` on exit |
+| Requests from the game | Apply each `HostEffect` (quit, fullscreen, window title) or ignore it if the platform cannot |
+
+```rust
+let mut runtime = engine_core::host::RuntimeBuilder::new()?;
+let mut assets = runtime.take_assets()?;
+let mut renderer = runtime.take_renderer(renderer_config)?;
+let mut audio = runtime.take_audio_with_backend(audio_config, backend)?;
+```
+
+The engine's own hosts under `crates/` are the best reference:
+`engine-native`, `engine-wasm` and `engine-libretro` (see
+[ADR 0003](spec/adr/0003-workspace-crate-boundaries.md) for the crate
+boundaries). A new host
+is done when a game is seen and heard running on the platform, with input,
+file loading, pausing in the background, and graphics resets all checked:
+compiling for it does not show any of that.
+
+[Platforms](https://jefersondaniel.com/retro-game-engine/concepts/host-targets/)
+describes what games can rely on from every host.
