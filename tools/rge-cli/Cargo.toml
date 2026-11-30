@@ -7,6 +7,8 @@ version.workspace = true
 repository.workspace = true
 homepage.workspace = true
 readme = "README.md"
+# File locks on the export folder (std::fs::File::lock).
+rust-version = "1.89"
 keywords = ["gamedev", "rge-engine", "wasm", "cargo-subcommand", "packaging"]
 categories = ["command-line-utilities", "development-tools::cargo-plugins", "game-development"]
 

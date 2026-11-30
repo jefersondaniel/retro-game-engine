@@ -32,7 +32,7 @@ use anyhow::{bail, Context, Result};
 
 use crate::artifact::{CargoBuild, TargetSelection};
 use crate::assets::{CopyPolicy, Hidden};
-use crate::export_dir::{ExportDir, EXPORT_MARKER};
+use crate::export_dir::{ExportDir, EXPORT_MARKER, STAGING_MARKER};
 use crate::project::{AssetDir, PackageChoice, Project, APP_FOLDER};
 use crate::{asset_index, assets, serve, wasm_bindgen};
 
@@ -45,12 +45,13 @@ const PAGE: &str = "index.html";
 /// The folder of a game's own page, beside its manifest.
 const WEB_FOLDER: &str = "web";
 /// The top-level names an export generates, compared without case.
-const GENERATED: [&str; 5] = [
+const GENERATED: [&str; 6] = [
     GLUE_FOLDER,
     APP_FOLDER,
     PAGE,
     asset_index::FILE_NAME,
     EXPORT_MARKER,
+    STAGING_MARKER,
 ];
 /// The default page; `{{title}}` becomes the package name.
 const DEFAULT_PAGE: &str = include_str!("../templates/index.html");
@@ -88,14 +89,17 @@ pub(crate) fn run(options: &WebOptions) -> Result<()> {
         }
     );
 
-    let web_dir = Some(project.manifest_dir.join(WEB_FOLDER)).filter(|dir| dir.is_dir());
+    // `web/` is reserved even before it exists, so `--out web/dist` is
+    // refused on every run, not only until the first export creates it.
+    let web_path = project.manifest_dir.join(WEB_FOLDER);
+    let web_dir = Some(web_path.clone()).filter(|dir| dir.is_dir());
     let out = options
         .out
         .clone()
         .unwrap_or_else(|| project.target_dir.join("rge-web").join(&project.name));
     let mut sources: Vec<&Path> = asset_dirs.iter().map(|dir| dir.source.as_path()).collect();
     sources.extend(app_dir.as_deref());
-    sources.extend(web_dir.as_deref());
+    sources.push(&web_path);
     // Before compiling: a wrong folder or executable should not cost a build.
     let export = ExportDir::new(&out, &sources)?;
     let required = wasm_bindgen::required_version(&project, &options.features)?;
