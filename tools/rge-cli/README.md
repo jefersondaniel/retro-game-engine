@@ -5,7 +5,7 @@ Builds and packages games made with
 subcommand, `cargo rge`:
 
 ```sh
-cargo install rge-cli
+cargo install rge-cli --locked  # needs Rust 1.91 or newer
 cargo rge web --serve          # build for the browser and open http://127.0.0.1:3000/
 cargo rge asset-index site/    # write site/asset-index.txt for content you deploy yourself
 ```

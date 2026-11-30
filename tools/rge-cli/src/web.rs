@@ -101,7 +101,7 @@ pub(crate) fn run(options: &WebOptions) -> Result<()> {
     sources.extend(app_dir.as_deref());
     sources.push(&web_path);
     // Before compiling: a wrong folder or executable should not cost a build.
-    let export = ExportDir::new(&out, &sources)?;
+    let export = ExportDir::new(&out, &sources, Some(&project.target_dir))?;
     let required = wasm_bindgen::required_version(&project, &options.features)?;
     let bindgen = wasm_bindgen::find(options.wasm_bindgen.as_deref(), &required)?;
 
@@ -143,7 +143,8 @@ pub(crate) fn run(options: &WebOptions) -> Result<()> {
         }
         write_page(&project, staging)
     })?;
-    let out = export.out;
+    // The lock is for building; serving must not hold it.
+    let out = export.finish();
     eprintln!("exported {} to {}", project.name, out.display());
 
     if let Some((host, port)) = &options.serve {

@@ -52,17 +52,23 @@ manifest's folder; Godot's and LÖVE's content root is the project folder.
   wasm-bindgen-cli --version X --locked`. The tool never downloads or
   installs anything.
 - **`cargo rge web`** writes `<target dir>/rge-web/<package>/` (`--out`
-  replaces it). A run holds a lock on `<out>.rge-lock` from start to end,
-  so runs for one destination take turns. It builds the whole export in its
-  own `<out>.rge-staging-<id>` (marked `.rge-web-staging`); only when every
-  step succeeded is the old export moved aside intact, the new one moved in
-  and the old one deleted, and the old one is moved back if the new one
-  cannot move in. Under the lock, a run deletes stale staging folders and
-  restores the newest set-aside export when `<out>` is missing. Only empty
-  folders and folders with the tool's markers are ever removed; a finished
-  export (`.rge-web-export`) never carries the staging marker. Neither
-  folder may overlap the asset, `app-dir` or `web/` folders, whether or not
-  they exist yet. The export holds:
+  replaces it). The tool deletes only a path it created in this run or
+  recorded in the destination's journal (`<out>.rge-journal`, written
+  before the path is created), and only after checking at that moment that
+  it is empty or holds its marker; nothing is found by name patterns, so
+  look-alike folders of other exports are never touched. A run holds a lock
+  on `<out>.rge-lock` while it builds (released before `--serve`), builds
+  the whole export in its own `<out>.rge-staging-<id>` (marked
+  `.rge-web-staging`), and only when every step succeeded moves the old
+  export aside intact (after checking again that it is one), moves the new
+  one in and deletes the old one, moving the old one back if the new one
+  cannot move in. Under the lock, a run acts on its journal: it deletes the
+  staging folders listed there and, when `<out>` is missing, restores the
+  last backup listed. `<out>` is resolved following symbolic links before
+  each `..` and used as resolved for every write; it may not overlap the
+  asset, `app-dir` or `web/` folders (existing or not) or lie in Cargo's
+  target directory outside `<target>/rge-web/`, where Cargo writes its own
+  files. The export holds:
   `index.html`, wasm-bindgen's complete `--target web` output in `pkg/`
   (`game.js`, `game_bg.wasm`, `snippets/`), the asset folders at their
   content-root-relative paths, an `asset-index.txt` of those assets only, and
