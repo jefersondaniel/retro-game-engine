@@ -132,8 +132,10 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
   apple-compile:
-    # macOS desktop and iOS compile and link only; runtime evidence comes from
-    # the macOS smoke script and Simulator or device runs (ADR 0027).
+    # macOS desktop and iOS compile and link; one example is also packaged
+    # with `cargo rge ios`, launched in a Simulator and checked to stay up.
+    # Device runs and signing need a team's identity and stay manual
+    # (ADR 0027, ADR 0103).
     runs-on: macos-latest
     env:
       CARGO_BUILD_JOBS: 2
@@ -146,7 +148,21 @@ jobs:
       - run: cargo build -p clear-color --features native
       - run: cargo check --target aarch64-apple-ios --workspace --exclude docs-generator --exclude rge-cli
       - run: cargo build --target aarch64-apple-ios -p clear-color --features native --bin clear-color
-      - run: scripts/ios/build_app.sh -p clear-color --out target/ios-ci
+      - name: Package clear-color for the Simulator, launch it and check it stays up
+        shell: bash
+        run: |
+          cargo rge ios -p clear-color --run 2>&1 | tee ios-run.log
+          # The simulator the command chose: "simulator: <name> (iOS <v>, <udid>)".
+          udid=$(sed -n 's/^simulator: .*, \([0-9A-Fa-f-]*\))$/\1/p' ios-run.log)
+          test -n "$udid"
+          sleep 5
+          # launchctl lists a running app with its PID first.
+          xcrun simctl spawn "$udid" launchctl list | grep -E '^[0-9]+[[:space:]].*dev\.retrogameengine\.clear-color'
+      - name: Package clear-color for a device, unsigned
+        run: |
+          cargo rge ios -p clear-color --device
+          test -x target/rge-ios/clear-color/clear-color.app/clear-color
+          plutil -lint target/rge-ios/clear-color/clear-color.app/Info.plist
 
   windows-tests:
     # Unit tests and links on real Windows (MSVC). Rendering and audio evidence

@@ -111,7 +111,7 @@ cargo check --target wasm32-unknown-unknown --workspace --exclude docs-generator
 cargo build -p clear-color --features libretro --lib   # libretro compile/link
 scripts/android/cargo.sh build --target thumbv7neon-linux-androideabi -p clear-color --features native --lib  # Android compile/link
 cargo rge apk -p clear-color --run                       # Android APK on a connected device (adb)
-scripts/ios/build_app.sh -p clear-color --run            # iOS app in the Simulator (macOS with Xcode)
+cargo rge ios -p clear-color --run                       # iOS app in the Simulator (macOS with Xcode)
 bash scripts/tests/production_source_checks.sh          # CI source checks
 python3 scripts/check_standalone_game.py                # a game outside the workspace on the packaged crates
 scripts/smoke_native_desktop.sh                          # native window/audio smoke (display needed)

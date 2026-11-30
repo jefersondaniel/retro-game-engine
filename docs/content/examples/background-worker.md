@@ -43,7 +43,7 @@ Click or focus the canvas before testing controls or audio. Runtime diagnostics 
 cargo run -p background-worker --features native
 cargo build -p background-worker --features libretro --lib
 cargo rge apk -p background-worker --run
-scripts/ios/build_app.sh -p background-worker --assets examples/assets --run
+cargo rge ios -p background-worker --run
 cargo rge web -p background-worker --serve
 ```
 
@@ -53,7 +53,7 @@ For libretro, load `target/debug/libbackground_worker.so` in RetroArch on Linux.
 
 For Android, connect a device with USB debugging enabled; the script installs and starts the APK through `adb`, and `adb logcat -s engine` shows host reports. See [Android app support](@/advanced/android.md) for requirements and touch and Back key behavior.
 
-For iOS, run the script on a Mac with Xcode; it builds the app, then boots the iOS Simulator, installs, and launches it. See [iOS app support](@/advanced/ios.md) for physical devices, touch, and console output.
+For iOS, run `cargo rge ios` on a Mac with Xcode; it builds the app into `target/rge-ios/<package>/`, then boots an iOS Simulator, installs, and launches it. See [iOS app support](@/advanced/ios.md) for physical devices, touch, and console output.
 
 ## Troubleshooting
 

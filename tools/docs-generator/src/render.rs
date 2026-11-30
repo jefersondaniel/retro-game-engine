@@ -170,10 +170,7 @@ fn render_example_page(root: &Path, example: &Example) -> Result<String, String>
         out.push_str(&format!("cargo rge apk -p {} --run\n", example.package));
     }
     if example.hosts.ios {
-        out.push_str(&format!(
-            "scripts/ios/build_app.sh -p {} --assets examples/assets --run\n",
-            example.package
-        ));
+        out.push_str(&format!("cargo rge ios -p {} --run\n", example.package));
     }
     if example.hosts.wasm {
         out.push_str(&format!("cargo rge web -p {} --serve\n", example.package));
@@ -192,7 +189,7 @@ fn render_example_page(root: &Path, example: &Example) -> Result<String, String>
         out.push_str("For Android, connect a device with USB debugging enabled; the script installs and starts the APK through `adb`, and `adb logcat -s engine` shows host reports. See [Android app support](@/advanced/android.md) for requirements and touch and Back key behavior.\n\n");
     }
     if example.hosts.ios {
-        out.push_str("For iOS, run the script on a Mac with Xcode; it builds the app, then boots the iOS Simulator, installs, and launches it. See [iOS app support](@/advanced/ios.md) for physical devices, touch, and console output.\n\n");
+        out.push_str("For iOS, run `cargo rge ios` on a Mac with Xcode; it builds the app into `target/rge-ios/<package>/`, then boots an iOS Simulator, installs, and launches it. See [iOS app support](@/advanced/ios.md) for physical devices, touch, and console output.\n\n");
     }
     out.push_str("## Troubleshooting\n\n");
     out.push_str(
@@ -387,7 +384,7 @@ install and launch it in the iOS Simulator:
 
 ```bash
 rustup target add aarch64-apple-ios aarch64-apple-ios-sim
-scripts/ios/build_app.sh -p clear-color --assets examples/assets --run
+cargo rge ios -p clear-color --run
 ```
 
 The first finger acts as the pointer. Physical devices need signing; see

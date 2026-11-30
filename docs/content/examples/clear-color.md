@@ -39,7 +39,7 @@ Runtime diagnostics are reported in the developer console.
 cargo run -p clear-color --features native
 cargo build -p clear-color --features libretro --lib
 cargo rge apk -p clear-color --run
-scripts/ios/build_app.sh -p clear-color --assets examples/assets --run
+cargo rge ios -p clear-color --run
 cargo rge web -p clear-color --serve
 ```
 
@@ -49,7 +49,7 @@ For libretro, load `target/debug/libclear_color.so` in RetroArch on Linux. Use a
 
 For Android, connect a device with USB debugging enabled; the script installs and starts the APK through `adb`, and `adb logcat -s engine` shows host reports. See [Android app support](@/advanced/android.md) for requirements and touch and Back key behavior.
 
-For iOS, run the script on a Mac with Xcode; it builds the app, then boots the iOS Simulator, installs, and launches it. See [iOS app support](@/advanced/ios.md) for physical devices, touch, and console output.
+For iOS, run `cargo rge ios` on a Mac with Xcode; it builds the app into `target/rge-ios/<package>/`, then boots an iOS Simulator, installs, and launches it. See [iOS app support](@/advanced/ios.md) for physical devices, touch, and console output.
 
 ## Troubleshooting
 

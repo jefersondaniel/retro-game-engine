@@ -128,7 +128,12 @@ pub(crate) fn run(options: &ApkOptions) -> Result<()> {
     sources.extend(default_assets.as_deref());
     // Checks only, writing nothing. The work folder is the tool's own,
     // chosen here and not by --out, so it needs no target-directory check.
-    let work_dir = ExportDir::check(&android_dir.join(&project.name), &sources, None)?;
+    let work_dir = ExportDir::check(
+        &android_dir.join(&project.name),
+        &sources,
+        None,
+        ANDROID_IN_TARGET,
+    )?;
     let apk = ApkFile::new(&out, &[&work_dir], &sources)?;
 
     // Held until the libraries are in the APK: another run's build would

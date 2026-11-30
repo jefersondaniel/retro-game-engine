@@ -19,7 +19,7 @@ changes per platform is how you build and package it:
 | Desktop | `cargo run -p my-game --features native` | A program | [Quick Start](@/quick-start/_index.md), [Windows](@/advanced/windows.md) |
 | Browser | `cargo build --target wasm32-unknown-unknown` plus `wasm-bindgen` | WebAssembly and JavaScript for a web page | [Quick Start](@/quick-start/_index.md#2-run-the-same-example-in-a-browser) |
 | Android | `cargo rge apk -p my-game` | An APK app, Android 5.1 or newer | [Run on Android](@/tutorials/run-on-android.md), [Android](@/advanced/android.md) |
-| iOS | `scripts/ios/build_app.sh -p my-game` | An app for the Simulator or an iPhone | [iOS](@/advanced/ios.md) |
+| iOS | `cargo rge ios -p my-game` | An app for the Simulator or an iPhone | [iOS](@/advanced/ios.md) |
 | RetroArch | `cargo build -p my-game --features libretro --lib` | A libretro core | [Make a libretro core](@/tutorials/create-a-libretro-core.md), [Libretro](@/advanced/libretro.md) |
 
 ## What Behaves Differently

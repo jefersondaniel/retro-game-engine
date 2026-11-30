@@ -36,7 +36,7 @@ use anyhow::{bail, Context, Result};
 use crate::artifact::{CargoBuild, TargetSelection};
 use crate::assets::{CopyPolicy, Hidden};
 use crate::export_dir::{ExportDir, EXPORT_MARKER, LOCK_FILE, STAGE_FOLDER};
-use crate::lock::BuildLock;
+use crate::lock::{BuildLock, TOOL_FOLDER_IN_TARGET};
 use crate::project::{AssetDir, PackageChoice, Project, APP_FOLDER};
 use crate::{asset_index, assets, serve, wasm_bindgen};
 
@@ -110,7 +110,12 @@ pub(crate) fn run(options: &WebOptions) -> Result<()> {
     sources.push(&web_path);
     // Before compiling, and before anything is written: a wrong folder or
     // executable should not cost a build or leave a folder behind.
-    let out = ExportDir::check(&out, &sources, Some(&project.target_dir))?;
+    let out = ExportDir::check(
+        &out,
+        &sources,
+        Some(&project.target_dir),
+        TOOL_FOLDER_IN_TARGET,
+    )?;
     let required = wasm_bindgen::required_version(&project, &options.features)?;
     let bindgen = wasm_bindgen::find(options.wasm_bindgen.as_deref(), &required)?;
 

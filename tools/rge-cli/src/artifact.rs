@@ -6,9 +6,8 @@
 //! from Cargo's `compiler-artifact` messages. Nothing is derived from the
 //! package name: a custom `[lib] name`, a `[[bin]]` with its own name, a
 //! custom target directory and `CARGO_TARGET_DIR` all resolve to the file
-//! Cargo really wrote. The web export asks for the wasm library and the
-//! Android packager for the `.so`; the iOS packager will ask for the
-//! executable the same way.
+//! Cargo really wrote. The web export asks for the wasm library, the
+//! Android packager for the `.so` and the iOS packager for the executable.
 //!
 //! Diagnostics reach the terminal as Cargo would show them: each
 //! `compiler-message` carries rustc's rendering (in colour when stderr is a
@@ -35,7 +34,6 @@ pub(crate) enum TargetSelection {
     /// The library (`--lib`).
     Lib,
     /// One binary (`--bin NAME`).
-    #[allow(dead_code)] // The iOS packager selects the game's executable.
     Bin(String),
 }
 
@@ -49,7 +47,8 @@ pub(crate) struct CargoBuild<'a> {
     /// `--features`, passed as given.
     pub(crate) features: &'a [String],
     pub(crate) selection: TargetSelection,
-    /// Variables set on the Cargo child only (the Android NDK's tools).
+    /// Variables set on the Cargo child only (the Android NDK's tools,
+    /// iOS's deployment target).
     pub(crate) env: &'a [(String, OsString)],
     /// Flags for the selected target's own `rustc` only: when any are given
     /// the build is `cargo rustc … -- <flags>`, so dependencies and the
@@ -320,6 +319,8 @@ mod tests {
             content_root: PathBuf::from("/w/game"),
             target_dir: PathBuf::from("/w/target"),
             settings: Default::default(),
+            bins: Vec::new(),
+            default_run: None,
         };
         let features = ["native".to_string()];
         let mut build = CargoBuild {

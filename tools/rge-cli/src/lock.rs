@@ -9,14 +9,19 @@
 //!    another run's build could overwrite it, and the first run would export
 //!    the second's code. So a run holds the build lock from before
 //!    `cargo build` until it has read the artifact (for the web export, until
-//!    wasm-bindgen has written its output into the stage);
+//!    wasm-bindgen has written its output into the stage; for an iOS app,
+//!    until the executable is copied and the bundle signed);
 //! 2. the export folder's lock, `<out>/.rge-lock` (`export_dir.rs`), taken
 //!    while holding the build lock and released before it.
 //!
-//! A run never holds the export lock without the build lock, so a run
-//! waiting for the build lock holds nothing another run needs. `cargo rge apk`
+//! A run takes the export lock only while holding the build lock, and never
+//! takes the build lock again once it has released it (`cargo rge ios`
+//! keeps the export lock while installing, after the build lock is gone),
+//! so no two runs wait on each other in a cycle. `cargo rge apk`
 //! takes the same build lock the same way, from before its builds until the
-//! libraries are in the APK, then its work folder's lock. Both are `std::fs::File::lock`: released when the file is closed,
+//! libraries are in the APK, then its work folder's lock; `cargo rge ios`
+//! from before its build until the executable is in the bundle. Both are
+//! `std::fs::File::lock`: released when the file is closed,
 //! including when the process dies, so a crash leaves no stale lock.
 
 use std::fs::{self, File, OpenOptions, TryLockError};

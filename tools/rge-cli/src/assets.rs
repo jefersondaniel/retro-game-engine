@@ -2,8 +2,8 @@
 //!
 //! [`stage`] copies each [`AssetDir`] to the same content-root-relative path
 //! under a bundle root, so a path the game loads (`assets/player.png`) names
-//! the same file in the bundle as in the content root. The web export uses it
-//! today; the Android and iOS packagers bundle the same way. Which
+//! the same file in the bundle as in the content root. The web export, the
+//! APK and the iOS app use it. Which
 //! directories to copy is decided in `project.rs`; the listing written over
 //! the result is `asset_index.rs`.
 //!

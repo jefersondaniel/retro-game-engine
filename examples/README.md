@@ -88,7 +88,7 @@ install and launch it in the iOS Simulator:
 
 ```bash
 rustup target add aarch64-apple-ios aarch64-apple-ios-sim
-scripts/ios/build_app.sh -p clear-color --assets examples/assets --run
+cargo rge ios -p clear-color --run
 ```
 
 The first finger acts as the pointer. Physical devices need signing; see
