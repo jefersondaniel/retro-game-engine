@@ -39,7 +39,9 @@ published crates (`rge-engine`, and `rge-cli` for `cargo rge`); reader pages
 never assume a clone of this repository. Only the gallery's example pages
 show commands for a clone, for running the repository's own examples.
 Maintainer steps belong in this README, `CONTRIBUTING.md` and
-`examples/README.md`.
+`examples/README.md`; the generated [coverage matrix](coverage-matrix.md),
+which maps guide sections to pages and evidence, is a repository file for
+the same reason, not a site page.
 
 Their pictures, sounds and font come from the tutorial asset pack,
 [`tutorial-assets/`](tutorial-assets/README.md), which readers download as

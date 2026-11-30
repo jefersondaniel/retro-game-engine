@@ -248,10 +248,10 @@ fn page_to_content_path(page: &str) -> PathBuf {
     PathBuf::from("docs/content").join(page_file(page))
 }
 
-/// A row's page as a Zola internal link (`@/concepts/audio.md`), which Zola
-/// resolves under the site's base URL and fails the build on when missing.
-pub fn page_link(page: &str) -> String {
-    format!("@/{}", page_file(page))
+/// A row's page as a link from `docs/coverage-matrix.md` to its source
+/// (`content/concepts/audio.md`); `required_pages` checks that it exists.
+pub fn page_source_link(page: &str) -> String {
+    format!("content/{}", page_file(page))
 }
 
 /// `/concepts/audio/` as its file under `docs/content`: `concepts/audio.md`.

@@ -6,7 +6,9 @@ with the [documentation](https://jefersondaniel.com/retro-game-engine/).
 [`AGENTS.md`](AGENTS.md) is the working agreement for changes: where the
 design records live (`spec/`), how to verify a change, and the commit format.
 [`examples/README.md`](examples/README.md) has the commands for every example
-on every host.
+on every host. [`docs/README.md`](docs/README.md) covers the documentation
+site, and [`docs/coverage-matrix.md`](docs/coverage-matrix.md) (generated)
+maps the engine guide's sections to the pages and examples that teach them.
 
 ## Running The Examples
 

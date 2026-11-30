@@ -112,8 +112,7 @@ pub fn validate_required_docs(root: &Path) -> Result<(), String> {
         let file_name = page.file_name().and_then(|name| name.to_str());
         if file_name != Some("_index.md")
             && (page.starts_with("docs/content/concepts")
-                || (page.starts_with("docs/content/advanced")
-                    && file_name != Some("coverage-matrix.md")))
+                || page.starts_with("docs/content/advanced"))
         {
             let content = fs::read_to_string(&path)
                 .map_err(|error| format!("failed to read {}: {error}", page.display()))?;
