@@ -12,8 +12,7 @@
   <h1>{{ page.title }}</h1>
   {% if page.extra.wasm %}
   <section class="runner-frame" aria-label="Runnable wasm example">
-    <p id="wasm-status">Loading <code>{{ get_url(path='wasm/' ~ page.extra.package ~ '/wasm_example.js') }}</code>...</p>
-    <p>Deployment builds load <code>{{ get_url(path='wasm/' ~ page.extra.package ~ '/wasm_example.js') }}</code>. Local debug builds use the shared <code>examples/wasm/</code> shell commands below.</p>
+    <p id="wasm-status">Loading the example...</p>
   </section>
   {% endif %}
   {{ page.content | safe }}

@@ -22,7 +22,9 @@ pub fn render_outputs(root: &Path, model: &WorkspaceModel) -> Result<Vec<Generat
         contents: normalize_eof(render_examples_index(model)),
     });
     outputs.push(GeneratedFile {
-        path: PathBuf::from("docs/content/advanced/coverage-matrix.md"),
+        // Maintainer material: a repository file beside docs/README.md, not
+        // a site page, so reader navigation only holds pages that teach.
+        path: PathBuf::from("docs/coverage-matrix.md"),
         contents: normalize_eof(render_coverage_matrix()),
     });
     outputs.extend(render_example_pages(root, model)?);
@@ -81,7 +83,8 @@ fn render_examples_index(model: &WorkspaceModel) -> String {
     out.push_str(
         "+++\ntitle = \"Examples\"\ntemplate = \"index.html\"\nsort_by = \"title\"\n+++\n\n",
     );
-    out.push_str("Runnable examples use the same platform-neutral game crates from the workspace. The gallery pages show expected behavior, controls, local commands, browser notes, and syntax-highlighted source copied from the real example files.\n\n");
+    out.push_str("These are the engine repository's own examples: small finished games, each showing a few engine features. Every page runs its game in the browser and shows its full source, so you can play it and read how it works. Each one is the same code on every platform.\n\n");
+    out.push_str("To make a game of your own, start with the [Quick Start](@/quick-start/_index.md): it sets up a game in its own folder on the published `rge-engine` crate. The examples are for reading and trying; to run one on your machine, the pages show the commands for a copy of the repository.\n\n");
     out.push_str("## Suggested Learning Path\n\n");
     out.push_str("1. [`Clear Color`](@/examples/clear-color.md) - lifecycle, configuration, and the smallest visible result.\n");
     out.push_str("2. [`Bouncing Sprite`](@/examples/bouncing-sprite.md) - loading, a retained sprite, direct input, pointer mapping, and sound.\n");
@@ -142,8 +145,8 @@ fn render_example_page(root: &Path, example: &Example) -> Result<String, String>
     if example.hosts.wasm {
         out.push_str("## Run In Browser\n\n");
         out.push_str(&format!(
-            "<div class=\"example-runner\" data-example=\"{}\">\n  <canvas id=\"engine-canvas\" tabindex=\"0\" aria-label=\"{} canvas\"></canvas>\n  <p class=\"runner-note\">Gallery artifacts are generated for deployment. Locally, build them with <code>./scripts/build_wasm_gallery.sh {}</code> or run <code>cargo rge web</code> below.</p>\n</div>\n\n",
-            example.slug, example.display_name, example.package
+            "<div class=\"example-runner\" data-example=\"{}\">\n  <canvas id=\"engine-canvas\" tabindex=\"0\" aria-label=\"{} canvas\"></canvas>\n</div>\n\n",
+            example.slug, example.display_name
         ));
         if !teaching.controls.is_empty() || teaching.uses_audio {
             out.push_str("Click or focus the canvas before testing controls or audio. Runtime diagnostics are reported in the developer console.\n\n");
@@ -152,8 +155,11 @@ fn render_example_page(root: &Path, example: &Example) -> Result<String, String>
         }
     }
 
-    out.push_str("## Local Commands\n\n");
+    out.push_str("## Run It From The Repository\n\n");
+    out.push_str("This example lives in the engine's repository, with its files under `examples/`. To run it on your machine, clone the repository and run the commands in its folder. There, `cargo rge` runs the repository's own copy of `rge-cli`, so it needs no install. To make a game of your own, follow the [Quick Start](@/quick-start/_index.md) instead.\n\n");
     out.push_str("```bash\n");
+    out.push_str("git clone https://github.com/jefersondaniel/retro-game-engine.git\n");
+    out.push_str("cd retro-game-engine\n");
     if example.hosts.native {
         out.push_str(&format!(
             "cargo run -p {} --features native\n",
@@ -177,16 +183,16 @@ fn render_example_page(root: &Path, example: &Example) -> Result<String, String>
     }
     out.push_str("```\n\n");
     if example.hosts.wasm {
-        out.push_str("For wasm, `cargo rge web` builds the example with its assets into `target/rge-web/<package>/` and serves it at `http://127.0.0.1:3000/`. In this repository `cargo rge` runs the workspace's `rge-cli`; it needs the `wasm-bindgen` CLI at the version `Cargo.lock` pins, and says which when it is missing.\n\n");
+        out.push_str("For the browser, `cargo rge web` builds the example with its files into `target/rge-web/<package>/` and serves it at `http://127.0.0.1:3000/`. It needs the `wasm-bindgen` CLI at the version the repository's `Cargo.lock` pins, and prints the line that installs it when it is missing.\n\n");
     }
     if example.hosts.libretro {
         out.push_str(&format!(
-            "For libretro, load `target/debug/lib{}.so` in RetroArch on Linux. Use an `.rge` marker at the workspace root so example assets resolve. See [Libretro](@/advanced/libretro.md) for frontend launch, Flatpak access, other operating systems and controls.\n\n",
+            "For libretro, load `target/debug/lib{}.so` in RetroArch on Linux, with an empty `.rge` file at the repository's top folder as the content: the examples load their files by paths such as `examples/assets/...` from there. See [Libretro](@/advanced/libretro.md) for frontend launch, Flatpak access, other operating systems and controls.\n\n",
             example.crate_name
         ));
     }
     if example.hosts.android {
-        out.push_str("For Android, connect a device with USB debugging enabled; the script installs and starts the APK through `adb`, and `adb logcat -s engine` shows host reports. See [Android app support](@/advanced/android.md) for requirements and touch and Back key behavior.\n\n");
+        out.push_str("For Android, connect a device with USB debugging enabled; `cargo rge apk` packages the example with its files, installs and starts the APK through `adb`, and `adb logcat -s engine` shows host reports. See [Android app support](@/advanced/android.md) for requirements and touch and Back key behavior.\n\n");
     }
     if example.hosts.ios {
         out.push_str("For iOS, run `cargo rge ios` on a Mac with Xcode; it builds the app into `target/rge-ios/<package>/`, then boots an iOS Simulator, installs, and launches it. See [iOS app support](@/advanced/ios.md) for physical devices, touch, and console output.\n\n");
@@ -237,8 +243,8 @@ fn render_example_page(root: &Path, example: &Example) -> Result<String, String>
 
 fn render_coverage_matrix() -> String {
     let mut out = String::new();
-    out.push_str("+++\ntitle = \"Coverage Matrix\"\nweight = 900\n+++\n\n");
-    out.push_str("This maintainer-facing matrix maps the authoritative guide sections to public documentation and concrete evidence. It is generated by `cargo run -p docs-generator -- generate`.\n\n");
+    out.push_str("# Coverage Matrix\n\n");
+    out.push_str("This maintainer-facing matrix maps the authoritative guide sections to public documentation pages (their sources under `content/`) and concrete evidence. It is generated by `cargo run -p docs-generator -- generate`; edit `tools/docs-generator/src/coverage.rs`, not this file.\n\n");
     out.push_str("Evidence describes what readers can inspect: a `compiled tutorial` is exercised by Cargo, a `published example` links real example source into the gallery, and `documented API` means the page explains the contract but is not a substitute for rustdoc or implementation tests. Target-specific runtime evidence belongs in release verification, not the learning path.\n\n");
     out.push_str("| Guide/API group | Feature | Public page | Example/snippet | Verification |\n");
     out.push_str("|---|---|---|---|---|\n");
@@ -248,7 +254,7 @@ fn render_coverage_matrix() -> String {
             row.guide,
             row.feature,
             row.page,
-            coverage::page_link(row.page),
+            coverage::page_source_link(row.page),
             row.example,
             row.snippet,
             public_evidence_label(row.status)

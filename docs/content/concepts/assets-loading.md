@@ -192,9 +192,11 @@ the rest of the game does not care where a file came from.
 place: the working directory on desktop, the `.app` bundle on iOS, the APK's
 `assets/` on Android, the page's own address in a browser, and the folder of
 the loaded content on libretro. To try other content without rebuilding,
-start a desktop build with `--content <dir>` (or `RGE_CONTENT_DIR`). A
-browser game served under a subpath sets
-`<meta name="rge-asset-base" content="/my-game/">`.
+start a desktop build with `--content <dir>` (or `RGE_CONTENT_DIR`). In a
+browser, the page names where the content is with
+`<meta name="rge-asset-base" content="./">`: the page `cargo rge web` writes
+says "beside this page", so the game works at any address
+([Browser games](@/advanced/web.md)).
 
 **Player content** (`user://`) has a section of its own below.
 
@@ -468,10 +470,11 @@ you can do something about each of them:
 | In an APK, compressed (the default) | Keeps memory low, but **decompresses everything before those bytes, on every read** | Store the file uncompressed, below |
 | In a source you mounted, with no `read_range` of its own | **Reads the whole file, once per read** | Write `read_range`, or keep what `take_binary_range` returns |
 
-`python3 -m http.server`, a common choice for testing a browser build, is a
-server that ignores `Range`. So a game that feels slow to load during
-development may be fine in production, and the reverse is also possible if your
-real server does not support it.
+`cargo rge web --serve` answers `Range` as production servers do.
+`python3 -m http.server`, another common choice for testing a browser build,
+ignores it. So a game that feels slow to load with such a server may be fine in
+production, and the reverse is also possible if your real server does not
+support it.
 
 ### Reading several parts of one file
 
@@ -517,7 +520,7 @@ If your game reads parts of a file on Android, store that kind of file
 uncompressed when you build the APK:
 
 ```bash
-cargo rge apk -p my-game --no-compress pak
+cargo rge apk --no-compress pak
 ```
 
 The price is a bigger APK, so do this only for the files you read in parts.
@@ -599,7 +602,7 @@ file uncompressed to have it mapped, as for ranged reads
 ([above](#android-store-these-files-uncompressed)):
 
 ```bash
-cargo rge apk -p my-game --no-compress pak
+cargo rge apk --no-compress pak
 ```
 
 ### Only for files that stay as they are

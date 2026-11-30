@@ -11,9 +11,12 @@ screen with a camera. Each tutorial shows the code in small
 pieces, explains every piece, ends with the complete game, and gives you the
 command to run it.
 
-Complete the [Quick Start](@/quick-start/_index.md) first: it installs what you need.
-Run the commands from the repository root; the tutorials use pictures and
-sounds that come with the repository.
+Complete the [Quick Start](@/quick-start/_index.md) first: it installs what you need
+and makes the `my-game` folder the tutorials build in. Their pictures, sounds
+and font come from the tutorial asset pack you unzipped there; if you skipped
+that step, download the
+[pack](https://jefersondaniel.com/retro-game-engine/downloads/rge-tutorial-assets.zip)
+and unzip it in your game's folder, next to `Cargo.toml`.
 
 ## Build The Game
 

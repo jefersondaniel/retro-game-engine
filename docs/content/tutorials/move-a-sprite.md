@@ -11,9 +11,10 @@ animation, [Score and sound](@/tutorials/add-text-and-sound.md) adds coins to
 collect, and [Change screens](@/tutorials/release-a-scene.md) adds a title
 screen.
 
-You need the [Quick Start](@/quick-start/_index.md) done. You can run the finished game
-with one command (see [Run it](#run-it)), or type the code into your own
-`my-game` crate as you read.
+You need the [Quick Start](@/quick-start/_index.md) done: this tutorial
+continues its `my-game` folder and the asset pack unzipped there. Type the
+code in as you read, or copy [the complete game](#the-complete-game) at the
+end and [run it](#run-it).
 
 ## The Plan
 
@@ -57,9 +58,7 @@ layer for it, and creates the sprite:
     fn new(ctx: &mut FrameContext<'_>) -> anyhow::Result<Self> {
         ctx.renderer.set_clear_color(Color::rgb(0.55, 0.78, 0.95)); // sky blue
 
-        let image = ctx.assets.load_image(
-            "examples/assets/kenney-new-platformer-pack/sprites/characters/default/character_beige_idle.png",
-        );
+        let image = ctx.assets.load_image("assets/characters/beige_idle.png");
         let world = ctx.renderer.create_layer(LayerConfig { priority: 0 })?;
 
         // Start in the middle of the ground.
@@ -78,8 +77,8 @@ layer for it, and creates the sprite:
 
 - **`load_image`** returns an `Image` handle at once, while the file loads
   in the background. The sprite can use the handle straight away; it shows
-  the picture as soon as the file is ready. The path starts from the
-  repository root, where you run the game.
+  the picture as soon as the file is ready. The path starts from your game's
+  folder, where you run the game; the picture comes from the asset pack.
 - **A layer** is a sheet that sprites are drawn on. Games stack several (the
   world, then the score on top); this game needs one. `priority: 0` puts it at
   the bottom.
@@ -139,8 +138,26 @@ layer for it, and creates the sprite:
 
 ## Run It
 
+Put the game together in your `my-game` folder from the
+[Quick Start](@/quick-start/_index.md). Replace `src/lib.rs` with
+[the complete game](#the-complete-game) at the end of this page, and add the
+line that names it as your game at the end of the file:
+
+```rust
+engine::run!(MovingSpriteGame);
+```
+
+Change `src/main.rs` to name the same type:
+
+```rust
+engine::run!(my_game::MovingSpriteGame);
+```
+
+Then run it from your game's folder, on the desktop or in the browser:
+
 ```bash
-cargo run -p learning-paths-snippet --features native --bin move-a-sprite
+cargo run --features native
+cargo rge web --serve
 ```
 
 A sky-blue window opens with the character standing on the ground. Hold the
@@ -211,9 +228,7 @@ impl Game for MovingSpriteGame {
     fn new(ctx: &mut FrameContext<'_>) -> anyhow::Result<Self> {
         ctx.renderer.set_clear_color(Color::rgb(0.55, 0.78, 0.95)); // sky blue
 
-        let image = ctx.assets.load_image(
-            "examples/assets/kenney-new-platformer-pack/sprites/characters/default/character_beige_idle.png",
-        );
+        let image = ctx.assets.load_image("assets/characters/beige_idle.png");
         let world = ctx.renderer.create_layer(LayerConfig { priority: 0 })?;
 
         // Start in the middle of the ground.

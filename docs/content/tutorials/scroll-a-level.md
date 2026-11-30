@@ -289,8 +289,26 @@ layer.
 
 ## Run It
 
+Put the game together in your `my-game` folder from the
+[Quick Start](@/quick-start/_index.md). Replace `src/lib.rs` with
+[the complete game](#the-complete-game) at the end of this page, and add the
+line that names it as your game at the end of the file:
+
+```rust
+engine::run!(ScrollingLevelGame);
+```
+
+Change `src/main.rs` to name the same type:
+
+```rust
+engine::run!(my_game::ScrollingLevelGame);
+```
+
+Then run it from your game's folder, on the desktop or in the browser:
+
 ```bash
-cargo run -p learning-paths-snippet --features native --bin scroll-a-level
+cargo run --features native
+cargo rge web --serve
 ```
 
 Walk with the arrow keys. The camera follows you to the end of the level and
@@ -356,7 +374,7 @@ const FRAME_TIME: f32 = 0.15;
 const COIN_SIZE: f32 = 64.0;
 const COIN_Y: f32 = GROUND_Y - 150.0;
 
-const TILES: &str = "examples/assets/kenney-new-platformer-pack/sprites/tiles/default";
+const TILES: &str = "assets/tiles";
 
 const KEYBOARD_BINDINGS: &[KeyboardBinding] = &[
     KeyboardBinding::player(KeyboardKey::ArrowLeft, PlayerId::P1, PlayerButton::Left),
@@ -453,9 +471,9 @@ impl Game for ScrollingLevelGame {
 
         // The character, from the sprite sheet of tutorial 2. A sprite sheet
         // is already one picture, so it needs no atlas.
-        let sheet = ctx.assets.load_image(
-            "examples/assets/kenney-new-platformer-pack/spritesheets/spritesheet-characters-default.png",
-        );
+        let sheet = ctx
+            .assets
+            .load_image("assets/characters/spritesheet-characters-default.png");
         let sprite_sheet = ctx.renderer.create_sprite_sheet(sheet)?;
         let mut picture = |x, y| -> anyhow::Result<SpriteRegion> {
             ctx.renderer
@@ -471,9 +489,7 @@ impl Game for ScrollingLevelGame {
                 .origin(vec2(CHARACTER_SIZE / 2.0, 0.0)),
         )?;
 
-        let font = ctx
-            .assets
-            .load_ttf("examples/assets/kenney-fonts/Fonts/Kenney Pixel.ttf");
+        let font = ctx.assets.load_ttf("assets/fonts/kenney_pixel.ttf");
         let label = |text: &str, y: f32| {
             TextInit::new(font, hud)
                 .text(text)

@@ -539,8 +539,8 @@ these come next.
 
 - Status: Open (v1)
 - Source: [ADR 0103](adr/0103-rge-cli-builds-and-packages-games.md), `tools/rge-cli/`
-- Deferred because: `cargo rge` covers the browser build, Android APKs, iOS apps and the asset index; the docs still teach a game inside a clone of this repository.
-- Revisit when: Next: the docs teach a game in its own folder.
+- Deferred because: `cargo rge` covers the browser build, Android APKs, iOS apps and the asset index, and the docs teach a game in its own folder on the published crates (only the gallery's example pages show commands for a clone); what is left is evidence on devices.
+- Revisit when: an APK from `cargo rge apk` is launched on a device, or an app from `cargo rge ios` is signed for and installed on one.
 - Notes: The docs gallery keeps its own wasm build (ADR 0103). An APK from `cargo rge apk` has been checked as a file (CI on Linux and Windows, aapt2, apksigner) but not yet launched on a device. An app from `cargo rge ios` has been launched in a Simulator in CI; device signing and install have not been run.
 
 ## Closed

@@ -30,18 +30,14 @@ These lines are added to `new`:
 
 ```rust
         // A coin to collect, on the same layer as the character.
-        let coin_image = ctx.assets.load_image(
-            "examples/assets/kenney-new-platformer-pack/sprites/tiles/default/coin_gold.png",
-        );
+        let coin_image = ctx.assets.load_image("assets/tiles/coin_gold.png");
         let coin = ctx.renderer.create_sprite(
             SpriteSource::Image(coin_image),
             SpriteInit::new(world).position(vec2(COIN_SPOTS[0], COIN_Y)),
         )?;
 
         // The score, on its own layer drawn above the world (higher priority).
-        let font = ctx
-            .assets
-            .load_ttf("examples/assets/kenney-fonts/Fonts/Kenney Pixel.ttf");
+        let font = ctx.assets.load_ttf("assets/fonts/kenney_pixel.ttf");
         let hud = ctx.renderer.create_layer(LayerConfig { priority: 100 })?;
         let score_text = ctx.renderer.create_text(
             TextInit::new(font, hud)
@@ -53,9 +49,7 @@ These lines are added to `new`:
 
         // The sound to play for each coin. Loading it now means it is ready
         // by the time the first coin is collected.
-        let coin_sound = ctx
-            .assets
-            .load_audio("examples/assets/audio-formats/kenney-sfx-coin.wav");
+        let coin_sound = ctx.assets.load_audio("assets/sounds/coin.wav");
 ```
 <!-- END COMPILED: feedback-create -->
 
@@ -141,8 +135,26 @@ alongside it.
 
 ## Run It
 
+Put the game together in your `my-game` folder from the
+[Quick Start](@/quick-start/_index.md). Replace `src/lib.rs` with
+[the complete game](#the-complete-game) at the end of this page, and add the
+line that names it as your game at the end of the file:
+
+```rust
+engine::run!(FeedbackGame);
+```
+
+Change `src/main.rs` to name the same type:
+
+```rust
+engine::run!(my_game::FeedbackGame);
+```
+
+Then run it from your game's folder, on the desktop or in the browser:
+
 ```bash
-cargo run -p learning-paths-snippet --features native --bin add-text-and-sound
+cargo run --features native
+cargo rge web --serve
 ```
 
 Walk into the coin: the score goes up, a coin sound plays, and the coin
@@ -230,9 +242,9 @@ impl Game for FeedbackGame {
     fn new(ctx: &mut FrameContext<'_>) -> anyhow::Result<Self> {
         ctx.renderer.set_clear_color(Color::rgb(0.55, 0.78, 0.95));
 
-        let sheet = ctx.assets.load_image(
-            "examples/assets/kenney-new-platformer-pack/spritesheets/spritesheet-characters-default.png",
-        );
+        let sheet = ctx
+            .assets
+            .load_image("assets/characters/spritesheet-characters-default.png");
         let sprite_sheet = ctx.renderer.create_sprite_sheet(sheet)?;
         let mut picture = |x, y| -> anyhow::Result<SpriteRegion> {
             ctx.renderer
@@ -252,18 +264,14 @@ impl Game for FeedbackGame {
         )?;
 
         // A coin to collect, on the same layer as the character.
-        let coin_image = ctx.assets.load_image(
-            "examples/assets/kenney-new-platformer-pack/sprites/tiles/default/coin_gold.png",
-        );
+        let coin_image = ctx.assets.load_image("assets/tiles/coin_gold.png");
         let coin = ctx.renderer.create_sprite(
             SpriteSource::Image(coin_image),
             SpriteInit::new(world).position(vec2(COIN_SPOTS[0], COIN_Y)),
         )?;
 
         // The score, on its own layer drawn above the world (higher priority).
-        let font = ctx
-            .assets
-            .load_ttf("examples/assets/kenney-fonts/Fonts/Kenney Pixel.ttf");
+        let font = ctx.assets.load_ttf("assets/fonts/kenney_pixel.ttf");
         let hud = ctx.renderer.create_layer(LayerConfig { priority: 100 })?;
         let score_text = ctx.renderer.create_text(
             TextInit::new(font, hud)
@@ -275,9 +283,7 @@ impl Game for FeedbackGame {
 
         // The sound to play for each coin. Loading it now means it is ready
         // by the time the first coin is collected.
-        let coin_sound = ctx
-            .assets
-            .load_audio("examples/assets/audio-formats/kenney-sfx-coin.wav");
+        let coin_sound = ctx.assets.load_audio("assets/sounds/coin.wav");
 
         Ok(Self {
             character,

@@ -36,9 +36,9 @@ walking", in plain Rust you control.
         ctx.renderer.set_clear_color(Color::rgb(0.55, 0.78, 0.95));
 
         // One image holds every character picture; a sprite sheet lets us cut it up.
-        let sheet = ctx.assets.load_image(
-            "examples/assets/kenney-new-platformer-pack/spritesheets/spritesheet-characters-default.png",
-        );
+        let sheet = ctx
+            .assets
+            .load_image("assets/characters/spritesheet-characters-default.png");
         let sprite_sheet = ctx.renderer.create_sprite_sheet(sheet)?;
         // Each picture is a 128 x 128 rectangle of the sheet. The positions
         // come from the XML file that ships next to it.
@@ -74,8 +74,8 @@ walking", in plain Rust you control.
 ```
 <!-- END COMPILED: animation-create -->
 
-- **The sprite sheet** is one PNG holding every pose of four characters. Open
-  `examples/assets/kenney-new-platformer-pack/spritesheets/spritesheet-characters-default.png`
+- **The sprite sheet** is one PNG holding every pose of five characters. Open
+  `assets/characters/spritesheet-characters-default.png` in your game's folder
   to see it.
 - **`create_sprite_sheet`** marks that image as a sheet to cut up. A sheet can be
   made while the image is still loading.
@@ -162,8 +162,26 @@ choosing the picture:
 
 ## Run It
 
+Put the game together in your `my-game` folder from the
+[Quick Start](@/quick-start/_index.md). Replace `src/lib.rs` with
+[the complete game](#the-complete-game) at the end of this page, and add the
+line that names it as your game at the end of the file:
+
+```rust
+engine::run!(SpriteAnimationGame);
+```
+
+Change `src/main.rs` to name the same type:
+
+```rust
+engine::run!(my_game::SpriteAnimationGame);
+```
+
+Then run it from your game's folder, on the desktop or in the browser:
+
 ```bash
-cargo run -p learning-paths-snippet --features native --bin animate-a-spritesheet
+cargo run --features native
+cargo rge web --serve
 ```
 
 The character stands still, then walks with moving legs while you hold an
@@ -237,9 +255,9 @@ impl Game for SpriteAnimationGame {
         ctx.renderer.set_clear_color(Color::rgb(0.55, 0.78, 0.95));
 
         // One image holds every character picture; a sprite sheet lets us cut it up.
-        let sheet = ctx.assets.load_image(
-            "examples/assets/kenney-new-platformer-pack/spritesheets/spritesheet-characters-default.png",
-        );
+        let sheet = ctx
+            .assets
+            .load_image("assets/characters/spritesheet-characters-default.png");
         let sprite_sheet = ctx.renderer.create_sprite_sheet(sheet)?;
         // Each picture is a 128 x 128 rectangle of the sheet. The positions
         // come from the XML file that ships next to it.

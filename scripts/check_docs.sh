@@ -19,6 +19,7 @@ cargo check -p minimal-game-snippet -p learning-paths-snippet --features native 
 echo "building Zola docs"
 zola --root docs build
 cargo run -p docs-generator -- reference-stage
+python3 scripts/pack_tutorial_assets.py
 
 echo "checking the built site's links against its base URL"
 cargo run -p docs-generator -- site-check

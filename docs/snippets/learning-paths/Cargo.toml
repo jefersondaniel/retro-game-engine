@@ -46,8 +46,8 @@ required-features = ["native"]
 anyhow.workspace = true
 engine = { package = "rge-engine", path = "../../../crates/engine" }
 
-# Asset paths are relative to the repository root (`examples/assets/...`),
-# like the examples' (ADR 0103).
+# Asset paths are those of a reader's game folder with the tutorial asset
+# pack unzipped in it (`assets/...`); the pack's source is that folder here.
 [package.metadata.rge]
-content-root = "../../.."
-assets = ["examples/assets"]
+content-root = "../../tutorial-assets"
+assets = ["assets"]

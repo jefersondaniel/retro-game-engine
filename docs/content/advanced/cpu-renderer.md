@@ -32,13 +32,13 @@ Android, iOS and the browser always draw with OpenGL.
 Pass `--renderer` when you start the game:
 
 ```bash
-cargo run -p my-game --features native -- --renderer software
+cargo run --features native -- --renderer software
 ```
 
 or set the `RGE_RENDERER` environment variable, which the flag overrides:
 
 ```bash
-RGE_RENDERER=software ./my-game
+RGE_RENDERER=software cargo run --features native
 ```
 
 | Value | What draws |

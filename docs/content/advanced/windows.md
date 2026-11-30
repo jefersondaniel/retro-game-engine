@@ -15,7 +15,7 @@ Studio C++ Build Tools), then run your game as in the
 [quick start](@/quick-start/_index.md):
 
 ```bash
-cargo run -p my-game
+cargo run --features native
 ```
 
 Asset paths are read from the folder the game was started in. Started by
@@ -32,7 +32,7 @@ them.
 ```bash
 cargo install --locked cargo-xwin
 rustup target add x86_64-pc-windows-msvc
-cargo xwin build --target x86_64-pc-windows-msvc -p my-game --features native --bin my-game
+cargo xwin build --target x86_64-pc-windows-msvc --features native --bin my-game
 ```
 
 The program is `target/x86_64-pc-windows-msvc/debug/my-game.exe`; add
@@ -46,7 +46,7 @@ With [Wine](https://www.winehq.org/) installed on Linux or macOS,
 `cargo xwin run` starts the Windows build in it:
 
 ```bash
-cargo xwin run --target x86_64-pc-windows-msvc -p my-game --features native --bin my-game
+cargo xwin run --target x86_64-pc-windows-msvc --features native --bin my-game
 ```
 
 This shows the Windows build drawing and playing sound. It does not replace
@@ -78,7 +78,7 @@ so try the release build before you ship it.
 Build a Windows core the same way, with the `libretro` feature:
 
 ```bash
-cargo xwin build --target x86_64-pc-windows-msvc -p my-game --features libretro --lib
+cargo xwin build --target x86_64-pc-windows-msvc --features libretro --lib
 ```
 
 RetroArch loads `my_game.dll`. See [Libretro](@/advanced/libretro.md).

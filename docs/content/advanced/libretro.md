@@ -263,7 +263,7 @@ handheld. Add the Rust target, then build with a cross linker for it:
 ```sh
 rustup target add aarch64-unknown-linux-gnu
 CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER=aarch64-linux-gnu-gcc \
-  cargo build -p my-game --release --features libretro --lib \
+  cargo build --release --features libretro --lib \
   --target aarch64-unknown-linux-gnu
 ```
 
@@ -274,7 +274,7 @@ The core is then in `target/aarch64-unknown-linux-gnu/release/`. Older
 ```sh
 rustup target add thumbv7neon-unknown-linux-gnueabihf
 CARGO_TARGET_THUMBV7NEON_UNKNOWN_LINUX_GNUEABIHF_LINKER=arm-linux-gnueabihf-gcc \
-  cargo build -p my-game --release --features libretro --lib \
+  cargo build --release --features libretro --lib \
   --target thumbv7neon-unknown-linux-gnueabihf
 ```
 

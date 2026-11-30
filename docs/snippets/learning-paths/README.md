@@ -6,10 +6,13 @@ binaries and the library entry selection are packaging only. Do not fork game
 logic by host. Source anchors and `docs/snippets/manifest.json` connect prose to
 compiled Rust; update them together.
 
-Run from the repository root, for example:
+They load files by the paths a reader's game uses once the tutorial asset
+pack is unzipped in it (`assets/...`). The pack's source is
+`docs/tutorial-assets/`, so run from the repository root with that folder as
+the content root, for example:
 
 ```sh
-cargo run -p learning-paths-snippet --features native --bin move-a-sprite
+cargo run -p learning-paths-snippet --features native --bin move-a-sprite -- --content docs/tutorial-assets
 ```
 
 The other binaries are `animate-a-spritesheet`, `add-text-and-sound`,

@@ -163,8 +163,9 @@ core's code next.
 | Web | A module Web Worker running its own copy of the game | Encoded with `postcard` and transferred |
 | Web, workers unavailable | Run on the main thread before each frame, with a console warning | Encoded |
 
-Web Workers load the same `wasm-bindgen --target web` output as the page,
-including its `snippets/` folder, so deploy the whole output directory. The
+Web Workers load the same `pkg/` files as the page, including its
+`snippets/` folder, so deploy the whole folder `cargo rge web` writes
+([Browser games](@/advanced/web.md#putting-it-online)). The
 browser falls back to the main thread when it cannot create Web Workers,
 for example under a content security policy that blocks them. The game
 behaves the same, only slower. A game whose workers are too slow to run inside

@@ -13,8 +13,8 @@ packaging differs.
 - iOS 15.0 or newer on a 64-bit device (iPhone 8 and later can run it), or the
   iOS Simulator on an Apple silicon Mac.
 - On the build machine: macOS with Xcode (its SDK and command-line tools; no
-  Xcode project is needed), `rge-cli` (`cargo install rge-cli --locked`) and
-  the Rust targets:
+  Xcode project is needed), [`rge-cli`](https://crates.io/crates/rge-cli)
+  (`cargo install rge-cli --locked`) and the Rust targets:
 
 ```bash
 rustup target add aarch64-apple-ios aarch64-apple-ios-sim
@@ -22,21 +22,36 @@ rustup target add aarch64-apple-ios aarch64-apple-ios-sim
 
 ## Build and run in the Simulator
 
-Your game binary needs the same local `native` feature that forwards to
-`engine/native` on desktop. Then:
+Your game needs the same local `native` feature that forwards to
+`engine/native` on desktop, and the one-line `src/main.rs` the
+[Quick Start](@/quick-start/_index.md) gives it: an iOS app is that program.
+Then, in the game's folder:
 
 ```bash
 cargo rge ios --run
 ```
 
 `cargo rge ios` builds the game's binary for the Simulator, writes an
-`Info.plist`, copies the game's asset folders into the app bundle at
-`target/rge-ios/<package>/<package>.app`, signs the app ad hoc, and with
-`--run` boots a Simulator, installs the app, and launches it. Asset paths stay
-relative to the content root: a game that loads `assets/player.png` on
-desktop loads the same path from the bundle. `[package.metadata.rge.ios]`
-in `Cargo.toml` keeps the settings below (`bundle-id`, `label`,
-`orientation`, `build-number`); the flags override them.
+`Info.plist`, copies the game's asset folders (`assets/`, or the `assets`
+list in `[package.metadata.rge]`) into the app bundle at the same paths, and
+signs the app ad hoc. The app is
+`target/rge-ios/<package>/<package>.app`. With `--run` it boots a
+Simulator, installs the app, and launches it. A game that loads
+`assets/player.png` on desktop loads the same path from the bundle.
+
+The app's settings live in the game's `Cargo.toml`; the flags of the same
+names override them for one build:
+
+```toml
+[package.metadata.rge.ios]
+bundle-id = "com.example.mygame"  # default: dev.retrogameengine.<package>, a placeholder
+label = "My Game"                 # the home-screen name; default: the package name
+orientation = "landscape"         # the default; or "portrait"
+build-number = 1                  # raise it for each upload
+# entitlements = "ios/entitlements.plist"  # only for capabilities; see Capabilities below
+```
+
+The version the app shows is your package's `version`.
 
 Useful options:
 
@@ -45,17 +60,19 @@ Useful options:
 | `--orientation portrait` | landscape |
 | `--bundle-id com.example.mygame` | `dev.retrogameengine.<package>` |
 | `--label "My Game"` | the package name |
-| `--build-number 2` | `1` (the version shown is the package version) |
+| `--build-number 2` | `1` |
 | `--simulator "iPhone 16"` or a UDID | the newest iOS runtime's first iPhone |
 | `--bin my-game` | the package's `default-run`, or its only binary |
 | `--release` | debug profile |
 
-Host reports and panic messages go to stderr. To read them, launch the
-installed app with its console attached, using the simulator UDID that
-`cargo rge ios --run` prints:
+Host reports and panic messages go to stderr. To read them, relaunch the
+installed app with its console attached: after launching, `cargo rge ios --run`
+prints the exact command, with your Simulator and bundle id filled in. Copy
+it from the terminal; it looks like this:
 
-```bash
-xcrun simctl launch --console --terminate-running-process <udid> dev.retrogameengine.my-game
+```text
+Host reports go to stderr; to see them, relaunch with:
+  xcrun simctl launch --console --terminate-running-process <simulator UDID> <bundle id>
 ```
 
 ## Run on a device
@@ -73,10 +90,16 @@ signed by a team it trusts:
    `~/Library/Developer/Xcode/UserData/Provisioning Profiles` (older Xcode:
    `~/Library/MobileDevice/Provisioning Profiles`).
 3. With the device connected and unlocked, build, sign, install, and launch
-   it in one step. The bundle identifier must be the one in the profile.
+   it in one step. The bundle identifier must be the one in the profile. How
+   the app gets onto the device depends on its iOS version.
 
-On iOS 17 and newer, Xcode's `devicectl` installs the app. Set `IOS_DEVICE`
-to the device's identifier, UDID or name from `xcrun devicectl list devices`:
+**iOS 17 and newer:** Xcode's own `devicectl` installs the app, with nothing
+else to install. List the connected devices, and set `IOS_DEVICE` to your
+device's identifier, UDID or name from that list:
+
+```bash
+xcrun devicectl list devices
+```
 
 ```bash
 IOS_SIGN_IDENTITY="Apple Development: you@example.com (TEAMID)" \
@@ -85,13 +108,14 @@ IOS_DEVICE=00008110-000A1B2C3D4E5F60 \
   cargo rge ios --device --bundle-id com.example.mygame --run
 ```
 
-On iOS 15 and 16, which `devicectl` cannot install on, install `ios-deploy`
-first (`brew install ios-deploy`). Then run the same command; leave out
-`IOS_DEVICE` when one device is connected, or set it to the device's UDID.
+**iOS 15 and 16:** `devicectl` cannot install on them, so install
+`ios-deploy` first (`brew install ios-deploy`). Then run the same command;
+leave out `IOS_DEVICE` when one device is connected, or set it to the
+device's UDID.
 
 `cargo rge ios` embeds the profile and signs the app with the entitlements the
-profile allows for your bundle identifier (a wildcard profile works). Or
-leave out `--run` and install `target/rge-ios/my-game/my-game.app` from
+profile allows for your bundle identifier (a wildcard profile works). You can
+also leave out `--run` and install `target/rge-ios/my-game/my-game.app` from
 Xcode's Devices and Simulators window.
 
 ### Capabilities
@@ -100,7 +124,8 @@ A device build is signed with the entitlements every app needs, derived from
 the profile and the bundle identifier. Capabilities such as push
 notifications, iCloud or app groups must be enabled for the app identifier
 in your developer account, which puts them in the profile, and then
-declared by the game in a property list named in `Cargo.toml`:
+declared by the game in a property list named in `Cargo.toml`. A game that
+uses no such capability needs no file and no `entitlements` line.
 
 ```toml
 [package.metadata.rge.ios]
@@ -120,13 +145,15 @@ entitlements = "ios/entitlements.plist"
 Every value must be one the profile allows: each string equal to one of its
 choices or matching one of its wildcards, each boolean equal. For the keys
 games commonly use (keychain and app groups, iCloud, push, associated
-domains, Wallet pass types, NFC formats, Game Center), rge also checks the
-type Apple documents, and the value must be concrete: where the profile says
+domains, Wallet pass types, NFC formats, Game Center), `cargo rge ios` also checks
+the type Apple documents, and the value must be concrete: where the profile says
 `TEAMID.*` or `*`, write `TEAMID.com.example.game` or `CloudKit`, never the
 pattern. The exceptions are Apple's own: associated domains may hold `*`
 (`applinks:*.example.com`), and Wallet pass types are declared as the
-profile's `TEAMID.*`. Other keys are checked for permission only; their
-shape is yours, and `codesign` or the install refuses a wrong one. A declared `keychain-access-groups` replaces the app's default group,
+profile's `TEAMID.*`. Other keys are checked against the profile only: their
+value may be a string, a boolean, or a non-empty array of those, and the
+profile must allow it; integers, dictionaries and empty arrays are refused. A
+declared `keychain-access-groups` replaces the app's default group,
 so list the app's own group in it too when it shares a keychain. A key the
 profile lacks or a value it does not cover stops the build and names the
 key.
