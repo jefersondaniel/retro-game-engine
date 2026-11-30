@@ -43,9 +43,11 @@ minutes.
 - **Licence.** `LICENSE-MIT` and `LICENSE-APACHE` carry the texts of the
   licence the crates declare (`MIT OR Apache-2.0`), and every package ships
   them.
-- **CI.** The Docs and Engine regressions workflows run on every pull request
-  (public repositories run standard runners at no cost); the `run-ci` label
-  is gone.
+- **CI.** The Docs workflow runs on every pull request, and Engine
+  regressions on every pull request that changes more than documentation
+  (`docs/`, `spec/`, Markdown files, licences), which its jobs never read.
+  Public repositories run standard runners at no cost; the `run-ci` label is
+  gone.
 
 ## Consequences
 

@@ -1,10 +1,18 @@
 name: Engine regressions
 
-# Runs on every pull request, and by hand for any branch with
+# Runs on pull requests that change code, and by hand for any branch with
 # `gh workflow run engine-tests.yml --ref <branch>` (ADR 0102: public
-# repositories run standard runners at no cost).
+# repositories run standard runners at no cost). A pull request that changes
+# only documentation skips it: these jobs build and run code and read none of
+# the files below. The Docs workflow still checks the site and compiles the
+# docs' snippets.
 on:
   pull_request:
+    paths-ignore:
+      - "docs/**"
+      - "spec/**"
+      - "**/*.md"
+      - "LICENSE-*"
   workflow_dispatch:
 
 permissions:
