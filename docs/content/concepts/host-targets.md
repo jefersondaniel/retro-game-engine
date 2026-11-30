@@ -12,15 +12,20 @@ platform, called the **host**, that opens the window, reads the devices,
 plays the sound, and calls your `Game`.
 
 So your game never needs `#[cfg(target_os = ...)]` or platform crates. What
-changes per platform is how you build and package it:
+changes per platform is how you build and package it. Every command runs in
+your game's folder; the `cargo rge` ones come from
+[`rge-cli`](https://crates.io/crates/rge-cli) (`cargo install rge-cli --locked`):
 
 | Platform | How you build it | What you get | Guide |
 |---|---|---|---|
-| Desktop | `cargo run -p my-game --features native` | A program | [Quick Start](@/quick-start/_index.md), [Windows](@/advanced/windows.md) |
-| Browser | `cargo build --target wasm32-unknown-unknown` plus `wasm-bindgen` | WebAssembly and JavaScript for a web page | [Quick Start](@/quick-start/_index.md#2-run-the-same-example-in-a-browser) |
-| Android | `cargo rge apk -p my-game` | An APK app, Android 5.1 or newer | [Run on Android](@/tutorials/run-on-android.md), [Android](@/advanced/android.md) |
-| iOS | `cargo rge ios -p my-game` | An app for the Simulator or an iPhone | [iOS](@/advanced/ios.md) |
-| RetroArch | `cargo build -p my-game --features libretro --lib` | A libretro core | [Make a libretro core](@/tutorials/create-a-libretro-core.md), [Libretro](@/advanced/libretro.md) |
+| Desktop | `cargo run --features native` | A program | [Quick Start](@/quick-start/_index.md), [Windows](@/advanced/windows.md) |
+| Browser | `cargo rge web` | A folder with a web page, the game as WebAssembly, and its files | [Quick Start](@/quick-start/_index.md#3-run-your-game-in-a-browser), [Browser games](@/advanced/web.md) |
+| Android | `cargo rge apk` | An APK app, Android 5.1 or newer | [Run on Android](@/tutorials/run-on-android.md), [Android](@/advanced/android.md) |
+| iOS | `cargo rge ios` (on a Mac) | An app for the Simulator or an iPhone | [iOS](@/advanced/ios.md) |
+| RetroArch | `cargo build --features libretro --lib` | A libretro core | [Make a libretro core](@/tutorials/create-a-libretro-core.md), [Libretro](@/advanced/libretro.md) |
+
+The browser, Android and iOS builds take your game's `assets` folder along,
+at the same paths, so a file loads by the same path everywhere.
 
 ## What Behaves Differently
 
@@ -55,8 +60,8 @@ in.
 | Platform | Your game's files | Saves (`ctx.storage`) | Player content (`user://`) |
 |---|---|---|---|
 | Desktop | The folder you run the game from | The user's data folder (`~/.local/share`, `%APPDATA%`, `~/Library/Application Support`) | `user-content/` next to the game |
-| Browser | The web server, from its root | The browser's storage for the site | The browser's private storage, filled by imports |
-| Android | Inside the APK (`--assets`) | The app's private storage | `Android/data/<package>/files` |
+| Browser | Beside the page, as `cargo rge web` lays them out | The browser's storage for the site | The browser's private storage, filled by imports |
+| Android | Inside the APK | The app's private storage | `Android/data/<package>/files` |
 | iOS | Inside the app bundle | The app's private storage | The app's Documents folder |
 | RetroArch | Next to the `.rge` file | RetroArch's save folder | RetroArch's system folder |
 

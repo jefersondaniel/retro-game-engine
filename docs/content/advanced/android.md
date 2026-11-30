@@ -15,50 +15,72 @@ desktop. Only the packaging differs.
   32-bit build requires NEON. Every Android device that shipped with
   Android 5.0 or later has it; a device that shipped with an older version
   and was updated to 5.1 is not covered by that, and has not been checked.
-- On the build machine: the Android SDK (a platform jar and build-tools), an
-  NDK, a JDK for `apksigner` and `keytool`, and the Rust targets:
+- On the build machine: [`rge-cli`](https://crates.io/crates/rge-cli)
+  (`cargo install rge-cli --locked`), the Android SDK (a platform,
+  build-tools and platform-tools), an NDK, a JDK for `apksigner` and
+  `keytool`, and the Rust targets:
 
 ```bash
 rustup target add thumbv7neon-linux-androideabi aarch64-linux-android
 ```
 
 `cargo rge apk` finds the SDK through `ANDROID_HOME` (or `ANDROID_SDK_ROOT`,
-else Android Studio's default folder) and the NDK through `ANDROID_NDK_HOME`,
-or the newest NDK under the SDK's `ndk/` folder, and sets the NDK's compilers
-and linker for Cargo.
+else the folder Android Studio installs it to) and the NDK through
+`ANDROID_NDK_HOME` (or `ANDROID_NDK_ROOT`), else the newest NDK under the
+SDK's `ndk/` folder, and sets the NDK's compilers and linker for Cargo. The
+NDK must still build for Android 5.1 (API 22). `keytool` comes from
+`JAVA_HOME`, else the `PATH`. [Run on Android](@/tutorials/run-on-android.md)
+walks through installing them.
 
 ## Build and run an APK
 
 Your game library needs `crate-type = ["cdylib", "rlib"]` and the same local
-`native` feature that forwards to `engine/native` on desktop. Then:
+`native` feature that forwards to `engine/native` on desktop. Then, in the
+game's folder:
 
 ```bash
-cargo rge apk -p my-game --run
+cargo rge apk --run
 ```
 
 The command builds the `cdylib`, writes a manifest with no Java code, copies
 the game's asset folders (`assets/`, or the `assets` list in
-`[package.metadata.rge]`) into the APK's `assets/` folder, signs the APK with
-the development key (also with `--release`), and with `--run` installs and
-starts it through `adb`. Asset paths stay as on desktop: a game that loads
-`assets/player.png` there loads the same path from the APK. The settings below
-can also live in `[package.metadata.rge.android]` (see the
-[rge-cli README](https://github.com/jefersondaniel/retro-game-engine/tree/main/tools/rge-cli)).
+`[package.metadata.rge]`) into the APK's `assets/` folder at the same paths,
+signs the APK with the development key (`~/.android/debug.keystore`, made
+the first time), and with `--run` installs and starts it through `adb`. A
+game that loads `assets/player.png` on desktop loads the same path from the
+APK. The APK is `target/rge-android/<package>.apk`.
+
+The app's settings live in the game's `Cargo.toml`; the flags of the same
+names override them for one build:
+
+```toml
+[package.metadata.rge.android]
+app-id = "com.example.my_game"   # default: dev.retrogameengine.<package>, a placeholder
+label = "My Game"                # default: the package name
+orientation = "sensorLandscape"  # the default; any android:screenOrientation value
+targets = ["thumbv7neon-linux-androideabi", "aarch64-linux-android"]
+no-compress = ["pak"]            # file endings stored uncompressed
+version-code = 1                 # raise it for each release
+```
 
 Useful options:
 
 | Option | Default |
 |---|---|
-| `--target aarch64-linux-android` (repeatable, replaces the default) | `thumbv7neon-linux-androideabi` and `aarch64-linux-android` |
+| `--target aarch64-linux-android` (repeatable) | `thumbv7neon-linux-androideabi` |
 | `--orientation portrait` | `sensorLandscape` |
-| `--app-id com.example.mygame` | `dev.retrogameengine.<crate>`, a placeholder |
+| `--app-id com.example.mygame` | `dev.retrogameengine.<package>`, a placeholder |
 | `--version-code 2` | `1` |
-| `--release` | debug profile |
+| `--release` | debug profile, still signed with the development key |
 | `--no-compress pak` (repeatable) | The build tools choose: most files are compressed |
+| `--device SERIAL` | the only connected device |
+| `--out path/to/game.apk` | `target/rge-android/<package>.apk` |
 
-By default the APK holds both 32-bit and 64-bit code, so it installs on
-64-bit-only phones too; pass one `--target` for a faster build that only
-runs on that kind of phone.
+The development key is for your own devices, not for a store: `--release`
+changes the build profile, not the signing.
+
+Pass `--target` twice, with `thumbv7neon-linux-androideabi` and
+`aarch64-linux-android`, for an APK that holds both 32-bit and 64-bit code.
 For a 32-bit build that does not assume NEON, ask for
 `--target armv7-linux-androideabi` (after
 `rustup target add armv7-linux-androideabi`). Both 32-bit targets go into the

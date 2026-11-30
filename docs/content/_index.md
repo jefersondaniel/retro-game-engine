@@ -55,14 +55,15 @@ sprite from it before the file has finished loading.
 
 ## Start Here
 
-1. **[Quick Start](@/quick-start/_index.md):** run an example, then create your own game
-   and see it on desktop and in the browser. You need basic Rust: structs,
-   traits, and `Result` with `?`.
-2. **[Tutorials](@/tutorials/_index.md):** build a small game step by step: a walking,
+1. **[Quick Start](@/quick-start/_index.md):** install the engine's tools, create your own
+   game in a folder of its own, and see it on desktop and in the browser. You
+   need basic Rust: structs, traits, and `Result` with `?`.
+2. **[Tutorials](@/tutorials/_index.md):** grow that game step by step: a walking,
    animated character, coins with a score and sound, and a title screen.
 3. **[Concepts](@/concepts/_index.md):** how each part works and when you need it, in
    order. The [Glossary](@/concepts/glossary.md) explains the words.
-4. **[Examples](@/examples/_index.md):** finished small programs to run and read.
+4. **[Examples](@/examples/_index.md):** the engine's own small example games, to play in
+   the browser and read.
 5. **[Reference](@/reference/_index.md):** every type and function, with examples.
 
 ## Find A Task
@@ -88,10 +89,10 @@ sprite from it before the file has finished loading.
 | Platform | How you build it |
 |---|---|
 | Desktop (Linux, Windows, macOS) | `cargo run --features native`; see the [Quick Start](@/quick-start/_index.md) and [Windows](@/advanced/windows.md) |
-| Web browser | Compile to WebAssembly; see the [Quick Start](@/quick-start/_index.md#2-run-the-same-example-in-a-browser) |
-| Android | [Run on Android](@/tutorials/run-on-android.md) |
-| iOS | [iOS](@/advanced/ios.md) |
-| RetroArch and other libretro frontends | [Make a libretro core](@/tutorials/create-a-libretro-core.md) |
+| Web browser | `cargo rge web`; see the [Quick Start](@/quick-start/_index.md#3-run-your-game-in-a-browser) and [Browser games](@/advanced/web.md) |
+| Android | `cargo rge apk`; see [Run on Android](@/tutorials/run-on-android.md) |
+| iOS | `cargo rge ios`; see [iOS](@/advanced/ios.md) |
+| RetroArch and other libretro frontends | `cargo build --features libretro --lib`; see [Make a libretro core](@/tutorials/create-a-libretro-core.md) |
 
 [Platforms](@/concepts/host-targets.md) lists what behaves differently on each,
 such as browsers needing a click before playing sound.
