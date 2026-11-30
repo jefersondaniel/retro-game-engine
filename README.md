@@ -16,11 +16,18 @@ Write your game once as plain Rust, and it runs on:
 
 - **Tested on cheap 32-bit ARM devices,** not just desktops.
 - **A CPU renderer** for devices with no graphics chip or no working graphics
-  driver.
+  driver. It draws the frame in bands small enough to stay in the processor's
+  cache, can split them across two cores, and uses hand-written NEON code on
+  32-bit ARM, so simple 2D games reach 60 fps even on a dual-core Allwinner
+  H133 stick.
 - **Small fixed resolutions,** such as 320×180, scaled to fit any screen,
   with whole-number scaling when you want crisp pixels.
 - **Asset requests that return at once,** and background workers for heavy
   jobs where the platform has them.
+- **No custom shaders, on purpose.** Effects come from a fixed set: blend
+  modes, colour effects (tint, grey, invert, add) and palette swaps. That way
+  each one draws the same on a phone's GPU, an old graphics driver and the CPU
+  renderer.
 
 ### What it gives you
 
