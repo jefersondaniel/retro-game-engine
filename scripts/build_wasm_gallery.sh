@@ -1,8 +1,16 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-if ! command -v wasm-bindgen >/dev/null 2>&1; then
-  echo "wasm-bindgen is required. Install it with: cargo install wasm-bindgen-cli --version 0.2.122 --locked" >&2
+# The wasm-bindgen executable must be the version Cargo.lock resolves, as
+# `cargo rge web` requires (ADR 0103). The gallery keeps its own build: its
+# pages load wasm/<example>/wasm_example.js and one shared asset tree.
+bindgen_version="$(awk '/^name = "wasm-bindgen"$/ { getline; gsub(/version = |"/, ""); print; exit }' Cargo.lock)"
+if [ -z "${bindgen_version}" ]; then
+  echo "Cargo.lock has no wasm-bindgen package." >&2
+  exit 1
+fi
+if [ "$(wasm-bindgen --version 2>/dev/null | awk '{ print $2 }')" != "${bindgen_version}" ]; then
+  echo "wasm-bindgen ${bindgen_version} is required (Cargo.lock). Install it with: cargo install wasm-bindgen-cli --version ${bindgen_version} --locked" >&2
   exit 1
 fi
 

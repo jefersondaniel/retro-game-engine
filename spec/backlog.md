@@ -535,6 +535,14 @@ these come next.
 - Revisit when: External custom-host authors need exhaustive backend, transport, and extraction documentation.
 - Notes: Keep guide Appendix B and the advanced host page. Do not hide mixed-purpose game methods by classifying their owning type as host-only.
 
+### Packaging Commands In `rge-cli`
+
+- Status: Open (v1)
+- Source: [ADR 0103](adr/0103-rge-cli-builds-and-packages-games.md), `tools/rge-cli/`, `scripts/android/build_apk.sh`, `scripts/android/cargo.sh`, `scripts/ios/build_app.sh`
+- Deferred because: The first slice of `cargo rge` covers the browser build and the asset index; Android and iOS packaging still run from scripts that build inside this repository.
+- Revisit when: Next: `cargo rge apk` and `cargo rge ios` on the shared package selection, metadata, staging and artifact resolution, then the docs teach a game in its own folder.
+- Notes: Android needs the NDK environment for CI's workspace check as well as `apk` (keep `cargo.sh` as a thin wrapper over it), Windows packaging without Unix `zip`, and an APK check that `no-compress` assets stay stored. iOS needs one resolved Simulator UDID and the device-signing path. The docs gallery keeps its own wasm build (ADR 0103).
+
 ## Closed
 
 - **Generic store-backed asset handles:** `Handle<T>`, `BinaryAsset`, and custom loader outputs, in PR #1 (plans `0013.01`, `0015`).

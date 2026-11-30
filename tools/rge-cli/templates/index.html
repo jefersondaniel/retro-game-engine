@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <!-- The game's content and its app:// files, relative to this page, so
+         the export works at any URL path. -->
+    <meta name="rge-asset-base" content="./" />
+    <meta name="rge-app-base" content="./app/" />
+    <title>{{title}}</title>
+    <style>
+      html,
+      body {
+        height: 100%;
+        margin: 0;
+        background: #111827;
+      }
+
+      body {
+        display: grid;
+        place-items: center;
+      }
+
+      canvas {
+        width: min(100vw, 960px);
+        height: auto;
+        image-rendering: pixelated;
+        border: 1px solid #334155;
+      }
+    </style>
+  </head>
+  <body>
+    <script type="module">
+      import("./pkg/game.js")
+        .then(({ default: init }) => init())
+        .catch((error) => {
+          console.error("Failed to start the game.", error);
+        });
+    </script>
+  </body>
+</html>

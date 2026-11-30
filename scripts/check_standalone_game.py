@@ -15,7 +15,9 @@ would receive), unpacks them, and builds the quick start's game
 (docs/snippets/minimal-game) as its own project. Each `rge-*` dependency is
 patched to its unpacked package, and there is no lockfile, so dependencies
 resolve fresh. It checks the desktop host, the browser (wasm32) and a
-libretro core. Network access is needed to resolve dependencies.
+libretro core. Then it installs the packaged `rge-cli` the way
+`cargo install rge-cli --locked` would (a debug build, to keep CI short) and
+runs it once. Network access is needed to resolve dependencies.
 
 CI runs it on every pull request, and the Release workflow before it
 uploads anything (in a job without publishing rights, through
@@ -23,6 +25,7 @@ uploads anything (in a job without publishing rights, through
 """
 
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -38,6 +41,9 @@ GAME_SOURCES = REPO / "docs/snippets/minimal-game/src"
 # The snippet's own package name: its `main.rs` refers to the library by it.
 GAME_PACKAGE = "minimal-game-snippet"
 FACADE = "rge-engine"
+# Publishable host tools: packaged with the rest, so their archives are
+# checked too, but never a game's dependency, so never patched in.
+HOST_TOOLS = {"rge-cli"}
 # What a game builds, as the quick start and the libretro tutorial build it.
 CHECKS = [
     ["check", "--features", "native"],
@@ -49,6 +55,36 @@ CHECKS = [
 def run(command, cwd):
     print("+", " ".join(command), flush=True)
     subprocess.run(command, cwd=cwd, check=True)
+
+
+def check_cli(unpacked, work, version):
+    """Installs the packaged rge-cli from its archive and runs it once."""
+    source = unpacked / f"rge-cli-{version}"
+    # Cargo packages a lockfile with every crate that has a binary; users'
+    # `cargo install --locked` builds with it, so this does too.
+    if not (source / "Cargo.lock").is_file():
+        raise SystemExit(f"{source} has no Cargo.lock; `cargo install --locked` would not use one")
+    # Unpacked here it sits inside this repository's workspace, which
+    # crates.io's copy never does; an empty [workspace] keeps it alone, as
+    # for the game.
+    with open(source / "Cargo.toml", "a", encoding="utf-8") as manifest:
+        manifest.write("\n[workspace]\n")
+    root = work / "cli"
+    run(
+        ["cargo", "install", "--locked", "--debug", "--path", str(source),
+         "--root", str(root), "--target-dir", str(work / "target")],
+        work,
+    )
+    executable = root / "bin" / ("cargo-rge.exe" if os.name == "nt" else "cargo-rge")
+    run([str(executable), "--version"], work)
+    content = work / "index-check"
+    (content / "assets").mkdir(parents=True)
+    (content / "assets" / "hello.txt").write_text("hello", encoding="utf-8")
+    # As Cargo runs it for `cargo rge asset-index`: with `rge` first.
+    run([str(executable), "rge", "asset-index", str(content)], work)
+    lines = (content / "asset-index.txt").read_text(encoding="utf-8").splitlines()
+    if lines[1:] != ["5 assets/hello.txt"]:
+        raise SystemExit(f"unexpected asset-index.txt from the installed rge-cli: {lines}")
 
 
 def target_directory():
@@ -89,6 +125,7 @@ def main():
     patches = "\n".join(
         f'{name} = {{ path = "{(unpacked / f"{name}-{version}").as_posix()}" }}'
         for name, version in crates
+        if name not in HOST_TOOLS
     )
     (game / "Cargo.toml").write_text(
         f"""[package]
@@ -119,6 +156,8 @@ engine = {{ package = "{FACADE}", version = "={versions[FACADE]}" }}
     for check in CHECKS:
         run(["cargo", *check, "--target-dir", str(work / "target")], game)
     print("the published crates build a standalone game")
+    check_cli(unpacked, work, versions["rge-cli"])
+    print("the packaged rge-cli installs and runs")
     return 0
 
 

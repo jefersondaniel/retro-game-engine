@@ -45,3 +45,9 @@ required-features = ["native"]
 [dependencies]
 anyhow.workspace = true
 engine = { package = "rge-engine", path = "../../../crates/engine" }
+
+# Asset paths are relative to the repository root (`examples/assets/...`),
+# like the examples' (ADR 0103).
+[package.metadata.rge]
+content-root = "../../.."
+assets = ["examples/assets"]

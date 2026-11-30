@@ -142,7 +142,7 @@ fn render_example_page(root: &Path, example: &Example) -> Result<String, String>
     if example.hosts.wasm {
         out.push_str("## Run In Browser\n\n");
         out.push_str(&format!(
-            "<div class=\"example-runner\" data-example=\"{}\">\n  <canvas id=\"engine-canvas\" tabindex=\"0\" aria-label=\"{} canvas\"></canvas>\n  <p class=\"runner-note\">Gallery artifacts are generated for deployment. Locally, build them with <code>./scripts/build_wasm_gallery.sh {}</code> or use the shared shell commands below.</p>\n</div>\n\n",
+            "<div class=\"example-runner\" data-example=\"{}\">\n  <canvas id=\"engine-canvas\" tabindex=\"0\" aria-label=\"{} canvas\"></canvas>\n  <p class=\"runner-note\">Gallery artifacts are generated for deployment. Locally, build them with <code>./scripts/build_wasm_gallery.sh {}</code> or run <code>cargo rge web</code> below.</p>\n</div>\n\n",
             example.slug, example.display_name, example.package
         ));
         if !teaching.controls.is_empty() || teaching.uses_audio {
@@ -179,13 +179,12 @@ fn render_example_page(root: &Path, example: &Example) -> Result<String, String>
         ));
     }
     if example.hosts.wasm {
-        out.push_str(&format!(
-            "cargo build --target wasm32-unknown-unknown -p {} --lib\nwasm-bindgen --target web --out-dir examples/wasm/target --out-name wasm_example target/wasm32-unknown-unknown/debug/{}.wasm\npython3 -m http.server 3000 --bind 0.0.0.0 --directory .\n",
-            example.package, example.crate_name
-        ));
+        out.push_str(&format!("cargo rge web -p {} --serve\n", example.package));
     }
     out.push_str("```\n\n");
-    out.push_str("For wasm, open `http://localhost:3000/examples/wasm/` after serving the workspace root. Serving the root keeps paths such as `/examples/assets/...` valid.\n\n");
+    if example.hosts.wasm {
+        out.push_str("For wasm, `cargo rge web` builds the example with its assets into `target/rge-web/<package>/` and serves it at `http://127.0.0.1:3000/`. In this repository `cargo rge` runs the workspace's `rge-cli`; it needs the `wasm-bindgen` CLI at the version `Cargo.lock` pins, and says which when it is missing.\n\n");
+    }
     if example.hosts.libretro {
         out.push_str(&format!(
             "For libretro, load `target/debug/lib{}.so` in RetroArch on Linux. Use an `.rge` marker at the workspace root so example assets resolve. See [Libretro](@/advanced/libretro.md) for frontend launch, Flatpak access, other operating systems and controls.\n\n",
@@ -200,12 +199,9 @@ fn render_example_page(root: &Path, example: &Example) -> Result<String, String>
     }
     out.push_str("## Troubleshooting\n\n");
     out.push_str(
-        "- Missing `wasm_example.js`: run the wasm build and `wasm-bindgen` commands above.\n",
+        "- `wasm-bindgen` missing or another version: run the `cargo install` line `cargo rge web` prints.\n",
     );
-    out.push_str("- Asset 404s: serve the workspace root, not only the shell directory.\n");
-    out.push_str(
-        "- Missing `python3`: use an equivalent static server that serves the workspace root.\n",
-    );
+    out.push_str("- Asset 404s in the browser: the example's `[package.metadata.rge]` must list the folder its paths start with.\n");
     if teaching.uses_audio {
         out.push_str("- Silent browser audio: click, tap, or press a key on the page first. Looping music requested earlier starts then; one-shot sounds requested before the unlock are dropped, so trigger them again.\n");
     }
@@ -359,17 +355,13 @@ For maintainer smoke coverage, run:
 fn wasm_usage() -> &'static str {
     r#"## Web Smoke Test
 
-Build any wasm-capable example into the shared static shell:
+Build any wasm-capable example for the browser and serve it:
 
 ```bash
-cargo build --target wasm32-unknown-unknown -p clear-color --lib
-wasm-bindgen --target web --out-dir examples/wasm/target --out-name wasm_example target/wasm32-unknown-unknown/debug/clear_color.wasm
-python3 -m http.server 3000 --bind 0.0.0.0 --directory .
+cargo rge web -p clear-color --serve
 ```
 
-Open `http://localhost:3000/examples/wasm/`.
-
-The shared shell imports generated `examples/wasm/target/wasm_example.js`, which is ignored build output. Serve the workspace root so root-relative asset paths such as `/examples/assets/...` resolve. Browser runtime diagnostics are written to the developer console.
+Open `http://127.0.0.1:3000/`. `cargo rge` is this repository's alias for its `rge-cli` (`.cargo/config.toml`); it needs the `wasm-bindgen` CLI at the version `Cargo.lock` pins. The export, in `target/rge-web/<package>/`, holds the page, the bindgen output and the example's assets at their repository paths (`examples/assets/...`), as `[package.metadata.rge]` lists them. Browser runtime diagnostics are written to the developer console. [`wasm/`](./wasm/README.md) keeps a shared page for building by hand.
 "#
 }
 

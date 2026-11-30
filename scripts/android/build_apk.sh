@@ -10,7 +10,8 @@
 #
 # Needs the Android SDK (platform jar, build-tools aapt2/zipalign/apksigner),
 # an NDK (see scripts/android/cargo.sh), `rustup target add <target>`, a JDK
-# runtime for apksigner/keytool, and `zip`. The library is taken from
+# runtime for apksigner/keytool, and `zip`. The asset index is written by the
+# workspace's rge-cli, built for this machine. The library is taken from
 # CARGO_TARGET_DIR when it is set, otherwise from the workspace's target/.
 set -euo pipefail
 
@@ -143,7 +144,7 @@ for dir in ${assets[@]+"${assets[@]}"}; do
 done
 # Android cannot list APK subdirectories; the index answers listings,
 # probes, and case-insensitive lookups (ADR 0039).
-scripts/asset_index.sh "$staging/assets"
+cargo run -q -p rge-cli --target host-tuple -- asset-index "$staging/assets"
 
 # hasCode=false: there is no Java code; NativeActivity loads lib<lib_name>.so.
 # API 22 (Android 5.1) is the minimum (ADR 0031).

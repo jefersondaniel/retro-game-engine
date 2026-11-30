@@ -107,7 +107,7 @@ unit tests can't show.
 ```sh
 cargo fmt --check
 cargo test --workspace
-cargo check --target wasm32-unknown-unknown --workspace --exclude docs-generator
+cargo check --target wasm32-unknown-unknown --workspace --exclude docs-generator --exclude rge-cli
 cargo build -p clear-color --features libretro --lib   # libretro compile/link
 scripts/android/cargo.sh build --target thumbv7neon-linux-androideabi -p clear-color --features native --lib  # Android compile/link
 scripts/android/build_apk.sh -p clear-color --run        # Android APK on a connected device (adb)

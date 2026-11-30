@@ -183,7 +183,7 @@ pub(super) async fn list(
     match origin_index(root).await {
         Some(index) => index.list(path, case),
         None => anyhow::bail!(
-            "listing web assets needs {ASSET_INDEX_FILE} at the asset root; write it with scripts/asset_index.sh"
+            "listing web assets needs {ASSET_INDEX_FILE} at the asset root; write it with `cargo rge asset-index`"
         ),
     }
 }
