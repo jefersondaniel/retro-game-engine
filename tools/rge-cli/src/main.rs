@@ -17,6 +17,7 @@
 mod artifact;
 mod asset_index;
 mod assets;
+mod export_dir;
 mod project;
 mod serve;
 mod wasm_bindgen;

@@ -19,9 +19,11 @@
 //! either gets a warning). A `web/` file may not take a name the export
 //! already uses.
 //!
-//! Order matters for predictability: the wasm-bindgen version is checked
-//! before the slow build, and the export directory is only replaced when it
-//! is empty or an earlier export (it holds [`EXPORT_MARKER`]).
+//! Order matters for predictability: the export folder and the wasm-bindgen
+//! version are checked before the slow build, and the export is assembled in
+//! a staging folder that replaces the old one only when it is complete
+//! (`export_dir.rs`). The names the export generates are reserved, without
+//! regard to case, since a case-insensitive volume would merge them.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -29,6 +31,8 @@ use std::path::{Path, PathBuf};
 use anyhow::{bail, Context, Result};
 
 use crate::artifact::{CargoBuild, TargetSelection};
+use crate::assets::{CopyPolicy, Hidden};
+use crate::export_dir::{ExportDir, EXPORT_MARKER};
 use crate::project::{AssetDir, PackageChoice, Project, APP_FOLDER};
 use crate::{asset_index, assets, serve, wasm_bindgen};
 
@@ -40,8 +44,14 @@ const GLUE_NAME: &str = "game";
 const PAGE: &str = "index.html";
 /// The folder of a game's own page, beside its manifest.
 const WEB_FOLDER: &str = "web";
-/// Marks a directory as an export this tool may replace.
-const EXPORT_MARKER: &str = ".rge-web-export";
+/// The top-level names an export generates, compared without case.
+const GENERATED: [&str; 5] = [
+    GLUE_FOLDER,
+    APP_FOLDER,
+    PAGE,
+    asset_index::FILE_NAME,
+    EXPORT_MARKER,
+];
 /// The default page; `{{title}}` becomes the package name.
 const DEFAULT_PAGE: &str = include_str!("../templates/index.html");
 
@@ -78,8 +88,17 @@ pub(crate) fn run(options: &WebOptions) -> Result<()> {
         }
     );
 
-    // Before compiling: a wrong executable should not cost a build.
-    let required = wasm_bindgen::required_version(&project)?;
+    let web_dir = Some(project.manifest_dir.join(WEB_FOLDER)).filter(|dir| dir.is_dir());
+    let out = options
+        .out
+        .clone()
+        .unwrap_or_else(|| project.target_dir.join("rge-web").join(&project.name));
+    let mut sources: Vec<&Path> = asset_dirs.iter().map(|dir| dir.source.as_path()).collect();
+    sources.extend(app_dir.as_deref());
+    sources.extend(web_dir.as_deref());
+    // Before compiling: a wrong folder or executable should not cost a build.
+    let export = ExportDir::new(&out, &sources)?;
+    let required = wasm_bindgen::required_version(&project, &options.features)?;
     let bindgen = wasm_bindgen::find(options.wasm_bindgen.as_deref(), &required)?;
 
     let files = CargoBuild {
@@ -100,27 +119,27 @@ pub(crate) fn run(options: &WebOptions) -> Result<()> {
             )
         })?;
 
-    let out = options
-        .out
-        .clone()
-        .unwrap_or_else(|| project.target_dir.join("rge-web").join(&project.name));
-    let mut sources: Vec<&Path> = asset_dirs.iter().map(|dir| dir.source.as_path()).collect();
-    sources.extend(app_dir.as_deref());
-    prepare_export_dir(&out, &sources)?;
-
-    wasm_bindgen::generate(&bindgen, wasm, &out.join(GLUE_FOLDER), GLUE_NAME)?;
-    assets::stage(&asset_dirs, &out)?;
-    let folders: Vec<&str> = asset_dirs.iter().map(|dir| dir.relative.as_str()).collect();
-    asset_index::write(&out, &asset_index::collect(&out, &folders)?)?;
-    if let Some(app_dir) = &app_dir {
-        let app_out = out.join(APP_FOLDER);
-        assets::copy_tree(app_dir, &app_out)?;
-        asset_index::write(&app_out, &asset_index::collect(&app_out, &[""])?)?;
-    }
-    copy_web_folder(&project.manifest_dir.join(WEB_FOLDER), &out)?;
-    write_page(&project, &out)?;
-    fs::write(out.join(EXPORT_MARKER), "")
-        .with_context(|| format!("writing {}", out.join(EXPORT_MARKER).display()))?;
+    let avoid = export.avoid();
+    export.replace_with(|staging| {
+        wasm_bindgen::generate(&bindgen, wasm, &staging.join(GLUE_FOLDER), GLUE_NAME)?;
+        assets::stage(&asset_dirs, staging, &avoid)?;
+        let folders: Vec<&str> = asset_dirs.iter().map(|dir| dir.relative.as_str()).collect();
+        asset_index::write(staging, &asset_index::collect(staging, &folders)?)?;
+        if let Some(app_dir) = &app_dir {
+            let app_out = staging.join(APP_FOLDER);
+            let policy = CopyPolicy {
+                hidden: Hidden::Skip,
+                avoid: &avoid,
+            };
+            assets::copy_tree(app_dir, &app_out, policy)?;
+            asset_index::write(&app_out, &asset_index::collect(&app_out, &[""])?)?;
+        }
+        if let Some(web_dir) = &web_dir {
+            copy_web_folder(web_dir, staging, &avoid)?;
+        }
+        write_page(&project, staging)
+    })?;
+    let out = export.out;
     eprintln!("exported {} to {}", project.name, out.display());
 
     if let Some((host, port)) = &options.serve {
@@ -135,11 +154,18 @@ pub(crate) fn run(options: &WebOptions) -> Result<()> {
     Ok(())
 }
 
+/// Whether `name` is one the export generates, in any case.
+fn is_generated(name: &str) -> bool {
+    GENERATED
+        .iter()
+        .any(|generated| generated.eq_ignore_ascii_case(name))
+}
+
 /// Asset directories may not take the export's own top-level names.
 fn check_reserved(dirs: &[AssetDir]) -> Result<()> {
     for dir in dirs {
         let top = dir.relative.split('/').next().unwrap_or_default();
-        if top == GLUE_FOLDER || top == PAGE || top == asset_index::FILE_NAME {
+        if is_generated(top) {
             bail!(
                 "asset directory {:?}: `{top}` is reserved in a web export; rename the folder",
                 dir.relative
@@ -149,78 +175,42 @@ fn check_reserved(dirs: &[AssetDir]) -> Result<()> {
     Ok(())
 }
 
-/// Empties `out` for a new export. Refuses a directory that holds files but
-/// no [`EXPORT_MARKER`], so `--out` can never wipe unrelated files, and one
-/// that is or holds a directory the export copies from.
-fn prepare_export_dir(out: &Path, sources: &[&Path]) -> Result<()> {
-    let existed = out.exists();
-    if !existed {
-        fs::create_dir_all(out).with_context(|| format!("creating {}", out.display()))?;
-    }
-    let canonical = out
-        .canonicalize()
-        .with_context(|| format!("reading {}", out.display()))?;
-    for source in sources {
-        let Ok(source) = source.canonicalize() else {
-            continue;
-        };
-        if canonical.starts_with(&source) || source.starts_with(&canonical) {
-            if !existed {
-                let _ = fs::remove_dir(out);
-            }
-            bail!(
-                "the export directory {} overlaps {}, which it copies from; choose another --out",
-                out.display(),
-                source.display()
-            );
-        }
-    }
-    if !existed {
-        return Ok(());
-    }
-    let empty = fs::read_dir(out)
-        .with_context(|| format!("reading {}", out.display()))?
-        .next()
-        .is_none();
-    if !empty && !out.join(EXPORT_MARKER).is_file() {
-        bail!(
-            "{} already holds files that are not a web export; choose an empty or new --out",
-            out.display()
-        );
-    }
-    fs::remove_dir_all(out)
-        .with_context(|| format!("removing the old export {}", out.display()))?;
-    fs::create_dir_all(out).with_context(|| format!("creating {}", out.display()))
-}
-
-/// Copies the game's `web/` folder, all but its page, into the export root.
-/// Runs after everything else is staged, so a name the export already holds
-/// (`pkg`, `app`, an asset folder, `asset-index.txt`) is refused, not
-/// overwritten.
-fn copy_web_folder(web: &Path, out: &Path) -> Result<()> {
-    if !web.is_dir() {
-        return Ok(());
-    }
+/// Copies the game's `web/` folder, all but its page, into the export root,
+/// hidden files included (`.well-known/`, `.nojekyll`). Runs after
+/// everything else is staged, so a name the export already holds (an asset
+/// folder) or generates (`pkg`, `app` even without an app folder, the
+/// index, the marker) is refused, not overwritten, in any case.
+fn copy_web_folder(web: &Path, out: &Path, avoid: &[PathBuf]) -> Result<()> {
+    let taken: Vec<String> = fs::read_dir(out)
+        .with_context(|| format!("listing {}", out.display()))?
+        .filter_map(|item| item.ok())
+        .map(|item| item.file_name().to_string_lossy().to_lowercase())
+        .collect();
     let listing = fs::read_dir(web).with_context(|| format!("listing {}", web.display()))?;
     for item in listing {
         let item = item.with_context(|| format!("listing {}", web.display()))?;
         let name = item.file_name();
-        if name.to_string_lossy().starts_with('.') || name == PAGE {
+        if name == PAGE {
             continue;
         }
-        let to = out.join(&name);
-        if to.exists() || name == EXPORT_MARKER {
+        let lossy = name.to_string_lossy();
+        if is_generated(&lossy) || taken.contains(&lossy.to_lowercase()) {
             bail!(
                 "{} takes a name the web export already uses; rename it",
                 item.path().display()
             );
         }
         let from = item.path();
+        let to = out.join(&name);
         if fs::metadata(&from)
             .with_context(|| format!("reading {}", from.display()))?
             .is_dir()
         {
-            assets::copy_tree(&from, &to)?;
+            let policy = CopyPolicy {
+                hidden: Hidden::Keep,
+                avoid,
+            };
+            assets::copy_tree(&from, &to, policy)?;
         } else {
             fs::copy(&from, &to)
                 .with_context(|| format!("copying {} to {}", from.display(), to.display()))?;
@@ -295,24 +285,38 @@ mod tests {
         dir.write("web/index.html", b"<html></html>");
         dir.write("web/style.css", b"body {}");
         dir.write("web/icons/icon.png", b"png");
-        dir.write("web/.hidden", b"");
+        dir.write("web/.nojekyll", b"");
+        dir.write("web/.well-known/security.txt", b"x");
         let out = dir.path().join("out");
         fs::create_dir_all(out.join(GLUE_FOLDER)).unwrap();
-        copy_web_folder(&dir.path().join(WEB_FOLDER), &out).unwrap();
+        copy_web_folder(&dir.path().join(WEB_FOLDER), &out, &[]).unwrap();
         assert_eq!(fs::read(out.join("style.css")).unwrap(), b"body {}");
         assert!(out.join("icons/icon.png").is_file());
-        // The page is written by write_page; hidden files stay behind.
-        assert!(!out.join(PAGE).exists() && !out.join(".hidden").exists());
+        assert!(out.join(".nojekyll").is_file());
+        assert!(out.join(".well-known/security.txt").is_file());
+        // The page is written by write_page.
+        assert!(!out.join(PAGE).exists());
 
-        // A web/ name the export already holds is refused, not overwritten.
-        dir.write("web/pkg/extra.js", b"");
-        let fresh = dir.path().join("fresh");
-        fs::create_dir_all(fresh.join(GLUE_FOLDER)).unwrap();
-        let error = copy_web_folder(&dir.path().join(WEB_FOLDER), &fresh)
-            .unwrap_err()
-            .to_string();
-        assert!(error.contains("already uses"), "{error}");
-        assert!(!fresh.join("pkg/extra.js").exists());
+        // A name the export holds or generates is refused in any case,
+        // `app` even when the game has no app folder.
+        for clash in [
+            "web/PKG/extra.js",
+            "web/App/x.ttf",
+            "web/Asset-Index.txt",
+            "web/.rge-web-export",
+            "web/Assets/x.png",
+            "web/INDEX.HTML",
+        ] {
+            let clash_dir = TestDir::new("web-clash");
+            clash_dir.write(clash, b"");
+            let fresh = clash_dir.path().join("fresh");
+            fs::create_dir_all(fresh.join(GLUE_FOLDER)).unwrap();
+            fs::create_dir_all(fresh.join("assets")).unwrap();
+            let error = copy_web_folder(&clash_dir.path().join(WEB_FOLDER), &fresh, &[])
+                .unwrap_err()
+                .to_string();
+            assert!(error.contains("already uses"), "{clash}: {error}");
+        }
     }
 
     #[test]
@@ -323,36 +327,7 @@ mod tests {
         };
         assert!(check_reserved(&[dir("assets"), dir("examples/pkg")]).is_ok());
         assert!(check_reserved(&[dir("pkg/x")]).is_err());
-    }
-
-    #[test]
-    fn an_export_directory_is_replaced_only_when_it_is_one() {
-        let dir = TestDir::new("export-dir");
-        let out = dir.path().join("out");
-        prepare_export_dir(&out, &[]).unwrap();
-        fs::write(out.join("stale.js"), "").unwrap();
-        fs::write(out.join(EXPORT_MARKER), "").unwrap();
-        prepare_export_dir(&out, &[]).unwrap();
-        assert!(!out.join("stale.js").exists());
-
-        let other = dir.write("notes/todo.txt", b"keep me");
-        let error = prepare_export_dir(&dir.path().join("notes"), &[])
-            .unwrap_err()
-            .to_string();
-        assert!(error.contains("not a web export"), "{error}");
-        assert!(other.exists());
-
-        let assets = dir.path().join("assets");
-        fs::create_dir_all(assets.join("web")).unwrap();
-        let error = prepare_export_dir(&assets.join("web"), &[&assets])
-            .unwrap_err()
-            .to_string();
-        assert!(error.contains("overlaps"), "{error}");
-        // A new directory inside a source is refused too, and not left behind.
-        let error = prepare_export_dir(&assets.join("new"), &[&assets])
-            .unwrap_err()
-            .to_string();
-        assert!(error.contains("overlaps"), "{error}");
-        assert!(!assets.join("new").exists());
+        assert!(check_reserved(&[dir("Pkg/x")]).is_err());
+        assert!(check_reserved(&[dir("INDEX.HTML")]).is_err());
     }
 }

@@ -23,9 +23,11 @@ manifest's folder; Godot's and LÖVE's content root is the project folder.
   version (same release train as the engine), installs the Cargo subcommand
   `cargo-rge` (`cargo rge <command>`, or `cargo-rge <command>`). It depends
   on no engine crate: it runs Cargo and wasm-bindgen as programs. Inside this
-  repository `.cargo/config.toml` aliases `cargo rge` to the workspace's copy.
-- **The game.** `cargo metadata` with `--manifest-path` and `-p`; without
-  `-p`, the member whose folder holds the current directory, else the only
+  repository `.cargo/config.toml` aliases `cargo rge` to the workspace's copy,
+  built for the host (`--target host-tuple`) whatever `build.target` says.
+- **The game.** `cargo metadata` with `--manifest-path` and `-p`: `-p`, else
+  the member whose manifest `--manifest-path` names; for a virtual manifest
+  or none, the member whose folder holds the current directory, else the only
   member depending on `rge-engine`; several are an error that lists them.
   Every later Cargo run names that manifest and package.
 - **Content root.** The selected package's folder, where `cargo run
@@ -43,19 +45,26 @@ manifest's folder; Godot's and LÖVE's content root is the project folder.
   (`--message-format=json-render-diagnostics`), so `[lib] name`, `[[bin]]`
   names and target directories need no guessing.
 - **wasm-bindgen.** Before compiling, the version the game links is read from
-  `cargo metadata --filter-platform wasm32-unknown-unknown`; the executable
+  `cargo metadata --filter-platform wasm32-unknown-unknown` with the build's
+  `--features`; the executable
   (`--wasm-bindgen PATH`, else the `PATH`) must report exactly that version,
   or the command stops with both versions and `cargo install
   wasm-bindgen-cli --version X --locked`. The tool never downloads or
   installs anything.
 - **`cargo rge web`** writes `<target dir>/rge-web/<package>/` (`--out`
-  replaces it, and only an empty folder or an earlier export is replaced):
+  replaces it). The export is built whole in a sibling `<out>.rge-staging`
+  and replaces the old one only when every step succeeded; only an empty
+  folder or an earlier export (it holds `.rge-web-export`) is ever removed,
+  and neither folder may overlap the asset, `app-dir` or `web/` folders. It
+  holds:
   `index.html`, wasm-bindgen's complete `--target web` output in `pkg/`
   (`game.js`, `game_bg.wasm`, `snippets/`), the asset folders at their
   content-root-relative paths, an `asset-index.txt` of those assets only, and
   `app/` with its own index when `app-dir` is set. A game's `web/` folder
-  is copied into the export root (its styles and icons; a name the export
-  already uses is refused), and its `web/index.html` replaces the default
+  is copied into the export root with its dotfiles (styles, icons,
+  `.well-known/`; a name the export holds or generates, `app` included, is
+  refused without regard to case, as a case-insensitive volume would merge
+  them), and its `web/index.html` replaces the default
   page; that page must import `./pkg/game.js`
   and set `<meta name="rge-asset-base" content="./">` and `<meta
   name="rge-app-base" content="./app/">`, so the export works under any URL
@@ -68,7 +77,7 @@ manifest's folder; Godot's and LÖVE's content root is the project folder.
   A hand-written server would need the same range rules kept correct by us.
 - **`cargo rge asset-index <dir>`** replaces `scripts/asset_index.sh`: the
   same lines, sorted by bytes, hidden entries skipped, but symbolic links
-  followed.
+  followed (a link back to a folder it is inside is an error).
 
 ## Consequences
 

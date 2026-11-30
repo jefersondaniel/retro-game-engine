@@ -13,7 +13,7 @@
 //! the assets it staged and not its generated page, glue and wasm.
 
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use anyhow::{bail, Context, Result};
 
@@ -41,14 +41,32 @@ pub(crate) fn collect(root: &Path, folders: &[&str]) -> Result<Vec<Entry>> {
         } else {
             root.join(folder)
         };
-        walk(&start, folder, &mut entries)?;
+        walk(&start, folder, &mut entries, &mut Vec::new())?;
     }
     entries.sort_by(|a, b| a.path.as_bytes().cmp(b.path.as_bytes()));
     entries.dedup();
     Ok(entries)
 }
 
-fn walk(dir: &Path, prefix: &str, entries: &mut Vec<Entry>) -> Result<()> {
+/// `ancestors` holds the canonical folders above `dir`, so a link back to
+/// one of them is reported instead of listed forever.
+fn walk(
+    dir: &Path,
+    prefix: &str,
+    entries: &mut Vec<Entry>,
+    ancestors: &mut Vec<PathBuf>,
+) -> Result<()> {
+    let canonical = dir
+        .canonicalize()
+        .with_context(|| format!("reading {}", dir.display()))?;
+    if ancestors.contains(&canonical) {
+        bail!(
+            "{} links back to {}, a folder it is inside; remove the link",
+            dir.display(),
+            canonical.display()
+        );
+    }
+    ancestors.push(canonical);
     let listing = fs::read_dir(dir).with_context(|| format!("listing {}", dir.display()))?;
     for item in listing {
         let item = item.with_context(|| format!("listing {}", dir.display()))?;
@@ -68,7 +86,7 @@ fn walk(dir: &Path, prefix: &str, entries: &mut Vec<Entry>) -> Result<()> {
         let metadata =
             fs::metadata(&path).with_context(|| format!("reading {}", path.display()))?;
         if metadata.is_dir() {
-            walk(&path, &relative, entries)?;
+            walk(&path, &relative, entries, ancestors)?;
         } else if metadata.is_file() && !name.starts_with(FILE_NAME) {
             entries.push(Entry {
                 path: relative,
@@ -76,6 +94,7 @@ fn walk(dir: &Path, prefix: &str, entries: &mut Vec<Entry>) -> Result<()> {
             });
         }
     }
+    ancestors.pop();
     Ok(())
 }
 
@@ -169,6 +188,16 @@ mod tests {
         let entries = collect(dir.path(), &[""]).unwrap();
         let paths: Vec<&str> = entries.iter().map(|entry| entry.path.as_str()).collect();
         assert_eq!(paths, ["linked/x.bin", "real/x.bin"]);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_link_cycle_is_an_error() {
+        let dir = TestDir::new("index-cycle");
+        dir.write("a/x.bin", b"1");
+        std::os::unix::fs::symlink(dir.path().join("a"), dir.path().join("a/again")).unwrap();
+        let error = collect(dir.path(), &[""]).unwrap_err().to_string();
+        assert!(error.contains("links back"), "{error}");
     }
 
     #[test]
