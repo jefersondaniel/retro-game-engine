@@ -112,11 +112,17 @@ impl CargoBuild<'_> {
         let mut missing_std = None;
         for message in Message::parse_stream(BufReader::new(stdout)) {
             let message = message.context("reading cargo's build messages")?;
-            if let Message::CompilerMessage(compiler) = &message {
-                if let Some(rendered) = &compiler.message.rendered {
-                    eprint!("{rendered}");
+            match &message {
+                Message::CompilerMessage(compiler) => {
+                    if let Some(rendered) = &compiler.message.rendered {
+                        eprint!("{rendered}");
+                    }
+                    missing_std = missing_std.or_else(|| missing_std_target(&compiler.message));
                 }
-                missing_std = missing_std.or_else(|| missing_std_target(&compiler.message));
+                // Not JSON: a proc macro's print, or a build script's output
+                // with -vv. Cargo would show it on stdout, so it goes there.
+                Message::TextLine(line) => println!("{line}"),
+                _ => {}
             }
             messages.push(message);
         }
@@ -134,11 +140,27 @@ impl CargoBuild<'_> {
     }
 }
 
-/// `--message-format` for the build: rustc's renderings with colour when
-/// they go to a terminal.
+/// `--message-format` for the build: rustc's renderings in colour or not,
+/// as [`format_for`] decides from `CARGO_TERM_COLOR` and stderr.
 fn message_format() -> &'static str {
     use std::io::IsTerminal;
-    if std::io::stderr().is_terminal() {
+    format_for(
+        std::env::var("CARGO_TERM_COLOR").ok().as_deref(),
+        std::io::stderr().is_terminal(),
+    )
+}
+
+/// Colour as Cargo chooses it: `CARGO_TERM_COLOR=always` or `never` wins,
+/// and `auto` (or unset, or anything else) colours only a terminal.
+/// `term.color` in Cargo's config files is not read: finding the config
+/// Cargo would use means repeating its search, so set the variable instead.
+fn format_for(color: Option<&str>, stderr_is_terminal: bool) -> &'static str {
+    let colour = match color {
+        Some("always") => true,
+        Some("never") => false,
+        _ => stderr_is_terminal,
+    };
+    if colour {
         "--message-format=json-diagnostic-rendered-ansi"
     } else {
         "--message-format=json"
@@ -362,5 +384,29 @@ mod tests {
             .to_string(),
             "the Rust standard library for aarch64-linux-android is not installed; run `rustup target add aarch64-linux-android`"
         );
+    }
+
+    #[test]
+    fn colour_follows_cargo_term_color_then_the_terminal() {
+        let ansi = "--message-format=json-diagnostic-rendered-ansi";
+        let plain = "--message-format=json";
+        assert_eq!(format_for(Some("always"), false), ansi);
+        assert_eq!(format_for(Some("never"), true), plain);
+        assert_eq!(format_for(Some("auto"), true), ansi);
+        assert_eq!(format_for(Some("auto"), false), plain);
+        assert_eq!(format_for(None, true), ansi);
+        assert_eq!(format_for(None, false), plain);
+    }
+
+    #[test]
+    fn plain_lines_among_the_messages_are_text_lines() {
+        let lines = format!("hello from a proc macro\n{MISSING_STD}\n");
+        let messages = Message::parse_stream(lines.as_bytes())
+            .collect::<std::io::Result<Vec<_>>>()
+            .unwrap();
+        assert!(
+            matches!(&messages[0], Message::TextLine(line) if line == "hello from a proc macro")
+        );
+        assert!(matches!(&messages[1], Message::CompilerMessage(_)));
     }
 }
