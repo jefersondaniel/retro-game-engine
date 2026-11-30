@@ -126,12 +126,13 @@ pub(crate) fn run(options: &ApkOptions) -> Result<()> {
     let mut sources: Vec<&Path> = asset_dirs.iter().map(|dir| dir.source.as_path()).collect();
     sources.extend(app_dir.as_deref());
     sources.extend(default_assets.as_deref());
-    // Checks only, writing nothing. The work folder is the tool's own,
-    // chosen here and not by --out, so it needs no target-directory check.
+    // Checks only, writing nothing. The work folder is the tool's own; the
+    // target-directory check still refuses it when a link resolves it
+    // elsewhere in Cargo's target directory, such as the lock folder.
     let work_dir = ExportDir::check(
         &android_dir.join(&project.name),
         &sources,
-        None,
+        Some(&project.target_dir),
         ANDROID_IN_TARGET,
     )?;
     let lock_folder = lock::lock_folder(&project.target_dir);
