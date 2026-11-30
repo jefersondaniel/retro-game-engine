@@ -167,10 +167,7 @@ fn render_example_page(root: &Path, example: &Example) -> Result<String, String>
         ));
     }
     if example.hosts.android {
-        out.push_str(&format!(
-            "cargo rge apk -p {} --run\n",
-            example.package
-        ));
+        out.push_str(&format!("cargo rge apk -p {} --run\n", example.package));
     }
     if example.hosts.ios {
         out.push_str(&format!(
