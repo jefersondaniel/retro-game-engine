@@ -6,3 +6,6 @@
 /docs/static/wasm/
 /docs/static/examples/assets/
 /.references/
+
+# Personal Claude Code settings; never versioned.
+.claude/settings.local.json
