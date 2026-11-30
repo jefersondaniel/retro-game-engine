@@ -69,9 +69,9 @@ pub(crate) fn bundled(game: &Path, sources: &LibrarySources) -> Result<Vec<PathB
             if system.contains(&needed) || !seen.insert(needed.clone()) {
                 continue;
             }
-            if !is_bundle_name(&needed) {
+            if let Err(rule) = check_installable_name(&needed) {
                 bail!(
-                    "{} for {} needs {needed:?}, which cannot be bundled: Android installs only libraries named lib*.so, and loads a needed path with folders from that path; fix that library's SONAME (for example -Wl,-soname,libname.so) and relink",
+                    "{} for {} needs {needed:?}, which cannot be bundled: {rule}; fix that library's SONAME (for example -Wl,-soname,libname.so) and relink",
                     library.display(),
                     sources.abi
                 );
@@ -93,15 +93,24 @@ pub(crate) fn bundled(game: &Path, sources: &LibrarySources) -> Result<Vec<PathB
     Ok(found)
 }
 
-/// A name the APK can carry: a bare `lib*.so` file name. The API 22
-/// installer extracts only such names (`libextra.so.1` stays in the APK),
-/// and a newer linker loads a name with folders from that build-machine
-/// path.
-fn is_bundle_name(name: &str) -> bool {
-    !name.contains(['/', '\\'])
-        && name.len() > "lib.so".len()
-        && name.starts_with("lib")
-        && name.ends_with(".so")
+/// Whether Android 5.1's installer extracts a library of this file name
+/// from `lib/<abi>/`, the rule `NativeLibraryHelper` applies
+/// (android-5.1.1_r38): `lib<something>.so`, every character an ASCII
+/// letter or digit or one of `+ , - . = _` (its `isFilenameSafe`, without
+/// the `/` it allows in paths). It skips any other name silently, and the
+/// app then fails to load the library. A name with folders is also what a
+/// newer linker would look up at that build-machine path. Returns the rule
+/// broken, for the message.
+pub(crate) fn check_installable_name(name: &str) -> std::result::Result<(), &'static str> {
+    if name.len() <= "lib.so".len() || !name.starts_with("lib") || !name.ends_with(".so") {
+        return Err("Android 5.1 installs only libraries named lib<name>.so");
+    }
+    let safe =
+        |c: char| c.is_ascii_alphanumeric() || matches!(c, '+' | ',' | '-' | '.' | '=' | '_');
+    if !name.chars().all(safe) {
+        return Err("Android 5.1 installs only library names made of ASCII letters, digits and + , - . = _ (no spaces, folders or other characters)");
+    }
+    Ok(())
 }
 
 /// The page size of 64-bit devices that need it: their linker refuses a
@@ -216,8 +225,26 @@ mod tests {
                 "{bad}: {error}"
             );
         }
-        assert!(is_bundle_name("libc++_shared.so"));
-        assert!(!is_bundle_name("lib.so"));
+        assert!(check_installable_name("libc++_shared.so").is_ok());
+        assert!(check_installable_name("libgame-1.0_a=b,c.so").is_ok());
+        for bad in [
+            "lib.so",
+            "libcafé.so",
+            "libaudio mix.so",
+            "libx.so.1",
+            "libx$.so",
+        ] {
+            assert!(check_installable_name(bad).is_err(), "{bad}");
+        }
+        let game = dir.write(
+            "out/libgame.so",
+            &shared_library(false, &["libaudio mix.so"]),
+        );
+        let error = bundled(&game, &sources).unwrap_err().to_string();
+        assert!(
+            error.contains("libaudio mix.so") && error.contains("ASCII"),
+            "{error}"
+        );
     }
 
     #[test]

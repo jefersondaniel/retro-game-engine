@@ -163,7 +163,12 @@ pub(crate) fn run(options: &ApkOptions) -> Result<()> {
             }
             _ => lib_name = Some(name.clone()),
         }
-        manifest::check_lib_name(&name)?;
+        let file_name = format!("lib{name}.so");
+        if let Err(rule) = libraries::check_installable_name(&file_name) {
+            bail!(
+                "the game library {file_name} cannot be installed: {rule}; give [lib] another name"
+            );
+        }
         let sources = LibrarySources {
             sysroot: ndk.sysroot_lib(*target),
             api: MIN_API,
@@ -229,6 +234,9 @@ pub(crate) fn run(options: &ApkOptions) -> Result<()> {
             &settings.no_compress,
             &linked,
         )?;
+        // aapt2 decides the value's type: `true` or `2048` would not stay
+        // a name, and NativeActivity would load libmain.so.
+        package::check_compiled_lib_name(&sdk, &linked, &lib_name)?;
         package::add_libraries(&linked, &libraries, &unsigned, host == HostOs::Windows)?;
         package::align_and_sign(&sdk, &keytool, &keystore, &unsigned, &aligned, &signed)?;
         for ending in package::check(&signed, &indexed, &libraries, &settings.no_compress)? {

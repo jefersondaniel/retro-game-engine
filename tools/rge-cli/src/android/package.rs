@@ -83,6 +83,69 @@ pub(crate) fn link(
     run(&sdk.aapt2(), &arguments)
 }
 
+/// Reads the manifest aapt2 compiled into `linked` back with
+/// `aapt2 dump xmltree` and requires `android.app.lib_name` to be the
+/// string `lib_name`. aapt2 compiles the value as a boolean, an integer or a
+/// float when it reads as one (`true`, `2048`, `0x1p4`), by rules no
+/// hand-written check matches exactly, and NativeActivity then loads
+/// `libmain.so`.
+pub(crate) fn check_compiled_lib_name(sdk: &Sdk, linked: &Path, lib_name: &str) -> Result<()> {
+    let aapt2 = sdk.aapt2();
+    let output = Command::new(&aapt2)
+        .args(["dump", "xmltree", "--file", "AndroidManifest.xml"])
+        .arg(linked)
+        .output()
+        .with_context(|| format!("starting {}", aapt2.display()))?;
+    if !output.status.success() {
+        bail!(
+            "{} dump xmltree failed ({}): {}",
+            aapt2.display(),
+            output.status,
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
+    let tree = String::from_utf8_lossy(&output.stdout);
+    let value =
+        compiled_lib_name(&tree).context("aapt2's manifest has no android.app.lib_name value")?;
+    if value != format!("\"{lib_name}\" (Raw: \"{lib_name}\")") {
+        bail!(
+            "aapt2 compiled the library name `{lib_name}` as {value}, not as that name, so NativeActivity would not find lib{lib_name}.so; give [lib] another name"
+        );
+    }
+    Ok(())
+}
+
+/// The value text aapt2's xmltree shows for the `android.app.lib_name`
+/// meta-data: `"name" (Raw: "name")` for a string, `true` or `2048` for
+/// what it compiled as a boolean or number.
+fn compiled_lib_name(tree: &str) -> Option<String> {
+    let lines: Vec<&str> = tree.lines().map(str::trim).collect();
+    for (index, line) in lines.iter().enumerate() {
+        if !line.starts_with("E: meta-data") {
+            continue;
+        }
+        let mut named = false;
+        let mut value = None;
+        for attribute in lines[index + 1..]
+            .iter()
+            .take_while(|line| line.starts_with("A: "))
+        {
+            let Some((key, text)) = attribute.split_once(")=") else {
+                continue;
+            };
+            if key.ends_with(":name(0x01010003") && text.starts_with("\"android.app.lib_name\"") {
+                named = true;
+            } else if key.ends_with(":value(0x01010024") {
+                value = Some(text.to_string());
+            }
+        }
+        if named {
+            return value;
+        }
+    }
+    None
+}
+
 /// Writes `linked` (aapt2's output) with `libraries` added to `out`,
 /// compressed: the manifest asks Android to extract them at install.
 /// aapt2's entries are copied as they are, compression included. The APK is
@@ -384,5 +447,59 @@ mod tests {
         let kept = dir.path().join("kept.apk");
         add_libraries(&linked, &[], &kept, false).unwrap();
         assert_eq!(names(&kept), ["assets/assets\\ci-check.pak"]);
+    }
+
+    #[test]
+    fn the_compiled_lib_name_is_read_from_aapt2s_tree() {
+        let tree = |value: &str| {
+            format!(
+                "N: android=http://schemas.android.com/apk/res/android (line=2)\n  E: manifest (line=2)\n    E: activity (line=10)\n      E: meta-data (line=18)\n        A: http://schemas.android.com/apk/res/android:name(0x01010003)=\"other\" (Raw: \"other\")\n        A: http://schemas.android.com/apk/res/android:value(0x01010024)=\"x\" (Raw: \"x\")\n      E: meta-data (line=19)\n        A: http://schemas.android.com/apk/res/android:name(0x01010003)=\"android.app.lib_name\" (Raw: \"android.app.lib_name\")\n        A: http://schemas.android.com/apk/res/android:value(0x01010024)={value}\n      E: intent-filter (line=20)\n"
+            )
+        };
+        assert_eq!(
+            compiled_lib_name(&tree("\"runtime\" (Raw: \"runtime\")")).as_deref(),
+            Some("\"runtime\" (Raw: \"runtime\")")
+        );
+        assert_eq!(compiled_lib_name(&tree("2048")).as_deref(), Some("2048"));
+        assert_eq!(compiled_lib_name("E: manifest\n"), None);
+    }
+
+    /// Against the real aapt2, when an SDK is installed.
+    #[test]
+    fn aapt2_keeps_library_names_and_turns_some_into_values() {
+        let host = super::super::toolchain::HostOs::current();
+        let Ok(sdk) = Sdk::find(&super::super::toolchain::process_env, host) else {
+            return;
+        };
+        let dir = TestDir::new("aapt2-lib-name");
+        for (name, kept) in [
+            ("runtime", true),
+            ("game_1e5", true),
+            ("nan", true),
+            ("1e999", true),
+            ("true", false),
+            ("2048", false),
+            ("0x1p4", false),
+        ] {
+            let settings = crate::android::settings::ApkSettings::resolve(
+                "game",
+                "0.1.0",
+                None,
+                &crate::android::settings::ApkFlags::default(),
+            )
+            .unwrap();
+            let manifest = dir.path().join(format!("{name}.xml"));
+            fs::write(
+                &manifest,
+                crate::android::manifest::render(&settings, name, sdk.platform_api),
+            )
+            .unwrap();
+            let assets = dir.path().join("assets");
+            fs::create_dir_all(&assets).unwrap();
+            let linked = dir.path().join(format!("{name}.apk"));
+            link(&sdk, &manifest, &assets, &[], &linked).unwrap();
+            let result = check_compiled_lib_name(&sdk, &linked, name);
+            assert_eq!(result.is_ok(), kept, "{name}: {result:?}");
+        }
     }
 }

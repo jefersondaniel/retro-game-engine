@@ -131,12 +131,16 @@ manifest's folder; Godot's and LÖVE's content root is the project folder.
   Android's; `libc++_shared.so`, which `cc` links for C++, and anything
   else the NDK's `sysroot/usr/lib/<target>/` or the build's output folder
   holds is bundled beside the game's; anything else is an error naming it
-  and the ABI, as is a needed name that is not a bare `lib*.so` (a path
-  with folders, `libx.so.1`), which Android would not install or would
-  look up elsewhere. Every arm64-v8a library must have 16 KiB-aligned
-  loadable segments, or the build stops naming it. A `[lib]` name aapt2
-  would compile as a boolean or a number (`true`, `2048`, `0x10`, `1e5`)
-  is refused: NativeActivity would load `libmain.so`. The
+  and the ABI, as is any library name (the game's or a needed one) that
+  Android 5.1's installer would skip: not `lib<name>.so`, or holding a
+  character other than ASCII letters, digits and `+ , - . = _` (its
+  `isFilenameSafe` rule; a path with folders is also looked up elsewhere
+  by newer linkers). Every arm64-v8a library must have 16 KiB-aligned
+  loadable segments, or the build stops naming it. After `aapt2 link`, the
+  compiled `android.app.lib_name` is read back with `aapt2 dump xmltree`
+  and must be the library name as a string: aapt2 compiles values such
+  as `true`, `2048` or `0x1p4` as booleans and numbers, and NativeActivity
+  would then load `libmain.so`. The
   APK goes to
   `--out` (default `<target>/rge-android/<package>.apk`) only on success,
   through a temporary file created exclusively in the destination's folder
