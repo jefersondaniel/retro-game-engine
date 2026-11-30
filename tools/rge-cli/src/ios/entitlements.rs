@@ -17,21 +17,21 @@
 //!   `keychain-access-groups` replaces the generated one, in its order;
 //!   `application-identifier` and the team identifier stay rge's.
 //!
-//! Every key the game declares must be one the profile has, and is checked
-//! in two steps ([`check_declared`]):
+//! Every key the game declares must be one the profile has, and must be
+//! permitted by one of its choices: a profile string is one choice and an
+//! array's items are the choices, whatever the app-side type (a profile may
+//! allow `["Development", "Production"]` for a string key). Each declared
+//! string must equal or match a choice, a boolean must be equal, and arrays
+//! must not be empty ([`check_declared`]).
 //!
-//! 1. its type, from Apple's documented app-side type for the known keys
-//!    ([`KEY_TYPES`]: an array of strings, a string or a boolean; any other
-//!    key may be a string or an array of strings). Arrays must not be
-//!    empty;
-//! 2. its values against the profile's choices: a profile string is one
-//!    choice and an array's items are the choices, whatever the app-side
-//!    type (a profile may allow `["Development", "Production"]` for a
-//!    string key). Each declared string must equal or match a choice; a
-//!    boolean must be equal. A declared string that is a profile wildcard
-//!    itself (`*`, `TEAM.*`) is refused, and so is `*` anywhere in a
-//!    declared value, except for keys whose values Apple defines with
-//!    wildcards (`applinks:*.example.com` in associated domains).
+//! Keys in [`KEY_TYPES`] are also checked for Apple's documented type, and
+//! their values may not be a profile wildcard itself (`*`, `TEAM.*`) nor
+//! hold `*`, except where Apple defines such values: inside associated
+//! domains (`applinks:*.example.com`), and Wallet's pass types, declared as
+//! the profile's `TEAM.*`. Other keys are checked for permission only: a
+//! string, a boolean or an array of them, holding `*` only where the choice
+//! it matches does. Their shape is the developer's; `codesign` or the
+//! install refuses a wrong one.
 //!
 //! A failure names the key and what the profile allows. Nothing else is
 //! taken from the profile.
@@ -59,11 +59,23 @@ enum Kind {
     Boolean,
 }
 
-/// A known key: its type, and whether its values may hold `*`.
+/// Where a known key's declared values may hold `*`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Wildcards {
+    /// Nowhere: the app names concrete values.
+    Never,
+    /// Inside a value, as Apple defines them (`applinks:*.example.com`).
+    Inside,
+    /// Only as the profile's own pattern, which Apple has apps declare
+    /// (Wallet's `TEAM.*` pass types).
+    ProfilePattern,
+}
+
+/// A known key: its type, and where its values may hold `*`.
 struct KeyType {
     key: &'static str,
     kind: Kind,
-    wildcards: bool,
+    wildcards: Wildcards,
 }
 
 /// Apple's documented types for the entitlements games commonly declare,
@@ -74,60 +86,77 @@ struct KeyType {
 /// `com.apple.developer.icloud-container-identifiers`,
 /// `com.apple.developer.ubiquity-container-identifiers`,
 /// `com.apple.developer.associated-domains`,
+/// `com.apple.developer.pass-type-identifiers`,
+/// `com.apple.developer.nfc.readersession.formats`,
 /// `com.apple.developer.icloud-container-environment`,
 /// `com.apple.developer.ubiquity-kvstore-identifier`, `aps-environment`,
-/// `get-task-allow`). Only associated domains define values with `*`
-/// (`applinks:*.example.com`).
-const KEY_TYPES: [KeyType; 10] = [
+/// `get-task-allow`, `com.apple.developer.game-center`). These are checked
+/// for type; any other key only for permission ([`check_declared`]).
+const KEY_TYPES: [KeyType; 13] = [
     KeyType {
         key: KEYCHAIN_GROUPS,
         kind: Kind::Strings,
-        wildcards: false,
+        wildcards: Wildcards::Never,
     },
     KeyType {
         key: "com.apple.security.application-groups",
         kind: Kind::Strings,
-        wildcards: false,
+        wildcards: Wildcards::Never,
     },
     KeyType {
         key: "com.apple.developer.icloud-services",
         kind: Kind::Strings,
-        wildcards: false,
+        wildcards: Wildcards::Never,
     },
     KeyType {
         key: "com.apple.developer.icloud-container-identifiers",
         kind: Kind::Strings,
-        wildcards: false,
+        wildcards: Wildcards::Never,
     },
     KeyType {
         key: "com.apple.developer.ubiquity-container-identifiers",
         kind: Kind::Strings,
-        wildcards: false,
+        wildcards: Wildcards::Never,
     },
     KeyType {
         key: "com.apple.developer.associated-domains",
         kind: Kind::Strings,
-        wildcards: true,
+        wildcards: Wildcards::Inside,
+    },
+    KeyType {
+        key: "com.apple.developer.pass-type-identifiers",
+        kind: Kind::Strings,
+        wildcards: Wildcards::ProfilePattern,
+    },
+    KeyType {
+        key: "com.apple.developer.nfc.readersession.formats",
+        kind: Kind::Strings,
+        wildcards: Wildcards::Never,
     },
     KeyType {
         key: "com.apple.developer.icloud-container-environment",
         kind: Kind::String,
-        wildcards: false,
+        wildcards: Wildcards::Never,
     },
     KeyType {
         key: "com.apple.developer.ubiquity-kvstore-identifier",
         kind: Kind::String,
-        wildcards: false,
+        wildcards: Wildcards::Never,
     },
     KeyType {
         key: "aps-environment",
         kind: Kind::String,
-        wildcards: false,
+        wildcards: Wildcards::Never,
     },
     KeyType {
         key: GET_TASK_ALLOW,
         kind: Kind::Boolean,
-        wildcards: false,
+        wildcards: Wildcards::Never,
+    },
+    KeyType {
+        key: "com.apple.developer.game-center",
+        kind: Kind::Boolean,
+        wildcards: Wildcards::Never,
     },
 ];
 
@@ -209,68 +238,120 @@ pub(crate) fn for_bundle(
 /// `ceiling`; see the module comment.
 fn check_declared(key: &str, ceiling: &Value, wanted: &Value) -> Result<()> {
     let known = KEY_TYPES.iter().find(|known| known.key == key);
-    let wildcards = known.is_some_and(|known| known.wildcards);
-    let refuse = || -> Result<()> {
+    let items: Vec<&Value> = match wanted {
+        Value::Array(items) if !items.is_empty() => items.iter().collect(),
+        Value::Array(_) => {
+            bail!("entitlement {key} is an empty array; list the values or remove it")
+        }
+        value => vec![value],
+    };
+    if let Some(known) = known {
+        let fits = match known.kind {
+            Kind::Strings => {
+                matches!(wanted, Value::Array(_))
+                    && items.iter().all(|item| item.as_string().is_some())
+            }
+            Kind::String => matches!(wanted, Value::String(_)),
+            Kind::Boolean => matches!(wanted, Value::Boolean(_)),
+        };
+        if !fits {
+            bail!(
+                "entitlement {key} = {} has the wrong type; Apple's type for it is {}",
+                show(wanted),
+                match known.kind {
+                    Kind::Strings => "a non-empty array of strings",
+                    Kind::String => "a string",
+                    Kind::Boolean => "a boolean",
+                }
+            );
+        }
+    } else if !items
+        .iter()
+        .all(|item| matches!(item, Value::String(_) | Value::Boolean(_)))
+    {
         bail!(
-            "entitlement {key} = {} is not allowed by the provisioning profile, which allows {}",
-            show(wanted),
-            show(ceiling)
-        )
+            "entitlement {key} = {}: rge signs strings, booleans and arrays of them",
+            show(wanted)
+        );
+    }
+    let choices: Vec<&Value> = match ceiling {
+        Value::Array(choices) => choices.iter().collect(),
+        choice => vec![choice],
     };
-    let kind = known.map(|known| known.kind);
-    let values: Vec<&str> = match (kind, wanted) {
-        (Some(Kind::Boolean), Value::Boolean(value)) => {
-            return match ceiling.as_boolean() {
-                Some(allowed) if allowed == *value => Ok(()),
-                _ => refuse(),
-            };
-        }
-        (Some(Kind::String) | None, Value::String(value)) => vec![value.as_str()],
-        (Some(Kind::Strings) | None, Value::Array(items)) if !items.is_empty() => {
-            match items
-                .iter()
-                .map(Value::as_string)
-                .collect::<Option<Vec<_>>>()
-            {
-                Some(values) => values,
-                None => bail!("entitlement {key}: every item must be a string"),
-            }
-        }
-        _ => bail!(
-            "entitlement {key} = {} has the wrong type; Apple's type for it is {}",
-            show(wanted),
-            match kind {
-                Some(Kind::Strings) => "a non-empty array of strings",
-                Some(Kind::String) => "a string",
-                Some(Kind::Boolean) => "a boolean",
-                None => "a string or a non-empty array of strings",
-            }
-        ),
-    };
-    let choices: Vec<&str> = match ceiling {
-        Value::String(choice) => vec![choice.as_str()],
-        Value::Array(items) => items.iter().filter_map(Value::as_string).collect(),
-        _ => Vec::new(),
-    };
-    for value in values {
-        if choices
-            .iter()
-            .any(|choice| choice.contains(WILDCARD) && *choice == value)
-        {
-            bail!(
+    for item in items {
+        check_item(key, known, &choices, item).map_err(|error| match error {
+            ItemError::Unresolved(value) => anyhow::anyhow!(
                 "entitlement {key} declares the profile's wildcard {value:?} itself; declare the concrete value the app uses"
-            );
-        }
-        if value.contains(WILDCARD) && !wildcards {
-            bail!(
+            ),
+            ItemError::Wildcard(value) => anyhow::anyhow!(
                 "entitlement {key} value {value:?} holds `*`; declare the concrete value the app uses"
-            );
-        }
-        if !choices.iter().any(|choice| matches(choice, value)) {
-            return refuse();
-        }
+            ),
+            ItemError::NotAllowed => anyhow::anyhow!(
+                "entitlement {key} = {} is not allowed by the provisioning profile, which allows {}",
+                show(wanted),
+                show(ceiling)
+            ),
+        })?;
     }
     Ok(())
+}
+
+/// Why one declared item was refused.
+enum ItemError<'a> {
+    /// A profile pattern declared as is.
+    Unresolved(&'a str),
+    /// `*` where the key does not allow it.
+    Wildcard(&'a str),
+    NotAllowed,
+}
+
+/// One declared string or boolean against the profile's `choices`. Known
+/// keys follow their [`Wildcards`]; other keys may hold `*` only where the
+/// choice they match holds it too.
+fn check_item<'a>(
+    _key: &str,
+    known: Option<&KeyType>,
+    choices: &[&Value],
+    item: &'a Value,
+) -> Result<(), ItemError<'a>> {
+    let value = match item {
+        Value::Boolean(_) => {
+            return if choices.contains(&item) {
+                Ok(())
+            } else {
+                Err(ItemError::NotAllowed)
+            };
+        }
+        Value::String(value) => value.as_str(),
+        _ => return Err(ItemError::NotAllowed),
+    };
+    let strings = || choices.iter().filter_map(|choice| choice.as_string());
+    if let Some(known) = known {
+        let is_pattern = strings().any(|choice| choice.contains(WILDCARD) && choice == value);
+        if is_pattern {
+            return if known.wildcards == Wildcards::ProfilePattern {
+                Ok(())
+            } else {
+                Err(ItemError::Unresolved(value))
+            };
+        }
+        if value.contains(WILDCARD) && known.wildcards != Wildcards::Inside {
+            return Err(ItemError::Wildcard(value));
+        }
+        return if strings().any(|choice| matches(choice, value)) {
+            Ok(())
+        } else {
+            Err(ItemError::NotAllowed)
+        };
+    }
+    let allowed = strings().any(|choice| {
+        matches(choice, value) && (!value.contains(WILDCARD) || choice.contains(WILDCARD))
+    });
+    if allowed {
+        Ok(())
+    } else {
+        Err(ItemError::NotAllowed)
+    }
 }
 
 /// Whether `value` matches profile pattern `pattern`, where each `*` stands
@@ -346,6 +427,11 @@ mod tests {
     <key>aps-environment</key><string>development</string>
     <key>com.apple.developer.icloud-container-environment</key><array><string>Development</string><string>Production</string></array>
     <key>com.apple.developer.nfc.readersession.formats</key><array><string>NDEF</string><string>TAG</string></array>
+    <key>com.apple.developer.game-center</key><true/>
+    <key>com.apple.developer.pass-type-identifiers</key><array><string>AB12CD34EF.*</string></array>
+    <key>com.example.unlisted-flag</key><true/>
+    <key>com.example.unlisted-ids</key><string>AB12CD34EF.*</string>
+    <key>com.example.unlisted-mode</key><string>standard</string>
   </dict>
   <key>TeamIdentifier</key><array><string>AB12CD34EF</string></array>
   <key>Version</key><integer>1</integer>
@@ -491,11 +577,22 @@ mod tests {
             ),
             // An item the profile's choices do not hold.
             (KEYCHAIN_GROUPS, strings(&["com.apple.other"])),
-            // A key outside the table: a choice it lacks, or a `*`.
+            // NFC formats: an array of listed formats, without `*`.
+            (
+                "com.apple.developer.nfc.readersession.formats",
+                text("NDEF"),
+            ),
             (
                 "com.apple.developer.nfc.readersession.formats",
                 strings(&["ISO15693"]),
             ),
+            // Game Center is a boolean.
+            ("com.apple.developer.game-center", text("true")),
+            // Unlisted keys: permission only, but still permission.
+            ("com.example.unlisted-flag", Value::Boolean(false)),
+            ("com.example.unlisted-mode", text("st*")),
+            ("com.example.unlisted-mode", strings(&[])),
+            ("com.example.unlisted-ids", text("ZZ99.com.x")),
             (
                 "com.apple.developer.nfc.readersession.formats",
                 strings(&["T*"]),
@@ -523,10 +620,18 @@ mod tests {
                 "com.apple.developer.nfc.readersession.formats",
                 strings(&["TAG"]),
             ),
+            ("com.apple.developer.game-center", Value::Boolean(true)),
+            // Wallet declares the profile's own pattern.
             (
-                "com.apple.developer.nfc.readersession.formats",
-                text("NDEF"),
+                "com.apple.developer.pass-type-identifiers",
+                strings(&["AB12CD34EF.*"]),
             ),
+            // Unlisted keys: any shape the profile's choices permit.
+            ("com.example.unlisted-flag", Value::Boolean(true)),
+            ("com.example.unlisted-mode", text("standard")),
+            ("com.example.unlisted-mode", strings(&["standard"])),
+            ("com.example.unlisted-ids", text("AB12CD34EF.com.*")),
+            ("com.example.unlisted-ids", text("AB12CD34EF.*")),
         ] {
             assert!(
                 sign(Some(&dictionary(&[(key, value.clone())]))).is_ok(),

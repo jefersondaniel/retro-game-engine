@@ -117,15 +117,16 @@ entitlements = "ios/entitlements.plist"
 </plist>
 ```
 
-Write each value with the type Apple documents for its key (a list for
-`keychain-access-groups`, app groups, iCloud services and containers and
-associated domains; a string for `aps-environment`, the iCloud container
-environment and the key-value store; any other key a string or a list).
-Each string must be one of the profile's choices, or match one of its
-wildcards with the concrete value the game uses: where the profile says
+Every value must be one the profile allows: each string equal to one of its
+choices or matching one of its wildcards, each boolean equal. For the keys
+games commonly use (keychain and app groups, iCloud, push, associated
+domains, Wallet pass types, NFC formats, Game Center), rge also checks the
+type Apple documents, and the value must be concrete: where the profile says
 `TEAMID.*` or `*`, write `TEAMID.com.example.game` or `CloudKit`, never the
-pattern. Only associated domains may hold `*` themselves
-(`applinks:*.example.com`). A declared `keychain-access-groups` replaces the app's default group,
+pattern. The exceptions are Apple's own: associated domains may hold `*`
+(`applinks:*.example.com`), and Wallet pass types are declared as the
+profile's `TEAMID.*`. Other keys are checked for permission only; their
+shape is yours, and `codesign` or the install refuses a wrong one. A declared `keychain-access-groups` replaces the app's default group,
 so list the app's own group in it too when it shares a keychain. A key the
 profile lacks or a value it does not cover stops the build and names the
 key.

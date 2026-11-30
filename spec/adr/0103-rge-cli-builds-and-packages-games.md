@@ -141,18 +141,19 @@ manifest's folder; Godot's and LÖVE's content root is the project folder.
   `aps-environment = development`, iCloud, app groups, shared keychains;
   a declared `keychain-access-groups` replaces the generated one, while
   the app and team identifiers stay rge's). Each declared key must be in
-  the profile. Its type comes first, from Apple's documented app-side
-  type for the keys games commonly declare (arrays of strings for keychain
-  and app groups, iCloud services and containers and associated domains;
-  strings for push, the iCloud container environment and the key-value
-  store; a boolean for `get-task-allow`; any other key a string or array
-  of strings), arrays non-empty. Then each declared string must equal or
-  match one of the profile's choices (a profile string is one choice, an
-  array's items are the choices, whatever the app-side type), and a
-  boolean must be equal. A value that is a profile wildcard itself (`*`,
-  `TEAM.*`) is refused, and so is `*` anywhere in a declared value except
-  in associated domains (`applinks:*.example.com`). Anything else stops
-  the run with the key and what the
+  the profile and be permitted by one of its choices (a profile string is
+  one choice, an array's items are the choices, whatever the app-side
+  type): each declared string equal to or matching a choice, each boolean
+  equal, arrays non-empty. Listed keys, the ones games commonly declare
+  (keychain and app groups, iCloud, push, associated domains, Wallet pass
+  types, NFC formats, Game Center, `get-task-allow`), are also checked
+  for Apple's documented type, and may hold neither a profile wildcard
+  itself (`*`, `TEAM.*`) nor `*`, except where Apple defines such values:
+  inside associated domains (`applinks:*.example.com`) and Wallet's
+  `TEAM.*` pass types. Other keys are checked for permission only, as a
+  string, boolean or array of them that may hold `*` only where the
+  matching choice does; their shape is the developer's, and `codesign`
+  or the install catches a wrong one. Anything else stops the run with the key and what the
   profile allows. Nothing else is taken from the profile, whose bytes are
   read once, decoded and embedded as that one snapshot. The plist, like
   the profile, may not lie in the export folder; it is read only for
