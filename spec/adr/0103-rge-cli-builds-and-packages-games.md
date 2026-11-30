@@ -52,23 +52,24 @@ manifest's folder; Godot's and LÖVE's content root is the project folder.
   wasm-bindgen-cli --version X --locked`. The tool never downloads or
   installs anything.
 - **`cargo rge web`** writes `<target dir>/rge-web/<package>/` (`--out`
-  replaces it). The tool deletes only a path it created in this run or
-  recorded in the destination's journal (`<out>.rge-journal`, written
-  before the path is created), and only after checking at that moment that
-  it is empty or holds its marker; nothing is found by name patterns, so
-  look-alike folders of other exports are never touched. A run holds a lock
-  on `<out>.rge-lock` while it builds (released before `--serve`), builds
-  the whole export in its own `<out>.rge-staging-<id>` (marked
-  `.rge-web-staging`), and only when every step succeeded moves the old
-  export aside intact (after checking again that it is one), moves the new
-  one in and deletes the old one, moving the old one back if the new one
-  cannot move in. Under the lock, a run acts on its journal: it deletes the
-  staging folders listed there and, when `<out>` is missing, restores the
-  last backup listed. `<out>` is resolved following symbolic links before
-  each `..` and used as resolved for every write; it may not overlap the
-  asset, `app-dir` or `web/` folders (existing or not) or lie in Cargo's
-  target directory outside `<target>/rge-web/`, where Cargo writes its own
-  files. The export holds:
+  replaces it). The tool owns the export folder, as trunk owns `dist/`
+  and Cargo `target/`: rge empties and rewrites it, and nothing beside it
+  is created, renamed or deleted. First use is unambiguous: the folder must
+  be missing, empty, or hold the marker `.rge-web-export` as a regular
+  file; a folder with other files is refused before anything is written.
+  A run locks `<out>/.rge-lock` while it builds (released before
+  `--serve`), assembles the next export in `<out>/.rge-stage/`, and only
+  when every step succeeded removes the folder's other entries and moves
+  the stage's in. A failure before that leaves the current export as it
+  was; a failure while replacing names the path and the next run finishes
+  the job. Removal never follows links (a link or Windows junction is
+  removed as a link) and refuses another filesystem mounted inside the
+  folder; a bind mount of the same filesystem is outside the guarantee.
+  `<out>` is resolved following symbolic links before each `..` and used as
+  resolved for every write; it may not overlap the asset, `app-dir` or
+  `web/` folders (existing or not) or lie in Cargo's target directory
+  outside `<target>/rge-web/`, where Cargo writes its own files. The export
+  holds:
   `index.html`, wasm-bindgen's complete `--target web` output in `pkg/`
   (`game.js`, `game_bg.wasm`, `snippets/`), the asset folders at their
   content-root-relative paths, an `asset-index.txt` of those assets only, and
@@ -96,6 +97,13 @@ manifest's folder; Godot's and LÖVE's content root is the project folder.
 - A game needs `cargo install rge-cli` and wasm-bindgen for the browser, and
   nothing from this repository. A wasm-bindgen upgrade in a game's lockfile
   asks for a matching install before the next build.
+- An export can be replaced partially, not atomically: a failure while
+  swapping contents leaves a mixed folder until the next run. Replacing the
+  whole folder in one rename was tried and dropped: every review round
+  found a rarer case (concurrent runs, look-alike names, crashes mid-swap)
+  needing more machinery beside the folder, where the tool does not own
+  the files. Owning one folder, as trunk and bevy_cli do, keeps the rules
+  checkable.
 - Bundles contain only the declared folders: two members with an
   `assets/player.png` each bundle their own.
 - The first publish of `rge-cli` needs an API token and then a trusted

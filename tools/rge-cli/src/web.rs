@@ -21,8 +21,8 @@
 //!
 //! Order matters for predictability: the export folder and the wasm-bindgen
 //! version are checked before the slow build, and the export is assembled in
-//! a staging folder that replaces the old one only when it is complete
-//! (`export_dir.rs`). The names the export generates are reserved, without
+//! the folder's `.rge-stage/`, whose contents replace the old export only
+//! when it is complete (`export_dir.rs`; the tool owns the export folder). The names the export generates are reserved, without
 //! regard to case, since a case-insensitive volume would merge them.
 
 use std::fs;
@@ -32,7 +32,7 @@ use anyhow::{bail, Context, Result};
 
 use crate::artifact::{CargoBuild, TargetSelection};
 use crate::assets::{CopyPolicy, Hidden};
-use crate::export_dir::{ExportDir, EXPORT_MARKER, STAGING_MARKER};
+use crate::export_dir::{ExportDir, EXPORT_MARKER, LOCK_FILE, STAGE_FOLDER};
 use crate::project::{AssetDir, PackageChoice, Project, APP_FOLDER};
 use crate::{asset_index, assets, serve, wasm_bindgen};
 
@@ -45,13 +45,14 @@ const PAGE: &str = "index.html";
 /// The folder of a game's own page, beside its manifest.
 const WEB_FOLDER: &str = "web";
 /// The top-level names an export generates, compared without case.
-const GENERATED: [&str; 6] = [
+const GENERATED: [&str; 7] = [
     GLUE_FOLDER,
     APP_FOLDER,
     PAGE,
     asset_index::FILE_NAME,
     EXPORT_MARKER,
-    STAGING_MARKER,
+    LOCK_FILE,
+    STAGE_FOLDER,
 ];
 /// The default page; `{{title}}` becomes the package name.
 const DEFAULT_PAGE: &str = include_str!("../templates/index.html");
@@ -124,13 +125,13 @@ pub(crate) fn run(options: &WebOptions) -> Result<()> {
         })?;
 
     let avoid = export.avoid();
-    export.replace_with(|staging| {
-        wasm_bindgen::generate(&bindgen, wasm, &staging.join(GLUE_FOLDER), GLUE_NAME)?;
-        assets::stage(&asset_dirs, staging, &avoid)?;
+    export.replace_with(|stage| {
+        wasm_bindgen::generate(&bindgen, wasm, &stage.join(GLUE_FOLDER), GLUE_NAME)?;
+        assets::stage(&asset_dirs, stage, &avoid)?;
         let folders: Vec<&str> = asset_dirs.iter().map(|dir| dir.relative.as_str()).collect();
-        asset_index::write(staging, &asset_index::collect(staging, &folders)?)?;
+        asset_index::write(stage, &asset_index::collect(stage, &folders)?)?;
         if let Some(app_dir) = &app_dir {
-            let app_out = staging.join(APP_FOLDER);
+            let app_out = stage.join(APP_FOLDER);
             let policy = CopyPolicy {
                 hidden: Hidden::Skip,
                 avoid: &avoid,
@@ -139,9 +140,9 @@ pub(crate) fn run(options: &WebOptions) -> Result<()> {
             asset_index::write(&app_out, &asset_index::collect(&app_out, &[""])?)?;
         }
         if let Some(web_dir) = &web_dir {
-            copy_web_folder(web_dir, staging, &avoid)?;
+            copy_web_folder(web_dir, stage, &avoid)?;
         }
-        write_page(&project, staging)
+        write_page(&project, stage)
     })?;
     // The lock is for building; serving must not hold it.
     let out = export.finish();

@@ -76,7 +76,8 @@ struct WebArgs {
     /// Features of the game to enable (none by default).
     #[arg(long, short = 'F', value_name = "FEATURES")]
     features: Vec<String>,
-    /// The export directory [default: <target dir>/rge-web/<package>].
+    /// The export folder [default: <target dir>/rge-web/<package>]. rge
+    /// empties and rewrites this folder; don't keep your own files in it.
     #[arg(long, value_name = "DIR")]
     out: Option<PathBuf>,
     /// A content-root-relative directory to bundle, instead of the
