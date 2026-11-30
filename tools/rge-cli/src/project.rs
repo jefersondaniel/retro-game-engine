@@ -157,6 +157,15 @@ impl Project {
         asset_dirs_under(&self.content_root, &listed)
     }
 
+    /// The folder default discovery would bundle (`<content root>/assets`)
+    /// when neither `--assets` nor the metadata lists folders, whether or
+    /// not it exists yet: an export written inside it would turn into an
+    /// input on the next run.
+    pub(crate) fn default_asset_path(&self, overrides: &[String]) -> Option<PathBuf> {
+        (overrides.is_empty() && self.settings.assets.is_none())
+            .then(|| self.content_root.join(DEFAULT_ASSET_DIR))
+    }
+
     /// The `app://` folder, when the metadata names one.
     pub(crate) fn app_dir(&self) -> Result<Option<PathBuf>> {
         let Some(dir) = &self.settings.app_dir else {
@@ -538,6 +547,29 @@ mod tests {
         );
         assert!(resolve_content_root(&member, Some("missing")).is_err());
         assert!(resolve_content_root(&member, Some("/")).is_err());
+    }
+
+    #[test]
+    fn default_assets_are_reserved_only_when_discovery_applies() {
+        let mut project = Project {
+            name: "game".into(),
+            id: cargo_metadata::PackageId {
+                repr: "game".into(),
+            },
+            manifest_path: PathBuf::from("/w/game/Cargo.toml"),
+            manifest_dir: PathBuf::from("/w/game"),
+            content_root: PathBuf::from("/w/game"),
+            target_dir: PathBuf::from("/w/target"),
+            settings: Settings::default(),
+        };
+        // No assets/ folder needed: it is reserved before it exists.
+        assert_eq!(
+            project.default_asset_path(&[]),
+            Some(PathBuf::from("/w/game/assets"))
+        );
+        assert_eq!(project.default_asset_path(&["art".into()]), None);
+        project.settings.assets = Some(vec!["art".into()]);
+        assert_eq!(project.default_asset_path(&[]), None);
     }
 
     #[test]

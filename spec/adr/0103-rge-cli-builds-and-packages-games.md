@@ -63,11 +63,15 @@ manifest's folder; Godot's and LÖVE's content root is the project folder.
   the stage's in. A failure before that leaves the current export as it
   was; a failure while replacing names the path and the next run finishes
   the job. Removal never follows links (a link or Windows junction is
-  removed as a link) and refuses another filesystem mounted inside the
-  folder; a bind mount of the same filesystem is outside the guarantee.
+  removed as a link; folders go to std's `remove_dir_all`, which does not
+  follow links even when one is swapped in mid-walk) and refuses a
+  top-level entry on another filesystem; a mount deeper inside, or a bind
+  mount of the same filesystem, is outside the guarantee. All checks on
+  `<out>` run before the wasm-bindgen preflight and write nothing.
   `<out>` is resolved following symbolic links before each `..` and used as
   resolved for every write; it may not overlap the asset, `app-dir` or
-  `web/` folders (existing or not) or lie in Cargo's target directory
+  `web/` folders, or the default `assets/` when discovery applies
+  (existing or not), or lie in Cargo's target directory
   outside `<target>/rge-web/`, where Cargo writes its own files. The export
   holds:
   `index.html`, wasm-bindgen's complete `--target web` output in `pkg/`

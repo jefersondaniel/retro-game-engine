@@ -17,11 +17,15 @@
 //! 1. resolves `<out>` component by component, following symbolic links
 //!    before each `..`, and uses that path for every check and write; refuses
 //!    it if it overlaps a folder the export copies from (asset folders, the
-//!    `app://` folder, the page's `web/`, existing or not) or lies in Cargo's
-//!    target directory outside `<target>/rge-web/`;
-//! 2. before writing anything, requires `<out>` to be missing, empty, or
-//!    holding the marker as a regular file, so first use is unambiguous;
-//!    creates `<out>` and the marker (exclusively, so two first runs agree);
+//!    `app://` folder, the page's `web/`, the default `assets/` when
+//!    discovery applies, existing or not) or lies in Cargo's target
+//!    directory outside `<target>/rge-web/`;
+//! 2. requires `<out>` to be missing, empty, or holding the marker as a
+//!    regular file, so first use is unambiguous. Steps 1 and 2 write nothing
+//!    ([`ExportDir::check`]) and run before the wasm-bindgen preflight and the
+//!    build; after the build ([`ExportDir::open`]) step 2 is checked again,
+//!    then `<out>` and the marker are created (exclusively, so two first runs
+//!    agree);
 //! 3. takes the lock (trunk locks its `dist/` the same way), so runs for one
 //!    folder take turns; clears a stale stage and builds into a new one;
 //! 4. only when every step succeeded, removes every entry of `<out>` but the
@@ -36,12 +40,13 @@
 //!
 //! Removing never follows links: a symbolic link or Windows junction inside
 //! the folder (`dist/assets` pointing at shared art) is removed as a link and
-//! its target is untouched. The walk is the tool's own, not
-//! `fs::remove_dir_all`, so that it can also refuse to descend into another
-//! filesystem mounted inside the folder (a different device id, on Unix). A
-//! bind mount of a folder from the same filesystem cannot be told apart
-//! cheaply and is outside the guarantee: don't mount anything into an
-//! export folder.
+//! its target is untouched. Each entry of the folder is removed on its own:
+//! links and files directly, folders with std's `fs::remove_dir_all`, which
+//! does not follow links even when one is swapped in mid-walk (see
+//! [`remove_entry`]). A folder directly inside the export that is another
+//! filesystem (a different device id, on Unix) is refused; a mount deeper
+//! inside, or a bind mount from the same filesystem, is outside the
+//! guarantee: don't mount anything into an export folder.
 
 use std::fs::{self, File, OpenOptions, TryLockError};
 use std::io;
@@ -72,7 +77,20 @@ pub(crate) struct ExportDir {
 impl ExportDir {
     /// Resolves and checks `out`, makes it an export folder if it is new,
     /// and takes its lock. `target_dir` is Cargo's target directory.
+    #[cfg(test)]
     pub(crate) fn new(out: &Path, sources: &[&Path], target_dir: Option<&Path>) -> Result<Self> {
+        Self::open(Self::check(out, sources, target_dir)?)
+    }
+
+    /// Every check on `out` that needs no write: resolution, overlaps, the
+    /// target directory and first use. Returns the resolved path for
+    /// [`open`](Self::open). Runs before the slow preflight and build, so a
+    /// refused or failed run creates nothing.
+    pub(crate) fn check(
+        out: &Path,
+        sources: &[&Path],
+        target_dir: Option<&Path>,
+    ) -> Result<PathBuf> {
         let out = resolve(out)?;
         if out.parent().is_none() {
             bail!("{} cannot be an export folder", out.display());
@@ -100,26 +118,15 @@ impl ExportDir {
             }
         }
 
-        // Before writing anything: missing, empty, or already an export.
-        match fs::symlink_metadata(&out) {
-            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-            Err(error) => return Err(error).with_context(|| format!("reading {}", out.display())),
-            Ok(meta) if !meta.is_dir() => {
-                bail!("{} is not a folder", out.display())
-            }
-            Ok(_) => {
-                let empty = fs::read_dir(&out)
-                    .with_context(|| format!("reading {}", out.display()))?
-                    .next()
-                    .is_none();
-                if !empty && !is_regular_file(&out.join(EXPORT_MARKER))? {
-                    bail!(
-                        "{} holds files and is not a web export; rge empties and rewrites its export folder, so choose an empty or new --out",
-                        out.display()
-                    );
-                }
-            }
-        }
+        check_first_use(&out)?;
+        Ok(out)
+    }
+
+    /// Makes `out` (from [`check`](Self::check)) an export folder if it is
+    /// new, and takes its lock. First use is checked again: the folder may
+    /// have changed during the build.
+    pub(crate) fn open(out: PathBuf) -> Result<Self> {
+        check_first_use(&out)?;
         fs::create_dir_all(&out).with_context(|| format!("creating {}", out.display()))?;
         let marker = out.join(EXPORT_MARKER);
         match OpenOptions::new()
@@ -212,9 +219,22 @@ impl ExportDir {
     }
 }
 
-/// Removes `path` without following links: a link (or Windows junction) is
-/// removed as a link; a folder is walked and emptied first. Refuses to enter
-/// a folder on another device than `root` (a mounted filesystem).
+/// Removes one entry of the export folder (`path`, directly inside `root`)
+/// without following links. A link (or Windows junction) is removed as a
+/// link and a file as a file; a folder goes to `fs::remove_dir_all`, after
+/// refusing one on another device than `root` (a mounted filesystem).
+///
+/// Not a walk of our own: checking an entry and then reopening it by path
+/// races with another process swapping a folder for a link. std's
+/// `remove_dir_all` was hardened against exactly that (CVE-2022-21658, Rust
+/// 1.58.1); in the toolchain read for this (1.96.1) it walks with
+/// `openat(O_NOFOLLOW | O_DIRECTORY)`, `fdopendir` and `unlinkat` on Unix
+/// (`sys/fs/unix.rs`) and with handle-relative `NtOpenFile` without
+/// reparsing (`FILE_OPEN_REPARSE_POINT`, `OBJ_DONT_REPARSE`) on Windows
+/// (`sys/fs/windows/remove_dir_all.rs`), and its docs state the protection
+/// on all platforms but Redox and Miri. It does cross a filesystem mounted
+/// deeper inside a folder, so only this top-level entry is checked for
+/// that; a deeper mount is outside the guarantee.
 fn remove_entry(path: &Path, root: &Path) -> Result<()> {
     let meta = fs::symlink_metadata(path).with_context(|| format!("reading {}", path.display()))?;
     let kind = meta.file_type();
@@ -228,11 +248,7 @@ fn remove_entry(path: &Path, root: &Path) -> Result<()> {
         return fs::remove_file(path).with_context(|| format!("removing {}", path.display()));
     }
     refuse_other_device(path, &meta, root)?;
-    for item in fs::read_dir(path).with_context(|| format!("listing {}", path.display()))? {
-        let item = item.with_context(|| format!("listing {}", path.display()))?;
-        remove_entry(&item.path(), root)?;
-    }
-    fs::remove_dir(path).with_context(|| format!("removing {}", path.display()))
+    fs::remove_dir_all(path).with_context(|| format!("removing {}", path.display()))
 }
 
 #[cfg(unix)]
@@ -253,6 +269,31 @@ fn refuse_other_device(path: &Path, meta: &fs::Metadata, root: &Path) -> Result<
 #[cfg(not(unix))]
 fn refuse_other_device(_path: &Path, _meta: &fs::Metadata, _root: &Path) -> Result<()> {
     // Windows mount points are reparse points, removed above as links.
+    Ok(())
+}
+
+/// Before writing anything, `out` must be missing, empty, or already an
+/// export (holding the marker as a regular file).
+fn check_first_use(out: &Path) -> Result<()> {
+    match fs::symlink_metadata(out) {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+        Err(error) => return Err(error).with_context(|| format!("reading {}", out.display())),
+        Ok(meta) if !meta.is_dir() => {
+            bail!("{} is not a folder", out.display())
+        }
+        Ok(_) => {
+            let empty = fs::read_dir(out)
+                .with_context(|| format!("reading {}", out.display()))?
+                .next()
+                .is_none();
+            if !empty && !is_regular_file(&out.join(EXPORT_MARKER))? {
+                bail!(
+                        "{} holds files and is not a web export; rge empties and rewrites its export folder, so choose an empty or new --out",
+                        out.display()
+                    );
+            }
+        }
+    }
     Ok(())
 }
 
@@ -430,8 +471,12 @@ mod tests {
         export(&out, &[("index.html", "")]).unwrap();
         std::os::unix::fs::symlink(dir.path().join("shared-art"), out.join("assets")).unwrap();
         std::os::unix::fs::symlink(&shared, out.join("hero.png")).unwrap();
+        // Deeper inside a folder: std's remove_dir_all unlinks it too.
+        fs::create_dir_all(out.join("pkg")).unwrap();
+        std::os::unix::fs::symlink(dir.path().join("shared-art"), out.join("pkg/art")).unwrap();
         export(&out, &[("index.html", "")]).unwrap();
         assert!(fs::symlink_metadata(out.join("assets")).is_err());
+        assert!(!out.join("pkg").exists());
         assert_eq!(fs::read(&shared).unwrap(), b"art");
     }
 
@@ -500,6 +545,27 @@ mod tests {
         second.join().unwrap();
         receiver.recv().unwrap();
         assert_eq!(listing(&out), [LOCK_FILE, EXPORT_MARKER, "b.js"]);
+    }
+
+    /// The checks write nothing, so a run that stops after them (a refused
+    /// folder, a failed wasm-bindgen preflight) leaves nothing behind.
+    #[test]
+    fn checking_creates_nothing() {
+        let dir = TestDir::new("export-check");
+        let out = dir.path().join("deep/er/out");
+        let resolved = ExportDir::check(&out, &[], None).unwrap();
+        assert!(!dir.path().join("deep").exists());
+        // A default `assets/` that does not exist yet is still an input.
+        let assets = dir.path().join("pkg/assets");
+        for _ in 0..2 {
+            let error = ExportDir::check(&assets.join("dist"), &[&assets], None)
+                .unwrap_err()
+                .to_string();
+            assert!(error.contains("overlaps"), "{error}");
+            assert!(!dir.path().join("pkg").exists());
+        }
+        ExportDir::open(resolved).unwrap();
+        assert!(out.join(EXPORT_MARKER).is_file());
     }
 
     #[test]

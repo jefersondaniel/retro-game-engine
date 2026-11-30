@@ -98,11 +98,15 @@ pub(crate) fn run(options: &WebOptions) -> Result<()> {
         .out
         .clone()
         .unwrap_or_else(|| project.target_dir.join("rge-web").join(&project.name));
+    // Likewise the default `assets/`, when discovery would pick it up.
+    let default_assets = project.default_asset_path(&options.assets);
     let mut sources: Vec<&Path> = asset_dirs.iter().map(|dir| dir.source.as_path()).collect();
     sources.extend(app_dir.as_deref());
+    sources.extend(default_assets.as_deref());
     sources.push(&web_path);
-    // Before compiling: a wrong folder or executable should not cost a build.
-    let export = ExportDir::new(&out, &sources, Some(&project.target_dir))?;
+    // Before compiling, and before anything is written: a wrong folder or
+    // executable should not cost a build or leave a folder behind.
+    let out = ExportDir::check(&out, &sources, Some(&project.target_dir))?;
     let required = wasm_bindgen::required_version(&project, &options.features)?;
     let bindgen = wasm_bindgen::find(options.wasm_bindgen.as_deref(), &required)?;
 
@@ -124,6 +128,7 @@ pub(crate) fn run(options: &WebOptions) -> Result<()> {
             )
         })?;
 
+    let export = ExportDir::open(out)?;
     let avoid = export.avoid();
     export.replace_with(|stage| {
         wasm_bindgen::generate(&bindgen, wasm, &stage.join(GLUE_FOLDER), GLUE_NAME)?;
