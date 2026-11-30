@@ -237,8 +237,9 @@ pub(crate) fn check(
     }
     if !missing.is_empty() {
         // What is there instead shows a renaming (separators, case).
-        let present: Vec<&str> = zip
+        let present: Vec<String> = zip
             .file_names()
+            .filter_map(|name| name.ok().map(|name| name.into_owned()))
             .filter(|name| name.starts_with(APK_ASSETS))
             .take(20)
             .collect();
