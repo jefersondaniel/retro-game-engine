@@ -1,8 +1,8 @@
 //! Gamepads, read from the kernel's event devices.
 //!
-//! Every `/dev/input/event*` device that reports a gamepad's south button is a
-//! controller; each takes the first free controller slot. Devices are looked
-//! for when the kernel says an input device came or went (the display's
+//! Standard gamepads and the SJGAM M21/M22 built-in controls are recognized
+//! through their evdev capabilities. Each takes the first free controller
+//! slot. Devices are looked for when the kernel says one came or went (the display's
 //! uevent socket hears it), and every ten seconds in case that was missed; a
 //! pad whose device disappears frees its slot.
 //!
@@ -89,6 +89,25 @@ const BUTTONS: [(u16, ControllerButton); 14] = [
     (0x222, ControllerButton::DpadLeft),
     (0x223, ControllerButton::DpadRight),
 ];
+// SJGAM M21/M22 use BTN_JOYSTICK codes for the face, shoulder and
+// menu buttons, and KEY_* arrow codes for the D-pad. See MyMinUI's
+// workspace/m21/platform/platform.c, which also handles ABS_X and ABS_Y.
+const SJGAM_BUTTONS: [(u16, ControllerButton); 14] = [
+    (288, ControllerButton::West),
+    (289, ControllerButton::South),
+    (290, ControllerButton::East),
+    (291, ControllerButton::North),
+    (292, ControllerButton::LeftShoulder),
+    (293, ControllerButton::RightShoulder),
+    (294, ControllerButton::LeftTrigger),
+    (295, ControllerButton::RightTrigger),
+    (296, ControllerButton::Select),
+    (297, ControllerButton::Start),
+    (103, ControllerButton::DpadUp),
+    (108, ControllerButton::DpadDown),
+    (105, ControllerButton::DpadLeft),
+    (106, ControllerButton::DpadRight),
+];
 /// The two face buttons whose codes pads disagree on; see the module comment.
 const FACE_133: u16 = 0x133;
 const FACE_134: u16 = 0x134;
@@ -149,6 +168,7 @@ struct Layout {
     right_stick_on_rx: bool,
     /// Code 0x133 is the top face button and 0x134 the left one.
     kernel_named_faces: bool,
+    sjgam: bool,
 }
 
 impl Layout {
@@ -156,20 +176,47 @@ impl Layout {
         Self {
             right_stick_on_rx: has_axis(ABS_RX) && has_axis(ABS_RY),
             kernel_named_faces: KERNEL_NAMED_VENDORS.contains(&vendor),
+            sjgam: false,
+        }
+    }
+
+    fn detect(keys: &[u8], has_axis: impl Fn(u16) -> bool, vendor: u16) -> Option<Self> {
+        let mut layout = Self::of(&has_axis, vendor);
+        if bit(keys, BTN_SOUTH) {
+            return Some(layout);
+        }
+        // On the M22 Pro the built-in gpio-keys device has all fourteen
+        // keys. Both Twin USB JoysticK interfaces also advertise the
+        // joystick buttons and ABS_X/Y, but lack the four arrow keys.
+        if SJGAM_BUTTONS.iter().all(|&(code, _)| bit(keys, code)) {
+            layout.sjgam = true;
+            return Some(layout);
+        }
+        None
+    }
+
+    fn buttons(&self) -> &[(u16, ControllerButton)] {
+        if self.sjgam {
+            &SJGAM_BUTTONS
+        } else {
+            &BUTTONS
         }
     }
 
     fn button(&self, code: u16) -> Option<ControllerButton> {
-        match code {
-            FACE_133 if self.kernel_named_faces => Some(ControllerButton::North),
-            FACE_133 => Some(ControllerButton::West),
-            FACE_134 if self.kernel_named_faces => Some(ControllerButton::West),
-            FACE_134 => Some(ControllerButton::North),
-            _ => BUTTONS
-                .iter()
-                .find(|(key, _)| *key == code)
-                .map(|(_, button)| *button),
+        if !self.sjgam {
+            match code {
+                FACE_133 if self.kernel_named_faces => return Some(ControllerButton::North),
+                FACE_133 => return Some(ControllerButton::West),
+                FACE_134 if self.kernel_named_faces => return Some(ControllerButton::West),
+                FACE_134 => return Some(ControllerButton::North),
+                _ => {}
+            }
         }
+        self.buttons()
+            .iter()
+            .find(|(key, _)| *key == code)
+            .map(|(_, button)| *button)
     }
 }
 
@@ -183,11 +230,10 @@ struct PadState {
     /// only at a `SYN_REPORT`.
     frame: HostControllerFrame,
     home: bool,
-    /// The D-pad as its keys and as its hat say, up, down, left, right. A
-    /// pad has one or the other, and a direction is held when either holds
-    /// it: the one a pad lacks never does.
+    /// A direction is held by the keys or by the direction axes (hat or
+    /// SJGAM stick), in up, down, left, right order.
     dpad_keys: [bool; 4],
-    dpad_hat: [bool; 4],
+    dpad_axes: [bool; 4],
 }
 
 const DPAD: [ControllerButton; 4] = [
@@ -205,7 +251,7 @@ impl PadState {
             frame: HostControllerFrame::new(),
             home: false,
             dpad_keys: [false; 4],
-            dpad_hat: [false; 4],
+            dpad_axes: [false; 4],
         }
     }
 
@@ -225,12 +271,25 @@ impl PadState {
 
     fn set_dpad(&mut self) {
         for (index, direction) in DPAD.into_iter().enumerate() {
-            let held = self.dpad_keys[index] || self.dpad_hat[index];
+            let held = self.dpad_keys[index] || self.dpad_axes[index];
             self.frame.set_button(direction, held);
         }
     }
 
     fn axis(&mut self, code: u16, value: i32) {
+        if self.layout.sjgam {
+            // MyMinUI's PLAT_pollInput treats the stick as digital events:
+            // 0 and 255 press opposite directions, and 128 releases them.
+            let direction = match code {
+                ABS_X => 2,
+                ABS_Y => 0,
+                _ => return,
+            };
+            self.dpad_axes[direction] = value == 0;
+            self.dpad_axes[direction + 1] = value == 255;
+            self.set_dpad();
+            return;
+        }
         let Some(info) = self.axes.get(code as usize) else {
             return;
         };
@@ -260,11 +319,11 @@ impl PadState {
             ABS_Z => frame.set_normalized_axis(ControllerAxis::RightX, unit),
             ABS_RZ => frame.set_normalized_axis(ControllerAxis::RightY, unit),
             ABS_HAT0X => {
-                (self.dpad_hat[2], self.dpad_hat[3]) = (value < 0, value > 0);
+                (self.dpad_axes[2], self.dpad_axes[3]) = (value < 0, value > 0);
                 self.set_dpad();
             }
             ABS_HAT0Y => {
-                (self.dpad_hat[0], self.dpad_hat[1]) = (value < 0, value > 0);
+                (self.dpad_axes[0], self.dpad_axes[1]) = (value < 0, value > 0);
                 self.set_dpad();
             }
             // Analogue triggers on pads that have no trigger buttons.
@@ -318,7 +377,7 @@ impl Pad {
                 keys.as_mut_ptr(),
             )
         };
-        if read < 0 || !bit(&keys, BTN_SOUTH) {
+        if read < 0 {
             return None;
         }
         let mut name = [0u8; 64];
@@ -339,6 +398,7 @@ impl Pad {
                 has_axes.as_mut_ptr(),
             )
         };
+        let layout = Layout::detect(&keys, |axis| bit(&has_axes, axis), id[1])?;
         let clock: libc::c_int = libc::CLOCK_MONOTONIC;
         // SAFETY: EVIOCSCLOCKID reads one int.
         let monotonic = unsafe { libc::ioctl(fd, EVIOCSCLOCKID as _, &clock) } >= 0;
@@ -346,7 +406,7 @@ impl Pad {
         let mut pad = Self {
             device,
             file,
-            state: PadState::new(Layout::of(|axis| bit(&has_axes, axis), id[1])),
+            state: PadState::new(layout),
             has_axes,
             committed: (HostControllerFrame::new(), false),
             monotonic,
@@ -365,10 +425,19 @@ impl Pad {
         let mut keys = [0u8; KEY_BYTES];
         // SAFETY: EVIOCGKEY writes at most `keys.len()` bytes.
         if unsafe { libc::ioctl(fd, eviocg(0x18, keys.len()) as _, keys.as_mut_ptr()) } >= 0 {
-            let codes = BUTTONS.iter().map(|(code, _)| *code);
+            let layout = self.state.layout;
+            let codes = layout.buttons().iter().map(|(code, _)| *code);
             for code in codes.chain([FACE_133, FACE_134, BTN_MODE]) {
                 self.state.key(code, bit(&keys, code));
             }
+        }
+        if self.state.layout.sjgam {
+            // At open an uninitialized EVIOCGABS snapshot of zero would
+            // hold Up and Left indefinitely. Only live events drive these
+            // axes. Also discard stale directions after a dropped report.
+            self.state.dpad_axes.fill(false);
+            self.state.set_dpad();
+            return;
         }
         for axis in 0..ABS_COUNT {
             // Only the axes the pad says it has: the kernel answers for the
@@ -493,6 +562,13 @@ impl Pads {
     /// What this host has: gamepads, and no keyboard.
     pub(crate) fn capabilities() -> InputCapabilities {
         InputCapabilities::new_for_host().without_keyboard()
+    }
+
+    pub(crate) fn has_sjgam_controls(&self) -> bool {
+        self.slots
+            .iter()
+            .flatten()
+            .any(|pad| pad.state.layout.sjgam)
     }
 
     /// Read every pad and write this frame's input into `out`. `time` is the
@@ -631,6 +707,64 @@ mod tests {
             axes,
             ..PadState::new(layout)
         }
+    }
+
+    #[test]
+    fn twin_usb_receivers_are_not_the_builtin_sjgam_controls() {
+        let mut keys = [0u8; KEY_BYTES];
+        for code in 288..=299 {
+            keys[code / 8] |= 1 << (code % 8);
+        }
+        let has_axis =
+            |axis| matches!(axis, ABS_X | ABS_Y | ABS_Z | ABS_RZ | ABS_HAT0X | ABS_HAT0Y);
+        assert!(Layout::detect(&keys, has_axis, 0x0810).is_none());
+    }
+
+    #[test]
+    fn sjgam_controls_use_arrow_keys_joystick_buttons_and_direction_axes() {
+        let mut keys = [0u8; KEY_BYTES];
+        for code in [103, 105, 106, 108] {
+            keys[code / 8] |= 1 << (code % 8);
+        }
+        assert!(Layout::detect(&keys, |_| false, 0).is_none());
+        for code in 288..=297 {
+            keys[code / 8] |= 1 << (code % 8);
+        }
+        let layout = Layout::detect(&keys, |_| false, 0).unwrap();
+        assert!(layout.sjgam);
+        // SJGAM digital directions work without an EVIOCGABS range.
+        let mut pad = PadState::new(layout);
+        for direction in DPAD {
+            assert!(!pad.frame.button(direction));
+        }
+        for (code, button) in [
+            (289, ControllerButton::South),
+            (290, ControllerButton::East),
+            (297, ControllerButton::Start),
+            (296, ControllerButton::Select),
+            (103, ControllerButton::DpadUp),
+        ] {
+            pad.key(code, true);
+            assert!(pad.frame.button(button));
+            pad.key(code, false);
+            assert!(!pad.frame.button(button));
+        }
+        pad.axis(ABS_X, 0);
+        assert!(pad.frame.button(ControllerButton::DpadLeft));
+        pad.axis(ABS_X, 255);
+        assert!(!pad.frame.button(ControllerButton::DpadLeft));
+        assert!(pad.frame.button(ControllerButton::DpadRight));
+        pad.axis(ABS_X, 128);
+        assert!(!pad.frame.button(ControllerButton::DpadRight));
+        pad.axis(ABS_Y, 0);
+        assert!(pad.frame.button(ControllerButton::DpadUp));
+        pad.axis(ABS_Y, 128);
+        assert!(!pad.frame.button(ControllerButton::DpadUp));
+        pad.key(108, true);
+        pad.axis(ABS_Y, 128);
+        assert!(pad.frame.button(ControllerButton::DpadDown));
+        pad.key(108, false);
+        assert!(!pad.frame.button(ControllerButton::DpadDown));
     }
 
     /// A pad opened with a direction held on its keys, or a trigger at
