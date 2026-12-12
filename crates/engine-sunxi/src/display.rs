@@ -330,6 +330,7 @@ pub(crate) struct Display {
     heap_mask: u32,
     vsync: OwnedFd,
     screen: UVec2,
+    rotated_panel: bool,
     buffers: [Buffer; BUFFERS],
     /// The buffer to draw next. The one before it is on screen or about to
     /// be; the one after it was on screen two presents ago.
@@ -368,7 +369,7 @@ pub(crate) struct Display {
 
 impl Display {
     /// Take over the screen for frames of `size` pixels.
-    pub(crate) fn open(size: UVec2) -> Result<Self> {
+    pub(crate) fn open(size: UVec2, sjgam_controls: bool) -> Result<Self> {
         let disp = OpenOptions::new()
             .read(true)
             .write(true)
@@ -385,6 +386,10 @@ impl Display {
             "the display reports no screen"
         );
 
+        let rotated_panel = is_rotated_panel(sjgam_controls, screen);
+        if rotated_panel {
+            log::info!("display: rotating {}x{} SJGAM panel", screen.x, screen.y);
+        }
         let found = found_layer(&disp);
         let heap_mask = system_heap(&ion)?;
         let buffers = allocate(&ion, heap_mask, size)?;
@@ -395,6 +400,7 @@ impl Display {
             heap_mask,
             vsync,
             screen,
+            rotated_panel,
             buffers,
             back: 0,
             first_key: next_keys(),
@@ -447,9 +453,30 @@ impl Display {
         self.size
     }
 
-    /// The size of the television's picture, in pixels.
+    /// Output size in the game's orientation.
     pub(crate) fn screen(&self) -> UVec2 {
-        self.screen
+        self.scanout_size(self.screen)
+    }
+
+    /// Whether the logical frame must be rotated before scanout.
+    pub(crate) fn rotated_panel(&self) -> bool {
+        self.rotated_panel
+    }
+
+    fn scanout_size(&self, size: UVec2) -> UVec2 {
+        if self.rotated_panel {
+            uvec2(size.y, size.x)
+        } else {
+            size
+        }
+    }
+
+    fn scanout_window(&self, window: PhysicalScissorRect) -> PhysicalScissorRect {
+        if self.rotated_panel {
+            rotate_window(window, self.screen.y)
+        } else {
+            window
+        }
     }
 
     /// A name for the back buffer that no other buffer has had, for
@@ -465,11 +492,23 @@ impl Display {
         self.first_key = next_keys();
     }
 
-    /// The pixels to draw the next frame into: rows of `size.x` pixels, four
+    /// The pixels to draw the next frame into: rows of the scanout width, four
     /// bytes each. Write-only memory in practice: reads are very slow, and
     /// what it holds is the frame three presents back.
     pub(crate) fn back_buffer(&mut self) -> &mut [u8] {
         self.buffers[self.back].pixels()
+    }
+
+    /// Transfer a frame drawn in ordinary memory into the scanout buffer.
+    pub(crate) fn write_frame(&mut self, pixels: &[u8]) {
+        if self.rotated_panel {
+            let size = self.size;
+            rotate_pixels(pixels, self.back_buffer(), size);
+        } else {
+            self.back_buffer().copy_from_slice(pixels);
+        }
+        // An indirect write invalidates the renderer's cached buffer contents.
+        self.forget_contents();
     }
 
     /// Show the back buffer in `window`, a rectangle of the screen (it may
@@ -485,7 +524,7 @@ impl Display {
         if self.bars != Some(bars) {
             self.set_bars(bars);
         }
-        self.window = window;
+        self.window = self.scanout_window(window);
         let Some(submitted) = self.show(self.back)? else {
             // Nothing of the frame is on the screen, so there is no layer to
             // point at it. A viewport fitted to the screen never is: the
@@ -513,6 +552,7 @@ impl Display {
         if self.bars != Some(bars) {
             self.set_bars(bars);
         }
+        let window = self.scanout_window(window);
         if self.window == window {
             return Ok(self.wait_for_vsync_after(monotonic_now()));
         }
@@ -625,7 +665,8 @@ impl Display {
     /// `wait_until_latched`). `None` when no part of the window is on the
     /// screen, and nothing was done.
     fn show(&mut self, index: usize) -> Result<Option<(Duration, Duration)>> {
-        let Some((window, crop)) = visible(self.window, self.screen, self.size) else {
+        let size = self.scanout_size(self.size);
+        let Some((window, crop)) = visible(self.window, self.screen, size) else {
             return Ok(None);
         };
         let mut config = LayerConfig {
@@ -645,8 +686,8 @@ impl Display {
         info.frame.fd = self.buffers[index].fd.as_raw_fd();
         info.frame.format = DISP_FORMAT_ABGR_8888;
         info.frame.size[0] = PlaneSize {
-            width: self.size.x,
-            height: self.size.y,
+            width: size.x,
+            height: size.y,
         };
         info.frame.align[0] = 4;
         info.frame.crop = crop;
@@ -793,6 +834,46 @@ fn allocate(ion: &File, heap_mask: u32, size: UVec2) -> Result<[Buffer; BUFFERS]
         Buffer::new(ion, heap_mask, len)?,
         Buffer::new(ion, heap_mask, len)?,
     ])
+}
+
+fn is_rotated_panel(sjgam_controls: bool, screen: UVec2) -> bool {
+    // MyMinUI's M21/M22 platform uses a quarter-turn on the M22 LCD.
+    // The M21 panel and HDMI output report landscape dimensions.
+    sjgam_controls && screen.x < screen.y
+}
+
+/// The panel presents scanout clockwise. Rotate the frame and its window
+/// counterclockwise in scanout coordinates, including any off-screen edges.
+fn rotate_window(window: PhysicalScissorRect, scanout_height: u32) -> PhysicalScissorRect {
+    let right = i64::from(window.x) + i64::from(window.width);
+    let y = i64::from(scanout_height) - right;
+    PhysicalScissorRect {
+        x: window.y,
+        y: y.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32,
+        width: window.height,
+        height: window.width,
+    }
+}
+
+fn rotate_pixels(source: &[u8], destination: &mut [u8], size: UVec2) {
+    const TILE: usize = 16;
+    let (width, height) = (size.x as usize, size.y as usize);
+    let (source, _) = source.as_chunks::<4>();
+    let (destination, _) = destination.as_chunks_mut::<4>();
+    for top in (0..height).step_by(TILE) {
+        let bottom = (top + TILE).min(height);
+        for left in (0..width).step_by(TILE) {
+            let right = (left + TILE).min(width);
+            for x in left..right {
+                // Finish a contiguous run of scanout pixels before
+                // moving on to the next row of write-only ION memory.
+                let start = (width - 1 - x) * height;
+                for y in top..bottom {
+                    destination[start + y] = source[y * width + x];
+                }
+            }
+        }
+    }
 }
 
 /// The part of `window` that is on the `screen`, and the part of a `frame`
@@ -957,6 +1038,26 @@ mod tests {
             width,
             height,
         }
+    }
+
+    #[test]
+    fn sjgam_portrait_scanout_rotates_frame_and_window_counterclockwise() {
+        assert!(is_rotated_panel(true, uvec2(720, 1280)));
+        assert!(!is_rotated_panel(true, uvec2(1280, 720)));
+        assert!(!is_rotated_panel(false, uvec2(720, 1280)));
+        let pixels = [[1; 4], [2; 4], [3; 4], [4; 4], [5; 4], [6; 4]];
+        let mut scanout = [[0; 4]; 6];
+        rotate_pixels(
+            pixels.as_flattened(),
+            scanout.as_flattened_mut(),
+            uvec2(3, 2),
+        );
+        assert_eq!(scanout, [[3; 4], [6; 4], [2; 4], [5; 4], [1; 4], [4; 4]]);
+        assert_eq!(rotate_window(rect(1, 2, 4, 5), 10), rect(2, 5, 5, 4));
+        assert_eq!(
+            rotate_window(rect(-40, 120, 1360, 480), 1280),
+            rect(120, -40, 480, 1360)
+        );
     }
 
     #[test]
