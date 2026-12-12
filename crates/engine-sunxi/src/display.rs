@@ -473,7 +473,7 @@ impl Display {
 
     fn scanout_window(&self, window: PhysicalScissorRect) -> PhysicalScissorRect {
         if self.rotated_panel {
-            rotate_window(window, self.screen.y)
+            rotate_window(window, self.screen.x)
         } else {
             window
         }
@@ -842,14 +842,14 @@ fn is_rotated_panel(sjgam_controls: bool, screen: UVec2) -> bool {
     sjgam_controls && screen.x < screen.y
 }
 
-/// The panel presents scanout clockwise. Rotate the frame and its window
-/// counterclockwise in scanout coordinates, including any off-screen edges.
-fn rotate_window(window: PhysicalScissorRect, scanout_height: u32) -> PhysicalScissorRect {
-    let right = i64::from(window.x) + i64::from(window.width);
-    let y = i64::from(scanout_height) - right;
+/// The panel presents scanout counterclockwise. Rotate the frame and its
+/// window clockwise in scanout coordinates, including any off-screen edges.
+fn rotate_window(window: PhysicalScissorRect, scanout_width: u32) -> PhysicalScissorRect {
+    let bottom = i64::from(window.y) + i64::from(window.height);
+    let x = i64::from(scanout_width) - bottom;
     PhysicalScissorRect {
-        x: window.y,
-        y: y.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32,
+        x: x.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32,
+        y: window.x,
         width: window.height,
         height: window.width,
     }
@@ -867,9 +867,9 @@ fn rotate_pixels(source: &[u8], destination: &mut [u8], size: UVec2) {
             for x in left..right {
                 // Finish a contiguous run of scanout pixels before
                 // moving on to the next row of write-only ION memory.
-                let start = (width - 1 - x) * height;
-                for y in top..bottom {
-                    destination[start + y] = source[y * width + x];
+                let start = x * height;
+                for y in (top..bottom).rev() {
+                    destination[start + height - 1 - y] = source[y * width + x];
                 }
             }
         }
@@ -1041,7 +1041,7 @@ mod tests {
     }
 
     #[test]
-    fn sjgam_portrait_scanout_rotates_frame_and_window_counterclockwise() {
+    fn sjgam_portrait_scanout_rotates_frame_and_window_clockwise() {
         assert!(is_rotated_panel(true, uvec2(720, 1280)));
         assert!(!is_rotated_panel(true, uvec2(1280, 720)));
         assert!(!is_rotated_panel(false, uvec2(720, 1280)));
@@ -1052,10 +1052,10 @@ mod tests {
             scanout.as_flattened_mut(),
             uvec2(3, 2),
         );
-        assert_eq!(scanout, [[3; 4], [6; 4], [2; 4], [5; 4], [1; 4], [4; 4]]);
-        assert_eq!(rotate_window(rect(1, 2, 4, 5), 10), rect(2, 5, 5, 4));
+        assert_eq!(scanout, [[4; 4], [1; 4], [5; 4], [2; 4], [6; 4], [3; 4]]);
+        assert_eq!(rotate_window(rect(1, 2, 4, 5), 10), rect(3, 1, 5, 4));
         assert_eq!(
-            rotate_window(rect(-40, 120, 1360, 480), 1280),
+            rotate_window(rect(-40, 120, 1360, 480), 720),
             rect(120, -40, 480, 1360)
         );
     }
