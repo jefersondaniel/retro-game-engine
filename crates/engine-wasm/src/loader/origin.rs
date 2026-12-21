@@ -16,6 +16,16 @@
 //! replies to ranged requests, and a server may then send a range of the
 //! compressed bytes. Those cannot be decoded, so the read fetches the whole
 //! file instead, which arrives like a server that ignored `Range`.
+//!
+//! A whole read of a file the game also reads in ranges can come back short.
+//! Chrome caches each range, and a whole read of the same file revalidates
+//! what the cache holds instead of fetching it all. A server that
+//! compresses whole replies (GitHub Pages gzips `application/octet-stream`)
+//! answers that with `304` against its compressed reply's weak `ETag`, and
+//! Chrome then returns only the cached ranges as a `200` whose
+//! `Content-Length` is the whole file's. [`is_cut_short`] spots that body,
+//! here and in whole loads (`loader.rs`), and the read is made again past the
+//! cache ([`HttpCache::Skip`]).
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -30,7 +40,7 @@ use engine_core::{
 use js_sys::{Promise, Uint8Array};
 use wasm_bindgen::{JsCast, JsValue};
 use wasm_bindgen_futures::{future_to_promise, JsFuture};
-use web_sys::{Request, RequestInit, Response};
+use web_sys::{Request, RequestCache, RequestInit, Response};
 
 use super::WebRoot;
 
@@ -163,7 +173,7 @@ pub(super) async fn probe(
     if let Some(index) = origin_index(root).await {
         return index.probe(path, case);
     }
-    let response = fetch(root, path, "HEAD", None).await?;
+    let response = fetch(root, path, "HEAD", None, HttpCache::Use).await?;
     match response.status() {
         200..=299 => {
             let size = content_length(&response).unwrap_or(0);
@@ -204,9 +214,9 @@ pub(super) async fn read_range(
 ) -> anyhow::Result<BinaryAssetData> {
     let last = range.end.max(range.start + 1) - 1;
     let header = format!("bytes={}-{last}", range.start);
-    let mut response = fetch(root, stored, "GET", Some(&header)).await?;
+    let mut response = fetch(root, stored, "GET", Some(&header), HttpCache::Use).await?;
     if matches!(response.status(), 206 | 416) && is_compressed(&response) {
-        response = fetch(root, stored, "GET", None).await?;
+        response = fetch(root, stored, "GET", None, HttpCache::Use).await?;
     }
     let status = response.status();
     if status == 416 {
@@ -220,10 +230,27 @@ pub(super) async fn read_range(
     anyhow::ensure!(response.ok(), "reading {path:?} failed with HTTP {status}");
     let reply = body_array(&response).await?;
     if status == 206 {
-        partial_reply(path, range, &response, &reply)
-    } else {
-        whole_reply(path, range, reply)
+        return partial_reply(path, range, &response, &reply);
     }
+    let reply = if is_cut_short(&response, reply.length()) {
+        whole_file_past_cache(root, stored, path).await?
+    } else {
+        reply
+    };
+    whole_reply(path, range, reply)
+}
+
+/// The whole file, fetched again without the browser's HTTP cache, after a
+/// whole reply came back short (see the module comment).
+async fn whole_file_past_cache(
+    root: WebRoot,
+    stored: &str,
+    path: &str,
+) -> anyhow::Result<Uint8Array> {
+    let response = fetch(root, stored, "GET", None, HttpCache::Skip).await?;
+    let status = response.status();
+    anyhow::ensure!(response.ok(), "reading {path:?} failed with HTTP {status}");
+    body_array(&response).await
 }
 
 /// A `206`: the server sent part of the file. Checks that it is the part
@@ -314,7 +341,7 @@ async fn file_size(root: WebRoot, path: &str) -> Option<u64> {
         let entry = index.probe(path, AssetPathCase::Exact).ok()??;
         return Some(entry.size);
     }
-    let response = fetch(root, path, "HEAD", None).await.ok()?;
+    let response = fetch(root, path, "HEAD", None, HttpCache::Use).await.ok()?;
     if !response.ok() {
         return None;
     }
@@ -326,6 +353,40 @@ async fn file_size(root: WebRoot, path: &str) -> Option<u64> {
 fn is_compressed(response: &Response) -> bool {
     header(response, "Content-Encoding")
         .is_some_and(|encoding| !encoding.eq_ignore_ascii_case("identity"))
+}
+
+/// Whether an uncompressed body is shorter than its `Content-Length` says:
+/// the browser's cache answered with only the parts of the file it held. A
+/// compressed body is never judged, since its `Content-Length` counts
+/// compressed bytes. When a cross-origin server hides `Content-Encoding`, a
+/// compressed body can look short; that costs one more fetch, not a failure.
+pub(super) fn is_cut_short(response: &Response, body_length: u32) -> bool {
+    cut_short(
+        u64::from(body_length),
+        content_length(response),
+        is_compressed(response),
+    )
+}
+
+fn cut_short(body_length: u64, content_length: Option<u64>, compressed: bool) -> bool {
+    !compressed && content_length.is_some_and(|declared| body_length < declared)
+}
+
+/// Whether a fetch may be answered from the browser's HTTP cache.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum HttpCache {
+    Use,
+    /// `cache: "no-store"`: the reply comes from the server, whole, and is not
+    /// stored, so it cannot be mixed with ranges the cache holds.
+    Skip,
+}
+
+impl HttpCache {
+    pub(super) fn apply(self, init: &RequestInit) {
+        if self == Self::Skip {
+            init.set_cache(RequestCache::NoStore);
+        }
+    }
 }
 
 fn content_length(response: &Response) -> Option<u64> {
@@ -364,10 +425,12 @@ async fn fetch(
     path: &str,
     method: &str,
     range: Option<&str>,
+    cache: HttpCache,
 ) -> anyhow::Result<Response> {
     let url = root.url(path)?;
     let init = RequestInit::new();
     init.set_method(method);
+    cache.apply(&init);
     let request = Request::new_with_str_and_init(&url, &init)
         .map_err(|error| anyhow::anyhow!("bad request for {url}: {error:?}"))?;
     if let Some(range) = range {
@@ -397,7 +460,7 @@ async fn body_array(response: &Response) -> anyhow::Result<Uint8Array> {
 }
 
 async fn fetch_text(root: WebRoot, path: &str) -> Option<String> {
-    let response = fetch(root, path, "GET", None).await.ok()?;
+    let response = fetch(root, path, "GET", None, HttpCache::Use).await.ok()?;
     if !response.ok() {
         return None;
     }
@@ -407,7 +470,17 @@ async fn fetch_text(root: WebRoot, path: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::ContentRange;
+    use super::{cut_short, ContentRange};
+
+    #[test]
+    fn a_body_shorter_than_its_declared_length_is_cut_short() {
+        // Chrome's answer from cached ranges: 8816 bytes of a 206449-byte file.
+        assert!(cut_short(8816, Some(206_449), false));
+        assert!(!cut_short(206_449, Some(206_449), false));
+        assert!(!cut_short(206_449, None, false));
+        // A compressed body's length counts decoded bytes, its header encoded ones.
+        assert!(!cut_short(8816, Some(206_449), true));
+    }
 
     #[test]
     fn content_range_headers_parse() {
