@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.11.1](https://github.com/jefersondaniel/retro-game-engine/compare/v0.11.0...v0.11.1) (2026-12-21)
+
+
+### Bug Fixes
+
+* **wasm:** fetch a whole file again when the browser cache cuts it short ([#142](https://github.com/jefersondaniel/retro-game-engine/issues/142)) ([0e4c158](https://github.com/jefersondaniel/retro-game-engine/commit/0e4c15846f1d6fb4a7cf2e9077e51404b2592cfa))
+* **wasm:** stop judging a root's lengths after a retry gains nothing ([#143](https://github.com/jefersondaniel/retro-game-engine/issues/143)) ([fea1839](https://github.com/jefersondaniel/retro-game-engine/commit/fea183964a6a0692a9668ac118a9547311bb7ac3))
+
+
+### Documentation
+
+* make the README a quick start that links to the docs ([#135](https://github.com/jefersondaniel/retro-game-engine/issues/135)) ([ed12e33](https://github.com/jefersondaniel/retro-game-engine/commit/ed12e3302ec94c96c0d963e9d385489566c89bce))
+* open the README with what the engine is for ([#137](https://github.com/jefersondaniel/retro-game-engine/issues/137)) ([93d30d7](https://github.com/jefersondaniel/retro-game-engine/commit/93d30d7bb8114fd923fe899e173edda1a67c81c9))
+
 ## [0.11.0](https://github.com/jefersondaniel/retro-game-engine/compare/v0.10.1...v0.11.0) (2026-11-30)
 
 
