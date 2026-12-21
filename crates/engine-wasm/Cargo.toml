@@ -91,6 +91,7 @@ features = [
     "PointerEvent",
     "Headers",
     "Request",
+    "RequestCache",
     "RequestInit",
     "Response",
     "ResizeObserver",

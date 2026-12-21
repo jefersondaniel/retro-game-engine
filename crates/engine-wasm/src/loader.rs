@@ -25,7 +25,7 @@ use engine_core::{
 use js_sys::Uint8Array;
 use wasm_bindgen::JsCast;
 use wasm_bindgen_futures::{spawn_local, JsFuture};
-use web_sys::Response;
+use web_sys::{RequestInit, Response};
 
 use crate::diagnostics::Diagnostics;
 
@@ -340,6 +340,9 @@ fn streamed_sound_completion(
     })
 }
 
+/// The whole asset at `path`. A body shorter than its `Content-Length` came
+/// from the browser's cache holding only ranges of the file (see
+/// `loader/origin.rs`), so it is fetched once more past the cache.
 async fn fetch_asset_bytes(root: WebRoot, path: &str) -> Result<Vec<u8>, FetchFailure> {
     let url = root.url(path).map_err(|error| FetchFailure {
         stage: FetchFailureStage::UrlValidation,
@@ -347,17 +350,32 @@ async fn fetch_asset_bytes(root: WebRoot, path: &str) -> Result<Vec<u8>, FetchFa
         status: None,
         error: error.to_string(),
     })?;
+    let (response, body) = fetch_whole(&url, origin::HttpCache::Use).await?;
+    if !origin::is_cut_short(&response, body.length()) {
+        return Ok(body.to_vec());
+    }
+    let (_, body) = fetch_whole(&url, origin::HttpCache::Skip).await?;
+    Ok(body.to_vec())
+}
+
+/// One `GET` of `url` and its body, still in the browser's memory.
+async fn fetch_whole(
+    url: &str,
+    cache: origin::HttpCache,
+) -> Result<(Response, Uint8Array), FetchFailure> {
     let window = web_sys::window().ok_or_else(|| FetchFailure {
         stage: FetchFailureStage::FetchPromise,
-        url: Some(url.clone()),
+        url: Some(url.to_owned()),
         status: None,
         error: "window is unavailable".to_string(),
     })?;
-    let response_value = JsFuture::from(window.fetch_with_str(&url))
+    let init = RequestInit::new();
+    cache.apply(&init);
+    let response_value = JsFuture::from(window.fetch_with_str_and_init(url, &init))
         .await
         .map_err(|error| FetchFailure {
             stage: FetchFailureStage::FetchPromise,
-            url: Some(url.clone()),
+            url: Some(url.to_owned()),
             status: None,
             error: format!("{error:?}"),
         })?;
@@ -365,7 +383,7 @@ async fn fetch_asset_bytes(root: WebRoot, path: &str) -> Result<Vec<u8>, FetchFa
         .dyn_into::<Response>()
         .map_err(|_| FetchFailure {
             stage: FetchFailureStage::ResponseType,
-            url: Some(url.clone()),
+            url: Some(url.to_owned()),
             status: None,
             error: "asset fetch did not return a Response".to_string(),
         })?;
@@ -373,7 +391,7 @@ async fn fetch_asset_bytes(root: WebRoot, path: &str) -> Result<Vec<u8>, FetchFa
     if !response.ok() {
         return Err(FetchFailure {
             stage: FetchFailureStage::HttpStatus,
-            url: Some(url),
+            url: Some(url.to_owned()),
             status: Some(response.status()),
             error: format!("HTTP {}", response.status()),
         });
@@ -381,18 +399,18 @@ async fn fetch_asset_bytes(root: WebRoot, path: &str) -> Result<Vec<u8>, FetchFa
 
     let buffer = JsFuture::from(response.array_buffer().map_err(|error| FetchFailure {
         stage: FetchFailureStage::ResponseBodyStart,
-        url: Some(url.clone()),
+        url: Some(url.to_owned()),
         status: Some(response.status()),
         error: format!("{error:?}"),
     })?)
     .await
     .map_err(|error| FetchFailure {
         stage: FetchFailureStage::ResponseBuffer,
-        url: Some(url),
+        url: Some(url.to_owned()),
         status: Some(response.status()),
         error: format!("{error:?}"),
     })?;
-    Ok(Uint8Array::new(&buffer).to_vec())
+    Ok((response, Uint8Array::new(&buffer)))
 }
 
 #[derive(Debug, Clone)]
