@@ -25,9 +25,11 @@
 //! Chrome then returns only the cached ranges as a `200` whose
 //! `Content-Length` is the whole file's. [`is_cut_short`] spots that body,
 //! here and in whole loads (`loader.rs`), and the read is made again past the
-//! cache ([`HttpCache::Skip`]).
+//! cache ([`HttpCache::Skip`]). A retry that brings no more bytes shows the
+//! root's lengths cannot be judged ([`note_retry`]), as when a cross-origin
+//! server hides `Content-Encoding`; that root's reads are not judged again.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::ops::Range;
 use std::rc::Rc;
@@ -55,6 +57,8 @@ thread_local! {
     static CONTENT_INDEX: RefCell<IndexSlot> = const { RefCell::new(IndexSlot::Unknown) };
     static APP_INDEX: RefCell<IndexSlot> = const { RefCell::new(IndexSlot::Unknown) };
     static HELD_BODIES: RefCell<HeldBodies> = RefCell::default();
+    static CONTENT_LENGTHS_MISLEAD: Cell<bool> = const { Cell::new(false) };
+    static APP_LENGTHS_MISLEAD: Cell<bool> = const { Cell::new(false) };
 }
 
 #[derive(Default)]
@@ -232,8 +236,11 @@ pub(super) async fn read_range(
     if status == 206 {
         return partial_reply(path, range, &response, &reply);
     }
-    let reply = if is_cut_short(&response, reply.length()) {
-        whole_file_past_cache(root, stored, path).await?
+    let reply = if is_cut_short(root, &response, reply.length()) {
+        let first = reply.length();
+        let retry = whole_file_past_cache(root, stored, path).await?;
+        note_retry(root, first, retry.length());
+        retry
     } else {
         reply
     };
@@ -249,6 +256,11 @@ async fn whole_file_past_cache(
 ) -> anyhow::Result<Uint8Array> {
     let response = fetch(root, stored, "GET", None, HttpCache::Skip).await?;
     let status = response.status();
+    if is_missing_status(status) {
+        return Err(AssetNotFound::new(path)
+            .hint(format_args!("HTTP {status}"))
+            .into());
+    }
     anyhow::ensure!(response.ok(), "reading {path:?} failed with HTTP {status}");
     body_array(&response).await
 }
@@ -358,14 +370,32 @@ fn is_compressed(response: &Response) -> bool {
 /// Whether an uncompressed body is shorter than its `Content-Length` says:
 /// the browser's cache answered with only the parts of the file it held. A
 /// compressed body is never judged, since its `Content-Length` counts
-/// compressed bytes. When a cross-origin server hides `Content-Encoding`, a
-/// compressed body can look short; that costs one more fetch, not a failure.
-pub(super) fn is_cut_short(response: &Response, body_length: u32) -> bool {
-    cut_short(
-        u64::from(body_length),
-        content_length(response),
-        is_compressed(response),
-    )
+/// compressed bytes. When a cross-origin server hides `Content-Encoding`, an
+/// incompressible file's body looks short; the first retry shows that, and
+/// [`note_retry`] stops judging the root.
+pub(super) fn is_cut_short(root: WebRoot, response: &Response, body_length: u32) -> bool {
+    !lengths_mislead(root).with(Cell::get)
+        && cut_short(
+            u64::from(body_length),
+            content_length(response),
+            is_compressed(response),
+        )
+}
+
+/// Records how a retry past the cache went. One that brought no more bytes
+/// means the first body was whole and its `Content-Length` counted something
+/// else, so the root's lengths are not judged again this session.
+pub(super) fn note_retry(root: WebRoot, first_length: u32, retry_length: u32) {
+    if retry_length <= first_length {
+        lengths_mislead(root).with(|mislead| mislead.set(true));
+    }
+}
+
+fn lengths_mislead(root: WebRoot) -> &'static std::thread::LocalKey<Cell<bool>> {
+    match root {
+        WebRoot::Content => &CONTENT_LENGTHS_MISLEAD,
+        WebRoot::App => &APP_LENGTHS_MISLEAD,
+    }
 }
 
 fn cut_short(body_length: u64, content_length: Option<u64>, compressed: bool) -> bool {
@@ -377,7 +407,9 @@ fn cut_short(body_length: u64, content_length: Option<u64>, compressed: bool) ->
 pub(super) enum HttpCache {
     Use,
     /// `cache: "no-store"`: the reply comes from the server, whole, and is not
-    /// stored, so it cannot be mixed with ranges the cache holds.
+    /// stored, so it cannot be mixed with ranges the cache holds. Nor does it
+    /// replace them: each later whole read of that file comes back short first
+    /// and is fetched again.
     Skip,
 }
 

@@ -351,11 +351,12 @@ async fn fetch_asset_bytes(root: WebRoot, path: &str) -> Result<Vec<u8>, FetchFa
         error: error.to_string(),
     })?;
     let (response, body) = fetch_whole(&url, origin::HttpCache::Use).await?;
-    if !origin::is_cut_short(&response, body.length()) {
+    if !origin::is_cut_short(root, &response, body.length()) {
         return Ok(body.to_vec());
     }
-    let (_, body) = fetch_whole(&url, origin::HttpCache::Skip).await?;
-    Ok(body.to_vec())
+    let (_, retry) = fetch_whole(&url, origin::HttpCache::Skip).await?;
+    origin::note_retry(root, body.length(), retry.length());
+    Ok(retry.to_vec())
 }
 
 /// One `GET` of `url` and its body, still in the browser's memory.
