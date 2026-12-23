@@ -45,7 +45,7 @@ const STORAGE_LOAD_TIMEOUT: Duration = Duration::from_secs(10);
 const STORAGE_FLUSH_TIMEOUT: Duration = Duration::from_secs(5);
 const WORKER_SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(5);
 
-/// The frame in ordinary memory, for a game that keeps its picture.
+/// The logical frame in ordinary memory, for retained or rotated frames.
 struct KeptImage {
     pixels: Vec<u8>,
     /// It holds the last frame drawn; false until one has been.
@@ -160,9 +160,6 @@ impl<G: Game> Session<G> {
         let backend = G::storage().unwrap_or_else(|| Box::new(FileStorage::new(save_root)));
         let (mut storage_driver, mut storage) = StorageDriver::start(config.storage_id, backend)?;
         load_storage_blocking(&mut storage_driver, &mut storage, STORAGE_LOAD_TIMEOUT)?;
-        // Before the workers start: a screen that cannot be had is an error
-        // with nothing yet to shut down.
-        let display = Display::open(renderer.viewport().size)?;
         let origin = monotonic_now();
         // The pads are read once before the game is built, so its
         // constructor sees this host's capabilities (no keyboard) and the
@@ -172,6 +169,9 @@ impl<G: Game> Session<G> {
         let mut input = SampledInputs::empty_for_host_config(&input_config);
         let mut input_bindings = InputBindings::for_host_config(&input_config);
         pads.sample(Duration::ZERO, true, &input_bindings, &mut input);
+        // The built-in controls identify the SJGAM panel family. Open
+        // the display before the game workers start.
+        let display = Display::open(renderer.viewport().size, pads.has_sjgam_controls())?;
         resolver.resolve(&mut input);
         let mut rumble = Rumble::default();
         let mut effects = Vec::new();
@@ -384,7 +384,7 @@ impl<G: Game> Session<G> {
         let stride = size.x as usize * 4;
         let keeps_its_picture = self.renderer.clear_mode() == ClearMode::Never
             || self.renderer.frame_image() == FrameImage::Kept;
-        if !keeps_its_picture {
+        if !keeps_its_picture && !self.display.rotated_panel() {
             self.image = None;
             // The screen shows the last frame; this buffer holds an older
             // one, and each buffer is known by name, so the renderer can
@@ -412,10 +412,7 @@ impl<G: Game> Session<G> {
         let report = self.soft.render(&mut self.renderer, &mut frame, last)?;
         image.holds = true;
         if report.drew {
-            self.display.back_buffer().copy_from_slice(&image.pixels);
-            // Written here, not by the renderer: what it remembers of the
-            // display's buffers is no longer what they hold.
-            self.display.forget_contents();
+            self.display.write_frame(&image.pixels);
         }
         Ok(report)
     }
