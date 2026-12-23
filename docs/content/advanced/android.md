@@ -97,7 +97,9 @@ a circle, a rounded square or another shape. Give it two layers:
 
 Without the two layers, those versions show `icon` smaller, on a white shape.
 `--icon`, `--icon-foreground` and `--icon-background` replace all three
-settings together.
+settings together. Their paths start from the current folder. Put the color in
+quotes, as in `--icon-background '#1e2933'`, or the shell reads `#` as the
+start of a comment.
 
 By default the APK holds both 32-bit and 64-bit code, so it installs on
 phones that run only 64-bit apps as well as on 32-bit ones. `--target` (or

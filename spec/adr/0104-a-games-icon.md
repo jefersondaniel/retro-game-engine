@@ -25,7 +25,8 @@ miniquad's `Conf::icon` takes raw pixels at 16, 32 and 64
 - `GameConfig::icon: Option<WindowIcon>`, `None` by default, is the window's
   icon. `WindowIcon::png(include_bytes!(...))` holds the bytes of one square
   PNG: `GameConfig` is a `Copy` value read before any asset source exists.
-  The native host decodes it when it opens the window. Bytes that are no
+  The native host decodes it when it opens the window, and shrinks it to 256
+  pixels when it is larger. Bytes that are no
   square PNG are logged, and the window opens without an icon.
 - It reaches the title bar and taskbar on Windows and `_NET_WM_ICON` on X11.
   winit has no window icon on Wayland, whose compositors read the desktop

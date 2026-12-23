@@ -106,6 +106,9 @@ fn main() {
 }
 ```
 
+The icon is compiled by the Windows SDK's `rc`. When you build from Linux or
+macOS, `winresource` needs LLVM's `llvm-rc` on the `PATH` instead.
+
 ## Saved Data
 
 `ctx.storage` saves under `%APPDATA%\<storage id>\`. See

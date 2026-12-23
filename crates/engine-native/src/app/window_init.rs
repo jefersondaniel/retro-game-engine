@@ -40,10 +40,19 @@ fn with_icon(attributes: WindowAttributes, _icon: WindowIcon) -> WindowAttribute
     attributes
 }
 
+/// The largest icon given to the system. X11 takes the picture in one request,
+/// and refuses to open the window when that is over its limit.
+#[cfg(not(any(target_os = "android", target_os = "ios", target_os = "macos")))]
+const LARGEST_SIDE: u32 = 256;
+
 /// A bad icon costs the window its icon, not the game its start.
 #[cfg(not(any(target_os = "android", target_os = "ios", target_os = "macos")))]
 fn with_icon(attributes: WindowAttributes, icon: WindowIcon) -> WindowAttributes {
-    match icon.decode().and_then(|image| dressed(&attributes, &image)) {
+    let dressed = icon
+        .decode()
+        .and_then(|image| image.shrunk_to_fit(LARGEST_SIDE, engine_core::ShrinkFilter::Average))
+        .and_then(|image| dressed(&attributes, &image));
+    match dressed {
         Ok(attributes) => attributes,
         Err(error) => {
             engine_core::log::warn!("the window has no icon: {error:#}");
@@ -52,9 +61,9 @@ fn with_icon(attributes: WindowAttributes, icon: WindowIcon) -> WindowAttributes
     }
 }
 
-/// Windows shows one icon in the title bar and another on the taskbar and
-/// when switching windows, and scales each without smoothing: the title bar
-/// gets a small one of its own.
+/// Windows takes one icon for the title bar and another for the taskbar and
+/// for switching windows. The title bar's is small, so it gets a picture
+/// shrunk smoothly to about its size.
 #[cfg(windows)]
 fn dressed(
     attributes: &WindowAttributes,
