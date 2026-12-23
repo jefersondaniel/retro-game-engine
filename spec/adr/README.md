@@ -108,7 +108,7 @@ that hold the full history.
 | [0064](0064-flush-requests-report-their-own-outcome.md) | Flush requests report their own outcome | Accepted |
 | [0065](0065-ios-controllers-and-generic-browser-pads.md) | iOS controllers, and browser pads without the standard mapping | Accepted; amended by 0078 (pads SDL knows) |
 | [0066](0066-frame-stages-recorded-only-when-compiled-in.md) | Frame stages recorded only when compiled in, and a present quad that stays | Accepted |
-| [0067](0067-the-mix-rate-is-a-request-on-cpal-hosts.md) | The mix rate is a request on cpal hosts | Accepted |
+| [0067](0067-the-mix-rate-is-a-request-on-cpal-hosts.md) | The mix rate is a request on cpal hosts | Accepted; amended by 0105 (the opened stream settles the format, channels included) |
 | [0068](0068-atlases-reuse-freed-space-and-free-what-nothing-draws.md) | Atlases reuse freed space, count their memory, and free only what nothing draws | Superseded by 0090 (dependency set only) |
 | [0069](0069-what-a-frame-draws-always-uploads.md) | What a frame draws always uploads; the budget paces prewarm | Accepted |
 | [0070](0070-adding-to-an-atlas-within-a-limit.md) | Adding to an atlas within a limit, and what each page holds | Accepted |
@@ -146,3 +146,4 @@ that hold the full history.
 | [0102](0102-crates-io-and-github-pages.md) | Crates on crates.io as `rge-*` with their library names kept, published by trusted publishing; docs on GitHub Pages; CI on every pull request | Accepted; amended by 0103 (`rge-cli` is published) |
 | [0103](0103-rge-cli-builds-and-packages-games.md) | `rge-cli` (`cargo rge`) builds and packages games from their own folder: content root is the package folder, `[package.metadata.rge]`, artifacts from Cargo's messages, exact wasm-bindgen match without downloads; `web` and `asset-index` first | Accepted; amended by 0104 (icons in APKs) |
 | [0104](0104-a-games-icon.md) | A game's icon comes with its window (`GameConfig::icon`, one PNG in the program) or its package (`icon`, `icon-foreground` and `icon-background` for `cargo rge apk`) | Accepted |
+| [0105](0105-the-mix-follows-the-stream-that-opened.md) | The mix runs in the format of the stream that opened: the request, else the device's own rate, else its default config; cpal 0.18.2 at least | Accepted |

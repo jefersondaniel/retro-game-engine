@@ -307,12 +307,10 @@ pub fn run_audio_probe(options: AudioSmokeOptions) -> anyhow::Result<AudioSmokeO
         anyhow::bail!("native audio smoke max_fills must be non-zero");
     }
 
-    let config = AudioConfig {
+    let mut output = match NativeAudioOutput::open(AudioConfig {
         sample_rate: options.sample_rate,
         channels: options.channels,
-    };
-    let mut backend = SoftwareAudioBackend::new(config)?;
-    let mut output = match NativeAudioOutput::new(config, backend.stream_diagnostics_reader()) {
+    }) {
         Ok(output) => output,
         Err(error) => {
             if let Some(reason) = audio_backend_startup_unavailable_reason(&error) {
@@ -321,11 +319,13 @@ pub fn run_audio_probe(options: AudioSmokeOptions) -> anyhow::Result<AudioSmokeO
             return Err(error.context("native audio smoke backend startup failed"));
         }
     };
-    let diagnostics_reader = output.diagnostics_reader();
+    let config = output.mix_format();
+    let mut backend = SoftwareAudioBackend::new(config)?;
+    let diagnostics_reader = output.diagnostics_reader(backend.stream_diagnostics_reader());
     let routes =
         install_and_start_audio_smoke_routes(&mut backend, config, options.sleep_per_fill)?;
 
-    let samples_per_fill = options.frames_per_fill * options.channels as usize;
+    let samples_per_fill = options.frames_per_fill * config.channels as usize;
     let mut mix_buffer = vec![0; samples_per_fill];
     for fill in 1..=options.max_fills {
         backend.fill(&mut mix_buffer);
@@ -363,8 +363,7 @@ fn audio_backend_startup_unavailable_reason(error: &anyhow::Error) -> Option<Str
         "native audio failed to find default output device",
         "native audio failed to query supported output configs",
         "native audio failed to select requested output format",
-        "native audio failed to build output stream",
-        "native audio failed to start output stream",
+        "native audio failed to open output stream",
     ];
     if output_startup_prefixes
         .iter()
@@ -577,8 +576,7 @@ mod tests {
             "find default output device",
             "query supported output configs",
             "select requested output format",
-            "build output stream",
-            "start output stream",
+            "open output stream",
         ] {
             let output_error = anyhow::anyhow!(
                 "native audio failed to {action} for default output device \

@@ -43,7 +43,7 @@ winit.workspace = true
 # Android plays audio through OpenSL ES instead: cpal's AAudio backend needs
 # API 26 (ADR 0031).
 [target.'cfg(not(any(target_arch = "wasm32", target_os = "android")))'.dependencies]
-cpal = "0.18.1"
+cpal = "0.18.2"
 
 # glutin has no iOS backend; iOS uses EAGL directly (gl/context_ios.rs).
 [target.'cfg(not(any(target_arch = "wasm32", target_os = "ios")))'.dependencies]

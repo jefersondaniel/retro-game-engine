@@ -532,8 +532,7 @@ rg -n "fn audio_backend_startup_unavailable_reason" crates/engine-native/src/app
 rg -n "native audio failed to find default output device" crates/engine-native/src/app/smoke.rs
 rg -n "native audio failed to query supported output configs" crates/engine-native/src/app/smoke.rs
 rg -n "native audio failed to select requested output format" crates/engine-native/src/app/smoke.rs
-rg -n "native audio failed to build output stream" crates/engine-native/src/app/smoke.rs
-rg -n "native audio failed to start output stream" crates/engine-native/src/app/smoke.rs
+rg -n "native audio failed to open output stream" crates/engine-native/src/app/smoke.rs
 rg -n "audio_backend_startup_classification_only_marks_device_output_unavailable" crates/engine-native/src/app/smoke.rs
 rg -n "native audio decode worker failed to start" crates/engine-native/src/app/smoke.rs
 rg -n "output ring requires" crates/engine-native/src/app/smoke.rs

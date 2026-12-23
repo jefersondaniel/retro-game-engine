@@ -67,7 +67,7 @@ const WORKER_SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(5);
 /// events still wake the loop at once; this only keeps a request from being
 /// lost for good.
 const UNDELIVERED_REDRAW_RECHECK: Duration = Duration::from_millis(100);
-const MAX_NATIVE_AUDIO_SAMPLE_RATE: u32 = 384_000;
+pub(super) const MAX_NATIVE_AUDIO_SAMPLE_RATE: u32 = 384_000;
 const MAX_NATIVE_AUDIO_CHANNELS: u16 = 32;
 const NATIVE_AUDIO_PRIME_HZ: u32 = 60;
 /// Mixed audio kept queued ahead of the device: about three 60 Hz frames, so
@@ -877,20 +877,21 @@ fn create_audio(
     validate_native_audio_config(audio_config)?;
     match mode {
         RuntimeAudioMode::RealDevice => {
-            // The mix runs at the rate the device plays, which is the requested one unless
-            // the device can't play it.
-            let mix_format = NativeAudioOutput::choose_format(audio_config)?;
+            // The device opens first: the mix runs in the format it really took, which is the
+            // requested one unless the device can't play that (ADR 0105).
+            let output = NativeAudioOutput::open(audio_config)?;
+            let mix_format = output.mix_format();
             if mix_format != audio_config {
                 engine_core::log::warn!(
-                    "audio: the output device doesn't play {} Hz; mixing at {} Hz",
+                    "audio: the output device didn't take {} Hz, {} channel(s); mixing at {} Hz, {} channel(s)",
                     audio_config.sample_rate,
-                    mix_format.sample_rate
+                    audio_config.channels,
+                    mix_format.sample_rate,
+                    mix_format.channels
                 );
             }
             let audio_backend = SoftwareAudioBackend::new(mix_format)?;
-            let output =
-                NativeAudioOutput::new(mix_format, audio_backend.stream_diagnostics_reader())?;
-            let diagnostics = output.diagnostics_reader();
+            let diagnostics = output.diagnostics_reader(audio_backend.stream_diagnostics_reader());
             let initial_diagnostics = diagnostics.snapshot();
             Ok(NativeRuntimeAudio {
                 audio: runtime.take_audio_with_backend(mix_format, Box::new(audio_backend))?,
