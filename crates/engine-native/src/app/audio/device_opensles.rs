@@ -28,7 +28,8 @@ use std::sync::Arc;
 use engine_core::AudioConfig as MixFormat;
 
 use super::output::{
-    audio_startup_error, record_stream_error, write_output, NativeAudioDiagnosticsAtomics,
+    audio_startup_error, output_ring, record_stream_error, write_output, FrameLayout,
+    NativeAudioDiagnosticsAtomics, OpenedStream,
 };
 
 /// Buffers queued on the device, and the length of each.
@@ -42,17 +43,12 @@ pub(super) struct DeviceStream {
 }
 
 impl DeviceStream {
-    /// The format to mix at: always the requested one. An OpenSL ES player
+    /// Opens the stream, always in the requested format: an OpenSL ES player
     /// takes PCM at any rate, and Android converts it to the device's.
-    pub(super) fn choose_format(requested: MixFormat) -> anyhow::Result<MixFormat> {
-        Ok(requested)
-    }
-
     pub(super) fn open(
         mix_format: MixFormat,
-        consumer: ringbuf::HeapCons<i16>,
-        diagnostics: Arc<NativeAudioDiagnosticsAtomics>,
-    ) -> anyhow::Result<Self> {
+        diagnostics: &Arc<NativeAudioDiagnosticsAtomics>,
+    ) -> anyhow::Result<OpenedStream<Self>> {
         let channel_mask = match mix_format.channels {
             1 => SL_SPEAKER_FRONT_CENTER,
             2 => SL_SPEAKER_FRONT_LEFT | SL_SPEAKER_FRONT_RIGHT,
@@ -69,6 +65,7 @@ impl DeviceStream {
         };
         let frames = (mix_format.sample_rate * BUFFER_MS / 1000).max(1) as usize;
         let samples = frames * mix_format.channels as usize;
+        let (producer, consumer) = output_ring(mix_format)?;
         let mut objects = Objects::default();
         // SAFETY: every call below follows the OpenSL ES 1.0.1 contract: an
         // object is realized before its interfaces are fetched, and every
@@ -163,8 +160,9 @@ impl DeviceStream {
                 queue,
                 buffers: (0..BUFFERS).map(|_| vec![0; samples]).collect(),
                 next: 0,
+                layout: FrameLayout::same(mix_format.channels),
                 consumer,
-                diagnostics,
+                diagnostics: Arc::clone(diagnostics),
             }));
             // Prime the queue before registering the callback, so the audio
             // thread is the only user of `Callback` from then on; each
@@ -180,9 +178,13 @@ impl DeviceStream {
                 ((**play).SetPlayState)(play, SL_PLAYSTATE_PLAYING),
                 |result| fail("start the audio player", result),
             )?;
-            Ok(Self {
-                _objects: objects,
-                play,
+            Ok(OpenedStream {
+                stream: Self {
+                    _objects: objects,
+                    play,
+                },
+                mix_format,
+                producer,
             })
         }
     }
@@ -212,6 +214,7 @@ struct Callback {
     /// The buffer that finishes playing next (the queue is first in, first
     /// out), and so the next to refill.
     next: usize,
+    layout: FrameLayout,
     consumer: ringbuf::HeapCons<i16>,
     diagnostics: Arc<NativeAudioDiagnosticsAtomics>,
 }
@@ -219,9 +222,13 @@ struct Callback {
 impl Callback {
     fn refill(&mut self) {
         let buffer = &mut self.buffers[self.next];
-        write_output(buffer, &mut self.consumer, &self.diagnostics, |sample| {
-            sample
-        });
+        write_output(
+            buffer,
+            self.layout,
+            &mut self.consumer,
+            &self.diagnostics,
+            |sample| sample,
+        );
         // SAFETY: the buffer stays allocated, and is not written again, until
         // the queue reports it played.
         let result = unsafe {

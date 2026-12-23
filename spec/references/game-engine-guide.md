@@ -746,7 +746,7 @@ pub struct AudioConfig {
 }
 ```
 
-`AudioConfig` describes the software-mixer output format. Native desktop consumes it when selecting the `cpal` stream format and sizing the bounded output ring. Libretro consumes mono/stereo config and the sample rate through its frontend push model. Graph-based backends like `WebAudioBackend` ignore it (the browser controls output rate). The framework does not assume a tick rate; a software-mixer host decides how often `Audio::fill` is called and how many samples are produced per call. Native refills its platform audio shim once per game-thread frame; the libretro runner fills once per `retro_run`.
+`AudioConfig` describes the software-mixer output format. On native desktop and iOS it is a request: the host opens the default output device in this format when the device takes it, else in one the device prefers, and builds the mixer and the bounded output ring for the format that opened (ADR 0105). Libretro consumes mono/stereo config and the sample rate through its frontend push model. Graph-based backends like `WebAudioBackend` ignore it (the browser controls output rate). The framework does not assume a tick rate; a software-mixer host decides how often `Audio::fill` is called and how many samples are produced per call. Native refills its platform audio shim once per game-thread frame; the libretro runner fills once per `retro_run`.
 
 **`SoundPayload` and the loader/backend axis.** `Audio::create_sound` takes a `SoundPayload`:
 

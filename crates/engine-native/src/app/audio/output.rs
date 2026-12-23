@@ -7,6 +7,10 @@
 //! much to mix each frame. The device stream is cpal on desktop and iOS
 //! (`device_cpal.rs`) and OpenSL ES on Android (`device_opensles.rs`, ADR
 //! 0031).
+//!
+//! The stream opens before the mixer exists, because only opening it proves
+//! which format the device takes: `NativeAudioOutput::open`, then a mixer in
+//! `NativeAudioOutput::mix_format` (ADR 0105).
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
@@ -27,33 +31,42 @@ const MAX_OUTPUT_RING_SAMPLES: usize = 384_000 * 32 * OUTPUT_BUFFER_SECONDS;
 
 pub(crate) struct NativeAudioOutput {
     stream: Option<DeviceStream>,
+    mix_format: MixFormat,
     producer: ringbuf::HeapProd<i16>,
     diagnostics: Arc<NativeAudioDiagnosticsAtomics>,
-    stream_diagnostics: StreamDiagnosticsReader,
+}
+
+/// A device stream that is open and playing, the format its ring takes, and
+/// the ring's writing end.
+pub(super) struct OpenedStream<S> {
+    pub(super) stream: S,
+    pub(super) mix_format: MixFormat,
+    pub(super) producer: ringbuf::HeapProd<i16>,
 }
 
 impl NativeAudioOutput {
-    /// The format the device will play and the mix must use: `requested`
-    /// when the device plays it, else the nearest the device prefers.
-    pub(crate) fn choose_format(requested: MixFormat) -> anyhow::Result<MixFormat> {
-        DeviceStream::choose_format(requested)
-    }
-
-    pub(crate) fn new(
-        mix_format: MixFormat,
-        stream_diagnostics: StreamDiagnosticsReader,
-    ) -> anyhow::Result<Self> {
-        let capacity = output_ring_capacity_samples(mix_format)?;
-        let ring = HeapRb::<i16>::new(capacity.max(1));
-        let (producer, consumer) = ring.split();
+    /// Opens and starts the default output device: in `requested` when the
+    /// device takes it, else in a format the device prefers. The stream
+    /// plays silence until samples in [`Self::mix_format`] are pushed.
+    pub(crate) fn open(requested: MixFormat) -> anyhow::Result<Self> {
         let diagnostics = Arc::new(NativeAudioDiagnosticsAtomics::default());
-        let stream = DeviceStream::open(mix_format, consumer, diagnostics.clone())?;
+        let OpenedStream {
+            stream,
+            mix_format,
+            producer,
+        } = DeviceStream::open(requested, &diagnostics)?;
         Ok(Self {
             stream: Some(stream),
+            mix_format,
             producer,
             diagnostics,
-            stream_diagnostics,
         })
+    }
+
+    /// The format of the samples to push, which the mixer must use. It
+    /// differs from the requested one when the device didn't take that.
+    pub(crate) fn mix_format(&self) -> MixFormat {
+        self.mix_format
     }
 
     #[cfg(test)]
@@ -63,9 +76,9 @@ impl NativeAudioOutput {
         (
             Self {
                 stream: None,
+                mix_format: MixFormat::default(),
                 producer,
                 diagnostics: Arc::new(NativeAudioDiagnosticsAtomics::default()),
-                stream_diagnostics: StreamDiagnosticsReader::default(),
             },
             consumer,
         )
@@ -107,16 +120,27 @@ impl NativeAudioOutput {
         }
     }
 
-    pub(crate) fn diagnostics_reader(&self) -> NativeAudioDiagnosticsReader {
+    /// Reads this output's counts together with the decode failures the
+    /// mixer reports in `stream_diagnostics`.
+    pub(crate) fn diagnostics_reader(
+        &self,
+        stream_diagnostics: StreamDiagnosticsReader,
+    ) -> NativeAudioDiagnosticsReader {
         NativeAudioDiagnosticsReader {
             diagnostics: Arc::clone(&self.diagnostics),
-            stream_diagnostics: self.stream_diagnostics.clone(),
+            stream_diagnostics,
         }
     }
 
     #[cfg(test)]
     pub(crate) fn drain_for_test(&self, output: &mut [f32], consumer: &mut ringbuf::HeapCons<i16>) {
-        write_output(output, consumer, &self.diagnostics, i16_sample_to_unit_f32);
+        write_output(
+            output,
+            FrameLayout::same(1),
+            consumer,
+            &self.diagnostics,
+            i16_sample_to_unit_f32,
+        );
     }
 
     #[cfg(test)]
@@ -166,6 +190,14 @@ fn audio_startup_hint(detail: &str) -> &'static str {
     }
 }
 
+/// The ring between the game thread and one device stream mixed in
+/// `mix_format`.
+pub(super) fn output_ring(
+    mix_format: MixFormat,
+) -> anyhow::Result<(ringbuf::HeapProd<i16>, ringbuf::HeapCons<i16>)> {
+    Ok(HeapRb::<i16>::new(output_ring_capacity_samples(mix_format)?).split())
+}
+
 fn output_ring_capacity_samples(mix_format: MixFormat) -> anyhow::Result<usize> {
     let samples = (mix_format.sample_rate as usize)
         .checked_mul(mix_format.channels as usize)
@@ -179,10 +211,43 @@ fn output_ring_capacity_samples(mix_format: MixFormat) -> anyhow::Result<usize> 
     Ok(samples.max(1))
 }
 
-/// Fill a device buffer from the ring, converting each sample with
-/// `convert`, and count the callback in `diagnostics`.
+/// How a mixed frame sits in a device frame: the mix fills the first
+/// channels, in order, and the device's other channels are silent. A stereo
+/// mix on a surround device plays on the front pair.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct FrameLayout {
+    device_channels: usize,
+    mix_channels: usize,
+}
+
+impl FrameLayout {
+    /// The layout of a `mix_channels` mix on a device of `device_channels`,
+    /// which must be nonzero and no fewer.
+    #[cfg(any(test, not(target_os = "android")))]
+    pub(super) fn new(device_channels: u16, mix_channels: u16) -> Self {
+        debug_assert!(mix_channels > 0 && mix_channels <= device_channels);
+        Self {
+            device_channels: usize::from(device_channels),
+            mix_channels: usize::from(mix_channels),
+        }
+    }
+
+    /// A device with the mix's own channels.
+    #[cfg(any(test, target_os = "android"))]
+    pub(super) fn same(channels: u16) -> Self {
+        Self {
+            device_channels: usize::from(channels),
+            mix_channels: usize::from(channels),
+        }
+    }
+}
+
+/// Fill a device buffer from the ring, placing frames as `layout` says and
+/// converting each sample with `convert`, and count the callback in
+/// `diagnostics`.
 pub(super) fn write_output<T>(
     output: &mut [T],
+    layout: FrameLayout,
     consumer: &mut ringbuf::HeapCons<i16>,
     diagnostics: &NativeAudioDiagnosticsAtomics,
     convert: impl Fn(i16) -> T,
@@ -195,21 +260,25 @@ pub(super) fn write_output<T>(
     let mut drained = 0_u64;
     let mut underrun = 0_u64;
     let mut non_zero = 0_u64;
-    for sample_out in output {
-        let sample = match consumer.try_pop() {
-            Some(sample) => {
-                drained += 1;
-                sample
+    for frame in output.chunks_mut(layout.device_channels) {
+        let (mixed, unused) = frame.split_at_mut(layout.mix_channels.min(frame.len()));
+        for sample_out in mixed {
+            let sample = match consumer.try_pop() {
+                Some(sample) => {
+                    drained += 1;
+                    sample
+                }
+                None => {
+                    underrun += 1;
+                    0
+                }
+            };
+            if sample != 0 {
+                non_zero += 1;
             }
-            None => {
-                underrun += 1;
-                0
-            }
-        };
-        if sample != 0 {
-            non_zero += 1;
+            *sample_out = convert(sample);
         }
-        *sample_out = convert(sample);
+        unused.fill_with(|| convert(0));
     }
     diagnostics
         .drained_samples
@@ -369,6 +438,25 @@ mod tests {
         assert_eq!(callback_output[4], 0.0);
         assert_eq!(callback_output[5], 0.0);
         assert_eq!(output.diagnostic_counts_for_test(), (1, 4, 2, 3, 0, 0));
+    }
+
+    #[test]
+    fn a_wider_device_plays_the_mix_on_its_first_channels() {
+        let (mut output, mut consumer) = NativeAudioOutput::new_for_test(8);
+        output.push_samples(&[1, 2, 3, 4]);
+
+        let mut callback_output = [-1_i16; 12];
+        write_output(
+            &mut callback_output,
+            FrameLayout::new(4, 2),
+            &mut consumer,
+            &output.diagnostics,
+            |sample| sample,
+        );
+
+        assert_eq!(callback_output, [1, 2, 0, 0, 3, 4, 0, 0, 0, 0, 0, 0]);
+        // One missing stereo frame; the silent channels are not underruns.
+        assert_eq!(output.diagnostic_counts_for_test(), (1, 4, 2, 4, 0, 0));
     }
 
     #[test]

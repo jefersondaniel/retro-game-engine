@@ -3398,7 +3398,7 @@
       "symbol": "engine::AudioConfig",
       "kind": "struct",
       "signature": "struct AudioConfig",
-      "docs": "The software mix's format. On desktop and iOS the sample rate is a\nrequest: a default output device that can't play it is opened at the rate\nit prefers, and the mix runs at that rate instead (ADR 0067). Android and\nlibretro mix at the requested rate, and the browser chooses its own.",
+      "docs": "The software mix's format. On desktop and iOS it is a request: a default\noutput device that doesn't take it is opened in a format it prefers, and\nthe mix runs in that one instead (ADR 0105). Android and libretro mix in\nthe requested format, and the browser chooses its own.",
       "source": "crates/engine-core/src/audio.rs#L36",
       "dependency": false,
       "members": [

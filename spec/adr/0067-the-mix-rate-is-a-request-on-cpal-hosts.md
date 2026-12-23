@@ -1,6 +1,6 @@
 # 0067. The mix rate is a request on cpal hosts
 
-- Status: Accepted
+- Status: Accepted; amended by [0105](0105-the-mix-follows-the-stream-that-opened.md) (the opened stream settles the format, channels included)
 - Date: 2026-11-10
 
 ## Context

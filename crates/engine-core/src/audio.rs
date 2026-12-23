@@ -28,10 +28,10 @@ pub use pcm_stream::PcmStreamConfig;
 use playback::{effective_play_params, PlaybackInstance, PlaybackRegistry, PlaybackState};
 pub use sound::{DecodedPcm, Sound, SoundData, SoundPayload, StreamedAudioSource};
 
-/// The software mix's format. On desktop and iOS the sample rate is a
-/// request: a default output device that can't play it is opened at the rate
-/// it prefers, and the mix runs at that rate instead (ADR 0067). Android and
-/// libretro mix at the requested rate, and the browser chooses its own.
+/// The software mix's format. On desktop and iOS it is a request: a default
+/// output device that doesn't take it is opened in a format it prefers, and
+/// the mix runs in that one instead (ADR 0105). Android and libretro mix in
+/// the requested format, and the browser chooses its own.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct AudioConfig {
     pub sample_rate: u32,
