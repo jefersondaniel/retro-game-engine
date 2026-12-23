@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.12.1](https://github.com/jefersondaniel/retro-game-engine/compare/v0.12.0...v0.12.1) (2026-12-23)
+
+
+### Bug Fixes
+
+* **audio:** start on output devices that refuse the requested format ([#147](https://github.com/jefersondaniel/retro-game-engine/issues/147)) ([25a2437](https://github.com/jefersondaniel/retro-game-engine/commit/25a2437a9e1749cba98c1a11fc9421f734374560))
+
 ## [0.12.0](https://github.com/jefersondaniel/retro-game-engine/compare/v0.11.1...v0.12.0) (2026-12-23)
 
 

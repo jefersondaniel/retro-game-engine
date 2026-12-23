@@ -11,7 +11,7 @@ audio, pulled in as needed.
 <!-- x-release-please-start-version -->
 ```toml
 [dependencies]
-rge-engine = "0.12.0"
+rge-engine = "0.12.1"
 
 [features]
 # The desktop and mobile host, for `cargo run --features native`.
