@@ -81,6 +81,10 @@ def main():
             table = apk.getinfo("resources.arsc")
             if table.compress_type != zipfile.ZIP_STORED or data_offset(apk, table) % 4:
                 failures.append("resources.arsc is compressed or not aligned to 4 bytes")
+            # aapt2 adds the platform version to the folder's name.
+            for picture in ("ic_launcher.png", "ic_launcher_foreground.png"):
+                if not any(re.fullmatch(rf"res/mipmap-xxxhdpi(-v\d+)?/{picture}", name) for name in names):
+                    failures.append(f"{picture} is not among the APK's resources")
         for lib in args.lib:
             if lib not in apk.namelist():
                 failures.append(f"{lib} is missing")
@@ -102,12 +106,13 @@ def main():
         if "launchable-activity: name='android.app.NativeActivity'" not in badging:
             failures.append("the launcher activity is not android.app.NativeActivity")
 
-        # `application-icon-<density>:'<file>'`, one line per density.
+        # `application-icon-<density>:'<file>'`, one line per density. Each names the icon of the
+        # newest Android, so an adaptive one hides the PNG of the older versions.
         icons = set(re.findall(r"^application-icon-\d+:'(.*)'$", badging, re.MULTILINE))
         print(f"launcher icons: {sorted(icons)}")
         failures += [f"the icon {icon} is not in the APK" for icon in sorted(icons) if icon not in names]
-        if args.adaptive_icon and {os.path.splitext(icon)[1] for icon in icons} != {".png", ".xml"}:
-            failures.append("the launcher icon is not a PNG with an adaptive one")
+        if args.adaptive_icon and not any(icon.endswith(".xml") for icon in icons):
+            failures.append("the launcher icon is not adaptive")
 
     if failures:
         sys.exit("\n".join(failures))
