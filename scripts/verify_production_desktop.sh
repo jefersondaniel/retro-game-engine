@@ -482,8 +482,8 @@ rg -n "run_with_options::<G>\\(RuntimeOptions::default\\(\\)\\)" crates/engine-n
 rg -n "#\\[default\\]" crates/engine-native/src/app/runtime.rs
 rg -n "RealDevice" crates/engine-native/src/app/runtime.rs
 rg -n "SoftwareAudioBackend::new\\(mix_format\\)" crates/engine-native/src/app/runtime.rs
-rg -n "NativeAudioOutput::choose_format\\(audio_config\\)" crates/engine-native/src/app/runtime.rs
-rg -n "NativeAudioOutput::new" crates/engine-native/src/app/runtime.rs
+rg -n "NativeAudioOutput::open\\(audio_config\\)" crates/engine-native/src/app/runtime.rs
+rg -n "output\\.mix_format\\(\\)" crates/engine-native/src/app/runtime.rs
 rg -n -F "output.push_samples(&self.audio_output_buffer)" crates/engine-native/src/app/runtime.rs
 rg -n "output_reader_aggregates_device_and_decoder_failures" crates/engine-native/src/app/audio/output.rs
 rg -n "oversized_fill_preserves_stereo_continuity_without_scratch_growth" crates/engine-audio/src/audio/mix_output_tests.rs
@@ -491,7 +491,7 @@ if rg -n "^(cpal|ringbuf|gilrs|winit|glutin)" crates/engine-audio/Cargo.toml; th
     echo "shared mixer depends on device or window transport" >&2
     exit 1
 fi
-rg -n "diagnostics_reader\\(\\)" crates/engine-native/src/app/audio/mod.rs crates/engine-native/src/app/audio/output.rs crates/engine-native/src/app/runtime.rs
+rg -n "diagnostics_reader\\(audio_backend\\.stream_diagnostics_reader\\(\\)\\)" crates/engine-native/src/app/audio/mod.rs crates/engine-native/src/app/audio/output.rs crates/engine-native/src/app/runtime.rs
 rg -n "NativeAudioDiagnosticsReader" crates/engine-native/src/app/audio/mod.rs crates/engine-native/src/app/audio/output.rs crates/engine-native/src/app/runtime.rs
 rg -n "audio_output_diagnostic_reports" crates/engine-native/src/app/runtime.rs
 rg -n "native audio output at frame \\{frame\\}: \\{report\\}" crates/engine-native/src/app/runtime.rs
