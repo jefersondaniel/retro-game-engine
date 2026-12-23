@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.12.0](https://github.com/jefersondaniel/retro-game-engine/compare/v0.11.1...v0.12.0) (2026-12-23)
+
+
+### Features
+
+* give games an icon for their window and their Android app ([#145](https://github.com/jefersondaniel/retro-game-engine/issues/145)) ([87b6a24](https://github.com/jefersondaniel/retro-game-engine/commit/87b6a24dc4a397c8b6b135d090fd7de0fa5717f1))
+* **sunxi:** support the SJGAM M22 Pro's display and controls ([#141](https://github.com/jefersondaniel/retro-game-engine/issues/141)) ([787b45f](https://github.com/jefersondaniel/retro-game-engine/commit/787b45f1d869ba4af664f4c3898a8aa5a6f1b0e1))
+
 ## [0.11.1](https://github.com/jefersondaniel/retro-game-engine/compare/v0.11.0...v0.11.1) (2026-12-21)
 
 
