@@ -26,11 +26,12 @@ use engine_core::{
 };
 use engine_soft::{Image, PixelOrder, Presenter, SoftRenderer};
 use raw_window_handle::{HasDisplayHandle, RawDisplayHandle};
-use winit::dpi::{LogicalSize, PhysicalSize};
+use winit::dpi::PhysicalSize;
 use winit::event_loop::ActiveEventLoop;
-use winit::window::{Window, WindowAttributes, WindowId};
+use winit::window::{Window, WindowId};
 
 use super::frame_pacing::refresh_interval;
+use super::window_init::WindowInit;
 
 /// Where the last frame drawn goes on the window, for `present`.
 #[derive(Clone, Copy)]
@@ -65,17 +66,10 @@ fn presentation_error(action: &str, error: softbuffer::SoftBufferError) -> anyho
 }
 
 impl SoftWindow {
-    /// Open a window of `size` logical points, as the OpenGL path does.
-    pub(crate) fn new(
-        event_loop: &ActiveEventLoop,
-        title: &str,
-        size: UVec2,
-    ) -> anyhow::Result<Self> {
-        let attributes = WindowAttributes::default()
-            .with_title(title)
-            .with_inner_size(LogicalSize::new(size.x.max(1), size.y.max(1)));
+    /// Open the game's window, as the OpenGL path does.
+    pub(crate) fn new(event_loop: &ActiveEventLoop, init: WindowInit<'_>) -> anyhow::Result<Self> {
         let window = event_loop
-            .create_window(attributes)
+            .create_window(init.attributes())
             .context("native window creation failed")?;
         let window = Rc::new(window);
         let context = softbuffer::Context::new(Rc::clone(&window))

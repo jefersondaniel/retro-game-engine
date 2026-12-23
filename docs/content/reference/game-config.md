@@ -61,6 +61,7 @@ Available in the checked configurations: libretro, native, wasm.
 | [engine::GameConfig::field::asset_path_case](#api-engine-3a-3aGameConfig-3a-3afield-3a-3aasset-5fpath-5fcase) | <code>asset_path_case: engine::AssetPathCase</code> | How asset paths match stored names. `Insensitive` suits content authored on Windows. |
 | [engine::GameConfig::field::audio](#api-engine-3a-3aGameConfig-3a-3afield-3a-3aaudio) | <code>audio: engine::AudioConfig</code> | Initial sample-rate/channel configuration for software mixers. Graph-based browser audio may choose its own device format. |
 | [engine::GameConfig::field::fullscreen](#api-engine-3a-3aGameConfig-3a-3afield-3a-3afullscreen) | <code>fullscreen: engine::FullscreenPolicy</code> | Whether hosts make the game fullscreen without `HostEffect::SetFullscreen`: `on_touchscreens()` and `on_televisions()` enter it in those browsers. |
+| [engine::GameConfig::field::icon](#api-engine-3a-3aGameConfig-3a-3afield-3a-3aicon) | <code>icon: core::option::Option&lt;engine::WindowIcon&gt;</code> | The window's icon, on Windows and on Linux with X11. An app's icon comes from its package instead. |
 | [engine::GameConfig::field::input](#api-engine-3a-3aGameConfig-3a-3afield-3a-3ainput) | <code>input: engine::InputConfig</code> | Portable player, keyboard and action binding configuration validated before input sampling. Define action slots here before querying them in frames. |
 | [engine::GameConfig::field::internal_resolution](#api-engine-3a-3aGameConfig-3a-3afield-3a-3ainternal-5fresolution) | <code>internal_resolution: engine::UVec2</code> | Initial logical width and height, defaulting to 640 by 480. This is the game coordinate space, not the physical output size; zero or unsupported dimensions are rejected. |
 | [engine::GameConfig::field::present_filter](#api-engine-3a-3aGameConfig-3a-3afield-3a-3apresent-5ffilter) | <code>present_filter: engine::PresentFilter</code> | How hosts scale the offscreen image onto the output; `Renderer::set_present_filter` changes it later. |
@@ -82,7 +83,7 @@ asset_path_case: engine::AssetPathCase
 How asset paths match stored names. `Insensitive` suits content
 authored on Windows.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L63)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L66)
 
 <a id="api-engine-3a-3aGameConfig-3a-3afield-3a-3aaudio"></a>
 
@@ -94,7 +95,7 @@ audio: engine::AudioConfig
 
 Initial sample-rate/channel configuration for software mixers. Graph-based browser audio may choose its own device format.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L56)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L59)
 
 <a id="api-engine-3a-3aGameConfig-3a-3afield-3a-3afullscreen"></a>
 
@@ -107,7 +108,20 @@ fullscreen: engine::FullscreenPolicy
 Whether hosts make the game fullscreen without `HostEffect::SetFullscreen`:
 `on_touchscreens()` and `on_televisions()` enter it in those browsers.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L75)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L78)
+
+<a id="api-engine-3a-3aGameConfig-3a-3afield-3a-3aicon"></a>
+
+#### `engine::GameConfig::field::icon`
+
+```rust
+icon: core::option::Option<engine::WindowIcon>
+```
+
+The window's icon, on Windows and on Linux with X11. An app's icon
+comes from its package instead.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L56)
 
 <a id="api-engine-3a-3aGameConfig-3a-3afield-3a-3ainput"></a>
 
@@ -119,7 +133,7 @@ input: engine::InputConfig
 
 Portable player, keyboard and action binding configuration validated before input sampling. Define action slots here before querying them in frames.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L57)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L60)
 
 <a id="api-engine-3a-3aGameConfig-3a-3afield-3a-3ainternal-5fresolution"></a>
 
@@ -131,7 +145,7 @@ internal_resolution: engine::UVec2
 
 Initial logical width and height, defaulting to 640 by 480. This is the game coordinate space, not the physical output size; zero or unsupported dimensions are rejected.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L54)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L57)
 
 <a id="api-engine-3a-3aGameConfig-3a-3afield-3a-3apresent-5ffilter"></a>
 
@@ -144,7 +158,7 @@ present_filter: engine::PresentFilter
 How hosts scale the offscreen image onto the output;
 `Renderer::set_present_filter` changes it later.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L69)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L72)
 
 <a id="api-engine-3a-3aGameConfig-3a-3afield-3a-3aprojection"></a>
 
@@ -156,7 +170,7 @@ projection: engine::Projection
 
 How logical content fits physical output; Letterbox is the default. Runtime changes use Renderer::set_logical_viewport.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L55)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L58)
 
 <a id="api-engine-3a-3aGameConfig-3a-3afield-3a-3arender-5fresolution"></a>
 
@@ -169,7 +183,7 @@ render_resolution: engine::RenderResolution
 Whether hosts rasterize at the output's resolution or at the
 logical size; `Renderer::set_render_resolution` changes it later.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L66)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L69)
 
 <a id="api-engine-3a-3aGameConfig-3a-3afield-3a-3astorage-5fid"></a>
 
@@ -182,7 +196,7 @@ storage_id: engine::StorageId
 Identity for saved data; unset disables `ctx.storage` writes. It
 also names the game's `user://` directory under libretro.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L60)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L63)
 
 <a id="api-engine-3a-3aGameConfig-3a-3afield-3a-3atexture-5fbudget"></a>
 
@@ -195,7 +209,7 @@ texture_budget: engine::TextureBudget
 How much texture data hosts upload per frame and keep on the GPU;
 `Renderer::set_texture_budget` changes it later.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L72)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L75)
 
 <a id="api-engine-3a-3aGameConfig-3a-3afield-3a-3atitle"></a>
 
@@ -221,7 +235,7 @@ How much WebAssembly memory the web host reserves at startup, so the
 game's loading doesn't grow it in many small steps; other hosts
 ignore it.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L79)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L82)
 
 ### Engine trait implementations
 
@@ -247,7 +261,7 @@ Uses the default title, 640×480 logical size, Letterbox projection and default 
 
 [Trait documentation: `core::default::Default`](https://doc.rust-lang.org/stable/core/default/trait.Default.html)
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L83)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L86)
 
 ### Trait implementation inventory
 
@@ -320,6 +334,226 @@ impl core::panic::RefUnwindSafe for engine::GameConfig
 
 ```rust
 impl core::panic::UnwindSafe for engine::GameConfig
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.Into.html)
+
+```rust
+impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.TryFrom.html)
+
+```rust
+impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.TryInto.html)
+
+```rust
+impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/alloc/borrow/trait.ToOwned.html)
+
+```rust
+impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/any/trait.Any.html)
+
+```rust
+impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/borrow/trait.Borrow.html)
+
+```rust
+impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/borrow/trait.BorrowMut.html)
+
+```rust
+impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.From.html)
+
+```rust
+impl<T> core::convert::From<T> for T
+```
+
+</details>
+
+
+
+`icon` takes a `WindowIcon`: the picture in the window's title bar and on the
+taskbar, on Windows and on Linux with X11. The window opens before the game
+loads anything, so the picture is part of the program:
+
+```rust
+icon: Some(WindowIcon::png(include_bytes!("../icon.png"))),
+```
+
+Use a square PNG of 128×128 or 256×256 pixels. Other hosts ignore it: an
+[Android app](@/advanced/android.md) and a
+[Windows `.exe` file](@/advanced/windows.md#give-the-program-an-icon) get
+their icons when they are built.
+
+<a id="api-engine-3a-3aWindowIcon"></a>
+
+## API: `engine::WindowIcon`
+
+```rust
+struct WindowIcon
+```
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/window_icon.rs#L18)
+
+Available in the checked configurations: libretro, native, wasm.
+
+The icon of the game's window, on Windows and on Linux with X11.
+
+Use a square PNG of 128×128 or 256×256 pixels, transparent where the icon
+has no color: the host makes the smaller sizes from it.
+
+### Members
+
+| Member | Signature | Description |
+| --- | --- | --- |
+| [engine::WindowIcon::decode](#api-engine-3a-3aWindowIcon-3a-3adecode) | <code>fn decode(self) -&gt; engine::Result&lt;engine::ImageData&gt;</code> | The icon's pixels, for the host that opens the window. |
+| [engine::WindowIcon::png](#api-engine-3a-3aWindowIcon-3a-3apng) | <code>const fn png(bytes: &amp;'static [u8]) -&gt; Self</code> | The icon in the bytes of a PNG file, usually from `include_bytes!`. They are read when the window opens. Bytes that are not a square PNG leave the window without an icon, and the host logs why. |
+
+<a id="api-engine-3a-3aWindowIcon-3a-3adecode"></a>
+
+#### `engine::WindowIcon::decode`
+
+```rust
+fn decode(self) -> engine::Result<engine::ImageData>
+```
+
+Implementation bounds:
+
+```rust
+impl engine::WindowIcon
+```
+
+The icon's pixels, for the host that opens the window.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/window_icon.rs#L31)
+
+<a id="api-engine-3a-3aWindowIcon-3a-3apng"></a>
+
+#### `engine::WindowIcon::png`
+
+```rust
+const fn png(bytes: &'static [u8]) -> Self
+```
+
+Implementation bounds:
+
+```rust
+impl engine::WindowIcon
+```
+
+The icon in the bytes of a PNG file, usually from `include_bytes!`.
+They are read when the window opens. Bytes that are not a square PNG
+leave the window without an icon, and the host logs why.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/window_icon.rs#L26)
+
+### Engine trait implementations
+
+| Member | Signature | Description |
+| --- | --- | --- |
+| [engine::WindowIcon::impl::core::fmt::Debug::fmt](#api-engine-3a-3aWindowIcon-3a-3aimpl-3a-3acore-3a-3afmt-3a-3aDebug-3a-3afmt) | <code>fn fmt(&amp;self, formatter: &amp;mut core::fmt::Formatter&lt;'_&gt;) -&gt; core::fmt::Result</code> | Implementation of [core::fmt::Debug](https://doc.rust-lang.org/stable/core/fmt/trait.Debug.html). |
+
+<a id="api-engine-3a-3aWindowIcon-3a-3aimpl-3a-3acore-3a-3afmt-3a-3aDebug-3a-3afmt"></a>
+
+#### `engine::WindowIcon::impl::core::fmt::Debug::fmt`
+
+```rust
+fn fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+```
+
+Implementation bounds:
+
+```rust
+impl core::fmt::Debug for engine::WindowIcon
+```
+
+
+
+[Trait documentation: `core::fmt::Debug`](https://doc.rust-lang.org/stable/core/fmt/trait.Debug.html)
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/window_icon.rs#L47)
+
+### Trait implementation inventory
+
+<details>
+<summary>Standard, derived and blanket trait implementations</summary>
+
+Concrete trait arguments are preserved below. Standard and blanket trait semantics are documented in the [Rust standard library](https://doc.rust-lang.org/std/).
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/clone/trait.Clone.html)
+
+```rust
+impl core::clone::Clone for engine::WindowIcon
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/cmp/trait.Eq.html)
+
+```rust
+impl core::cmp::Eq for engine::WindowIcon
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/cmp/trait.PartialEq.html)
+
+```rust
+impl core::cmp::PartialEq for engine::WindowIcon
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/fmt/trait.Debug.html)
+
+```rust
+impl core::fmt::Debug for engine::WindowIcon
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/marker/trait.Copy.html)
+
+```rust
+impl core::marker::Copy for engine::WindowIcon
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/marker/trait.Send.html)
+
+```rust
+impl core::marker::Send for engine::WindowIcon
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/marker/trait.Sync.html)
+
+```rust
+impl core::marker::Sync for engine::WindowIcon
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/marker/trait.Unpin.html)
+
+```rust
+impl core::marker::Unpin for engine::WindowIcon
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/panic/trait.RefUnwindSafe.html)
+
+```rust
+impl core::panic::RefUnwindSafe for engine::WindowIcon
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/panic/trait.UnwindSafe.html)
+
+```rust
+impl core::panic::UnwindSafe for engine::WindowIcon
 ```
 
 [Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.Into.html)

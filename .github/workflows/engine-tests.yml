@@ -89,9 +89,10 @@ jobs:
       - run: python3 scripts/tests/check_apk.py target/rge-android/clear-color.apk --lib lib/armeabi-v7a/libclear_color.so --lib lib/arm64-v8a/libclear_color.so --stored assets/ci-check.pak
       # A library that builds C++ through `cc` needs the NDK's
       # libc++_shared.so in the APK, or NativeActivity cannot load it.
+      # The fixture also has a launcher icon (ADR 0104).
       - name: Package the C++ fixture
         run: cargo rge apk --manifest-path tools/rge-cli/tests/fixtures/cxx-game/Cargo.toml
-      - run: python3 scripts/tests/check_apk.py tools/rge-cli/tests/fixtures/cxx-game/target/rge-android/cxx-game.apk --lib lib/armeabi-v7a/libcxx_game.so --lib lib/armeabi-v7a/libc++_shared.so --lib lib/arm64-v8a/libcxx_game.so --lib lib/arm64-v8a/libc++_shared.so
+      - run: python3 scripts/tests/check_apk.py tools/rge-cli/tests/fixtures/cxx-game/target/rge-android/cxx-game.apk --lib lib/armeabi-v7a/libcxx_game.so --lib lib/armeabi-v7a/libc++_shared.so --lib lib/arm64-v8a/libcxx_game.so --lib lib/arm64-v8a/libc++_shared.so --adaptive-icon
       # The installed command: Cargo passes `rge` before the arguments,
       # which the repository alias does not. Outside the repository the
       # alias does not apply, so Cargo runs cargo-rge from the PATH.
@@ -140,7 +141,7 @@ jobs:
           # C++ through the .cmd clang++ wrapper, and libc++_shared.so bundled.
           cargo rge apk --manifest-path tools/rge-cli/tests/fixtures/cxx-game/Cargo.toml --target aarch64-linux-android
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python scripts/tests/check_apk.py tools/rge-cli/tests/fixtures/cxx-game/target/rge-android/cxx-game.apk --lib lib/arm64-v8a/libcxx_game.so --lib lib/arm64-v8a/libc++_shared.so
+          python scripts/tests/check_apk.py tools/rge-cli/tests/fixtures/cxx-game/target/rge-android/cxx-game.apk --lib lib/arm64-v8a/libcxx_game.so --lib lib/arm64-v8a/libc++_shared.so --adaptive-icon
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
   apple-compile:

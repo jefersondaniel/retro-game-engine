@@ -2,7 +2,8 @@
 //!
 //! [`link`] runs `aapt2 link` over the manifest and the staged `assets/`
 //! (`-0 <ending>` per no-compress ending, so those assets are stored and the
-//! engine can seek and map them, ADR 0048 and ADR 0098). [`add_libraries`]
+//! engine can seek and map them, ADR 0048 and ADR 0098), with the resources
+//! [`compile_resources`] prepared when the app has an icon. [`add_libraries`]
 //! adds `lib/<abi>/lib<name>.so` with a Rust ZIP writer, so packaging needs
 //! no Unix `zip`. [`align_and_sign`] runs `zipalign -p -f 4` and `apksigner`
 //! with the development keystore, creating it with `keytool` when missing.
@@ -59,11 +60,26 @@ pub(crate) fn run(program: &Path, arguments: &[OsString]) -> Result<()> {
     Ok(())
 }
 
-/// `aapt2 link`: the manifest and `assets` into `out`.
+/// `aapt2 compile`: the resource folder `resources` into the ZIP `out`, for
+/// [`link`].
+pub(crate) fn compile_resources(sdk: &Sdk, resources: &Path, out: &Path) -> Result<()> {
+    let arguments: Vec<OsString> = vec![
+        "compile".into(),
+        "--dir".into(),
+        resources.into(),
+        "-o".into(),
+        out.into(),
+    ];
+    run(&sdk.aapt2(), &arguments)
+}
+
+/// `aapt2 link`: the manifest, `assets` and the compiled `resources` into
+/// `out`.
 pub(crate) fn link(
     sdk: &Sdk,
     manifest: &Path,
     assets: &Path,
+    resources: Option<&Path>,
     no_compress: &[String],
     out: &Path,
 ) -> Result<()> {
@@ -80,6 +96,7 @@ pub(crate) fn link(
         arguments.extend(["-0".into(), ending.into()]);
     }
     arguments.extend(["-A".into(), assets.into()]);
+    arguments.extend(resources.map(Into::into));
     run(&sdk.aapt2(), &arguments)
 }
 
@@ -491,13 +508,13 @@ mod tests {
             let manifest = dir.path().join(format!("{name}.xml"));
             fs::write(
                 &manifest,
-                crate::android::manifest::render(&settings, name, sdk.platform_api),
+                crate::android::manifest::render(&settings, name, sdk.platform_api, None),
             )
             .unwrap();
             let assets = dir.path().join("assets");
             fs::create_dir_all(&assets).unwrap();
             let linked = dir.path().join(format!("{name}.apk"));
-            link(&sdk, &manifest, &assets, &[], &linked).unwrap();
+            link(&sdk, &manifest, &assets, None, &[], &linked).unwrap();
             let result = check_compiled_lib_name(&sdk, &linked, name);
             assert_eq!(result.is_ok(), kept, "{name}: {result:?}");
         }

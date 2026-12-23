@@ -12,6 +12,12 @@ publish = false
 # checks) never builds it.
 [workspace]
 
+# Every icon setting, so that CI packages one.
+[package.metadata.rge.android]
+icon = "icons/icon.png"
+icon-foreground = "icons/foreground.png"
+icon-background = "#1e2933"
+
 [lib]
 crate-type = ["cdylib", "rlib"]
 

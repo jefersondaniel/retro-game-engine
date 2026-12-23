@@ -5,8 +5,8 @@ weight = 110
 
 On Windows, your game is the same desktop program as on Linux and macOS,
 with no code changes. This page covers building it on Windows, building a
-Windows `.exe` from Linux or macOS, hiding the console window, and where
-saved data goes.
+Windows `.exe` from Linux or macOS, hiding the console window, giving the
+program an icon, and where saved data goes.
 
 ## Build on Windows
 
@@ -67,6 +67,47 @@ engine::run!(my_game::MyGame);
 
 Without a console, startup errors and log messages are not shown anywhere,
 so try the release build before you ship it.
+
+## Give The Program An Icon
+
+Windows shows an icon in two places, and each has its own source.
+
+The **window** takes its icon from your game's configuration, for the title
+bar and the taskbar:
+
+```rust
+GameConfig {
+    title: "My Game",
+    icon: Some(WindowIcon::png(include_bytes!("../icon.png"))),
+    ..GameConfig::default()
+}
+```
+
+The **`.exe` file** has an icon in Explorer when an `.ico` file is built into
+it. A build script does that with the
+[`winresource`](https://crates.io/crates/winresource) crate. Add it to
+`Cargo.toml`:
+
+```toml
+[build-dependencies]
+winresource = "0.1"
+```
+
+Then write `build.rs` beside `Cargo.toml`:
+
+```rust
+fn main() {
+    if std::env::var_os("CARGO_CFG_WINDOWS").is_some() {
+        winresource::WindowsResource::new()
+            .set_icon("icon.ico")
+            .compile()
+            .expect("adding the icon to the program");
+    }
+}
+```
+
+The icon is compiled by the Windows SDK's `rc`. When you build from Linux or
+macOS, `winresource` needs LLVM's `llvm-rc` on the `PATH` instead.
 
 ## Saved Data
 

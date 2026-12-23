@@ -42,6 +42,21 @@ impl Game for ReferenceGame {
 
 <!-- API: engine::GameConfig -->
 
+`icon` takes a `WindowIcon`: the picture in the window's title bar and on the
+taskbar, on Windows and on Linux with X11. The window opens before the game
+loads anything, so the picture is part of the program:
+
+```rust
+icon: Some(WindowIcon::png(include_bytes!("../icon.png"))),
+```
+
+Use a square PNG of 128×128 or 256×256 pixels. Other hosts ignore it: an
+[Android app](@/advanced/android.md) and a
+[Windows `.exe` file](@/advanced/windows.md#give-the-program-an-icon) get
+their icons when they are built.
+
+<!-- API: engine::WindowIcon -->
+
 `fullscreen` takes a `FullscreenPolicy`. `FullscreenPolicy::WHEN_ASKED`, the
 default, makes the game fullscreen only through `HostEffect::SetFullscreen`.
 Each kind of device is added on its own:

@@ -37,6 +37,10 @@ app-id = "com.example.my_game"
 # targets = ["thumbv7neon-linux-androideabi", "aarch64-linux-android"]
 # no-compress = ["pak"]                # endings stored uncompressed
 # version-code = 1                     # raise it for each release
+# icon = "icons/icon.png"              # a square PNG, 192x192; default: Android's own
+# icon-foreground = "icons/front.png"  # 432x432, for the adaptive icon of Android 8 and newer
+# icon-background = "#1e2933"          # the color behind the foreground
+
 [package.metadata.rge.ios]
 # bundle-id = "com.example.game"  # default: dev.retrogameengine.<package>, a placeholder
 # label = "My Game"               # the home-screen name; default: the package name
@@ -102,6 +106,7 @@ build while testing on a phone you know.
 | `--target TRIPLE` | repeatable, replaces the default pair; `thumbv7neon-linux-androideabi` (32-bit, NEON), `aarch64-linux-android` (64-bit) or `armv7-linux-androideabi` (32-bit without NEON); one 32-bit triple per APK |
 | `--no-compress EXT` | repeatable; store files with that ending uncompressed, so the engine can seek in them and map them |
 | `--app-id`, `--label`, `--orientation`, `--version-code` | override the settings above |
+| `--icon PNG`, `--icon-foreground PNG`, `--icon-background '#RRGGBB'` | replace the three icon settings together; paths are from the current folder, and the quotes keep the shell from reading `#` as a comment |
 | `--release`, `-F FEATURES` | the profile, and features besides `native` |
 | `--assets DIR` | replaces the `assets` list |
 | `--out PATH` | the `.apk` to write |

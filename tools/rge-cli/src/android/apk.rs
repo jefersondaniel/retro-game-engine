@@ -2,7 +2,8 @@
 //!
 //! In order, so that a wrong setting or a missing tool costs no build:
 //!
-//! 1. the game, its asset folders and its APK settings (`settings.rs`);
+//! 1. the game, its asset folders, its APK settings (`settings.rs`) and its
+//!    launcher icon (`icon.rs`);
 //! 2. the SDK, the NDK and that the NDK links every target at API 22
 //!    (`toolchain.rs`), and the output path;
 //! 3. `cargo build --lib --features native` per target, with the NDK
@@ -36,6 +37,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{bail, Context, Result};
 
+use super::icon::{self, AppIcon, IconFlags};
 use super::libraries::{self, LibrarySources};
 use super::manifest::{self, ACTIVITY};
 use super::ndk_env::{self, MIN_API};
@@ -65,6 +67,7 @@ pub(crate) struct ApkOptions {
     pub(crate) features: Vec<String>,
     pub(crate) assets: Vec<String>,
     pub(crate) flags: ApkFlags,
+    pub(crate) icon: IconFlags,
     pub(crate) out: Option<PathBuf>,
     /// `adb install -r` the APK.
     pub(crate) install: bool,
@@ -81,6 +84,11 @@ pub(crate) fn run(options: &ApkOptions) -> Result<()> {
         &project.version,
         project.settings.android.as_ref(),
         &options.flags,
+    )?;
+    let icon = AppIcon::resolve(
+        &project.manifest_dir,
+        project.settings.android.as_ref(),
+        &options.icon,
     )?;
     let asset_dirs = project.asset_dirs(&options.assets)?;
     let app_dir = project.app_dir()?;
@@ -240,9 +248,20 @@ pub(crate) fn run(options: &ApkOptions) -> Result<()> {
         asset_index::write(&assets_root, &indexed)?;
 
         let manifest_path = staging.join("AndroidManifest.xml");
-        let manifest = manifest::render(&settings, &lib_name, sdk.platform_api);
+        let icon_resource = icon.as_ref().map(|_| icon::RESOURCE);
+        let manifest = manifest::render(&settings, &lib_name, sdk.platform_api, icon_resource);
         fs::write(&manifest_path, manifest)
             .with_context(|| format!("writing {}", manifest_path.display()))?;
+        let resources = match &icon {
+            Some(icon) => {
+                let folder = staging.join("res");
+                icon.write_resources(&folder)?;
+                let compiled = staging.join("res.zip");
+                package::compile_resources(&sdk, &folder, &compiled)?;
+                Some(compiled)
+            }
+            None => None,
+        };
         let linked = staging.join("linked.apk");
         let unsigned = staging.join("unsigned.apk");
         let aligned = staging.join("aligned.apk");
@@ -251,6 +270,7 @@ pub(crate) fn run(options: &ApkOptions) -> Result<()> {
             &sdk,
             &manifest_path,
             &assets_root,
+            resources.as_deref(),
             &settings.no_compress,
             &linked,
         )?;

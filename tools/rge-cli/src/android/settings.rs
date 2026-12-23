@@ -5,7 +5,7 @@
 //! the checked result [`ApkSettings::resolve`] builds from it, the flags and
 //! the package. Flags replace a setting, lists included (`--target`,
 //! `--no-compress`), as `--assets` replaces `assets`. Writing the manifest
-//! from the result is `manifest.rs`.
+//! from the result is `manifest.rs`; the launcher icon is `icon.rs`'s.
 
 use std::collections::BTreeMap;
 
@@ -60,6 +60,13 @@ pub(crate) struct AndroidSettings {
     pub(crate) no_compress: Option<Vec<String>>,
     /// `android:versionCode`, an integer the game raises per release.
     pub(crate) version_code: Option<u32>,
+    /// The launcher icon, a PNG relative to the manifest's folder; it and
+    /// the next two are resolved by `icon.rs`.
+    pub(crate) icon: Option<String>,
+    /// The adaptive icon's foreground, a PNG relative to the same folder.
+    pub(crate) icon_foreground: Option<String>,
+    /// The adaptive icon's background, `#RRGGBB`.
+    pub(crate) icon_background: Option<String>,
     /// Keys this version does not know, reported once.
     #[serde(flatten)]
     pub(crate) unknown: BTreeMap<String, serde_json::Value>,
@@ -223,7 +230,7 @@ mod tests {
             targets: Some(vec!["aarch64-linux-android".into()]),
             no_compress: Some(vec!["pak".into(), "ogg".into()]),
             version_code: Some(7),
-            unknown: BTreeMap::new(),
+            ..AndroidSettings::default()
         };
         let from_manifest = resolve(Some(&manifest), &ApkFlags::default()).unwrap();
         assert_eq!(from_manifest.app_id, "com.example.game");

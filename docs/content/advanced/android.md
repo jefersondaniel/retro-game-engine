@@ -61,6 +61,9 @@ orientation = "sensorLandscape"  # the default; any android:screenOrientation va
 targets = ["thumbv7neon-linux-androideabi", "aarch64-linux-android"]
 no-compress = ["pak"]            # file endings stored uncompressed
 version-code = 1                 # raise it for each release
+icon = "icons/icon.png"          # default: Android's own icon
+icon-foreground = "icons/icon-foreground.png"  # for Android 8 and newer
+icon-background = "#1e2933"      # the color behind the foreground
 ```
 
 Useful options:
@@ -71,6 +74,7 @@ Useful options:
 | `--orientation portrait` | `sensorLandscape` |
 | `--app-id com.example.mygame` | `dev.retrogameengine.<package>`, a placeholder |
 | `--version-code 2` | `1` |
+| `--icon icons/icon.png` | Android's own icon |
 | `--release` | debug profile, still signed with the development key |
 | `--no-compress pak` (repeatable) | The build tools choose: most files are compressed |
 | `--device SERIAL` | the only connected device |
@@ -78,6 +82,24 @@ Useful options:
 
 The development key is for your own devices, not for a store: `--release`
 changes the build profile, not the signing.
+
+### The app's icon
+
+`icon` is a square PNG, best at 192×192 pixels. Its path starts from the
+folder of the game's `Cargo.toml`. Android 7 and older show it as it is.
+
+Android 8 and newer show an **adaptive icon**: the phone's launcher cuts it to
+a circle, a rounded square or another shape. Give it two layers:
+
+- `icon-foreground`, a square PNG of 432×432 pixels with your picture inside
+  the middle 264 pixels. Launchers may cut anything outside them.
+- `icon-background`, the color that fills the rest.
+
+Without the two layers, those versions show `icon` smaller, on a white shape.
+`--icon`, `--icon-foreground` and `--icon-background` replace all three
+settings together. Their paths start from the current folder. Put the color in
+quotes, as in `--icon-background '#1e2933'`, or the shell reads `#` as the
+start of a comment.
 
 By default the APK holds both 32-bit and 64-bit code, so it installs on
 phones that run only 64-bit apps as well as on 32-bit ones. `--target` (or
