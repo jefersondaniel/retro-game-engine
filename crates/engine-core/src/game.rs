@@ -12,7 +12,7 @@ use glam::UVec2;
 use crate::{
     AssetPathCase, Assets, Audio, AudioConfig, FrameTime, FullscreenPolicy, HostEffect,
     InputBindings, InputConfig, PresentFilter, Projection, RenderResolution, RenderStats, Renderer,
-    Rumble, SampledInputs, Storage, StorageBackend, StorageId, TextureBudget, WebHeap,
+    Rumble, SampledInputs, Storage, StorageBackend, StorageId, TextureBudget, WebHeap, WindowIcon,
     WorkerRegistry, Workers,
 };
 
@@ -51,6 +51,9 @@ pub trait Game: Sized + 'static {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct GameConfig {
     pub title: &'static str,
+    /// The window's icon, on Windows and on Linux with X11. An app's icon
+    /// comes from its package instead.
+    pub icon: Option<WindowIcon>,
     pub internal_resolution: UVec2,
     pub projection: Projection,
     pub audio: AudioConfig,
@@ -83,6 +86,7 @@ impl Default for GameConfig {
     fn default() -> Self {
         Self {
             title: "retro-game-engine",
+            icon: None,
             internal_resolution: UVec2::new(640, 480),
             projection: Projection::Letterbox,
             audio: AudioConfig::default(),

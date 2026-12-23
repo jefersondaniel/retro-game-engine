@@ -25,6 +25,7 @@ mod runtime;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 mod soft;
 mod storage;
+mod window_init;
 
 #[cfg(all(feature = "smoke", not(any(target_os = "android", target_os = "ios"))))]
 pub(crate) mod smoke;

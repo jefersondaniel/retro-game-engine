@@ -27,6 +27,7 @@ mod text;
 mod time;
 mod transform;
 mod web_heap;
+mod window_icon;
 mod worker;
 
 pub use assets::Assets;
@@ -108,6 +109,7 @@ pub use text::{TextAlign, TextInit, TextMutation, TextOptions, TextSnap};
 pub use time::{FramePacing, FrameTime};
 pub use transform::Transform2D;
 pub use web_heap::WebHeap;
+pub use window_icon::WindowIcon;
 
 #[cfg(test)]
 mod allocation_counter;

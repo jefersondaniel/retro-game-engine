@@ -40,6 +40,7 @@ use super::graphics::Graphics;
 use super::input::NativeInput;
 use super::keep_screen_on::KeepScreenOn;
 use super::storage::{start_storage, EXIT_FLUSH_TIMEOUT};
+use super::window_init::WindowInit;
 use engine_audio::SoftwareAudioBackend;
 use engine_core::host::load_workers::LoadWorkerPool;
 #[cfg(feature = "frame-stages")]
@@ -366,7 +367,14 @@ impl<G: Game> NativeRuntime<G> {
             .input
             .validate()
             .context("native runtime rejected input config")?;
-        let graphics = Graphics::start(event_loop, config.title, size)?;
+        let graphics = Graphics::start(
+            event_loop,
+            WindowInit {
+                title: config.title,
+                size,
+                icon: config.icon,
+            },
+        )?;
         let backend_caps = graphics.backend_caps();
 
         let mut runtime_builder =

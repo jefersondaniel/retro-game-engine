@@ -9319,7 +9319,7 @@
       "kind": "struct",
       "signature": "struct FrameContext<'a>",
       "docs": "",
-      "source": "crates/engine-core/src/game.rs#L102",
+      "source": "crates/engine-core/src/game.rs#L106",
       "dependency": false,
       "members": [
         {
@@ -9329,7 +9329,7 @@
           "kind": "field",
           "signature": "assets: &'a mut engine::Assets",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L121",
+          "source": "crates/engine-core/src/game.rs#L125",
           "links": {}
         },
         {
@@ -9339,7 +9339,7 @@
           "kind": "field",
           "signature": "audio: &'a mut engine::Audio",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L123",
+          "source": "crates/engine-core/src/game.rs#L127",
           "links": {}
         },
         {
@@ -9349,7 +9349,7 @@
           "kind": "field",
           "signature": "dt: core::time::Duration",
           "docs": "Time since the previous frame, capped at `host::MAX_FRAME_DT` and\nzero on the first frame and after the game was hidden or suspended.",
-          "source": "crates/engine-core/src/game.rs#L106",
+          "source": "crates/engine-core/src/game.rs#L110",
           "links": {}
         },
         {
@@ -9359,7 +9359,7 @@
           "kind": "field",
           "signature": "focused: bool",
           "docs": "True while the game's window or page has focus and is visible.\nLibretro is always focused. The engine never pauses on focus loss;\nthe game decides.",
-          "source": "crates/engine-core/src/game.rs#L112",
+          "source": "crates/engine-core/src/game.rs#L116",
           "links": {}
         },
         {
@@ -9369,7 +9369,7 @@
           "kind": "field",
           "signature": "frame: u64",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L103",
+          "source": "crates/engine-core/src/game.rs#L107",
           "links": {}
         },
         {
@@ -9379,7 +9379,7 @@
           "kind": "field",
           "signature": "host_effects: &'a mut alloc::vec::Vec<engine::HostEffect>",
           "docs": "Requests emitted during `frame` or `on_graphics_reset` for the host to\napply. Requests emitted during `new` are not supported; use `GameConfig`\nfor initial configuration and return an error to reject startup.",
-          "source": "crates/engine-core/src/game.rs#L131",
+          "source": "crates/engine-core/src/game.rs#L135",
           "links": {}
         },
         {
@@ -9389,7 +9389,7 @@
           "kind": "field",
           "signature": "input: &'a engine::SampledInputs",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L113",
+          "source": "crates/engine-core/src/game.rs#L117",
           "links": {}
         },
         {
@@ -9399,7 +9399,7 @@
           "kind": "field",
           "signature": "input_bindings: &'a mut engine::InputBindings",
           "docs": "Keyboard bindings and controller assignment; changes apply from the\nnext frame's input.",
-          "source": "crates/engine-core/src/game.rs#L116",
+          "source": "crates/engine-core/src/game.rs#L120",
           "links": {}
         },
         {
@@ -9409,7 +9409,7 @@
           "kind": "field",
           "signature": "render_stats: engine::RenderStats",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L120",
+          "source": "crates/engine-core/src/game.rs#L124",
           "links": {}
         },
         {
@@ -9419,7 +9419,7 @@
           "kind": "field",
           "signature": "renderer: &'a mut engine::Renderer",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L122",
+          "source": "crates/engine-core/src/game.rs#L126",
           "links": {}
         },
         {
@@ -9429,7 +9429,7 @@
           "kind": "field",
           "signature": "rumble: &'a mut engine::Rumble",
           "docs": "Controller rumble requests, applied after the frame; the last request\nfor a slot in a frame wins.",
-          "source": "crates/engine-core/src/game.rs#L119",
+          "source": "crates/engine-core/src/game.rs#L123",
           "links": {}
         },
         {
@@ -9439,7 +9439,7 @@
           "kind": "field",
           "signature": "storage: &'a mut engine::Storage",
           "docs": "Saved game data, loaded before `Game::new`.",
-          "source": "crates/engine-core/src/game.rs#L125",
+          "source": "crates/engine-core/src/game.rs#L129",
           "links": {}
         },
         {
@@ -9449,7 +9449,7 @@
           "kind": "field",
           "signature": "time: engine::FrameTime",
           "docs": "Monotonic and wall-clock time, and how the host paces frames.",
-          "source": "crates/engine-core/src/game.rs#L108",
+          "source": "crates/engine-core/src/game.rs#L112",
           "links": {}
         },
         {
@@ -9459,7 +9459,7 @@
           "kind": "field",
           "signature": "workers: &'a mut engine::Workers",
           "docs": "Background workers registered in `Game::workers`.",
-          "source": "crates/engine-core/src/game.rs#L127",
+          "source": "crates/engine-core/src/game.rs#L131",
           "links": {}
         }
       ],
@@ -10139,7 +10139,7 @@
           "kind": "field",
           "signature": "asset_path_case: engine::AssetPathCase",
           "docs": "How asset paths match stored names. `Insensitive` suits content\nauthored on Windows.",
-          "source": "crates/engine-core/src/game.rs#L63",
+          "source": "crates/engine-core/src/game.rs#L66",
           "links": {}
         },
         {
@@ -10149,7 +10149,7 @@
           "kind": "field",
           "signature": "audio: engine::AudioConfig",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L56",
+          "source": "crates/engine-core/src/game.rs#L59",
           "links": {}
         },
         {
@@ -10159,7 +10159,17 @@
           "kind": "field",
           "signature": "fullscreen: engine::FullscreenPolicy",
           "docs": "Whether hosts make the game fullscreen without `HostEffect::SetFullscreen`:\n`on_touchscreens()` and `on_televisions()` enter it in those browsers.",
-          "source": "crates/engine-core/src/game.rs#L75",
+          "source": "crates/engine-core/src/game.rs#L78",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::GameConfig::field::icon",
+          "kind": "field",
+          "signature": "icon: core::option::Option<engine::WindowIcon>",
+          "docs": "The window's icon, on Windows and on Linux with X11. An app's icon\ncomes from its package instead.",
+          "source": "crates/engine-core/src/game.rs#L56",
           "links": {}
         },
         {
@@ -10169,7 +10179,7 @@
           "kind": "field",
           "signature": "input: engine::InputConfig",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L57",
+          "source": "crates/engine-core/src/game.rs#L60",
           "links": {}
         },
         {
@@ -10179,7 +10189,7 @@
           "kind": "field",
           "signature": "internal_resolution: engine::UVec2",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L54",
+          "source": "crates/engine-core/src/game.rs#L57",
           "links": {}
         },
         {
@@ -10189,7 +10199,7 @@
           "kind": "field",
           "signature": "present_filter: engine::PresentFilter",
           "docs": "How hosts scale the offscreen image onto the output;\n`Renderer::set_present_filter` changes it later.",
-          "source": "crates/engine-core/src/game.rs#L69",
+          "source": "crates/engine-core/src/game.rs#L72",
           "links": {}
         },
         {
@@ -10199,7 +10209,7 @@
           "kind": "field",
           "signature": "projection: engine::Projection",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L55",
+          "source": "crates/engine-core/src/game.rs#L58",
           "links": {}
         },
         {
@@ -10209,7 +10219,7 @@
           "kind": "field",
           "signature": "render_resolution: engine::RenderResolution",
           "docs": "Whether hosts rasterize at the output's resolution or at the\nlogical size; `Renderer::set_render_resolution` changes it later.",
-          "source": "crates/engine-core/src/game.rs#L66",
+          "source": "crates/engine-core/src/game.rs#L69",
           "links": {}
         },
         {
@@ -10219,7 +10229,7 @@
           "kind": "field",
           "signature": "storage_id: engine::StorageId",
           "docs": "Identity for saved data; unset disables `ctx.storage` writes. It\nalso names the game's `user://` directory under libretro.",
-          "source": "crates/engine-core/src/game.rs#L60",
+          "source": "crates/engine-core/src/game.rs#L63",
           "links": {}
         },
         {
@@ -10229,7 +10239,7 @@
           "kind": "field",
           "signature": "texture_budget: engine::TextureBudget",
           "docs": "How much texture data hosts upload per frame and keep on the GPU;\n`Renderer::set_texture_budget` changes it later.",
-          "source": "crates/engine-core/src/game.rs#L72",
+          "source": "crates/engine-core/src/game.rs#L75",
           "links": {}
         },
         {
@@ -10249,7 +10259,7 @@
           "kind": "field",
           "signature": "web_heap: engine::WebHeap",
           "docs": "How much WebAssembly memory the web host reserves at startup, so the\ngame's loading doesn't grow it in many small steps; other hosts\nignore it.",
-          "source": "crates/engine-core/src/game.rs#L79",
+          "source": "crates/engine-core/src/game.rs#L82",
           "links": {}
         },
         {
@@ -10259,7 +10269,7 @@
           "kind": "trait_function",
           "signature": "fn default() -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L83",
+          "source": "crates/engine-core/src/game.rs#L86",
           "links": {}
         }
       ],
@@ -30329,6 +30339,105 @@
       },
       "aliases": [
         "engine::prelude::WebHeap"
+      ],
+      "availability": [
+        "libretro",
+        "native",
+        "wasm"
+      ]
+    },
+    "engine::WindowIcon": {
+      "hidden": false,
+      "symbol": "engine::WindowIcon",
+      "kind": "struct",
+      "signature": "struct WindowIcon",
+      "docs": "The icon of the game's window, on Windows and on Linux with X11.\n\nUse a square PNG of 128×128 or 256×256 pixels, transparent where the icon\nhas no color: the host makes the smaller sizes from it.",
+      "source": "crates/engine-core/src/window_icon.rs#L18",
+      "dependency": false,
+      "members": [
+        {
+          "hidden": false,
+          "impl_context": "impl engine::WindowIcon",
+          "symbol": "engine::WindowIcon::decode",
+          "kind": "function",
+          "signature": "fn decode(self) -> engine::Result<engine::ImageData>",
+          "docs": "The icon's pixels, for the host that opens the window.",
+          "source": "crates/engine-core/src/window_icon.rs#L31",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl core::fmt::Debug for engine::WindowIcon",
+          "symbol": "engine::WindowIcon::impl::core::fmt::Debug::fmt",
+          "kind": "trait_function",
+          "signature": "fn fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result",
+          "docs": "",
+          "source": "crates/engine-core/src/window_icon.rs#L47",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::WindowIcon",
+          "symbol": "engine::WindowIcon::png",
+          "kind": "function",
+          "signature": "const fn png(bytes: &'static [u8]) -> Self",
+          "docs": "The icon in the bytes of a PNG file, usually from `include_bytes!`.\nThey are read when the window opens. Bytes that are not a square PNG\nleave the window without an icon, and the host logs why.",
+          "source": "crates/engine-core/src/window_icon.rs#L26",
+          "links": {}
+        }
+      ],
+      "trait_impls": [
+        "impl core::clone::Clone for engine::WindowIcon",
+        "impl core::cmp::Eq for engine::WindowIcon",
+        "impl core::cmp::PartialEq for engine::WindowIcon",
+        "impl core::fmt::Debug for engine::WindowIcon",
+        "impl core::marker::Copy for engine::WindowIcon",
+        "impl core::marker::Send for engine::WindowIcon",
+        "impl core::marker::Sync for engine::WindowIcon",
+        "impl core::marker::Unpin for engine::WindowIcon",
+        "impl core::panic::RefUnwindSafe for engine::WindowIcon",
+        "impl core::panic::UnwindSafe for engine::WindowIcon",
+        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>",
+        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>",
+        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>",
+        "impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone",
+        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized",
+        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized",
+        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized",
+        "impl<T> core::convert::From<T> for T"
+      ],
+      "trait_symbols": {
+        "impl core::clone::Clone for engine::WindowIcon": "core::clone::Clone",
+        "impl core::cmp::Eq for engine::WindowIcon": "core::cmp::Eq",
+        "impl core::cmp::PartialEq for engine::WindowIcon": "core::cmp::PartialEq",
+        "impl core::fmt::Debug for engine::WindowIcon": "core::fmt::Debug",
+        "impl core::marker::Copy for engine::WindowIcon": "core::marker::Copy",
+        "impl core::marker::Send for engine::WindowIcon": "core::marker::Send",
+        "impl core::marker::Sync for engine::WindowIcon": "core::marker::Sync",
+        "impl core::marker::Unpin for engine::WindowIcon": "core::marker::Unpin",
+        "impl core::panic::RefUnwindSafe for engine::WindowIcon": "core::panic::RefUnwindSafe",
+        "impl core::panic::UnwindSafe for engine::WindowIcon": "core::panic::UnwindSafe",
+        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>": "core::convert::Into",
+        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>": "core::convert::TryFrom",
+        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>": "core::convert::TryInto",
+        "impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone": "alloc::borrow::ToOwned",
+        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized": "core::any::Any",
+        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized": "core::borrow::Borrow",
+        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized": "core::borrow::BorrowMut",
+        "impl<T> core::convert::From<T> for T": "core::convert::From"
+      },
+      "compiler_trait_exclusions": {
+        "impl core::clone::TrivialClone for engine::WindowIcon": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::Freeze for engine::WindowIcon": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::StructuralPartialEq for engine::WindowIcon": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::UnsafeUnpin for engine::WindowIcon": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::asserting::Printable for T where T: core::marker::Copy + core::fmt::Debug": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::clone::CloneToUninit for T where T: core::clone::Clone": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::io::size_hint::SizeHint for T where T: ?core::marker::Sized": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::mem::SizedTypeProperties for T": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference."
+      },
+      "aliases": [
+        "engine::prelude::WindowIcon"
       ],
       "availability": [
         "libretro",

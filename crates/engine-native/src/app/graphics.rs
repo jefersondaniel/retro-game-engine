@@ -32,6 +32,7 @@ use winit::window::WindowId;
 use super::gl::{create_windowed_context, NativeGl, NativeGlDiagnostics, WindowedContext};
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 use super::soft::SoftWindow;
+use super::window_init::WindowInit;
 
 /// The flag that names the renderer on desktop.
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
@@ -128,15 +129,13 @@ pub(crate) enum Graphics {
 }
 
 impl Graphics {
-    /// Open the game's window, of `size` logical points, with what will draw
-    /// in it.
+    /// Open the game's window, with what will draw in it.
     pub(crate) fn start(
         event_loop: &ActiveEventLoop,
-        title: &str,
-        size: UVec2,
+        init: WindowInit<'_>,
     ) -> anyhow::Result<Self> {
         #[cfg(any(target_os = "android", target_os = "ios"))]
-        return Self::opengl(event_loop, title, size).map_err(|failed| failed.error);
+        return Self::opengl(event_loop, init).map_err(|failed| failed.error);
         #[cfg(not(any(target_os = "android", target_os = "ios")))]
         {
             let choice = RendererChoice::from_launch(
@@ -144,9 +143,9 @@ impl Graphics {
                 std::env::var_os(RENDERER_VARIABLE),
             )?;
             let failed = match choice {
-                RendererChoice::Software => return Self::software(event_loop, title, size),
+                RendererChoice::Software => return Self::software(event_loop, init),
                 RendererChoice::OpenGl | RendererChoice::Auto => {
-                    match Self::opengl(event_loop, title, size) {
+                    match Self::opengl(event_loop, init) {
                         Ok(graphics) => return Ok(graphics),
                         Err(failed) => failed,
                     }
@@ -162,8 +161,12 @@ impl Graphics {
                  an error, or {RENDERER_FLAG} software to choose the CPU renderer. The reason \
                  was: {reason:#}"
             );
-            let title = format!("{title} (CPU renderer)");
-            Self::software(event_loop, &title, size).map_err(|software| {
+            let title = format!("{} (CPU renderer)", init.title);
+            let init = WindowInit {
+                title: &title,
+                ..init
+            };
+            Self::software(event_loop, init).map_err(|software| {
                 anyhow::anyhow!(
                     "OpenGL could not start ({reason:#}), and neither could the CPU renderer \
                      ({software:#})"
@@ -174,13 +177,12 @@ impl Graphics {
 
     fn opengl(
         event_loop: &ActiveEventLoop,
-        title: &str,
-        size: UVec2,
+        init: WindowInit<'_>,
     ) -> Result<Self, OpenGlStartError> {
         // No display configuration, context or surface: whatever the cause,
         // there is no OpenGL to draw with.
         let (windowed, context, kind) =
-            create_windowed_context(event_loop, title, size).map_err(|error| OpenGlStartError {
+            create_windowed_context(event_loop, init).map_err(|error| OpenGlStartError {
                 error: error.context("native window/OpenGL startup failed"),
                 unavailable: true,
             })?;
@@ -198,9 +200,9 @@ impl Graphics {
     }
 
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
-    fn software(event_loop: &ActiveEventLoop, title: &str, size: UVec2) -> anyhow::Result<Self> {
-        let window = SoftWindow::new(event_loop, title, size)
-            .context("native CPU renderer startup failed")?;
+    fn software(event_loop: &ActiveEventLoop, init: WindowInit<'_>) -> anyhow::Result<Self> {
+        let window =
+            SoftWindow::new(event_loop, init).context("native CPU renderer startup failed")?;
         #[cfg(feature = "smoke")]
         ON_THE_CPU.store(true, Ordering::Relaxed);
         Ok(Self::Soft(window))

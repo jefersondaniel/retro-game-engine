@@ -7,7 +7,8 @@
 //! which API 22 needs for compressed ones. `configChanges` keeps the
 //! activity, and with it the GL context, alive across rotation, keyboard and
 //! density changes; winit reports them as resizes. GLES 2.0 is required, the
-//! renderer's baseline. The settings come from `settings.rs`.
+//! renderer's baseline. The settings come from `settings.rs`; an app with
+//! no icon of its own gets Android's default one.
 
 use super::ndk_env::MIN_API;
 use super::settings::ApkSettings;
@@ -19,8 +20,17 @@ const CONFIG_CHANGES: &str = "orientation|screenSize|screenLayout|smallestScreen
 pub(crate) const ACTIVITY: &str = "android.app.NativeActivity";
 
 /// The manifest for `settings`, loading `lib<lib_name>.so`, targeting
-/// `target_api`.
-pub(crate) fn render(settings: &ApkSettings, lib_name: &str, target_api: u32) -> String {
+/// `target_api`. `icon` names the launcher icon's resource, if the app has
+/// one.
+pub(crate) fn render(
+    settings: &ApkSettings,
+    lib_name: &str,
+    target_api: u32,
+    icon: Option<&str>,
+) -> String {
+    let icon = icon
+        .map(|resource| format!("\n        android:icon=\"{resource}\""))
+        .unwrap_or_default();
     let app_id = escape(&settings.app_id);
     let version_code = settings.version_code;
     let version_name = escape(&settings.version_name);
@@ -36,7 +46,7 @@ pub(crate) fn render(settings: &ApkSettings, lib_name: &str, target_api: u32) ->
     <uses-sdk android:minSdkVersion="{MIN_API}" android:targetSdkVersion="{target_api}" />
     <uses-feature android:glEsVersion="0x00020000" android:required="true" />
     <application
-        android:label="{label}"
+        android:label="{label}"{icon}
         android:hasCode="false"
         android:extractNativeLibs="true"
         android:theme="@android:style/Theme.NoTitleBar.Fullscreen">
@@ -86,7 +96,7 @@ mod tests {
             ApkSettings::resolve("my-game", "0.3.0", None, &ApkFlags::default()).unwrap();
         settings.version_code = 12;
         settings.label = "Tom & Jerry's \"Game\"".into();
-        let manifest = render(&settings, "runtime", 35);
+        let manifest = render(&settings, "runtime", 35, None);
         for expected in [
             r#"package="dev.retrogameengine.my_game""#,
             r#"android:versionCode="12""#,
@@ -103,7 +113,12 @@ mod tests {
         ] {
             assert!(manifest.contains(expected), "{expected}\n{manifest}");
         }
+        assert!(!manifest.contains("android:icon"));
+        assert!(
+            render(&settings, "runtime", 35, Some("@mipmap/ic_launcher"))
+                .contains(r#"android:icon="@mipmap/ic_launcher""#)
+        );
         settings.label = "@string/name".into();
-        assert!(render(&settings, "runtime", 35).contains(r#"android:label="\@string/name""#));
+        assert!(render(&settings, "runtime", 35, None).contains(r#"android:label="\@string/name""#));
     }
 }

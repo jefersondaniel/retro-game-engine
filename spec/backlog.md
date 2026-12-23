@@ -419,7 +419,7 @@ these come next.
   - Controllers ([ADR 0054](adr/0054-android-input-without-winit.md)): tested with virtual pads on API 27 and injected events on API 22, never a physical one. Try an Xbox-style, a Switch-style and a PlayStation-style pad, and a key-only D-pad device, on both. The run-time correction of pads with four stick axes, its thresholds, and the key codes taken from SDL's list for raw Sony pads and label-named faces are the parts most in need of that. The Switch Pro's entries in SDL's list were not taken.
   - Touch: only the first finger drives the pointer. Multi-touch needs a portable touch snapshot (a public API shape and an ADR).
   - Context loss: `resume_surface` fails with an error if `eglMakeCurrent` fails; recreate the context and run the graphics-reset path instead.
-  - Release packaging: release signing, Android App Bundles and icons. `cargo rge apk` signs with the development key only; version codes are an explicit `version-code` setting, and the 64-bit library links with 16 KB page alignment (ADR 0103).
+  - Release packaging: release signing, Android App Bundles, and a monochrome layer for themed icons. `cargo rge apk` signs with the development key only; version codes are an explicit `version-code` setting, and the 64-bit library links with 16 KB page alignment (ADR 0103).
   - Full screen: sticky immersive mode is always on. Display cutouts (notches) are not requested yet (`layoutInDisplayCutoutMode`, API 28+), and games cannot opt out; Android ignores `HostEffect::SetFullscreen`, which could cover both.
   - Audio: OpenSL ES on every version (ADR 0031). AAudio on API 26+ would lower latency but needs a second backend loaded at run time; measure first. The device queue holds four 10 ms buffers, and AudioFlinger reports underruns only at start and resume while the ring fills.
   - Back: games that ignore `SystemButton::Back` cannot be left with Back, only with Home. A default (finish on Back unless the game opts out) would be a host policy decision.
@@ -450,7 +450,7 @@ these come next.
   - Evidence: no run on real Windows hardware yet (Intel, AMD, and NVIDIA OpenGL drivers).
   - Debug files: a game crate that is both a `cdylib` (web, Android) and a binary writes the same `.pdb` for both on MSVC, so `cargo build` without `--bin` warns about a collision. Renaming the library or the binary in the crate layout (examples and tutorials) would remove it.
   - Console window: games opt out per `main.rs` with `windows_subsystem`; `engine::run!` cannot set an inner crate attribute. Release builds then have no place to show host reports.
-  - Not built yet: `aarch64-pc-windows-msvc`, icons, version resources, and installers.
+  - Not built yet: `aarch64-pc-windows-msvc`, installers, and a tool that puts an icon and version details in the `.exe`; the guide shows how a game does it with a build script.
 
 ### Additional Libretro Frontends and Transports
 
@@ -488,10 +488,10 @@ these come next.
 
 - Status: Open
 - Source: [ADR 0038](adr/0038-log-facade-and-window-effects.md), `crates/engine-core/src/effects.rs`
-- Deferred because: Games can go fullscreen and hide the cursor, but cannot set the window icon or resizable flag, read launch options, or learn the preferred locale. Vsync is under Game-Selectable Frame Rate and Vsync.
-- Revisit when: A game ships with its own icon, needs command-line or URL options, or localizes.
+- Deferred because: Games can go fullscreen and hide the cursor, but cannot set the resizable flag, read launch options, or learn the preferred locale. Vsync is under Game-Selectable Frame Rate and Vsync.
+- Revisit when: A game needs command-line or URL options, or localizes.
 - Notes:
-  - Native only: window icon, resizable flag. Libretro ignores both.
+  - Native only: resizable flag; libretro would ignore it. A window icon on Wayland (`xdg-toplevel-icon`) needs a winit that has it.
   - Related small queries: game launch options (argv, URL query, `.rge` marker contents) and preferred locale. The engine reads only its own content-root and user-content options (ADR 0039).
   - The browser does not tell the game when the player leaves fullscreen with Escape; a fullscreen query would.
 

@@ -457,6 +457,8 @@ worker/task spawning, and completion drain.
 
 **WebAssembly memory.** In a browser the program's memory only grows, and `std`'s allocator grows it by what each allocation needs, so loading tens of megabytes in pieces grows it many times; a browser that can't grow it in place (32-bit devices) copies the whole memory each time, which stalls frames for hundreds of milliseconds once it is large. A game that knows what it needs sets `GameConfig::web_heap = WebHeap::reserve_mebibytes(n)`: the web host grows the memory to that size once, first thing at startup on the page's thread (never in its Web Workers, which have memories of their own), and the allocator uses that space before growing again. Untouched reserved pages cost address space, not RAM; other hosts ignore the setting ([ADR 0083](../adr/0083-games-reserve-their-webassembly-memory-at-startup.md)).
 
+**Icons.** `GameConfig::icon = Some(WindowIcon::png(include_bytes!(...)))` gives the desktop window its icon on Windows and X11, from one square PNG decoded when the window opens. An APK's launcher icon comes from the `icon`, `icon-foreground` and `icon-background` settings of `cargo rge apk` ([ADR 0104](../adr/0104-a-games-icon.md)).
+
 **Streamed payloads** carry a `Read + Seek` stream so indexed archives (SFF, packed atlases) can extract individual entries without buffering the whole file in helper memory. A host runner that has only a buffer can wrap one in `std::io::Cursor<Vec<u8>>`. Hosts whose backing store is naturally non-seekable (e.g. a forward HTTP body) buffer the bytes first.
 
 **Web fallback for streaming.** A web host runner is free to satisfy the seekable contract by buffering the whole fetched file into a `Cursor<Vec<u8>>`. That works correctly for any archive size that fits in memory but is not memory-optimal for very large SFFs. A range-backed `ReadSeek` (HTTP `Range` requests, IndexedDB-cached chunks, etc.) can be added later without changing the contract — only the host runner's byte-fetch implementation changes.
@@ -2003,7 +2005,7 @@ engine::run!(MugenGame);
 |---|---|
 | Game logic | `MugenGame::frame` |
 | Game-specific loaders | `Game::loaders()` |
-| Resolution / window title / audio config | `Game::config()` |
+| Resolution / window title and icon / audio config | `Game::config()` |
 | Window creation, GL context, swap chain | `engine::native::run` (and platform peers) |
 | Audio backend selection (`SoftwareAudioBackend` / `WebAudioBackend` / libretro software mixer / …) | reference host runner |
 | Thread pool, `LoadChannels` wiring, decoder registry, worker loop | reference host runner |

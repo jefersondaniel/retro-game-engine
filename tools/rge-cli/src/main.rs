@@ -43,6 +43,7 @@ use std::process::ExitCode;
 use clap::{Args, Parser, Subcommand};
 
 use crate::android::apk::ApkOptions;
+use crate::android::icon::IconFlags;
 use crate::android::settings::ApkFlags;
 use crate::ios::settings::IosFlags;
 use crate::project::PackageChoice;
@@ -161,6 +162,17 @@ struct ApkArgs {
     /// android:versionCode, an integer raised per release [default: 1].
     #[arg(long, value_name = "N")]
     version_code: Option<u32>,
+    /// The launcher icon, a square PNG such as 192x192. An icon flag
+    /// replaces all the manifest's icon settings [default: Android's own].
+    #[arg(long, value_name = "PNG")]
+    icon: Option<PathBuf>,
+    /// The adaptive icon's foreground for Android 8 and newer, a square PNG
+    /// such as 432x432, transparent around the picture.
+    #[arg(long, value_name = "PNG")]
+    icon_foreground: Option<PathBuf>,
+    /// The color behind the adaptive icon's foreground.
+    #[arg(long, value_name = "#RRGGBB")]
+    icon_background: Option<String>,
     /// The APK to write [default: <target dir>/rge-android/<package>.apk].
     #[arg(long, value_name = "PATH")]
     out: Option<PathBuf>,
@@ -302,6 +314,11 @@ fn apk_options(args: ApkArgs) -> ApkOptions {
             no_compress: args.no_compress,
             version_code: args.version_code,
         },
+        icon: IconFlags {
+            icon: args.icon,
+            foreground: args.icon_foreground,
+            background: args.icon_background,
+        },
         out: args.out,
         install: args.install,
         run: args.run,
@@ -408,6 +425,12 @@ mod tests {
             "pak",
             "--version-code",
             "4",
+            "--icon",
+            "icon.png",
+            "--icon-foreground",
+            "front.png",
+            "--icon-background",
+            "#1e2933",
             "--run",
             "--device",
             "emulator-5554",
@@ -421,6 +444,12 @@ mod tests {
         assert_eq!(options.flags.targets.len(), 2);
         assert_eq!(options.flags.no_compress, ["pak"]);
         assert_eq!(options.flags.version_code, Some(4));
+        assert_eq!(options.icon.icon.as_deref(), Some(Path::new("icon.png")));
+        assert_eq!(
+            options.icon.foreground.as_deref(),
+            Some(Path::new("front.png"))
+        );
+        assert_eq!(options.icon.background.as_deref(), Some("#1e2933"));
         assert!(options.run && !options.install);
         assert_eq!(options.device.as_deref(), Some("emulator-5554"));
     }

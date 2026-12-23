@@ -77,7 +77,8 @@ on your own phone. Without these lines the app is called after your package
 and gets a placeholder id. Two more settings are worth knowing:
 `orientation = "portrait"` for a game held upright (the default is landscape,
 either way up), and `version-code`, a whole number you raise for each release
-you hand out.
+you hand out. To give the app a picture of its own, see
+[The app's icon](@/advanced/android.md#the-app-s-icon).
 
 ## Build, install, and start it
 

@@ -10,6 +10,9 @@ Reads the final signed APK, as a device would install it:
   that size, and each `--stored` path (relative to the game's content) is
   listed and stored uncompressed, so ranged reads and maps seek (ADR 0048);
 - each `--lib` entry is present;
+- with `--adaptive-icon`, the launcher has a PNG icon and an adaptive one,
+  and the resource table is stored and aligned, or Android 11 refuses the
+  APK;
 - with ANDROID_HOME set, the newest build-tools' `apksigner verify` accepts
   the signature and `aapt2 dump badging` reads the manifest.
 
@@ -19,6 +22,7 @@ Standard library only, so it runs on any CI runner with Python 3.
 import argparse
 import os
 import re
+import struct
 import subprocess
 import sys
 import zipfile
@@ -33,11 +37,19 @@ def newest_build_tools(sdk):
     return os.path.join(folder, max(names, key=key))
 
 
+def data_offset(apk, entry):
+    """Where the entry's bytes start: after its local header, name and extra field."""
+    apk.fp.seek(entry.header_offset + 26)
+    name_length, extra_length = struct.unpack("<HH", apk.fp.read(4))
+    return entry.header_offset + 30 + name_length + extra_length
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("apk")
     parser.add_argument("--lib", action="append", default=[], help="an entry such as lib/arm64-v8a/libgame.so")
     parser.add_argument("--stored", action="append", default=[], help="a content path that must be stored")
+    parser.add_argument("--adaptive-icon", action="store_true", help="the app has a PNG and an adaptive icon")
     args = parser.parse_args()
 
     failures = []
@@ -64,6 +76,11 @@ def main():
             info = apk.getinfo(f"assets/{path}")
             if info.compress_type != zipfile.ZIP_STORED:
                 failures.append(f"assets/{path} is compressed (method {info.compress_type}), not stored")
+        names = apk.namelist()
+        if args.adaptive_icon:
+            table = apk.getinfo("resources.arsc")
+            if table.compress_type != zipfile.ZIP_STORED or data_offset(apk, table) % 4:
+                failures.append("resources.arsc is compressed or not aligned to 4 bytes")
         for lib in args.lib:
             if lib not in apk.namelist():
                 failures.append(f"{lib} is missing")
@@ -84,6 +101,13 @@ def main():
             failures.append("the manifest's minSdkVersion is not 22")
         if "launchable-activity: name='android.app.NativeActivity'" not in badging:
             failures.append("the launcher activity is not android.app.NativeActivity")
+
+        # `application-icon-<density>:'<file>'`, one line per density.
+        icons = set(re.findall(r"^application-icon-\d+:'(.*)'$", badging, re.MULTILINE))
+        print(f"launcher icons: {sorted(icons)}")
+        failures += [f"the icon {icon} is not in the APK" for icon in sorted(icons) if icon not in names]
+        if args.adaptive_icon and {os.path.splitext(icon)[1] for icon in icons} != {".png", ".xml"}:
+            failures.append("the launcher icon is not a PNG with an adaptive one")
 
     if failures:
         sys.exit("\n".join(failures))

@@ -4,6 +4,7 @@
 //! - `toolchain.rs`: finding the SDK, the NDK and `keytool`, per host;
 //! - `ndk_env.rs`: the one NDK environment both commands set on Cargo;
 //! - `settings.rs`: `[package.metadata.rge.android]` and the flags over it;
+//! - `icon.rs`: the launcher icon and its Android resources;
 //! - `manifest.rs`: `AndroidManifest.xml`;
 //! - `elf.rs` and `libraries.rs`: the shared libraries a game library needs,
 //!   bundled from the NDK or provided by Android;
@@ -18,6 +19,7 @@
 pub(crate) mod apk;
 pub(crate) mod cargo_wrapper;
 mod elf;
+pub(crate) mod icon;
 mod libraries;
 mod manifest;
 mod ndk_env;

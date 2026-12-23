@@ -34,6 +34,8 @@ use winit::event_loop::ActiveEventLoop;
 use winit::platform::ios::WindowAttributesExtIOS;
 use winit::window::{Window, WindowAttributes, WindowId};
 
+use super::super::window_init::WindowInit;
+
 #[link(name = "OpenGLES", kind = "framework")]
 extern "C" {}
 #[link(name = "QuartzCore", kind = "framework")]
@@ -232,11 +234,10 @@ impl Drop for WindowedContext {
 
 pub(crate) fn create_windowed_context(
     event_loop: &ActiveEventLoop,
-    title: &str,
-    _size: UVec2,
+    init: WindowInit<'_>,
 ) -> anyhow::Result<(WindowedContext, glow::Context, LibretroGlContext)> {
     let attributes = WindowAttributes::default()
-        .with_title(title)
+        .with_title(init.title)
         .with_prefers_status_bar_hidden(true)
         .with_prefers_home_indicator_hidden(true);
     let window = event_loop

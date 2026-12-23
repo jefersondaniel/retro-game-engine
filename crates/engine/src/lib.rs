@@ -104,8 +104,8 @@ pub mod prelude {
         SpriteSource, Storage, StorageBackend, StorageError, StorageFlush, StorageFlushStatus,
         StorageId, StorageStatus, StreamPayload, SystemButton, TextAlign, TextInit, TextMutation,
         TextOptions, TextSnap, TextureBudget, TextureFilter, TextureWrap, Transform2D, TtfFontData,
-        UVec2, Vec2, ViewportConfig, WebHeap, Worker, WorkerError, WorkerHandle, WorkerRegistry,
-        WorkerStatus, Workers, MAX_ACTIONS, MAX_ACTION_BINDINGS, MAX_CONTROLLERS, MAX_INPUT_EVENTS,
-        MAX_KEYBOARD_BINDINGS, MAX_PLAYERS, MAX_RUMBLE_DURATION,
+        UVec2, Vec2, ViewportConfig, WebHeap, WindowIcon, Worker, WorkerError, WorkerHandle,
+        WorkerRegistry, WorkerStatus, Workers, MAX_ACTIONS, MAX_ACTION_BINDINGS, MAX_CONTROLLERS,
+        MAX_INPUT_EVENTS, MAX_KEYBOARD_BINDINGS, MAX_PLAYERS, MAX_RUMBLE_DURATION,
     };
 }

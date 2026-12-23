@@ -33,11 +33,12 @@ use glutin::prelude::*;
 use glutin::surface::{Surface, SurfaceAttributesBuilder, SwapInterval, WindowSurface};
 use glutin_winit::{DisplayBuilder, GlWindow};
 use raw_window_handle::HasWindowHandle;
-use winit::dpi::{LogicalSize, PhysicalSize};
+use winit::dpi::PhysicalSize;
 use winit::event_loop::ActiveEventLoop;
-use winit::window::{Window, WindowAttributes, WindowId};
+use winit::window::{Window, WindowId};
 
 use super::super::diagnostics::display_startup_hint;
+use super::super::window_init::WindowInit;
 
 pub(crate) struct WindowedContext {
     window: Window,
@@ -225,22 +226,14 @@ fn frame_limit(window: &Window, vsync: bool) -> Option<Duration> {
 
 pub(crate) fn create_windowed_context(
     event_loop: &ActiveEventLoop,
-    title: &str,
-    size: UVec2,
+    init: WindowInit<'_>,
 ) -> anyhow::Result<(WindowedContext, glow::Context, LibretroGlContext)> {
-    // Open at the game's internal resolution in logical points, not pixels:
-    // on a 2x (Retina) display a 640x360 game gets a 640x360-point window
-    // backed by 1280x720 pixels, the same on-screen size as on a 1x display.
-    // The surface stays physical, so the renderer uses every pixel.
-    let window_attributes = WindowAttributes::default()
-        .with_title(title)
-        .with_inner_size(LogicalSize::new(size.x.max(1), size.y.max(1)));
     let template = ConfigTemplateBuilder::new()
         .with_alpha_size(8)
         .with_transparency(false);
     let display_build = unless_no_configuration(|| {
         DisplayBuilder::new()
-            .with_window_attributes(Some(window_attributes))
+            .with_window_attributes(Some(init.attributes()))
             .build(event_loop, template, choose_config)
     })
     .map_err(|NoConfiguration| {
