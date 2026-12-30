@@ -16,12 +16,8 @@ package of a game.
 
 The demo is a small platform scene. Download it from the
 [releases page](https://github.com/jefersondaniel/retro-game-engine/releases),
-under **Assets**. There are two files for the Vita:
-
-| File | For |
-|---|---|
-| `rge-platform-demo-v…-vita.vpk` | A console |
-| `rge-platform-demo-v…-vita3k-emulator.vpk` | The Vita3K emulator |
+under **Assets**. The file for the Vita is `rge-platform-demo-v…-vita.vpk`. The
+same file is for a console and for the Vita3K emulator.
 
 ### On a console
 
@@ -53,11 +49,14 @@ it like any other application.
 1. Set up Vita3K with its
    [quickstart](https://vita3k.org/quickstart.html), including both firmware
    packages.
-2. Choose **File > Install Archive** and pick the `-vita3k-emulator.vpk` file.
+2. Choose **File > Install Archive** and pick the `-vita.vpk` file.
 3. Start **rge platform-scene** from the list.
 
-Use the emulator's own file. The console's uses processor instructions that
-Vita3K 0.2.1 gets wrong.
+Vita3K 0.2.1 skips two of the processor's instructions. The demo starts there,
+but some calculations come out wrong, such as positions in Ogg music. The engine
+is tested with a
+[corrected Vita3K](https://github.com/jefersondaniel/Vita3K/tree/dynarmic-vqadd-vqsub-64),
+which you would have to build yourself.
 
 ### Controls
 

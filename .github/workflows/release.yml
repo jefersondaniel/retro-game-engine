@@ -232,7 +232,6 @@ jobs:
           files=(
             "rge-platform-demo-$TAG-linux-x86_64.tar.gz"
             "rge-platform-demo-$TAG-vita.vpk"
-            "rge-platform-demo-$TAG-vita3k-emulator.vpk"
             "rge-platform-demo-$TAG-windows-x86_64.zip"
           )
           sha256sum -- "${files[@]}" > SHA256SUMS.txt

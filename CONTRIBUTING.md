@@ -55,11 +55,12 @@ Python 3.11):
 scripts/vita/install_sdk.sh ~/vitasdk
 export VITASDK=~/vitasdk
 rustup toolchain install nightly-2026-09-01 --component rust-src
-scripts/vita/build.sh platform-scene             # for a console
-scripts/vita/build.sh --emulator platform-scene  # for the Vita3K emulator
+scripts/vita/build.sh platform-scene
 ```
 
-The packages are in `target/vita/` and `target/vita-emulator/`.
+The package is in `target/vita/`, for a console and for an emulator. Vita3K 0.2.1
+skips two instructions that the engine uses, so test with
+[this corrected one](https://github.com/jefersondaniel/Vita3K/tree/dynarmic-vqadd-vqsub-64).
 [ADR 0106](spec/adr/0106-playstation-vita-host.md) has the decisions, and
 [PlayStation Vita](docs/content/advanced/playstation-vita.md) how to install one.
 

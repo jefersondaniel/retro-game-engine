@@ -3,17 +3,15 @@
 #
 #   scripts/vita/build.sh                       # every example
 #   scripts/vita/build.sh clear-color text-hud  # some of them
-#   scripts/vita/build.sh --emulator [names]    # packages for Vita3K
 #   scripts/vita/build.sh --list                # names and title ids
 #
-# Leaves one installable package an example in target/vita/<name>.vpk, or in
-# target/vita-emulator/ with --emulator (under CARGO_TARGET_DIR when that is
-# set). Nothing is installed or run.
+# Leaves one installable package an example in target/vita/<name>.vpk (under
+# CARGO_TARGET_DIR when that is set). Nothing is installed or run.
 #
-# --emulator builds without NEON. Vita3K (0.2.1) skips NEON's 64-bit saturating
-# add and subtract, which the compiler uses for ordinary code: `f64 %` and Ogg
-# timestamps come out wrong there, with nothing but a log line to show for it.
-# A console has those instructions, so packages for one keep NEON.
+# The Vita3K emulator (0.2.1) skips NEON's 64-bit saturating add and subtract,
+# which the compiler uses for ordinary code: `f64 %` and Ogg timestamps come out
+# wrong there, with nothing but a log line to show for it. Test with a Vita3K
+# that has them: https://github.com/jefersondaniel/Vita3K/tree/dynarmic-vqadd-vqsub-64
 #
 # Needs VitaSDK (https://vitasdk.org; install_sdk.sh gets the build this is
 # tested with), found through VITASDK, and a nightly
@@ -67,13 +65,6 @@ if [[ "${1:-}" == --list ]]; then
   exit
 fi
 
-cpu_flags=
-if [[ "${1:-}" == --emulator ]]; then
-  shift
-  out="$target_dir/vita-emulator"
-  cpu_flags=" -C target-feature=-neon"
-fi
-
 wanted=("$@")
 [[ ${#wanted[@]} -gt 0 ]] || wanted=("${examples[@]}")
 for name in "${wanted[@]}"; do
@@ -97,7 +88,7 @@ done
 # simd-adler32 (under the PNG decoder) turns its NEON code on for a nightly
 # compiler, and on 32-bit ARM that code needs this feature. Set here and not in
 # a Cargo config, so it reaches this build only.
-export RUSTFLAGS="${RUSTFLAGS:-} -Zcrate-attr=feature(stdarch_arm_neon_intrinsics)$cpu_flags"
+export RUSTFLAGS="${RUSTFLAGS:-} -Zcrate-attr=feature(stdarch_arm_neon_intrinsics)"
 # Relative, as the linker runs at the repository root: RUSTFLAGS splits at spaces.
 RUSTFLAGS+=" -C link-arg=-Wl,-T,scripts/vita/sce-data-room.ld"
 cd "$repo_root"
