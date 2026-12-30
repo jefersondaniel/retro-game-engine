@@ -53,7 +53,6 @@ pub mod logging;
 pub mod rumble;
 #[doc(hidden)]
 pub mod sources;
-#[cfg(not(target_arch = "wasm32"))]
 #[doc(hidden)]
 pub mod threads;
 

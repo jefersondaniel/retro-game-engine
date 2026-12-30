@@ -18,7 +18,7 @@ use web_sys::{
 };
 
 use crate::error::{CloseReason, SendError};
-use crate::inbox::{datagram_queue, Inbox};
+use crate::inbox::{datagram_queue, Inbox, MOST_MESSAGES};
 use crate::link::{Event, LinkConfig};
 use crate::machine::{Effect, Input, Machine};
 use crate::progress::Progress;
@@ -31,7 +31,8 @@ mod callbacks;
 
 use callbacks::Callbacks;
 
-/// Bytes of messages that the browser may hold and has not sent.
+/// Bytes of messages that the browser may hold and has not sent. There may be
+/// `MOST_MESSAGES` of them.
 const MOST_UNSENT_MESSAGES: u32 = 1024 * 1024;
 /// The same for datagrams: a few packets. More would only make each one older when
 /// it leaves, so the rest wait in a queue where an old one makes room.
@@ -150,13 +151,16 @@ impl Host {
         {
             let mut state = self.page.state.borrow_mut();
             let now = state.now();
-            let connection = state.can_send()?;
-            let waiting = connection.messages.buffered_amount();
-            if waiting + message.len() as u32 > MOST_UNSENT_MESSAGES {
+            let waiting = state.can_send()?.messages.buffered_amount();
+            state.progress.note(waiting as usize, now);
+            // Tiny messages take far more memory than their bytes.
+            if state.progress.waiting() >= MOST_MESSAGES
+                || waiting + message.len() as u32 > MOST_UNSENT_MESSAGES
+            {
                 return Err(SendError::Full);
             }
             let packet = Packet::write_message(message);
-            if send(&connection.messages, &packet) {
+            if send(&state.can_send()?.messages, &packet) {
                 state.progress.gave(packet.len(), now);
                 return Ok(());
             }

@@ -21,6 +21,7 @@ use rtc::sansio::Protocol;
 use rtc::shared::{TaggedBytesMut, TransportContext, TransportProtocol};
 
 use crate::error::{CloseReason, SendError};
+use crate::inbox::MOST_MESSAGES;
 use crate::link::Event;
 use crate::machine::{Effect, Input, Machine, Side, Times};
 use crate::native::servers::{Found, Place, Servers};
@@ -35,7 +36,8 @@ mod tests;
 /// Arrived messages that may wait here. With more, nothing is read from the
 /// connection, and SCTP tells the other side to slow down.
 const MOST_WAITING: usize = 64;
-/// Bytes of messages given to SCTP that the other side has not confirmed.
+/// Bytes of messages given to SCTP that the other side has not confirmed. There may be
+/// `MOST_MESSAGES` of them.
 const MOST_UNCONFIRMED: usize = 256 * 1024;
 /// Bytes of datagrams given to SCTP that have not left: a few packets. More would
 /// only make each one older when it leaves.
@@ -314,7 +316,11 @@ impl Connection {
     /// Sends a message of the game's. [`SendError::Full`] asks to try later.
     pub(crate) fn send_message(&mut self, now: Instant, message: &[u8]) -> Result<(), SendError> {
         self.check(message.len(), MESSAGE_LIMIT)?;
-        if self.unconfirmed(self.messages) + message.len() > MOST_UNCONFIRMED {
+        self.note_confirmations(now);
+        // Tiny messages take far more memory than their bytes.
+        if self.progress.waiting() >= MOST_MESSAGES
+            || self.unconfirmed(self.messages) + message.len() > MOST_UNCONFIRMED
+        {
             return Err(SendError::Full);
         }
         self.send_packet(now, &Packet::write_message(message))

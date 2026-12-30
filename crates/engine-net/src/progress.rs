@@ -1,5 +1,7 @@
-//! Whether messages leave: a link where they only pile up has to end.
+//! How many messages wait and whether they leave: a link where they only pile up has
+//! to end.
 
+use std::collections::VecDeque;
 use std::ops::Add;
 use std::time::Duration;
 
@@ -8,6 +10,8 @@ pub(crate) struct Progress<Time> {
     /// Bytes given to the message lane so far, and how many of them are done with.
     given: u64,
     done: u64,
+    /// For each packet that is not done with, `given` right after it.
+    ends: VecDeque<u64>,
     /// While some are not: since when that number has not grown.
     waiting_since: Option<Time>,
 }
@@ -17,12 +21,14 @@ impl<Time: Copy + Add<Duration, Output = Time>> Progress<Time> {
         Self {
             given: 0,
             done: 0,
+            ends: VecDeque::new(),
             waiting_since: None,
         }
     }
 
     pub(crate) fn gave(&mut self, bytes: usize, now: Time) {
         self.given += bytes as u64;
+        self.ends.push_back(self.given);
         self.waiting_since.get_or_insert(now);
     }
 
@@ -35,6 +41,14 @@ impl<Time: Copy + Add<Duration, Output = Time>> Progress<Time> {
             self.waiting_since = Some(now);
         }
         self.done = done;
+        while self.ends.front().is_some_and(|end| *end <= done) {
+            self.ends.pop_front();
+        }
+    }
+
+    /// Packets that were not done with at the last [`Self::note`], and those given since.
+    pub(crate) fn waiting(&self) -> usize {
+        self.ends.len()
     }
 
     /// What waits has the whole time from now.
@@ -72,5 +86,18 @@ mod tests {
         assert_eq!(progress.deadline(at(10)), Some(at(22)));
         progress.note(0, at(13));
         assert_eq!(progress.deadline(at(10)), None);
+    }
+
+    #[test]
+    fn a_packet_waits_until_all_of_it_is_done_with() {
+        let mut progress = Progress::new();
+        for bytes in [1, 1, 100] {
+            progress.gave(bytes, Duration::ZERO);
+        }
+        assert_eq!(progress.waiting(), 3);
+        for (bytes, packets) in [(101, 2), (100, 1), (1, 1), (0, 0)] {
+            progress.note(bytes, Duration::ZERO);
+            assert_eq!(progress.waiting(), packets, "{bytes} bytes wait");
+        }
     }
 }

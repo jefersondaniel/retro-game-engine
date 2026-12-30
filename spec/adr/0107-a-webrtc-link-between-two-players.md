@@ -77,7 +77,8 @@ A game's frame never waits (ADR 0022), and most games never go online.
   datagram pushes out the oldest one that waits. Messages that the game does not
   take slow the other side down before they end the link. A browser cannot slow it down:
   there the link ends when they no longer fit.
-- Every queue has a limit in number and bytes. A description that takes smaller
+- Every queue has a limit in number and bytes. Only the few packets of datagrams that
+  the library holds are limited in bytes alone, and an empty datagram is refused. A description that takes smaller
   messages than the link's, or asks for more than data, is refused.
 - The log names stages and counts routes by kind. The libraries write addresses and passwords
   to it, so the engine's loggers leave their records out. A game with a logger of its own

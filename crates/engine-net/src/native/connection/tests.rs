@@ -271,6 +271,24 @@ fn everything_arrives_in_order_over_a_bad_network() {
 }
 
 #[test]
+fn tiny_messages_are_limited_in_number_until_they_arrive() {
+    let mut world = World::connected(weather(20, 0, 0, 0), 1);
+    world.run(0.5);
+    let mut sent = 0;
+    for round in 1..=2 {
+        let now = world.now;
+        while world.ends[0].connection.send_message(now, &[]).is_ok() {
+            sent += 1;
+        }
+        // The link's own packets may take some of the places.
+        let most = round * MOST_MESSAGES;
+        assert!((most - 8..=most).contains(&sent), "{sent} were taken");
+        world.run(2.0);
+        assert_eq!(world.messages(1).len(), sent);
+    }
+}
+
+#[test]
 fn lost_datagrams_are_not_sent_again_and_do_not_hold_others() {
     let mut world = World::connected(weather(20, 10, 10, 0), 3);
     for n in 0..300u32 {

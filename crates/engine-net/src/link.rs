@@ -121,8 +121,9 @@ impl Link {
         self.host.send_datagram(datagram)
     }
 
-    /// Ends the link. [`Event::Closed`] follows. The other side is told once, and when
-    /// that gets lost it notices the silence.
+    /// Ends the link. [`Event::Closed`] follows. The other side is told, on
+    /// native hosts three times in case a packet gets lost. When it hears none of that,
+    /// it notices the silence.
     pub fn close(&mut self) {
         self.host.close();
     }

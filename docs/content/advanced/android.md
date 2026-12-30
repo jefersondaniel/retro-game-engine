@@ -50,8 +50,8 @@ the first time), and with `--run` installs and starts it through `adb`. A
 game that loads `assets/player.png` on desktop loads the same path from the
 APK. The APK is `target/rge-android/<package>.apk`.
 
-The app's settings live in the game's `Cargo.toml`; the flags of the same
-names override them for one build:
+The app's settings live in the game's `Cargo.toml`. Most have a flag of the same
+name that overrides them for one build (`cargo rge apk --help` lists them):
 
 ```toml
 [package.metadata.rge.android]
