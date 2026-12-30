@@ -48,6 +48,7 @@ bundle-id = "com.example.mygame"  # default: dev.retrogameengine.<package>, a pl
 label = "My Game"                 # the home-screen name; default: the package name
 orientation = "landscape"         # the default; or "portrait"
 build-number = 1                  # raise it for each upload
+local-network = "Finds the other player"  # shown when iOS asks the player
 # entitlements = "ios/entitlements.plist"  # only for capabilities; see Capabilities below
 ```
 

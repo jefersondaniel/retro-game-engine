@@ -60,6 +60,9 @@ pub(crate) fn info_plist(app: &AppSettings, executable: &str, platform: Platform
     out += &string("CFBundlePackageType", "APPL");
     out += &string("CFBundleVersion", &app.build_number.to_string());
     out += &string("CFBundleShortVersionString", &app.version);
+    if let Some(reason) = &app.local_network {
+        out += &string("NSLocalNetworkUsageDescription", reason);
+    }
     out += "  <key>UIFileSharingEnabled</key><true/>\n";
     out += "  <key>LSSupportsOpeningDocumentsInPlace</key><true/>\n";
     out += &format!(
@@ -102,6 +105,7 @@ mod tests {
             orientation,
             version: "1.2.3".into(),
             build_number: 42,
+            local_network: Some("Finds the other player".into()),
         }
     }
 
@@ -120,6 +124,7 @@ mod tests {
             "<key>CFBundlePackageType</key><string>APPL</string>",
             "<key>CFBundleVersion</key><string>42</string>",
             "<key>CFBundleShortVersionString</key><string>1.2.3</string>",
+            "<key>NSLocalNetworkUsageDescription</key><string>Finds the other player</string>",
             "<key>UIFileSharingEnabled</key><true/>",
             "<key>LSSupportsOpeningDocumentsInPlace</key><true/>",
             "<key>CFBundleSupportedPlatforms</key><array><string>iPhoneSimulator</string></array>",
@@ -136,7 +141,7 @@ mod tests {
         ] {
             assert!(plist.contains(line), "missing {line} in\n{plist}");
         }
-        assert_eq!(plist.matches("<key>").count(), 20);
+        assert_eq!(plist.matches("<key>").count(), 21);
         assert!(plist.starts_with("<?xml") && plist.ends_with("</plist>\n"));
     }
 

@@ -61,6 +61,7 @@ orientation = "sensorLandscape"  # the default; any android:screenOrientation va
 targets = ["thumbv7neon-linux-androideabi", "aarch64-linux-android"]
 no-compress = ["pak"]            # file endings stored uncompressed
 version-code = 1                 # raise it for each release
+permissions = ["android.permission.INTERNET"]  # for games that use the network
 icon = "icons/icon.png"          # default: Android's own icon
 icon-foreground = "icons/icon-foreground.png"  # for Android 8 and newer
 icon-background = "#1e2933"      # the color behind the foreground
