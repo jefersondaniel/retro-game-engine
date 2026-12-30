@@ -220,8 +220,8 @@ fn a_flood_of_routes_stops_at_the_limit() {
             side.signal(7, offer());
             side.step(0.0, Input::RemoteDescription);
         }
-        for _ in 0..10 * MOST_ROUTES {
-            count(side.signal(7, Body::Route(route("a"))));
+        for n in 0..10 * MOST_ROUTES {
+            count(side.signal(7, Body::Route(route(&n.to_string()))));
         }
         if !set_first {
             side.signal(7, offer());
@@ -234,8 +234,8 @@ fn a_flood_of_routes_stops_at_the_limit() {
 #[test]
 fn routes_of_another_link_take_no_place() {
     let mut side = End::new(Side::Answer);
-    for _ in 0..MOST_ROUTES - 1 {
-        side.signal(6, Body::Route(route("old")));
+    for n in 0..3 * MOST_ROUTES {
+        side.signal(6, Body::Route(route(&n.to_string())));
     }
     side.signal(7, Body::Route(route("a")));
     side.signal(7, offer());
@@ -247,6 +247,34 @@ fn routes_of_another_link_take_no_place() {
     assert_eq!(
         side.signal(7, Body::Route(route("b"))),
         [Effect::AddRoute(route("b"))]
+    );
+}
+
+#[test]
+fn a_repeated_route_counts_once() {
+    let mut side = End::new(Side::Answer);
+    side.signal(7, offer());
+    side.step(0.0, Input::RemoteDescription);
+    for _ in 0..3 * MOST_ROUTES {
+        side.signal(7, Body::Route(route("a")));
+        side.signal(7, Body::RoutesEnd);
+    }
+    assert_eq!(side.signal(7, Body::Route(route("a"))), []);
+    assert_eq!(
+        side.signal(7, Body::Route(route("b"))),
+        [Effect::AddRoute(route("b"))]
+    );
+}
+
+#[test]
+fn what_comes_after_a_deadline_is_too_late() {
+    let mut side = End::with_lanes();
+    let late = Effect::Closed(CloseReason::Timeout(Stage::Greeting));
+    assert_eq!(side.packet(30.0, hello(7)), [late]);
+    let mut side = End::connected();
+    assert_eq!(
+        side.packet(11.5, Packet::Heartbeat),
+        [Effect::Closed(CloseReason::Silent)]
     );
 }
 
@@ -358,10 +386,7 @@ fn a_quiet_peer_stays_and_a_silent_one_goes() {
     for tenth in 10..310 {
         let now = tenth as f32 / 10.0;
         if tenth % 90 == 0 {
-            assert_eq!(
-                side.packet(now, Packet::Heartbeat),
-                [Effect::Send(Packet::Heartbeat)]
-            );
+            assert_eq!(side.packet(now, Packet::Heartbeat), [Effect::Heartbeat]);
             heartbeats += 1;
         }
         heartbeats += side.step(now, Input::Tick).len();
@@ -371,10 +396,7 @@ fn a_quiet_peer_stays_and_a_silent_one_goes() {
         "one a second: {heartbeats}"
     );
     // Last heard at second 27.
-    assert_eq!(
-        side.step(36.9, Input::Tick),
-        [Effect::Send(Packet::Heartbeat)]
-    );
+    assert_eq!(side.step(36.9, Input::Tick), [Effect::Heartbeat]);
     assert_eq!(
         side.step(37.1, Input::Tick),
         [Effect::Closed(CloseReason::Silent)]

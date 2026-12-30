@@ -24,7 +24,7 @@ use crate::error::{CloseReason, SendError};
 use crate::link::Event;
 use crate::machine::{Effect, Input, Machine, Side, Times};
 use crate::signal::{Body, Route, Signal};
-use crate::wire::{Lane, Packet, DATAGRAM_LIMIT, MESSAGE_LIMIT};
+use crate::wire::{Lane, Packet, DATAGRAM_LIMIT, MESSAGE_LIMIT, PACKET_LIMIT};
 
 #[cfg(test)]
 mod tests;
@@ -57,6 +57,13 @@ pub(crate) struct Connection {
     events: VecDeque<Event>,
     /// Messages and datagrams in `events`.
     waiting: usize,
+    ended: Option<CloseReason>,
+    /// Bytes given to the message lane so far, the most of them that the other side had
+    /// confirmed at once, and when that last grew or nothing was left to confirm.
+    sent: u64,
+    confirmed: u64,
+    progress: Instant,
+    silence: Duration,
     /// This side's routes, until its description is set. `None` is their end.
     early: Vec<Option<String>>,
     /// The media id and the name fragment of this side's description.
@@ -117,6 +124,11 @@ impl Connection {
             start: now,
             events: VecDeque::new(),
             waiting: 0,
+            ended: None,
+            sent: 0,
+            confirmed: 0,
+            progress: now,
+            silence: times.silence,
             early: Vec::new(),
             described: None,
         };
@@ -168,7 +180,27 @@ impl Connection {
             log::debug!("rge-net: a timer of the connection failed");
         }
         self.step(now, Input::Tick);
+        self.check_progress(now);
         self.settle(now);
+    }
+
+    /// Ends the link when the other side talks and never confirms a message: they would
+    /// pile up without end.
+    fn check_progress(&mut self, now: Instant) {
+        let unconfirmed = self.unconfirmed(self.messages) as u64;
+        let confirmed = self.sent - unconfirmed;
+        if unconfirmed == 0 || confirmed > self.confirmed {
+            self.confirmed = confirmed;
+            self.progress = now;
+        } else if now >= self.progress + self.silence {
+            self.step(now, Input::Failed(CloseReason::Silent));
+        }
+    }
+
+    /// Why the link ended, when it did. It does nothing more except give what is left in
+    /// [`Self::poll_event`] and [`Self::poll_outgoing`].
+    pub(crate) fn ended(&self) -> Option<&CloseReason> {
+        self.ended.as_ref()
     }
 
     /// When to call [`Self::tick`] at the latest.
@@ -206,7 +238,7 @@ impl Connection {
         if self.unconfirmed(self.messages) + message.len() > MOST_UNCONFIRMED {
             return Err(SendError::Full);
         }
-        self.send(now, self.messages, &Packet::write_message(message))
+        self.send_packet(now, &Packet::write_message(message))
     }
 
     /// Whether the next datagram would leave soon. More than a few that wait in SCTP
@@ -253,6 +285,20 @@ impl Connection {
             .ok_or(SendError::Closed)?
             .send(now, BytesMut::from(bytes))
             .map_err(|_| SendError::Closed)
+    }
+
+    /// Sends on the message lane. When that fails the link has to end, because no
+    /// message may be missing between two others.
+    fn send_packet(&mut self, now: Instant, packet: &[u8]) -> Result<(), SendError> {
+        if let Err(error) = self.send(now, self.messages, packet) {
+            self.step(
+                now,
+                Input::Failed(CloseReason::Failed("a message could not be sent")),
+            );
+            return Err(error);
+        }
+        self.sent += packet.len() as u64;
+        Ok(())
     }
 
     fn local_route(&mut self, now: Instant, candidate: Option<String>) {
@@ -370,8 +416,12 @@ impl Connection {
                 Effect::RoutesEnd => {}
                 Effect::Signal(signal) => self.events.push_back(Event::Signal(signal.write())),
                 Effect::Send(packet) => {
-                    if self.send(now, self.messages, &packet.write()).is_err() {
-                        self.step(now, Input::LaneClosed);
+                    let _ = self.send_packet(now, &packet.write());
+                }
+                Effect::Heartbeat => {
+                    // What is not confirmed is still being sent, and shows as much.
+                    if self.unconfirmed(self.messages) == 0 {
+                        let _ = self.send_packet(now, &Packet::Heartbeat.write());
                     }
                 }
                 Effect::Connected => self.events.push_back(Event::Connected),
@@ -390,6 +440,7 @@ impl Connection {
                         CloseReason::Silent if stalled => CloseReason::Overload,
                         reason => reason,
                     };
+                    self.ended = Some(reason.clone());
                     self.events.push_back(Event::Closed(reason));
                     // This also tells the other side, in packets that still have to be sent.
                     if self.connection.close().is_err() {
@@ -432,8 +483,8 @@ impl Connection {
 
     fn set_remote(&mut self, now: Instant, body: Body) -> bool {
         let description = match body {
-            Body::Offer(sdp) if only_data(&sdp) => RTCSessionDescription::offer(sdp),
-            Body::Answer(sdp) if only_data(&sdp) => RTCSessionDescription::answer(sdp),
+            Body::Offer(sdp) if usable(&sdp) => RTCSessionDescription::offer(sdp),
+            Body::Answer(sdp) if usable(&sdp) => RTCSessionDescription::answer(sdp),
             _ => return false,
         };
         description.is_ok_and(|description| {
@@ -444,11 +495,23 @@ impl Connection {
     }
 }
 
-/// Whether a description asks for data channels and nothing else, such as sound.
-fn only_data(sdp: &str) -> bool {
+/// Whether a description asks for data channels and nothing else, such as sound, and
+/// takes the largest message there is.
+fn usable(sdp: &str) -> bool {
     let mut sections = sdp.lines().filter(|line| line.starts_with("m="));
-    sections
+    let only_data = sections
         .next()
         .is_some_and(|line| line.starts_with("m=application "))
-        && sections.next().is_none()
+        && sections.next().is_none();
+    // Without this line it is 64 KiB, and 0 is no limit (RFC 8841).
+    let mut limits = sdp
+        .lines()
+        .filter_map(|line| line.strip_prefix("a=max-message-size:"));
+    let large_enough = limits.all(|limit| {
+        limit
+            .trim()
+            .parse::<usize>()
+            .is_ok_and(|limit| limit == 0 || limit >= PACKET_LIMIT)
+    });
+    only_data && large_enough
 }

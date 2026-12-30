@@ -2,7 +2,7 @@
 
 use std::io;
 use std::net::{IpAddr, SocketAddr, UdpSocket};
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 use std::time::Duration;
 
 use polling::{Event, Events, Poller};
@@ -13,12 +13,17 @@ const MOST_PACKETS: usize = 64;
 /// Larger ones are cut and then refused: a link's packets fit in an Ethernet frame.
 const LARGEST_PACKET: usize = 2048;
 
-/// Ends the network thread's wait. Waking it early or twice does no harm.
-pub(super) struct Waker(Arc<Poller>);
+/// Ends the network thread's wait. Waking it early or twice does no harm. After the
+/// thread's end it does nothing, and the system's part of it is gone.
+pub(super) struct Waker(Weak<Poller>);
 
 impl Waker {
     pub(super) fn wake(&self) {
-        if self.0.notify().is_err() {
+        if self
+            .0
+            .upgrade()
+            .is_some_and(|poller| poller.notify().is_err())
+        {
             log::warn!("rge-net: the network thread could not be woken");
         }
     }
@@ -61,7 +66,11 @@ impl Sockets {
     }
 
     pub(super) fn waker(&self) -> Waker {
-        Waker(self.poller.clone())
+        Waker(Arc::downgrade(&self.poller))
+    }
+
+    pub(super) fn is_empty(&self) -> bool {
+        self.sockets.is_empty()
     }
 
     pub(super) fn addresses(&self) -> impl Iterator<Item = SocketAddr> + '_ {

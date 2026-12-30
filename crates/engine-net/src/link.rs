@@ -1,5 +1,6 @@
 //! What a game holds of a link.
 
+use std::marker::PhantomData;
 use std::time::Duration;
 
 use crate::error::{CloseReason, SendError};
@@ -9,8 +10,12 @@ use crate::wire::{DATAGRAM_LIMIT, MESSAGE_LIMIT};
 #[cfg(not(target_arch = "wasm32"))]
 use crate::native::Host;
 
+/// The longest time a [`LinkConfig`] means, so that no sum of times overflows.
+const LONGEST_TIME: Duration = Duration::from_secs(24 * 60 * 60);
+
 /// How to make a [`Link`].
 #[derive(Clone, Debug)]
+#[non_exhaustive]
 pub struct LinkConfig {
     /// Which side this is. One of the two offers and the other answers.
     pub side: Side,
@@ -32,8 +37,8 @@ impl LinkConfig {
 
     pub(crate) fn times(&self) -> Times {
         Times {
-            connect: self.connect_timeout,
-            silence: self.silence_timeout,
+            connect: self.connect_timeout.min(LONGEST_TIME),
+            silence: self.silence_timeout.min(LONGEST_TIME),
         }
     }
 }
@@ -45,7 +50,8 @@ pub enum Event {
     /// [`Link::signal`]. How is up to the game; a server that both know is usual.
     /// Whoever carries it can take the other player's place, so use a way you trust.
     Signal(String),
-    /// Both sides are there. From now on the game can send.
+    /// Both sides are there. From now on the game can send, until the link ends, which
+    /// may already have happened when the game reads this.
     Connected,
     /// The next message. All of them come, in the order they were sent.
     Message(Vec<u8>),
@@ -61,6 +67,8 @@ pub enum Event {
 /// Dropping the link closes it.
 pub struct Link {
     pub(crate) host: Host,
+    /// A browser's connection stays on its thread, so no link may leave it.
+    stays: PhantomData<*const ()>,
 }
 
 impl Link {
@@ -68,10 +76,14 @@ impl Link {
     pub fn new(config: LinkConfig) -> Self {
         Self {
             host: Host::new(config),
+            stays: PhantomData,
         }
     }
 
     /// Takes a text that the other player's link gave as [`Event::Signal`].
+    ///
+    /// Give each link only the texts of its own match. One that is left from an earlier
+    /// try can make the answering side wait for a player who is gone.
     pub fn signal(&mut self, text: &str) {
         self.host.signal(text);
     }
@@ -88,14 +100,19 @@ impl Link {
         self.host.send_message(message)
     }
 
-    /// Sends a datagram of at most [`DATAGRAM_LIMIT`] bytes, which may get lost.
+    /// Sends a datagram of 1 to [`DATAGRAM_LIMIT`] bytes, which may get lost.
     /// When too many wait to leave, the oldest makes room.
     pub fn send_datagram(&mut self, datagram: &[u8]) -> Result<(), SendError> {
         check_size(datagram, DATAGRAM_LIMIT)?;
+        // The connection does not count them, so any number could pile up in it.
+        if datagram.is_empty() {
+            return Err(SendError::Empty);
+        }
         self.host.send_datagram(datagram)
     }
 
-    /// Ends the link and tells the other side. [`Event::Closed`] follows.
+    /// Ends the link. [`Event::Closed`] follows. The other side is told once, and when
+    /// that gets lost it notices the silence.
     pub fn close(&mut self) {
         self.host.close();
     }

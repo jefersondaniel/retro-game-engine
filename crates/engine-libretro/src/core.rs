@@ -127,6 +127,9 @@ enum Backend {
 thread_local! {static SESSION:RefCell<Option<(u64,Box<dyn Any>)>>=const{RefCell::new(None)};}
 static NEXT_SESSION: AtomicU64 = AtomicU64::new(1);
 
+/// Long for the same reason as for workers: these threads run core code too.
+const THREAD_END_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
+
 /// The right to reach a proxy's session: whether the caller is on the
 /// owner thread, and the proxy's token. Copied out of the proxy, so a
 /// callback can lend the session other fields of the proxy at once.
@@ -230,6 +233,12 @@ impl<G: Game> EngineCore<G> {
                 }
             }
         });
+        // The game is gone, and with it what its threads worked for.
+        if !engine_core::host::threads::wait_for_all(THREAD_END_TIMEOUT) {
+            eprintln!(
+                "libretro: a thread of the engine still ran after {THREAD_END_TIMEOUT:?}; the frontend may crash if it unloads the core now"
+            );
+        }
         self.root = None;
         self.user_root = None;
         self.save_root = None;

@@ -5,6 +5,7 @@
 //!
 //! Time is how long ago the link was made.
 
+use std::collections::VecDeque;
 use std::time::Duration;
 
 use crate::error::{CloseReason, Stage};
@@ -74,6 +75,8 @@ pub(crate) enum Effect {
     Signal(Signal),
     /// Send this on the message lane, before any message of the game's.
     Send(Packet),
+    /// Show the other side that this one is there, which anything on the message lane does.
+    Heartbeat,
     Connected,
     Message(Vec<u8>),
     Datagram(Vec<u8>),
@@ -89,8 +92,9 @@ pub(crate) struct Machine {
     remote: Remote,
     /// The other side's routes until its description is set, with their link's
     /// number. `None` is the end of them.
-    early: Vec<(u64, Option<Route>)>,
-    routes: usize,
+    early: VecDeque<(u64, Option<Route>)>,
+    /// The routes that were taken, each of them once.
+    routes: Vec<Route>,
     messages_open: bool,
     datagrams_open: bool,
     greeted: bool,
@@ -120,8 +124,8 @@ impl Machine {
             times,
             link: (side == Side::Offer).then_some(link),
             remote: Remote::Missing,
-            early: Vec::new(),
-            routes: 0,
+            early: VecDeque::new(),
+            routes: Vec::new(),
             messages_open: false,
             datagrams_open: false,
             greeted: false,
@@ -160,17 +164,24 @@ impl Machine {
         if self.closed {
             return;
         }
+        // First, so that what comes too late does not count any more.
+        self.check_deadline(now, effects);
+        if self.closed {
+            return;
+        }
         if let Err(reason) = self.take(now, input, effects) {
             self.close(reason, effects);
-        } else {
-            self.pass_time(now, effects);
+        } else if self.connected && now >= self.next_heartbeat {
+            // Counted from now, so that a host that slept sends one and not many.
+            self.next_heartbeat = now + HEARTBEAT_INTERVAL;
+            effects.push(Effect::Heartbeat);
         }
     }
 
     pub(crate) fn close(&mut self, reason: CloseReason, effects: &mut Vec<Effect>) {
         if !self.closed {
             self.closed = true;
-            self.early = Vec::new();
+            self.early = VecDeque::new();
             effects.push(Effect::Closed(reason));
         }
     }
@@ -220,17 +231,13 @@ impl Machine {
         Ok(())
     }
 
-    fn pass_time(&mut self, now: Duration, effects: &mut Vec<Effect>) {
+    fn check_deadline(&mut self, now: Duration, effects: &mut Vec<Effect>) {
         if !self.connected {
             if now >= self.times.connect {
                 self.close(CloseReason::Timeout(self.stage()), effects);
             }
         } else if now >= self.last_heard + self.times.silence {
             self.close(CloseReason::Silent, effects);
-        } else if now >= self.next_heartbeat {
-            // Counted from now, so that a host that slept sends one and not many.
-            self.next_heartbeat = now + HEARTBEAT_INTERVAL;
-            effects.push(Effect::Send(Packet::Heartbeat));
         }
     }
 
@@ -268,8 +275,6 @@ impl Machine {
                     Remote::Missing if expected => {
                         self.link = Some(signal.link);
                         self.early.retain(|(link, _)| *link == signal.link);
-                        // Another link's leftovers do not use up this one's.
-                        self.routes = self.early.len();
                         self.remote = Remote::Given(description.clone());
                         effects.push(Effect::SetRemote(description));
                     }
@@ -283,16 +288,26 @@ impl Machine {
     }
 
     fn route(&mut self, link: u64, route: Option<Route>, effects: &mut Vec<Effect>) {
-        // More routes than any computer has are not worth trying, and the first ones
-        // may still connect.
-        if self.routes == MOST_ROUTES {
-            return;
-        }
-        self.routes += 1;
         if matches!(self.remote, Remote::Set(_)) {
-            effects.push(route.map_or(Effect::RoutesEnd, Effect::AddRoute));
-        } else {
-            self.early.push((link, route));
+            self.add_route(route, effects);
+        } else if !self.early.contains(&(link, route.clone())) {
+            // The newest stay: before the offer, the oldest may be another link's.
+            if self.early.len() > MOST_ROUTES {
+                self.early.pop_front();
+            }
+            self.early.push_back((link, route));
+        }
+    }
+
+    fn add_route(&mut self, route: Option<Route>, effects: &mut Vec<Effect>) {
+        match route {
+            None => effects.push(Effect::RoutesEnd),
+            // More than any computer has are not worth trying.
+            Some(route) if self.routes.len() < MOST_ROUTES && !self.routes.contains(&route) => {
+                self.routes.push(route.clone());
+                effects.push(Effect::AddRoute(route));
+            }
+            Some(_) => {}
         }
     }
 
@@ -303,7 +318,7 @@ impl Machine {
                 effects.push(Effect::CreateAnswer);
             }
             for (_, route) in std::mem::take(&mut self.early) {
-                effects.push(route.map_or(Effect::RoutesEnd, Effect::AddRoute));
+                self.add_route(route, effects);
             }
         }
     }

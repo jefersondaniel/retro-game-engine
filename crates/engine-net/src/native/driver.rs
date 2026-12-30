@@ -4,6 +4,8 @@ use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
 
+use engine_core::host::threads;
+
 use super::addresses::local_addresses;
 use super::connection::Connection;
 use super::shared::{Command, Shared};
@@ -15,29 +17,52 @@ use crate::link::{Event, LinkConfig};
 /// wake-up that the system lost.
 const LONGEST_WAIT: Duration = Duration::from_millis(50);
 
+/// How many datagrams move at once before everything else gets its turn.
+const MOST_AT_ONCE: usize = 128;
+
 /// Starts a link's thread, which ends by itself after the link did.
 pub(super) fn start(config: LinkConfig, shared: Arc<Shared>) {
+    // The game's time to connect starts here, also when the thread is slow to.
+    let now = Instant::now();
     let game = shared.clone();
-    let started = thread::Builder::new()
-        .name("rge-net".into())
-        .spawn(move || {
-            if let Err(reason) = run(&config, &shared) {
-                let _ = shared.tell(Event::Closed(reason));
-            }
-        });
+    let started = threads::spawn("rge-net", move || {
+        let ending = Ending(&shared);
+        let (reason, last) = match run(&config, &shared, now) {
+            Ok((reason, last)) => (reason, last),
+            Err(reason) => (reason, Vec::new()),
+        };
+        ending.0.finish(reason, last.into_iter());
+    });
     if started.is_err() {
-        let _ = game.tell(Event::Closed(CloseReason::Failed(
-            "no network thread could be started",
-        )));
+        let reason = CloseReason::Failed("no network thread could be started");
+        game.finish(reason, std::iter::empty());
     }
 }
 
-/// Runs a link to its end. An error is an end that the game was not told of yet.
-fn run(config: &LinkConfig, shared: &Shared) -> Result<(), CloseReason> {
+/// Tells the game of the end also when the thread panics, or it would wait for ever.
+struct Ending<'a>(&'a Shared);
+
+impl Drop for Ending<'_> {
+    fn drop(&mut self) {
+        if thread::panicking() {
+            let reason = CloseReason::Failed("the network thread stopped");
+            self.0.finish(reason, std::iter::empty());
+        }
+    }
+}
+
+/// Runs a link to its end. Returns why it ended and what the game did not get yet.
+fn run(
+    config: &LinkConfig,
+    shared: &Shared,
+    now: Instant,
+) -> Result<(CloseReason, Vec<Event>), CloseReason> {
     let failed = |_| CloseReason::Failed("no socket could be opened");
     let mut sockets = Sockets::bind(&local_addresses()).map_err(failed)?;
+    if sockets.is_empty() {
+        return Err(CloseReason::Failed("this device has no network"));
+    }
     shared.set_waker(sockets.waker());
-    let now = Instant::now();
     let mut connection = Connection::new(config.side, rand::random(), config.times(), now)?;
     for (index, at) in sockets.addresses().enumerate() {
         connection.add_route(now, host_candidate(index, at));
@@ -71,17 +96,18 @@ fn run(config: &LinkConfig, shared: &Shared) -> Result<(), CloseReason> {
         send_queued(&mut connection, shared, now, &mut unsent);
         send_all(&mut connection, &sockets);
         while let Some(event) = held.take().or_else(|| connection.poll_event(now)) {
-            let last = matches!(event, Event::Closed(_));
             if let Err(event) = shared.tell(event) {
                 held = Some(event);
                 break;
             }
-            if last {
-                return Ok(());
-            }
         }
         // Reading events can make room for more of them, and those can be answered.
         send_all(&mut connection, &sockets);
+        // Also while the game takes nothing: the end does not wait for it.
+        if let Some(reason) = connection.ended().cloned() {
+            let left = std::iter::from_fn(|| connection.poll_event(now));
+            return Ok((reason, held.into_iter().chain(left).collect()));
+        }
         let until = connection
             .next_tick()
             .map_or(LONGEST_WAIT, |at| at - Instant::now().min(at));
@@ -105,16 +131,24 @@ fn send_queued(
 ) {
     use crate::error::SendError::Full;
     // Datagrams first: a message can wait.
-    while connection.takes_datagrams() {
+    for _ in 0..MOST_AT_ONCE {
+        if !connection.takes_datagrams() {
+            break;
+        }
         let Some(datagram) = shared.next_datagram() else {
             break;
         };
         let _ = connection.send_datagram(now, &datagram);
     }
     while let Some(message) = unsent.take().or_else(|| shared.next_message()) {
-        if connection.send_message(now, &message) == Err(Full) {
-            *unsent = Some(message);
-            return;
+        match connection.send_message(now, &message) {
+            Ok(()) => {}
+            Err(Full) => {
+                *unsent = Some(message);
+                return;
+            }
+            // The link has ended, or ends because of this.
+            Err(_) => return,
         }
     }
 }

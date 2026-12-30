@@ -4,11 +4,14 @@ use thiserror::Error;
 
 /// Why the link did not take what the game wanted to send.
 #[derive(Clone, Copy, Debug, Error, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum SendError {
     #[error("the link is not connected yet")]
     NotConnected,
     #[error("{size} bytes are more than the {limit} that fit")]
     TooLarge { size: usize, limit: usize },
+    #[error("a datagram needs at least one byte")]
+    Empty,
     /// Messages are sent faster than they leave. Try again in a later frame.
     #[error("too much is waiting to be sent")]
     Full,
@@ -18,6 +21,7 @@ pub enum SendError {
 
 /// How far a link had come when its time to connect ran out.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Stage {
     /// No description came from the other player.
     Signals,
@@ -29,6 +33,7 @@ pub enum Stage {
 
 /// Why a link ended. Each link ends once, with one reason.
 #[derive(Clone, Debug, Error, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum CloseReason {
     #[error("this game closed the link")]
     Closed,

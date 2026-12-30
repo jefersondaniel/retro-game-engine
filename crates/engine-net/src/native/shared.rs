@@ -10,6 +10,7 @@ use super::sockets::Waker;
 use crate::error::{CloseReason, SendError};
 use crate::link::Event;
 use crate::queue::Queue;
+use crate::signal::SIGNAL_LIMIT;
 
 /// More than a link has: one description and the routes, a few times over.
 const MOST_SIGNALS: usize = 256;
@@ -42,8 +43,11 @@ struct Queues {
     closed: Option<CloseReason>,
 
     connected: bool,
-    /// The link ended, whether or not the game heard it.
+    /// The game closed the link or it ended, whether or not the game heard it.
+    /// Never goes back.
     ended: bool,
+    /// The game got a datagram last, so that a message is next if there is one.
+    datagram_last: bool,
     /// The network thread has a message that does not fit in `messages_in`.
     stalled: bool,
 }
@@ -63,6 +67,7 @@ impl Default for Queues {
             closed: None,
             connected: false,
             ended: false,
+            datagram_last: false,
             stalled: false,
         }
     }
@@ -77,9 +82,14 @@ pub(super) enum Command {
 /// The game's side.
 impl Shared {
     pub(super) fn signal(&self, text: &str) {
+        // Before anything copies it: it comes from outside and can have any size.
+        let signal = (text.len() <= SIGNAL_LIMIT).then(|| text.as_bytes().to_vec());
         let mut queues = self.queues();
-        if queues.signals.push(text.as_bytes().to_vec()).is_err() {
-            queues.close.get_or_insert(CloseReason::BadSignal);
+        if queues.ended {
+            return;
+        }
+        if signal.is_none_or(|signal| queues.signals.push(signal).is_err()) {
+            queues.end(CloseReason::BadSignal);
         }
         self.wake(queues);
     }
@@ -108,22 +118,29 @@ impl Shared {
         if let Some(event) = queues.first.pop_front() {
             return Some(event);
         }
-        // Before the messages: they are only useful now, and there are few.
-        if let Some(datagram) = queues.datagrams_in.pop() {
-            return Some(Event::Datagram(datagram));
+        // By turns: a game that takes a few events in each frame gets both kinds.
+        if !queues.datagram_last {
+            if let Some(datagram) = queues.datagrams_in.pop() {
+                queues.datagram_last = true;
+                return Some(Event::Datagram(datagram));
+            }
         }
+        queues.datagram_last = false;
         if let Some(message) = queues.messages_in.pop() {
             if std::mem::take(&mut queues.stalled) {
                 self.wake(queues);
             }
             return Some(Event::Message(message));
         }
+        if let Some(datagram) = queues.datagrams_in.pop() {
+            return Some(Event::Datagram(datagram));
+        }
         queues.closed.take().map(Event::Closed)
     }
 
     pub(super) fn close(&self) {
         let mut queues = self.queues();
-        queues.close.get_or_insert(CloseReason::Closed);
+        queues.end(CloseReason::Closed);
         self.wake(queues);
     }
 
@@ -173,17 +190,27 @@ impl Shared {
             Event::Datagram(datagram) => {
                 queues.datagrams_in.push_newest(datagram);
             }
-            Event::Closed(reason) => {
-                queues.connected = false;
-                queues.ended = true;
-                queues.closed = Some(reason);
-            }
+            // The thread says this with `finish`.
+            Event::Closed(_) => {}
             event => {
                 queues.connected |= event == Event::Connected;
                 queues.first.push_back(event);
             }
         }
         Ok(())
+    }
+
+    /// The link ended. `last` are the messages that came before and did not fit, which
+    /// the game still gets: they are few, and no more will come.
+    pub(super) fn finish(&self, reason: CloseReason, last: impl Iterator<Item = Event>) {
+        let mut queues = self.queues();
+        for event in last {
+            if let Event::Message(message) = event {
+                queues.messages_in.push_beyond(message);
+            }
+        }
+        queues.ended = true;
+        queues.closed.get_or_insert(reason);
     }
 
     fn queues(&self) -> MutexGuard<'_, Queues> {
@@ -193,8 +220,16 @@ impl Shared {
 }
 
 impl Queues {
+    /// The game asks for the end. Only the first reason counts.
+    fn end(&mut self, reason: CloseReason) {
+        if !self.ended {
+            self.ended = true;
+            self.close = Some(reason);
+        }
+    }
+
     fn can_send(&self) -> Result<(), SendError> {
-        if self.ended || self.close.is_some() {
+        if self.ended {
             Err(SendError::Closed)
         } else if !self.connected {
             Err(SendError::NotConnected)

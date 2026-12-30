@@ -23,7 +23,8 @@ A game's frame never waits (ADR 0022), and most games never go online.
   datagrams as they are, at most 1,150 bytes each.
 - The link does not introduce the players. It hands the game **signals**, versioned
   text with a number for the connection they belong to, and takes the other
-  player's. A signal of another connection is ignored. Whoever carries them
+  player's. A signal of another connection is ignored, but the answering side
+  learns the number from the first offer, so a game gives a link only signals of the same match. Whoever carries them
   vouches for who the other player is: encryption proves only that the peer is
   the one in the signals.
 - **Native hosts and the Vita** use `rtc`, the protocol core of `webrtc`, which
@@ -35,8 +36,8 @@ A game's frame never waits (ADR 0022), and most games never go online.
   those run a game's code, take one message at a time and have no sockets.
 - The thread waits for all its sockets at once: with `polling` on native hosts, which
   can also be woken, and with `poll` on the Vita, where a private pair of loopback
-  sockets wakes it. A core that a frontend can unload has no link until its
-  host can end the thread first.
+  sockets wakes it. It is started through `host::threads`, and a libretro core waits
+  for those threads after it dropped the game and before the frontend can unload it.
 - **A browser** uses its own `RTCPeerConnection`, on the game's thread.
 - There is one socket for each usable local address, and routes are found from
   that same socket. Finding them (STUN) and relaying (TURN over UDP) is adapted
@@ -55,17 +56,21 @@ A game's frame never waits (ADR 0022), and most games never go online.
   no message can come before the hello. Datagrams that overtake it are dropped.
 - Connecting has one deadline, 30 seconds unless the game says otherwise, from
   the moment the game makes the link to `Connected`, finding routes included.
-  Afterwards each side sends a heartbeat every second, and ten
-  seconds without anything from the other end the link. On native hosts the network
+  Afterwards each side sends a heartbeat every second in which no message is on its way, and ten
+  seconds without anything from the other end the link. So do ten seconds in which the other side
+  is heard and confirms none of the messages that wait for it. On native hosts the network
   thread does this, so a game that is loading stays connected. A browser may stop a
   hidden page, and then the other side ends the link.
-- A link ends with one reason, which arrives also when every queue is full.
+- A link ends with one reason, which arrives also when every queue is full. The thread and
+  its sockets are gone then, whether or not the game ever reads it.
 - A message that finds its queue full is refused, and the game is told at once. A
   datagram pushes out the oldest one that waits. Messages that the game does not
   take slow the other side down before they end the link.
-- Every queue has a limit in number and bytes. The log names stages and counts
-  routes by kind; addresses, server names and credentials stay out of it, also
-  those that the libraries would write.
+- Every queue has a limit in number and bytes. A description that takes smaller
+  messages than the link's, or asks for more than data, is refused.
+- The log names stages and counts routes by kind. The libraries write addresses and passwords
+  to it, so the engine's loggers leave their records out. A game with a logger of its own
+  has to do the same.
 - After standby or a change of network the link ends with its own reason and
   the game makes a new one. It does not repair itself.
 - The Vita needs one change in each of `rtc-shared` (it cannot list network

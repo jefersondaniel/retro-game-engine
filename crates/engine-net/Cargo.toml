@@ -22,6 +22,7 @@ thiserror.workspace = true
 # A browser has WebRTC of its own.
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 bytes = "1"
+engine-core.workspace = true
 # The protocols without any input or output, which this crate does.
 rtc = "0.21.5"
 rand = "0.10"

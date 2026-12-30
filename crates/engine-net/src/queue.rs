@@ -35,6 +35,12 @@ impl Queue {
         Ok(())
     }
 
+    /// Adds `item` even to a full queue.
+    pub(crate) fn push_beyond(&mut self, item: Vec<u8>) {
+        self.bytes += item.len();
+        self.items.push_back(item);
+    }
+
     /// Adds `item` and drops the oldest ones it needs the place of. Returns how
     /// many were dropped, `item` itself included when it could never fit.
     pub(crate) fn push_newest(&mut self, item: Vec<u8>) -> usize {

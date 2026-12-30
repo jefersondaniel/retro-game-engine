@@ -2972,6 +2972,7 @@ dependencies = [
  "log",
  "polling",
  "rand",
+ "rge-core",
  "rtc",
  "serde",
  "serde_json",

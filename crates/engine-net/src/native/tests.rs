@@ -11,7 +11,15 @@ struct Pair {
 
 impl Pair {
     fn new() -> Self {
-        let link = |side| Link::new(LinkConfig::new(side));
+        Self::with_silence(Duration::from_secs(10))
+    }
+
+    fn with_silence(silence: Duration) -> Self {
+        let link = |side| {
+            let mut config = LinkConfig::new(side);
+            config.silence_timeout = silence;
+            Link::new(config)
+        };
         Self {
             links: [link(Side::Offer), link(Side::Answer)],
             events: Default::default(),
@@ -146,11 +154,10 @@ fn a_link_dropped_with_messages_nobody_read_ends_too() {
 
 #[test]
 fn a_link_nobody_answers_ends_in_time() {
-    let mut link = Link::new(LinkConfig {
-        connect_timeout: Duration::from_millis(300),
-        ..LinkConfig::new(Side::Offer)
-    });
+    let mut config = LinkConfig::new(Side::Offer);
+    config.connect_timeout = Duration::from_millis(300);
     let start = Instant::now();
+    let mut link = Link::new(config);
     loop {
         match link.poll() {
             Some(Event::Closed(reason)) => {
@@ -164,4 +171,88 @@ fn a_link_nobody_answers_ends_in_time() {
     }
     assert!(start.elapsed() >= Duration::from_millis(300));
     assert_eq!(link.poll(), None);
+}
+
+#[test]
+fn a_link_that_a_loading_game_never_reads_ends_and_keeps_its_messages() {
+    let mut pair = Pair::with_silence(Duration::from_millis(1500));
+    pair.until("both connect", |pair| {
+        pair.events.iter().all(|e| e == &[Event::Connected])
+    });
+    let [sender, loading] = &mut pair.links;
+    let mut sent = 0u32;
+    let start = Instant::now();
+    // The game holds one reference and the network thread the other.
+    while std::sync::Arc::strong_count(&loading.host.shared) > 1 {
+        assert!(
+            start.elapsed() < Duration::from_secs(15),
+            "the thread still runs"
+        );
+        let message = [sent.to_le_bytes().as_slice(), &[0; 4000]].concat();
+        match sender.send_message(&message) {
+            Ok(()) => sent += 1,
+            Err(_) => std::thread::sleep(Duration::from_millis(1)),
+        }
+        while sender.poll().is_some() {}
+    }
+    assert_eq!(loading.send_message(b"late"), Err(SendError::Closed));
+    let mut next = 0;
+    let end = loop {
+        match loading.poll() {
+            Some(Event::Message(message)) => {
+                assert_eq!(message[..4], u32::to_le_bytes(next));
+                next += 1;
+            }
+            event => break event,
+        }
+    };
+    assert_eq!(end, Some(Event::Closed(CloseReason::Overload)));
+    // 261 fill the queue of 1 MiB, and 64 waited behind it in the connection.
+    assert!(next >= 261 + 64 && next <= sent, "{next} of {sent}");
+    assert_eq!(loading.poll(), None);
+}
+
+#[test]
+fn a_closed_link_takes_nothing_more() {
+    for _ in 0..20 {
+        let mut pair = Pair::connected();
+        pair.links[0].close();
+        while !matches!(pair.links[0].poll(), Some(Event::Closed(_))) {
+            assert_eq!(pair.links[0].send_message(b"x"), Err(SendError::Closed));
+        }
+        assert_eq!(pair.links[0].send_datagram(b"x"), Err(SendError::Closed));
+    }
+}
+
+#[test]
+fn a_signal_of_any_size_is_refused() {
+    let mut link = Link::new(LinkConfig::new(Side::Answer));
+    link.signal(&"x".repeat(10_000_000));
+    let end = Instant::now() + Duration::from_secs(5);
+    let event = loop {
+        match link.poll() {
+            Some(Event::Signal(_)) => {}
+            Some(event) => break event,
+            None => assert!(Instant::now() < end),
+        }
+    };
+    assert_eq!(event, Event::Closed(CloseReason::BadSignal));
+}
+
+#[test]
+fn a_game_that_takes_one_event_a_frame_gets_both_kinds() {
+    let mut pair = Pair::connected();
+    for n in 0..20 {
+        pair.links[0].send_datagram(&[n]).unwrap();
+        pair.links[0].send_message(&[n]).unwrap();
+    }
+    std::thread::sleep(Duration::from_millis(200));
+    let events: Vec<_> = (0..10).filter_map(|_| pair.links[1].poll()).collect();
+    let messages = events
+        .iter()
+        .filter(|event| matches!(event, Event::Message(_)))
+        .count();
+    assert_eq!((events.len(), messages), (10, 5), "{events:?}");
+    let empty = pair.links[0].send_datagram(&[]);
+    assert_eq!(empty, Err(SendError::Empty));
 }

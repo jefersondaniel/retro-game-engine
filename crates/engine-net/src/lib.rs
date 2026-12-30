@@ -24,7 +24,7 @@
 //! while let Some(event) = self.link.poll() {
 //!     match event {
 //!         Event::Signal(text) => send_to_other_player(text),
-//!         Event::Connected => self.link.send_message(b"ready").unwrap(),
+//!         Event::Connected => println!("the other player is there"),
 //!         Event::Message(message) => println!("{message:?}"),
 //!         Event::Datagram(datagram) => println!("{datagram:?}"),
 //!         Event::Closed(reason) => println!("{reason}"),

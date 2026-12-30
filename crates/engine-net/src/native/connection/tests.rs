@@ -27,6 +27,8 @@ struct World {
     flying: Vec<(Instant, usize, Outgoing)>,
     random: u64,
     carry_signals: bool,
+    /// Nothing that this end sends arrives.
+    muted: Option<usize>,
 }
 
 struct End {
@@ -39,9 +41,13 @@ struct End {
 
 impl World {
     fn new(weather: Weather, seed: u64) -> Self {
+        Self::with_times(weather, seed, [TIMES; 2])
+    }
+
+    fn with_times(weather: Weather, seed: u64, times: [Times; 2]) -> Self {
         let now = Instant::now();
-        let end = |side, last: u8| End {
-            connection: Connection::new(side, 0x1234, TIMES, now).unwrap(),
+        let end = |side, times, last: u8| End {
+            connection: Connection::new(side, 0x1234, times, now).unwrap(),
             address: SocketAddr::from(([192, 0, 2, last], 5000)),
             events: Vec::new(),
             takes_events: true,
@@ -49,11 +55,15 @@ impl World {
         };
         let mut world = Self {
             now,
-            ends: [end(Side::Offer, 1), end(Side::Answer, 2)],
+            ends: [
+                end(Side::Offer, times[0], 1),
+                end(Side::Answer, times[1], 2),
+            ],
             weather,
             flying: Vec::new(),
             random: seed * 2 + 1,
             carry_signals: true,
+            muted: None,
         };
         for end in &mut world.ends {
             let ip = end.address.ip();
@@ -114,6 +124,7 @@ impl World {
                     packet.bytes.len()
                 );
                 let copies = match self.roll(100) {
+                    _ if self.muted == Some(me) => 0,
                     roll if roll < self.weather.lost => 0,
                     roll if roll < self.weather.lost + self.weather.doubled => 2,
                     _ => 1,
@@ -496,4 +507,88 @@ fn signals_carry_the_real_media_id() {
         "a=ice-ufrag:{}\r\n",
         route.fragment.as_ref().unwrap()
     )));
+}
+
+#[test]
+fn a_peer_that_talks_and_never_confirms_loses_the_link() {
+    let patient = Times {
+        silence: Duration::from_secs(3600),
+        ..TIMES
+    };
+    let mut world = World::with_times(weather(5, 0, 0, 0), 1, [TIMES, patient]);
+    world.run(5.0);
+    world.muted = Some(0);
+    for _ in 0..13 {
+        // The other side is heard all the time.
+        let now = world.now;
+        world.ends[1]
+            .connection
+            .send_datagram(now, b"here")
+            .unwrap();
+        let _ = world.ends[0].connection.send_message(now, b"are you?");
+        world.run(1.0);
+    }
+    assert_eq!(
+        world.ends[0].events.last(),
+        Some(&Event::Closed(CloseReason::Silent))
+    );
+}
+
+#[test]
+fn messages_get_their_turn_when_datagrams_fill_the_connection() {
+    let mut world = World::connected(weather(50, 0, 10, 0), 1);
+    let mut arrived_during = 0;
+    for n in 0..200u32 {
+        let now = world.now;
+        let connection = &mut world.ends[0].connection;
+        if n % 10 == 0 {
+            connection.send_message(now, &n.to_le_bytes()).unwrap();
+        }
+        while connection.takes_datagrams() {
+            connection.send_datagram(now, &[0; DATAGRAM_LIMIT]).unwrap();
+        }
+        world.run(0.016);
+        arrived_during = world.messages(1).len();
+    }
+    assert!(arrived_during >= 15, "{arrived_during} of 20 came in time");
+}
+
+#[test]
+fn a_peer_that_takes_only_small_messages_is_refused() {
+    let now = Instant::now();
+    let mut offering = Connection::new(Side::Offer, 1, TIMES, now).unwrap();
+    let Some(Event::Signal(offer)) = offering.poll_event(now) else {
+        panic!("no offer")
+    };
+    for (limit, taken) in [
+        ("16384", false),
+        ("16385", true),
+        ("0", true),
+        ("many", false),
+    ] {
+        let Some(Signal {
+            link,
+            body: Body::Offer(sdp),
+        }) = Signal::read(&offer)
+        else {
+            panic!()
+        };
+        assert!(sdp.contains("a=max-message-size:65536"));
+        let sdp = sdp.replace("size:65536", &format!("size:{limit}"));
+        let mut connection = Connection::new(Side::Answer, 1, TIMES, now).unwrap();
+        connection.signal(
+            now,
+            &Signal {
+                link,
+                body: Body::Offer(sdp),
+            }
+            .write(),
+        );
+        let event = connection.poll_event(now);
+        assert_eq!(
+            matches!(event, Some(Event::Signal(_))),
+            taken,
+            "{limit}: {event:?}"
+        );
+    }
 }
