@@ -275,15 +275,20 @@ impl Connection {
     }
 
     pub(crate) fn poll_outgoing(&mut self) -> Option<Outgoing> {
+        self.poll_packet().or_else(|| {
+            // The goodbye to the other side has left, through a relay perhaps.
+            self.servers.close(self.leaving.take()?);
+            self.poll_packet()
+        })
+    }
+
+    /// The same, but keeps the addresses at the relays.
+    pub(crate) fn poll_packet(&mut self) -> Option<Outgoing> {
         loop {
             if let Some(packet) = self.servers.poll_outgoing() {
                 return Some(packet);
             }
-            let Some(packet) = self.connection.poll_write() else {
-                // The goodbye to the other side has left, through a relay perhaps.
-                self.servers.close(self.leaving.take()?);
-                continue;
-            };
+            let packet = self.connection.poll_write()?;
             let outgoing = Outgoing {
                 from: packet.transport.local_addr,
                 to: packet.transport.peer_addr,

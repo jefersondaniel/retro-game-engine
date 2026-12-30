@@ -506,10 +506,12 @@ impl GxmRenderer {
                     .map(|part| Region::of(part, texture_size(texture))),
                 _ => None,
             };
-            // The first upload of a frame always goes, however large.
+            // The first upload of a frame always goes, however large. Edited texels do
+            // not count, or a long fade would put a large picture off until its end.
             let bytes = self.textures.upload_bytes(texture, part);
-            let uploads = self.textures.uploads;
-            if bytes > 0 && uploads.count > 0 && uploads.bytes + bytes > budget {
+            let (all, edited) = (self.textures.uploads, self.textures.edited_uploads);
+            let used = all.bytes - edited.bytes;
+            if bytes > 0 && all.count > edited.count && used + bytes > budget {
                 deferred += 1;
                 continue;
             }

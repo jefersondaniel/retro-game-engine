@@ -158,7 +158,7 @@ fn run(
 /// Nobody is left to send the goodbye again when it gets lost, and the other side would
 /// wait for seconds. So it leaves three times: who has it drops the others.
 fn say_goodbye(connection: &mut Connection, sockets: &Sockets) {
-    let packets: Vec<_> = std::iter::from_fn(|| connection.poll_outgoing()).collect();
+    let packets: Vec<_> = std::iter::from_fn(|| connection.poll_packet()).collect();
     for again in 0..3 {
         if again > 0 {
             thread::sleep(Duration::from_millis(30));
@@ -167,9 +167,11 @@ fn say_goodbye(connection: &mut Connection, sockets: &Sockets) {
             sockets.send(packet.from, packet.to, &packet.bytes);
         }
         if threads::ending() {
-            return;
+            break;
         }
     }
+    // Only now, as a relay carries nothing for an address that was given back.
+    send_all(connection, sockets);
 }
 
 fn send_all(connection: &mut Connection, sockets: &Sockets) {

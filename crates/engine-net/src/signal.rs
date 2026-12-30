@@ -5,6 +5,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::machine::MOST_ROUTES;
 use crate::wire::PACKET_LIMIT;
 
 const VERSION: u8 = 1;
@@ -82,7 +83,7 @@ impl Signal {
 }
 
 /// Whether a description asks for data channels and nothing else, such as sound, and
-/// takes the largest message there is.
+/// takes the largest message there is. The routes in it are limited like the later ones.
 pub(crate) fn usable(sdp: &str) -> bool {
     let mut sections = sdp.lines().filter(|line| line.starts_with("m="));
     let only_data = sections
@@ -99,7 +100,24 @@ pub(crate) fn usable(sdp: &str) -> bool {
             .parse::<usize>()
             .is_ok_and(|limit| limit == 0 || limit >= PACKET_LIMIT)
     });
-    only_data && large_enough
+    let routes = sdp.lines().filter(|line| line.starts_with("a=candidate:"));
+    only_data && large_enough && routes.count() <= MOST_ROUTES
+}
+
+/// A relayed route also names the address that asked for it. Nothing needs that, and the
+/// other player is not to learn it.
+#[cfg(any(target_arch = "wasm32", test))]
+pub(crate) fn without_origin(candidate: String) -> String {
+    let words: Vec<_> = candidate.split(' ').collect();
+    match words.iter().position(|word| *word == "raddr") {
+        Some(at) if words[..at].ends_with(&["typ", "relay"]) => {
+            let rest = words.get(at + 4..).unwrap_or_default();
+            [&words[..at], &["raddr", "0.0.0.0", "rport", "9"], rest]
+                .concat()
+                .join(" ")
+        }
+        _ => candidate,
+    }
 }
 
 #[cfg(test)]
@@ -158,5 +176,33 @@ mod tests {
         }
         .write();
         assert!(Signal::read(&offer).is_none());
+    }
+
+    #[test]
+    fn a_description_brings_a_limited_number_of_routes() {
+        let with = |routes| {
+            let route = "a=candidate:1 1 udp 1 192.0.2.1 9 typ host\r\n";
+            let start = "v=0\r\nm=application 9 UDP/DTLS/SCTP webrtc-datachannel\r\n";
+            let limit = "a=max-message-size:262144\r\n";
+            [start, limit, &route.repeat(routes)].concat()
+        };
+        assert!(usable(&with(MOST_ROUTES)));
+        assert!(!usable(&with(MOST_ROUTES + 1)));
+    }
+
+    #[test]
+    fn a_relayed_route_hides_who_asked_for_it() {
+        let hidden = |text: &str| without_origin(text.into());
+        let start = "candidate:1 1 udp 1 192.0.2.1 9 typ";
+        assert_eq!(
+            hidden(&format!(
+                "{start} relay raddr 198.51.100.7 rport 5000 ufrag ab"
+            )),
+            format!("{start} relay raddr 0.0.0.0 rport 9 ufrag ab")
+        );
+        for same in ["host", "relay", "srflx raddr 10.0.0.1 rport 1"] {
+            let same = format!("{start} {same}");
+            assert_eq!(hidden(&same), same);
+        }
     }
 }

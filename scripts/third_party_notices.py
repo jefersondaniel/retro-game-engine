@@ -3,13 +3,15 @@
 
     scripts/third_party_notices.py -p platform-scene --features native \
         --target x86_64-unknown-linux-gnu
-    scripts/third_party_notices.py -p rge-vita --edges normal,dev \
-        --target armv7-sony-vita-newlibeabihf --vitasdk "$VITASDK"
+    scripts/third_party_notices.py -p rge-vita -p platform-scene \
+        --target armv7-sony-vita-newlibeabihf --vitasdk "$VITASDK" \
+        -- $(scripts/vita/patched_crates.py target/vita-crates)
 
-Lists every crate from a registry the program links, with the licence it
-declares, then the licence files those crates ship, each text once. The crates
+Lists every crate from outside the workspace the program links, with the licence
+it declares, then the licence files those crates ship, each text once. The crates
 must be downloaded already, as they are after a build. --vitasdk adds the C
-libraries VitaSDK links into every program (ADR 0106).
+libraries VitaSDK links into every program (ADR 0106). What follows `--` goes to
+Cargo, so that a build with changed crates lists what it was built with.
 
 Standard library only.
 """
@@ -36,39 +38,37 @@ def cargo(*arguments):
 
 
 def linked_crates(args):
-    """(name, version) of every crate from a registry in the program."""
-    command = ["tree", "--locked", "-p", args.package, "--edges", args.edges]
+    """(name, version) of every crate in the program."""
+    command = ["tree", "--locked", *args.cargo, "--edges", "normal"]
     command += ["--target", args.target, "--prefix", "none", "--format", "{p}"]
+    for package in args.package:
+        command += ["-p", package]
     if args.features:
         command += ["--features", args.features]
-    crates = set()
-    for line in cargo(*command).splitlines():
-        parts = line.replace("(*)", "").replace("(proc-macro)", "").split()
-        # A workspace crate prints its path after the version.
-        if len(parts) == 2:
-            crates.add((parts[0], parts[1].removeprefix("v")))
-    return crates
+    # Between the packages asked for, Cargo leaves an empty line.
+    lines = [line.split() for line in cargo(*command).splitlines() if line]
+    return {(name, version.removeprefix("v")) for name, version, *_ in lines}
 
 
 def section(title, text):
     return f"{RULE}\n{title}\n{RULE}\n\n{text.strip()}\n"
 
 
-def changes(args):
-    """The crates scripts/vita/patched_crates.py changes are the only ones."""
-    if not args.vitasdk:
+def changes(packages):
+    """A crate from a folder is a copy that scripts/vita/patched_crates.py changed."""
+    names = ", ".join(f"{p['name']} {p['version']}" for p in packages if not p["source"])
+    if not names:
         return "unmodified"
-    patches = sorted((ROOT / "scripts/vita/patches").glob("*.patch"))
-    names = ", ".join(patch.stem for patch in patches)
     return f"unmodified except\n{names}, whose changes are in\n{program_source()}/scripts/vita/patches"
 
 
 def crate_notices(args):
     linked = linked_crates(args)
-    metadata = json.loads(cargo("metadata", "--locked", "--format-version", "1"))
+    metadata = json.loads(cargo("metadata", "--locked", "--format-version", "1", *args.cargo))
     packages = [p for p in metadata["packages"] if (p["name"], p["version"]) in linked]
     if len(packages) != len(linked):
         sys.exit("third_party_notices: cargo tree and cargo metadata disagree")
+    packages = [p for p in packages if p["id"] not in metadata["workspace_members"]]
     packages.sort(key=lambda package: package["name"])
 
     listing, texts = [], {}
@@ -86,7 +86,7 @@ def crate_notices(args):
         texts.setdefault(mpl.strip(), []).append("the crates above under MPL-2.0")
     yield section(
         "Rust crates",
-        f"This program contains the crates below, {changes(args)}. The exact source of each is\n"
+        f"This program contains the crates below, {changes(packages)}. The exact source of each is\n"
         "at https://crates.io/crates/<name>/<version>, which is also where to get the\n"
         "source of those under MPL-2.0. It also contains Rust's standard library, under\n"
         "MIT or Apache-2.0: https://github.com/rust-lang/rust\n\n" + "\n".join(listing),
@@ -145,11 +145,11 @@ def vitasdk_notices(sdk):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("-p", "--package", required=True)
+    parser.add_argument("-p", "--package", action="append", required=True)
     parser.add_argument("--features")
     parser.add_argument("--target", required=True)
-    parser.add_argument("--edges", default="normal")
     parser.add_argument("--vitasdk", type=Path)
+    parser.add_argument("cargo", nargs="*")
     args = parser.parse_args()
     sys.stdout.reconfigure(encoding="utf-8", newline="\n")
     print("Notices for the software this program contains. The engine and the example\ngames are under MIT or Apache-2.0, at your choice.\n")

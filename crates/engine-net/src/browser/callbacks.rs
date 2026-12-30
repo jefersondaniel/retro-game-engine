@@ -11,7 +11,7 @@ use web_sys::{MessageEvent, RtcDataChannel, RtcPeerConnectionIceEvent, RtcPeerCo
 use super::{Connection, Page};
 use crate::error::CloseReason;
 use crate::machine::Input;
-use crate::signal::Route;
+use crate::signal::{without_origin, Route};
 use crate::wire::{Lane, DATAGRAM_LIMIT, PACKET_LIMIT};
 
 /// How often the link looks at the time. A hidden page may do it less often.
@@ -109,7 +109,7 @@ fn local_route(event: JsValue) -> Input {
     match event.candidate() {
         Some(candidate) if candidate.candidate().is_empty() => Input::Tick,
         Some(candidate) => Input::LocalRoute(Route {
-            candidate: candidate.candidate(),
+            candidate: without_origin(candidate.candidate()),
             mid: candidate.sdp_mid(),
             line: candidate.sdp_m_line_index(),
             fragment: None,

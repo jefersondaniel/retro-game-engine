@@ -83,7 +83,8 @@ jobs:
           ln -s /usr/bin/python3.11 /usr/local/bin/python
       - uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.ref }}
+          # Not a pull request's merge commit, which its notices could not link to.
+          ref: ${{ inputs.ref || github.event.pull_request.head.sha }}
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@stable
         with:
@@ -106,7 +107,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.ref }}
+          # Not a pull request's merge commit, which its notices could not link to.
+          ref: ${{ inputs.ref || github.event.pull_request.head.sha }}
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:

@@ -440,6 +440,17 @@ extern "C" {
     pub(crate) fn sceKernelPowerTick(kind: c_uint) -> c_int;
 }
 
+// In MHz.
+#[link(name = "ScePower_stub")]
+extern "C" {
+    pub(crate) fn scePowerSetArmClockFrequency(frequency: c_int) -> c_int;
+    pub(crate) fn scePowerSetBusClockFrequency(frequency: c_int) -> c_int;
+    pub(crate) fn scePowerSetGpuClockFrequency(frequency: c_int) -> c_int;
+    pub(crate) fn scePowerSetGpuXbarClockFrequency(frequency: c_int) -> c_int;
+    pub(crate) fn scePowerGetArmClockFrequency() -> c_int;
+    pub(crate) fn scePowerGetGpuClockFrequency() -> c_int;
+}
+
 extern "C" {
     pub(crate) fn malloc(size: usize) -> *mut c_void;
     pub(crate) fn free(memory: *mut c_void);

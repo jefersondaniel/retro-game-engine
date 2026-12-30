@@ -326,6 +326,23 @@ fn a_relayed_link_outlives_every_permission_and_gives_its_address_back() {
 }
 
 #[test]
+fn the_goodbye_can_be_sent_again_before_the_relay_lets_go() {
+    let mut net = Net::new(Router::Strict, Routes::RelayOnly, "secret", true);
+    net.connect();
+    let leaving = &mut net.ends[0].connection;
+    leaving.close(net.now, CloseReason::Closed);
+    let goodbye: Vec<_> = std::iter::from_fn(|| leaving.poll_packet()).collect();
+    assert!(!goodbye.is_empty());
+    for packet in goodbye {
+        net.deliver(Net::outside(0), packet.to, &packet.bytes);
+    }
+    assert_eq!(net.turn.allocation_count(), 2);
+    net.run(1.0);
+    assert_eq!(net.ends[1].events, [Event::Closed(CloseReason::PeerLeft)]);
+    assert_eq!(net.turn.allocation_count(), 0);
+}
+
+#[test]
 fn relay_only_shows_the_other_player_no_address() {
     // The routers would let them meet directly.
     let mut net = Net::new(Router::Open, Routes::RelayOnly, "secret", true);

@@ -108,12 +108,12 @@ work="$(mktemp -d "$target_dir/vita-package.XXXXXX")"
 trap 'rm -rf "$work"' EXIT
 mkdir -p "$out"
 cat LICENSE-MIT LICENSE-APACHE >"$work/LICENSES.txt"
-# Without RUSTFLAGS, for the same reason.
-env -u RUSTFLAGS python3 scripts/third_party_notices.py -p rge-vita --edges normal,dev --target "$target" \
-  --vitasdk "$VITASDK" >"$work/THIRD-PARTY-NOTICES.txt"
 for name in "${wanted[@]}"; do
   elf="$target_dir/$target/release/examples/vita_${name//-/_}"
   [[ -f "$elf" ]] || elf="$elf.elf"
+  # With the Cargo of the build, which knows the lock file for the changed crates.
+  env -u RUSTFLAGS RUSTUP_TOOLCHAIN="$toolchain" python3 scripts/third_party_notices.py -p rge-vita -p "$name" --target "$target" \
+    --vitasdk "$VITASDK" -- "${patched[@]}" >"$work/THIRD-PARTY-NOTICES.txt"
   arm-vita-eabi-strip -g "$elf" -o "$work/game.elf"
   vita-elf-create "$work/game.elf" "$work/game.velf" >/dev/null
   # -s: the program asks for no extended permissions, so a player need not

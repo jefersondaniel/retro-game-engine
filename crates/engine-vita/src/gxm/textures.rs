@@ -172,6 +172,13 @@ pub(crate) struct Uploads {
     pub bytes: u64,
 }
 
+impl Uploads {
+    fn add(&mut self, bytes: u64) {
+        self.count += 1;
+        self.bytes += bytes;
+    }
+}
+
 #[derive(Default)]
 pub(crate) struct Textures {
     entries: HashMap<Key, Entry>,
@@ -179,6 +186,8 @@ pub(crate) struct Textures {
     retired: Vec<Entry>,
     resident_bytes: u64,
     pub uploads: Uploads,
+    /// Those of them that were edited texels, which a fade makes every frame.
+    pub edited_uploads: Uploads,
 }
 
 impl Textures {
@@ -231,8 +240,10 @@ impl Textures {
                 gxm.wait_idle();
             }
             let bytes = entry.update(&picture, area, region.is_some(), edit);
-            self.uploads.count += 1;
-            self.uploads.bytes += bytes;
+            self.uploads.add(bytes);
+            if edit.is_some() {
+                self.edited_uploads.add(bytes);
+            }
         }
         entry.used = frame;
         sampled(entry.words, sampling)
@@ -340,6 +351,7 @@ impl Textures {
     /// before `frame` draws.
     pub(crate) fn collect(&mut self, frame: u32, budget: TextureBudget) {
         self.uploads = Uploads::default();
+        self.edited_uploads = Uploads::default();
         self.retired.retain(|entry| in_flight(entry.used, frame));
         self.evict_unless(|key, entry| key.edit.is_none() || in_flight(entry.used, frame));
         while self.resident_bytes > budget.resident_bytes {

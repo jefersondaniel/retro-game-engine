@@ -7,6 +7,10 @@ weight = 175
 desktop, phones, in the browser and, as an experiment, on the PlayStation
 Vita, and any of them can play with any other.
 
+So far it was tested on one computer: Linux programs, Chrome, Firefox and the Vita
+emulator. It was **not yet tried** between two computers, over the Internet, on
+phones, in Safari or on a console.
+
 It is **new and not on crates.io yet**. It gives you the connection and nothing
 else: how your game keeps both players in step, and how players find each other,
 is up to you.
@@ -72,6 +76,10 @@ next frame.
 That it was taken does not mean the other player has it: the link can end first, and
 closing it does not wait for messages. When your game has to know, for example that the
 result of a match arrived, let the other game answer, and close after the answer.
+
+When a player quits, close the link and let your game run for another tenth of a second.
+A program that ends at once may not get its goodbye out, and the other player then waits
+until the link counts as silent.
 
 Put a counter in your datagrams so that an old one does not replace a newer one.
 Since any of them can get lost, let each one say everything: where the player

@@ -39,6 +39,8 @@ whole device.
   would hide the emulator's fault, and leave the players' file untested.
 - Packages are "safe": they ask for no extended permissions, so installing one
   needs no "unsafe homebrew" setting.
+- The host asks the system for its full speed at start, which costs battery. A
+  program that asks for nothing probably runs a quarter slower.
 - Every release offers the platform demo as a download, with checksums: for a
   Vita, and for Linux and Windows computers. CI builds it with a
   VitaSDK release pinned by SHA-256. It holds up neither the crates nor the docs.

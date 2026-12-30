@@ -27,8 +27,29 @@ pub fn install_logger(logger: &'static dyn log::Log) {
 /// connection passwords in it, at every level. `rge-net` logs what is safe to show.
 struct WithoutPlayers(&'static dyn log::Log);
 
+/// By name, as a game's own crate may start with `rtc_` too.
+const WEBRTC_CRATES: [&str; 16] = [
+    "rtc",
+    "rtc_crypto",
+    "rtc_datachannel",
+    "rtc_dtls",
+    "rtc_ice",
+    "rtc_interceptor",
+    "rtc_mdns",
+    "rtc_media",
+    "rtc_rtcp",
+    "rtc_rtp",
+    "rtc_sctp",
+    "rtc_sdp",
+    "rtc_shared",
+    "rtc_srtp",
+    "rtc_stun",
+    "rtc_turn",
+];
+
 fn names_players(target: &str) -> bool {
-    target == "rtc" || target.starts_with("rtc::") || target.starts_with("rtc_")
+    let name = target.split("::").next().unwrap_or(target);
+    WEBRTC_CRATES.contains(&name)
 }
 
 impl log::Log for WithoutPlayers {
@@ -74,7 +95,7 @@ mod tests {
             "rtc_ice::agent",
             "rtc::peer_connection",
             "engine_net",
-            "rtcgame",
+            "rtc_lobby::rooms",
         ] {
             let record = log::Record::builder().target(target).build();
             assert_eq!(
@@ -83,7 +104,17 @@ mod tests {
             );
             log::Log::log(&logger, &record);
         }
-        assert_eq!(*sink.0.lock().unwrap(), ["engine_net", "rtcgame"]);
+        assert_eq!(*sink.0.lock().unwrap(), ["engine_net", "rtc_lobby::rooms"]);
+    }
+
+    #[test]
+    fn every_webrtc_crate_in_the_build_is_known() {
+        let lock = include_str!("../../../../Cargo.lock");
+        let used = lock
+            .lines()
+            .filter_map(|line| line.strip_prefix("name = \"rtc"))
+            .map(|rest| format!("rtc{}", rest.trim_end_matches('"')).replace('-', "_"));
+        assert!(used.eq(WEBRTC_CRATES));
     }
 
     #[test]

@@ -97,7 +97,33 @@ pub static sceUserMainThreadStackSize: u32 = 2 * 1024 * 1024;
 pub fn run<G: engine_core::Game>() -> anyhow::Result<()> {
     // Before the game is built, so what it logs while starting is seen.
     logging::install();
+    ask_for_full_speed();
     play::<G>().inspect_err(|error| logging::print(&format!("the game stopped: {error:?}")))
+}
+
+/// A program that asks for nothing gets a slower processor. The system may refuse, and
+/// the game then runs at the speed there is.
+#[cfg(target_os = "vita")]
+fn ask_for_full_speed() {
+    let refused = |code| code < 0;
+    // SAFETY: these calls take and return only numbers.
+    let (any_refused, processor, graphics) = unsafe {
+        let answers = [
+            sys::scePowerSetArmClockFrequency(444),
+            sys::scePowerSetBusClockFrequency(222),
+            sys::scePowerSetGpuClockFrequency(222),
+            sys::scePowerSetGpuXbarClockFrequency(166),
+        ];
+        (
+            answers.into_iter().any(refused),
+            sys::scePowerGetArmClockFrequency(),
+            sys::scePowerGetGpuClockFrequency(),
+        )
+    };
+    if any_refused {
+        engine_core::log::warn!("the system refused to run at full speed");
+    }
+    engine_core::log::info!("the processor runs at {processor} MHz, the GPU at {graphics}");
 }
 
 #[cfg(target_os = "vita")]
