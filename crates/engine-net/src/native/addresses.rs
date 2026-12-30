@@ -2,23 +2,13 @@
 
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, UdpSocket};
 
-use rtc::shared::ifaces::ifaces;
-
 /// Each one is a socket and is tried with each of the other side's.
 const MOST_ADDRESSES: usize = 8;
 
 /// The addresses worth offering. Only a computer without a network has its
 /// loopback address here, so that two games on it can still play.
 pub(super) fn local_addresses() -> Vec<IpAddr> {
-    let all = ifaces().unwrap_or_else(|_| {
-        log::warn!("rge-net: the network interfaces could not be listed");
-        Vec::new()
-    });
-    let all: Vec<_> = all
-        .into_iter()
-        .filter_map(|interface| interface.addr)
-        .map(|address| address.ip())
-        .collect();
+    let all = all_addresses();
     // First those that lead out: a computer can have many others, of virtual machines
     // for example. These two are nobody's, and nothing is sent to them.
     let anywhere = [
@@ -28,8 +18,24 @@ pub(super) fn local_addresses() -> Vec<IpAddr> {
     let leading_out = anywhere
         .into_iter()
         .filter_map(|to| address_towards((to, 9).into()));
-    let leading_out: Vec<_> = leading_out.filter(|ip| all.contains(ip)).collect();
-    choose(leading_out.into_iter().chain(all))
+    choose(leading_out.chain(all))
+}
+
+/// Of every network interface.
+#[cfg(not(target_os = "vita"))]
+fn all_addresses() -> Vec<IpAddr> {
+    let all = rtc::shared::ifaces::ifaces().unwrap_or_else(|_| {
+        log::warn!("rge-net: the network interfaces could not be listed");
+        Vec::new()
+    });
+    let addresses = all.into_iter().filter_map(|interface| interface.addr);
+    addresses.map(|address| address.ip()).collect()
+}
+
+/// It has one interface, whose address is the one that leads out.
+#[cfg(target_os = "vita")]
+fn all_addresses() -> Vec<IpAddr> {
+    vec![Ipv4Addr::LOCALHOST.into()]
 }
 
 /// The address that the system sends from to get to `to`. Nothing is sent.

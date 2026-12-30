@@ -2,10 +2,7 @@
 
 use std::io;
 use std::net::{IpAddr, SocketAddr, UdpSocket};
-use std::sync::{Arc, Weak};
 use std::time::Duration;
-
-use polling::{Event, Events, Poller};
 
 /// Packets read from one socket before the others and everything else get
 /// their turn, so that a flood cannot keep the thread.
@@ -13,25 +10,18 @@ const MOST_PACKETS: usize = 64;
 /// Larger ones are cut and then refused: a link's packets fit in an Ethernet frame.
 const LARGEST_PACKET: usize = 2048;
 
-/// Ends the network thread's wait. Waking it early or twice does no harm. After the
-/// thread's end it does nothing, and the system's part of it is gone.
-pub(super) struct Waker(Weak<Poller>);
+#[cfg(not(target_os = "vita"))]
+#[path = "sockets/polling.rs"]
+mod wait;
+#[cfg(target_os = "vita")]
+#[path = "sockets/vita.rs"]
+mod wait;
 
-impl Waker {
-    pub(super) fn wake(&self) {
-        if self
-            .0
-            .upgrade()
-            .is_some_and(|poller| poller.notify().is_err())
-        {
-            log::warn!("rge-net: the network thread could not be woken");
-        }
-    }
-}
+use wait::Wait;
+pub(super) use wait::Waker;
 
 pub(super) struct Sockets {
-    poller: Arc<Poller>,
-    ready: Events,
+    wait: Wait,
     /// Each with the address it is bound to.
     sockets: Vec<(UdpSocket, SocketAddr)>,
 }
@@ -40,8 +30,7 @@ impl Sockets {
     /// One for each address that lets itself be bound.
     pub(super) fn bind(addresses: &[IpAddr]) -> io::Result<Self> {
         let mut this = Self {
-            poller: Arc::new(Poller::new()?),
-            ready: Events::new(),
+            wait: Wait::new()?,
             sockets: Vec::new(),
         };
         for ip in addresses {
@@ -56,17 +45,13 @@ impl Sockets {
         let socket = UdpSocket::bind((ip, 0))?;
         socket.set_nonblocking(true)?;
         let at = socket.local_addr()?;
-        // SAFETY: `drop` takes each socket out of the poller before it closes.
-        unsafe {
-            self.poller
-                .add(&socket, Event::readable(self.sockets.len()))?
-        };
+        self.wait.add(&socket, self.sockets.len())?;
         self.sockets.push((socket, at));
         Ok(())
     }
 
     pub(super) fn waker(&self) -> Waker {
-        Waker(Arc::downgrade(&self.poller))
+        self.wait.waker()
     }
 
     pub(super) fn is_empty(&self) -> bool {
@@ -79,13 +64,8 @@ impl Sockets {
 
     /// Waits until a packet is there, the waker is used, or `timeout` is over.
     pub(super) fn wait(&mut self, timeout: Duration) -> io::Result<()> {
-        // The poller forgets a socket once it told of it.
-        for (key, (socket, _)) in self.sockets.iter().enumerate() {
-            self.poller.modify(socket, Event::readable(key))?;
-        }
-        self.ready.clear();
-        self.poller.wait(&mut self.ready, Some(timeout))?;
-        Ok(())
+        self.wait
+            .wait(self.sockets.iter().map(|(socket, _)| socket), timeout)
     }
 
     /// Gives `take` the packets that arrived: the socket's address, the sender's, and
@@ -121,7 +101,7 @@ impl Sockets {
 impl Drop for Sockets {
     fn drop(&mut self) {
         for (socket, _) in &self.sockets {
-            let _ = self.poller.delete(socket);
+            self.wait.remove(socket);
         }
     }
 }
