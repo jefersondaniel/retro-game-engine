@@ -6,6 +6,7 @@
 use std::io;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, TryRecvError};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
@@ -31,6 +32,25 @@ pub fn spawn(name: &str, work: impl FnOnce() + Send + 'static) -> io::Result<()>
     }
     threads.push(thread::Builder::new().name(name.into()).spawn(work)?);
     Ok(())
+}
+
+/// `recv_timeout` for a thread that looks at something else in between, over and over.
+/// It may give up early.
+pub fn receive_within<T>(receiver: &Receiver<T>, longest: Duration) -> Result<T, RecvTimeoutError> {
+    if !cfg!(target_os = "vita") {
+        return receiver.recv_timeout(longest);
+    }
+    // A timed wait there looks at two different clocks and so wakes every half a
+    // millisecond, on a console where that is a good part of a core. A sleep is right.
+    const NAP: Duration = Duration::from_millis(4);
+    match receiver.try_recv() {
+        Ok(value) => Ok(value),
+        Err(TryRecvError::Disconnected) => Err(RecvTimeoutError::Disconnected),
+        Err(TryRecvError::Empty) => {
+            thread::sleep(longest.min(NAP));
+            Err(RecvTimeoutError::Timeout)
+        }
+    }
 }
 
 /// Whether every thread of [`spawn`] has to end now, whatever it works for.

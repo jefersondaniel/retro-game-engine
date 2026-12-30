@@ -32,16 +32,18 @@ use std::ops::Range;
 
 use anyhow::Result;
 use engine_core::host::{
-    extract_render_primitives_into, repeated_part, take_released_textures, take_repeat_request,
-    RenderPrimitiveScratch, RendererOutputContext,
+    extract_render_primitives_into, record_gpu_completion, record_gpu_submission, repeated_part,
+    take_released_textures, take_repeat_request, RenderPrimitiveScratch, RendererOutputContext,
 };
 use engine_core::{
-    BlendMode, ClearMode, Color, MeshWrap, PhysicalScissorRect, PresentFilter, RenderMesh,
-    RenderPrimitive, RenderStats, RenderTexture, Renderer, RendererBackendCaps, TextureFilter,
-    UVec2,
+    BlendMode, ClearMode, Color, GpuCompletion, GpuSubmission, MeshWrap, PhysicalScissorRect,
+    PresentFilter, RenderMesh, RenderPrimitive, RenderStats, RenderTexture, Renderer,
+    RendererBackendCaps, TextureFilter, UVec2, Vec2,
 };
 
-use crate::geometry::{ColorTerms, Point, Surface, Triangles, Vertex, QUAD_INDICES};
+use crate::geometry::{
+    nearest_nudge, ColorTerms, Point, Surface, Triangles, Vertex, NEAREST_NUDGE, QUAD_INDICES,
+};
 use crate::sys;
 use crate::texels::{self, Edit, EditKey, PALETTE_BYTES};
 use context::{Blend, Gxm, Target, FRAMES_IN_FLIGHT};
@@ -52,13 +54,10 @@ pub(crate) const SCREEN: UVec2 = UVec2::new(sys::SCREEN_WIDTH, sys::SCREEN_HEIGH
 
 /// Side of the plain white texture that solid colours are drawn from.
 const WHITE_SIDE: u32 = 8;
-/// How far into the next texel, in texels, sprites sample unfiltered. Scaled by
-/// 1.5, as 640x360 is to fill the screen, every third pixel falls on the edge
-/// between two texels, where rounding would choose one or the other pixel by
-/// pixel. Far below what moves any other sample.
-const NEAREST_NUDGE: f32 = 1.0 / 512.0;
 /// First size of a frame's buffer; it grows to what frames need.
 const FRAME_BUFFER_BYTES: usize = 512 * 1024;
+/// The one GXM context there is, in reports to the engine.
+const GPU_CONTEXT: u64 = 1;
 
 /// Consecutive draws the GPU takes in one call.
 struct Batch {
@@ -167,6 +166,8 @@ pub(crate) struct GxmRenderer {
     frame: Frame,
     scratch: RenderPrimitiveScratch,
     released: Vec<u64>,
+    /// What the last frame drew from.
+    drawn: Vec<u64>,
     /// Counts from `FRAMES_IN_FLIGHT`, so that waiting for the frame that
     /// many back is always meaningful.
     number: u32,
@@ -228,6 +229,7 @@ impl GxmRenderer {
             frame: Frame::default(),
             scratch: RenderPrimitiveScratch::new(),
             released: Vec::new(),
+            drawn: Vec::new(),
             number: FRAMES_IN_FLIGHT as u32,
         })
     }
@@ -237,6 +239,17 @@ impl GxmRenderer {
             max_texture_size: UVec2::splat(MAX_TEXTURE_SIZE),
             max_logical_viewport_size: UVec2::splat(MAX_TEXTURE_SIZE),
         }
+    }
+
+    /// Tell the engine which frames the GPU has drawn, without waiting. Called before
+    /// the game's frame, so what is added in it goes on pages the GPU is done with
+    /// (ADR 0071).
+    pub(crate) fn report_drawn(&self, renderer: &mut Renderer) {
+        let completion = GpuCompletion {
+            context: GPU_CONTEXT,
+            finished_through: self.gxm.drawn_through().into(),
+        };
+        record_gpu_completion(renderer, completion);
     }
 
     /// Draw a frame and queue it for the screen, waiting while the screen is
@@ -299,13 +312,17 @@ impl GxmRenderer {
         // The image on the screen, with the colour change it is shown with.
         let shown = scene.end;
         if let Some(image) = &self.image {
+            let (filter, nudge) = match renderer.present_filter() {
+                PresentFilter::Nearest => (
+                    TextureFilter::Nearest,
+                    NEAREST_NUDGE / image.target.size.as_vec2(),
+                ),
+                PresentFilter::Linear => (TextureFilter::Linear, Vec2::ZERO),
+            };
             let texture = sampled(
                 image.texture,
                 Sampling {
-                    filter: match renderer.present_filter() {
-                        PresentFilter::Nearest => TextureFilter::Nearest,
-                        PresentFilter::Linear => TextureFilter::Linear,
-                    },
+                    filter,
                     wrap: MeshWrap::CLAMP_TO_EDGE,
                 },
             )?;
@@ -316,6 +333,7 @@ impl GxmRenderer {
             self.frame.triangles.push_rectangle(
                 SCREEN,
                 screen_fit.content_rect_physical(),
+                nudge,
                 ColorTerms {
                     multiply: [multiply.r, multiply.g, multiply.b, 1.0],
                     add: [add.r, add.g, add.b, 1.0],
@@ -326,6 +344,15 @@ impl GxmRenderer {
         }
 
         self.submit(scene, scene_drawn)?;
+        self.textures.drawn_in(number, &mut self.drawn);
+        record_gpu_submission(
+            renderer,
+            &GpuSubmission {
+                context: GPU_CONTEXT,
+                serial: number.into(),
+                textures: &self.drawn,
+            },
+        );
         self.gxm.show()?;
         self.number += 1;
 
@@ -366,9 +393,12 @@ impl GxmRenderer {
     /// done, and a tile-based GPU skips reading what is covered.
     fn fill(&mut self, scene: usize, size: UVec2, color: Color) {
         let start = self.frame.triangles.indices.len();
-        self.frame
-            .triangles
-            .push_rectangle(size, whole(size), ColorTerms::solid(color));
+        self.frame.triangles.push_rectangle(
+            size,
+            whole(size),
+            Vec2::ZERO,
+            ColorTerms::solid(color),
+        );
         self.frame
             .batch(scene, start, self.white, None, Blend::Replace);
     }
@@ -440,14 +470,17 @@ impl GxmRenderer {
                         None => (source.x, source.y, size),
                     };
                     let size = size.as_vec2();
+                    let [origin, right, below, _] = quad.positions;
                     let nudge = match sampling.filter {
-                        TextureFilter::Nearest => NEAREST_NUDGE,
-                        TextureFilter::Linear => 0.0,
+                        TextureFilter::Nearest => {
+                            Vec2::new(nearest_nudge(right - origin), nearest_nudge(below - origin))
+                        }
+                        TextureFilter::Linear => Vec2::ZERO,
                     };
-                    let u0 = (x as f32 + nudge) / size.x;
-                    let v0 = (y as f32 + nudge) / size.y;
-                    let u1 = ((x + source.width) as f32 + nudge) / size.x;
-                    let v1 = ((y + source.height) as f32 + nudge) / size.y;
+                    let u0 = (x as f32 + nudge.x) / size.x;
+                    let v0 = (y as f32 + nudge.y) / size.y;
+                    let u1 = ((x + source.width) as f32 + nudge.x) / size.x;
+                    let v1 = ((y + source.height) as f32 + nudge.y) / size.y;
                     let color = ColorTerms::new(quad.color_mod, transform, state.blend);
                     let corners = [[u0, v0], [u1, v0], [u0, v1], [u1, v1]];
                     let points = quad.positions.into_iter().zip(corners);

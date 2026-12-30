@@ -44,6 +44,9 @@ whole device.
 - Sound goes to the music port at 44.1 kHz in blocks of 512, the setup a Godot
   port found clean on a console. Its 48 kHz ones crackled; which part of them was
   to blame is not known.
+- The sound thread is the most urgent, then the game, then every other thread. The
+  system does not share a core between threads of equal urgency, and Rust starts
+  threads as more urgent than the program's first: decoding could stop the game.
 - Every release offers the platform demo as a download, with checksums: for a
   Vita, and for Linux and Windows computers. CI builds it with a
   VitaSDK release pinned by SHA-256. It holds up neither the crates nor the docs.

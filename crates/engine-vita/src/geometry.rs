@@ -366,6 +366,7 @@ impl Triangles {
         &mut self,
         size: UVec2,
         rect: PhysicalScissorRect,
+        nudge: Vec2,
         color: ColorTerms,
     ) {
         let base = self.room_for(4) as u16;
@@ -385,11 +386,34 @@ impl Triangles {
                 ],
                 multiply: color.multiply,
                 add: color.add,
-                uv: [u, v],
+                uv: [u + nudge.x, v + nudge.y],
             });
         }
         self.indices
             .extend(QUAD_INDICES.map(|index| base + index as u16));
+    }
+}
+
+/// How far past a texel's edge, in texels, unfiltered pictures are sampled. Scaled by
+/// 1.5, as 640x360 is to fill the screen, every third pixel falls on the edge
+/// between two texels, where rounding would choose one or the other pixel by
+/// pixel. Far below what moves any other sample.
+pub(crate) const NEAREST_NUDGE: f32 = 1.0 / 512.0;
+
+/// The nudge along a side of a texture, given where that side runs to on the screen.
+/// A shape covers the pixels on its left and top edges, not those on its right and
+/// bottom ones. So a mirrored picture starts on its *last* edge, and is nudged back
+/// into itself.
+pub(crate) fn nearest_nudge(side: Vec2) -> f32 {
+    let along = if side.x.abs() >= side.y.abs() {
+        side.x
+    } else {
+        side.y
+    };
+    if along < 0.0 {
+        -NEAREST_NUDGE
+    } else {
+        NEAREST_NUDGE
     }
 }
 
@@ -454,6 +478,30 @@ mod tests {
             );
         }
         assert_close(shade(ColorTerms::PLAIN, premultiplied), premultiplied);
+    }
+
+    #[test]
+    fn unfiltered_sprites_show_only_their_own_texels() {
+        // A cell of 32 texels at 32 in its sheet, drawn 1.5 times as large.
+        const SCALE: f32 = 1.5;
+        for left in (0..64).map(|x| x as f32 * SCALE) {
+            for mirrored in [false, true] {
+                let width = 32.0 * SCALE;
+                let side = vec2(if mirrored { -width } else { width }, 0.0);
+                let nudge = nearest_nudge(side);
+                let covered = (0..200)
+                    .map(|pixel| pixel as f32 + 0.5)
+                    .filter(|x| (left..left + width).contains(x));
+                for x in covered {
+                    let along = (x - left) / SCALE;
+                    let within = if mirrored { 32.0 - along } else { along };
+                    let texel = (32.0 + within + nudge).floor();
+                    assert!((32.0..64.0).contains(&texel), "{left} {mirrored} {texel}");
+                }
+            }
+        }
+        assert!(nearest_nudge(vec2(0.0, -8.0)) < 0.0);
+        assert!(nearest_nudge(vec2(0.0, 8.0)) > 0.0);
     }
 
     #[test]

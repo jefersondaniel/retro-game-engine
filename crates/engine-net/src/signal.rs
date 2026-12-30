@@ -96,13 +96,15 @@ pub(crate) fn usable(sdp: &str) -> bool {
             .filter(move |(found, _)| found.trim().eq_ignore_ascii_case(kind))
             .map(|(_, value)| value.trim())
     };
+    let between = [':', ' ', '\t'];
     let attributes = |name: &'static str| {
         values("a").filter_map(move |value| {
-            let end = value.find([':', ' ', '\t']).unwrap_or(value.len());
+            let value = value.trim_start_matches(between);
+            let end = value.find(between).unwrap_or(value.len());
             let (found, rest) = value.split_at(end);
             found
                 .eq_ignore_ascii_case(name)
-                .then(|| rest.trim_start_matches([':', ' ', '\t']))
+                .then(|| rest.trim_start_matches(between))
         })
     };
     let mut sections = values("m");
@@ -206,7 +208,7 @@ mod tests {
         assert!(usable(&with(MOST_ROUTES)));
         assert!(!usable(&with(MOST_ROUTES + 1)));
         // Some host reads each of these as the same line.
-        let disguises: [fn(&str) -> String; 8] = [
+        let disguises: [fn(&str) -> String; 10] = [
             |name| format!("\ra={name}:"),
             |name| format!("a=\r{name}:"),
             |name| format!("a= {name}:"),
@@ -215,6 +217,8 @@ mod tests {
             |name| format!("a={}:", name.to_uppercase()),
             |name| format!("a={name} :"),
             |name| format!("a={name} "),
+            |name| format!("a=:{name}:"),
+            |name| format!("a=\t: {name}:"),
         ];
         for disguise in disguises {
             let routes = with(MOST_ROUTES + 1).replace("a=candidate:", &disguise("candidate"));

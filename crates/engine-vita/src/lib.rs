@@ -98,6 +98,7 @@ pub fn run<G: engine_core::Game>() -> anyhow::Result<()> {
     // Before the game is built, so what it logs while starting is seen.
     logging::install();
     ask_for_full_speed();
+    sys::set_priority(sys::PRIORITY_GAME);
     play::<G>().inspect_err(|error| logging::print(&format!("the game stopped: {error:?}")))
 }
 

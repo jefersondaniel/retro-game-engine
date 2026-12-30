@@ -434,6 +434,28 @@ extern "C" {
     pub(crate) fn sceClibPrintf(format: *const c_char, ...) -> c_int;
 }
 
+/// The calling thread, where a call takes one.
+const THREAD_SELF: Uid = 0;
+/// How urgent the threads are that matter most; less is more urgent. Every other
+/// thread of a Rust program has 159, and one that is ready runs until it waits: at
+/// 160, where a program starts, the game would stand still while others decode.
+pub(crate) const PRIORITY_SOUND: c_int = 157;
+pub(crate) const PRIORITY_GAME: c_int = 158;
+
+#[link(name = "SceKernelThreadMgr_stub")]
+extern "C" {
+    fn sceKernelChangeThreadPriority(thread: Uid, priority: c_int) -> c_int;
+}
+
+/// Make the calling thread as urgent as `priority`. It works without, only worse.
+pub(crate) fn set_priority(priority: c_int) {
+    // SAFETY: takes numbers only.
+    let result = unsafe { sceKernelChangeThreadPriority(THREAD_SELF, priority) };
+    if let Err(error) = check("sceKernelChangeThreadPriority", result) {
+        engine_core::log::warn!("{error:#}");
+    }
+}
+
 #[link(name = "SceProcessmgr_stub")]
 extern "C" {
     /// Tell the system someone is playing, so the screen stays on.

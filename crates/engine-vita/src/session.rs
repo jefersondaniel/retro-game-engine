@@ -230,6 +230,7 @@ impl<G: Game> Session<G> {
             &mut self.input,
         );
         self.resolver.resolve(&mut self.input);
+        self.gxm.report_drawn(&mut self.renderer);
         self.assets.prepare()?;
         self.assets.prepare_renderer(&mut self.renderer)?;
         self.assets.prepare_audio(&mut self.audio)?;

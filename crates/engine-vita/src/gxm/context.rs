@@ -393,6 +393,15 @@ impl Gxm {
         Ok(())
     }
 
+    /// The last frame the GPU has finished, or 0 before the first.
+    pub(crate) fn drawn_through(&self) -> u32 {
+        (0..FRAMES_IN_FLIGHT)
+            // SAFETY: the GPU writes these words; they are read whole.
+            .map(|slot| unsafe { self.done.add(slot).read_volatile() })
+            .max()
+            .unwrap_or(0)
+    }
+
     /// Wait until the GPU has nothing left to do.
     pub(crate) fn wait_idle(&self) {
         // SAFETY: outside a scene.

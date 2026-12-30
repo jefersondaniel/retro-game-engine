@@ -33940,7 +33940,7 @@
       "kind": "struct",
       "signature": "struct HostSources",
       "docs": "The sources a host serves requests from.",
-      "source": "crates/engine-core/src/host/load_workers.rs#L30",
+      "source": "crates/engine-core/src/host/load_workers.rs#L31",
       "dependency": false,
       "members": [
         {
@@ -33950,7 +33950,7 @@
           "kind": "field",
           "signature": "app: core::option::Option<alloc::sync::Arc<dyn engine::AssetSource>>",
           "docs": "`app://`, where the host has files shipped with the program.",
-          "source": "crates/engine-core/src/host/load_workers.rs#L36",
+          "source": "crates/engine-core/src/host/load_workers.rs#L37",
           "links": {}
         },
         {
@@ -33960,7 +33960,7 @@
           "kind": "field",
           "signature": "content: alloc::sync::Arc<dyn engine::AssetSource>",
           "docs": "The game's own content.",
-          "source": "crates/engine-core/src/host/load_workers.rs#L32",
+          "source": "crates/engine-core/src/host/load_workers.rs#L33",
           "links": {}
         },
         {
@@ -33970,7 +33970,7 @@
           "kind": "field",
           "signature": "user: core::option::Option<alloc::sync::Arc<dyn engine::AssetSource>>",
           "docs": "`user://`, where the host has player content.",
-          "source": "crates/engine-core/src/host/load_workers.rs#L34",
+          "source": "crates/engine-core/src/host/load_workers.rs#L35",
           "links": {}
         }
       ],
@@ -34025,7 +34025,7 @@
       "kind": "constant",
       "signature": "const LOAD_WORKERS: usize = 2",
       "docs": "Threads each pool starts: one can block on a large read while the other\nkeeps small loads moving.",
-      "source": "crates/engine-core/src/host/load_workers.rs#L26",
+      "source": "crates/engine-core/src/host/load_workers.rs#L27",
       "dependency": false,
       "members": [],
       "trait_impls": [],
@@ -34043,7 +34043,7 @@
       "kind": "struct",
       "signature": "struct LoadWorkerPool",
       "docs": "",
-      "source": "crates/engine-core/src/host/load_workers.rs#L49",
+      "source": "crates/engine-core/src/host/load_workers.rs#L50",
       "dependency": false,
       "members": [
         {
@@ -34053,7 +34053,7 @@
           "kind": "trait_function",
           "signature": "fn drop(&mut self)",
           "docs": "",
-          "source": "crates/engine-core/src/host/load_workers.rs#L140",
+          "source": "crates/engine-core/src/host/load_workers.rs#L141",
           "links": {}
         },
         {
@@ -34063,7 +34063,7 @@
           "kind": "function",
           "signature": "fn start(name: &str, requests: engine::LoadRequestRx, completions: engine::CompletedLoadTx, deps: alloc::sync::Arc<dyn engine::LoadDependencyRequester>, sources: engine::host::load_workers::HostSources) -> engine::Result<Self>",
           "docs": "",
-          "source": "crates/engine-core/src/host/load_workers.rs#L70",
+          "source": "crates/engine-core/src/host/load_workers.rs#L71",
           "links": {}
         },
         {
@@ -34073,7 +34073,7 @@
           "kind": "function",
           "signature": "fn start_after<T>(initialize: impl core::ops::FnOnce() -> engine::Result<T>, name: &str, requests: engine::LoadRequestRx, completions: engine::CompletedLoadTx, deps: alloc::sync::Arc<dyn engine::LoadDependencyRequester>, sources: engine::host::load_workers::HostSources) -> engine::Result<(T, Self)>",
           "docs": "Finish game construction before starting any worker that can request\nan owner-thread reservation; requests queued meanwhile wait.",
-          "source": "crates/engine-core/src/host/load_workers.rs#L57",
+          "source": "crates/engine-core/src/host/load_workers.rs#L58",
           "links": {}
         }
       ],
@@ -35283,7 +35283,7 @@
       "kind": "function",
       "signature": "fn end_all(expected: core::time::Duration, slow: impl core::ops::FnOnce())",
       "docs": "Ends every thread of [`spawn`] and returns when none is left. `slow` is called\nonce when that takes longer than `expected`; it still waits then, because\nunloading code that runs crashes the frontend.",
-      "source": "crates/engine-core/src/host/threads.rs#L44",
+      "source": "crates/engine-core/src/host/threads.rs#L64",
       "dependency": false,
       "members": [],
       "trait_impls": [],
@@ -35301,7 +35301,25 @@
       "kind": "function",
       "signature": "fn ending() -> bool",
       "docs": "Whether every thread of [`spawn`] has to end now, whatever it works for.",
-      "source": "crates/engine-core/src/host/threads.rs#L37",
+      "source": "crates/engine-core/src/host/threads.rs#L57",
+      "dependency": false,
+      "members": [],
+      "trait_impls": [],
+      "trait_symbols": {},
+      "compiler_trait_exclusions": {},
+      "aliases": [],
+      "availability": [
+        "libretro",
+        "native"
+      ]
+    },
+    "engine::host::threads::receive_within": {
+      "hidden": true,
+      "symbol": "engine::host::threads::receive_within",
+      "kind": "function",
+      "signature": "fn receive_within<T>(receiver: &std::sync::mpsc::Receiver<T>, longest: core::time::Duration) -> core::result::Result<T, std::sync::mpsc::RecvTimeoutError>",
+      "docs": "`recv_timeout` for a thread that looks at something else in between, over and over.\nIt may give up early.",
+      "source": "crates/engine-core/src/host/threads.rs#L39",
       "dependency": false,
       "members": [],
       "trait_impls": [],
@@ -35319,7 +35337,7 @@
       "kind": "function",
       "signature": "fn spawn(name: &str, work: impl core::ops::FnOnce() + core::marker::Send + 'static) -> core::io::error::Result<()>",
       "docs": "Starts `work` on a thread of its own, unless all threads are being ended. It has\nto look at [`ending`] every now and then.",
-      "source": "crates/engine-core/src/host/threads.rs#L22",
+      "source": "crates/engine-core/src/host/threads.rs#L23",
       "dependency": false,
       "members": [],
       "trait_impls": [],

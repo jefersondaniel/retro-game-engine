@@ -18,6 +18,7 @@ use std::sync::Arc;
 use std::thread::{Builder as ThreadBuilder, JoinHandle};
 use std::time::Duration;
 
+use engine_core::host::threads::receive_within;
 use engine_core::LoopRegion;
 
 use super::codecs::{stream_mp3_pass, stream_ogg_pass};
@@ -353,7 +354,7 @@ pub(super) fn wait_for_recycled_buffer(
         if cancelled.load(Ordering::Acquire) {
             return None;
         }
-        match recycle.recv_timeout(RECYCLE_WAIT) {
+        match receive_within(recycle, RECYCLE_WAIT) {
             Ok(samples) => return Some(samples),
             Err(RecvTimeoutError::Timeout) => {}
             Err(RecvTimeoutError::Disconnected) => return None,

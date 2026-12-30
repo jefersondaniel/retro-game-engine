@@ -236,7 +236,7 @@ impl Textures {
             // A frame still being drawn may be reading it. The engine writes
             // pages rarely (a new glyph, a new picture), so waiting for the
             // GPU costs less than a second copy of every page would.
-            if entry.revision != NEVER_WRITTEN && in_flight(entry.used, frame) {
+            if entry.revision != NEVER_WRITTEN && entry.used > gxm.drawn_through() {
                 gxm.wait_idle();
             }
             let bytes = entry.update(&picture, area, region.is_some(), edit);
@@ -247,6 +247,16 @@ impl Textures {
         }
         entry.used = frame;
         sampled(entry.words, sampling)
+    }
+
+    /// The engine's ids of the textures `frame` drew from.
+    pub(crate) fn drawn_in(&self, frame: u32, into: &mut Vec<u64>) {
+        into.clear();
+        for (key, entry) in &self.entries {
+            if let (Source::Texture(id), true) = (key.source, entry.used == frame) {
+                into.push(id);
+            }
+        }
     }
 
     /// The bytes `resident` would copy to have `texture`, or `part` of it,

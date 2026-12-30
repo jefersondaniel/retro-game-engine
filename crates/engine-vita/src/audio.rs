@@ -7,8 +7,7 @@
 //! that runs long eats into the queue; if it runs dry the thread plays
 //! silence and carries on.
 //!
-//! The music port at 44.1 kHz in blocks of 512, at the thread's ordinary
-//! priority, is what a Godot port found clean on a console, after 48 kHz in
+//! The music port at 44.1 kHz in blocks of 512 is what a Godot port found clean on a console, after 48 kHz in
 //! blocks of 2048 crackled there. So every game is mixed at that rate:
 //! <https://github.com/WolffsRoom/godot4-psvita/blob/45b0181/platform/vita/AUDIO_BACKEND.md>
 
@@ -16,6 +15,7 @@ use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::JoinHandle;
+use std::time::Duration;
 
 use anyhow::Result;
 use engine_core::{log, Audio, AudioConfig};
@@ -27,12 +27,16 @@ const SAMPLE_RATE: u32 = 44_100;
 const TARGET_FRAMES: usize = SAMPLE_RATE as usize / 20;
 /// Frames in a block, a multiple of 64: about 12 ms.
 const BLOCK_FRAMES: usize = 512;
+/// Between tries to get the device back after it failed.
+const REOPEN_WAIT: Duration = Duration::from_millis(250);
 
 type Queue = Mutex<VecDeque<i16>>;
 
 pub(crate) struct Output {
     queue: Arc<Queue>,
     stop: Arc<AtomicBool>,
+    /// Whether the device takes sound now.
+    playing: Arc<AtomicBool>,
     thread: Option<JoinHandle<()>>,
     channels: usize,
     scratch: Vec<i16>,
@@ -62,15 +66,18 @@ impl Output {
         let channels = format.channels as usize;
         let queue = Arc::new(Queue::default());
         let stop = Arc::new(AtomicBool::new(false));
+        let playing = Arc::new(AtomicBool::new(false));
         let thread = Port::open(channels).and_then(|port| {
-            let (queue, stop) = (queue.clone(), stop.clone());
+            let (queue, stop, playing) = (queue.clone(), stop.clone(), playing.clone());
+            playing.store(true, Ordering::Relaxed);
             Ok(std::thread::Builder::new()
                 .name("rge-audio".into())
-                .spawn(move || port.play(&queue, &stop))?)
+                .spawn(move || keep_playing(port, &queue, &stop, &playing))?)
         });
         let output = Self {
             queue,
             stop,
+            playing,
             thread: thread
                 .inspect_err(|error| log::warn!("audio: no sound ({error:#})"))
                 .ok(),
@@ -82,11 +89,7 @@ impl Output {
 
     /// Mix this frame's sound.
     pub(crate) fn pump(&mut self, audio: &mut Audio, frame_seconds: f32) {
-        // The thread ends early if the device fails.
-        let playing = self
-            .thread
-            .as_ref()
-            .is_some_and(|thread| !thread.is_finished());
+        let playing = self.playing.load(Ordering::Relaxed);
         let missing = if playing {
             TARGET_FRAMES.saturating_sub(lock(&self.queue).len() / self.channels)
         } else {
@@ -108,9 +111,35 @@ impl Drop for Output {
     fn drop(&mut self) {
         self.stop.store(true, Ordering::Relaxed);
         if let Some(thread) = self.thread.take() {
-            // It returns within a block; a panic in it was printed already.
+            // It returns within a block or a wait; a panic in it was printed already.
             let _ = thread.join();
         }
+    }
+}
+
+/// Play until told to stop. A device that fails is opened again.
+fn keep_playing(mut port: Port, queue: &Queue, stop: &AtomicBool, playing: &AtomicBool) {
+    sys::set_priority(sys::PRIORITY_SOUND);
+    let mut reported = false;
+    while let Err(error) = port.play(queue, stop) {
+        playing.store(false, Ordering::Relaxed);
+        if !reported {
+            log::warn!("audio: the output failed and is opened again ({error:#})");
+            reported = true;
+        }
+        let channels = port.channels;
+        drop(port);
+        port = loop {
+            std::thread::sleep(REOPEN_WAIT);
+            if stop.load(Ordering::Relaxed) {
+                return;
+            }
+            if let Ok(port) = Port::open(channels) {
+                break port;
+            }
+        };
+        lock(queue).clear();
+        playing.store(true, Ordering::Relaxed);
     }
 }
 
@@ -138,7 +167,8 @@ impl Port {
         Ok(Self { port, channels })
     }
 
-    fn play(&self, queue: &Queue, stop: &AtomicBool) {
+    /// Until `stop`, or an error.
+    fn play(&self, queue: &Queue, stop: &AtomicBool) -> Result<()> {
         // The device reads a block while the next is filled.
         let mut blocks = [
             vec![0i16; BLOCK_FRAMES * self.channels],
@@ -158,14 +188,12 @@ impl Port {
             // SAFETY: the block is as long as the port was opened for and is
             // left alone until the next call returns.
             let result = unsafe { sys::sceAudioOutOutput(self.port, block.as_ptr().cast()) };
-            if let Err(error) = check("sceAudioOutOutput", result) {
-                log::warn!("audio: the output stopped ({error:#})");
-                break;
-            }
+            check("sceAudioOutOutput", result)?;
             turn = 1 - turn;
         }
         // SAFETY: wait for the last block before its memory goes.
         unsafe { sys::sceAudioOutOutput(self.port, std::ptr::null()) };
+        Ok(())
     }
 }
 

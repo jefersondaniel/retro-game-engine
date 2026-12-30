@@ -16,6 +16,7 @@ use std::sync::{Arc, Mutex};
 use std::thread::{Builder as ThreadBuilder, JoinHandle};
 use std::time::Duration;
 
+use super::threads::receive_within;
 use crate::loading::{serve_request, ServedSources};
 use crate::{
     AssetSource, CompletedLoadTx, LoadDependencyRequester, LoadDeps, LoadRequestRx, Result,
@@ -99,7 +100,7 @@ impl LoadWorkerPool {
                             if worker_stop.load(Ordering::Relaxed) {
                                 break;
                             }
-                            receiver.recv_timeout(Duration::from_millis(25))
+                            receive_within(&receiver, Duration::from_millis(25))
                         };
                         let request = match request {
                             Ok(request) => request,
