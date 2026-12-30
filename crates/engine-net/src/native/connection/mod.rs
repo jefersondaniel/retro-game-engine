@@ -21,6 +21,7 @@ use rtc::sansio::Protocol;
 use rtc::shared::{TaggedBytesMut, TransportContext, TransportProtocol};
 
 use crate::error::{CloseReason, SendError};
+use crate::link::Event;
 use crate::machine::{Effect, Input, Machine, Side, Times};
 use crate::signal::{Body, Route, Signal};
 use crate::wire::{Lane, Packet, DATAGRAM_LIMIT, MESSAGE_LIMIT};
@@ -38,16 +39,6 @@ const MOST_UNCONFIRMED: usize = 256 * 1024;
 const MOST_UNSENT_DATAGRAMS: usize = 8 * DATAGRAM_LIMIT;
 /// What SCTP holds of what the game has not taken.
 const RECEIVE_BUFFER: u32 = 256 * 1024;
-
-/// What the game hears.
-#[derive(Debug, PartialEq, Eq)]
-pub(crate) enum Event {
-    Signal(String),
-    Connected,
-    Message(Vec<u8>),
-    Datagram(Vec<u8>),
-    Closed(CloseReason),
-}
 
 /// A packet to send from one of this side's sockets.
 #[derive(Debug)]
@@ -218,11 +209,14 @@ impl Connection {
         self.send(now, self.messages, &Packet::write_message(message))
     }
 
+    /// Whether the next datagram would leave soon. More than a few that wait in SCTP
+    /// are better kept outside, where an old one can still make room.
+    pub(crate) fn takes_datagrams(&mut self) -> bool {
+        self.unconfirmed(self.datagrams) < MOST_UNSENT_DATAGRAMS
+    }
+
     pub(crate) fn send_datagram(&mut self, now: Instant, datagram: &[u8]) -> Result<(), SendError> {
         self.check(datagram.len(), DATAGRAM_LIMIT)?;
-        if self.unconfirmed(self.datagrams) + datagram.len() > MOST_UNSENT_DATAGRAMS {
-            return Err(SendError::Full);
-        }
         self.send(now, self.datagrams, datagram)
     }
 

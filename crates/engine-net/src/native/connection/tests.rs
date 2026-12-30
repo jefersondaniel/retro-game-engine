@@ -166,11 +166,13 @@ impl World {
     }
 
     fn messages(&self, me: usize) -> Vec<&[u8]> {
-        let message = |event| match event {
-            &Event::Message(ref message) => Some(message.as_slice()),
-            _ => None,
-        };
-        self.ends[me].events.iter().filter_map(message).collect()
+        let mut messages = Vec::new();
+        for event in &self.ends[me].events {
+            if let Event::Message(message) = event {
+                messages.push(message.as_slice());
+            }
+        }
+        messages
     }
 
     fn datagrams(&self, me: usize) -> usize {

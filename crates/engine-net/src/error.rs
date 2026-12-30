@@ -9,7 +9,7 @@ pub enum SendError {
     NotConnected,
     #[error("{size} bytes are more than the {limit} that fit")]
     TooLarge { size: usize, limit: usize },
-    /// The connection is slower than the game sends. Try again in a later frame.
+    /// Messages are sent faster than they leave. Try again in a later frame.
     #[error("too much is waiting to be sent")]
     Full,
     #[error("the link has ended")]
