@@ -27,6 +27,9 @@ struct World {
     flying: Vec<(Instant, usize, Outgoing)>,
     random: u64,
     carry_signals: bool,
+    /// The first end sends as many datagrams of this size as fit, like the network
+    /// thread: whenever something happened and before it sends packets.
+    flood: Option<usize>,
     /// Nothing that this end sends arrives.
     muted: Option<usize>,
 }
@@ -64,6 +67,7 @@ impl World {
             random: seed * 2 + 1,
             carry_signals: true,
             muted: None,
+            flood: None,
         };
         for end in &mut world.ends {
             let ip = end.address.ip();
@@ -112,6 +116,14 @@ impl World {
                         self.ends[1 - me].connection.signal(self.now, &text);
                     }
                     event => self.ends[me].events.push(event),
+                }
+            }
+        }
+        if let Some(size) = self.flood {
+            let connection = &mut self.ends[0].connection;
+            for _ in 0..128 {
+                if connection.takes_datagrams() {
+                    connection.send_datagram(self.now, &vec![0; size]).unwrap();
                 }
             }
         }
@@ -536,21 +548,43 @@ fn a_peer_that_talks_and_never_confirms_loses_the_link() {
 
 #[test]
 fn messages_get_their_turn_when_datagrams_fill_the_connection() {
-    let mut world = World::connected(weather(50, 0, 10, 0), 1);
-    let mut arrived_during = 0;
-    for n in 0..200u32 {
-        let now = world.now;
-        let connection = &mut world.ends[0].connection;
-        if n % 10 == 0 {
-            connection.send_message(now, &n.to_le_bytes()).unwrap();
+    for size in [1, 100, DATAGRAM_LIMIT] {
+        let mut world = World::connected(weather(50, 0, 10, 0), 1);
+        world.flood = Some(size);
+        for n in 0..20u32 {
+            let now = world.now;
+            world.ends[0]
+                .connection
+                .send_message(now, &n.to_le_bytes())
+                .unwrap();
+            world.run(0.25);
         }
-        while connection.takes_datagrams() {
-            connection.send_datagram(now, &[0; DATAGRAM_LIMIT]).unwrap();
-        }
-        world.run(0.016);
-        arrived_during = world.messages(1).len();
+        let arrived = world.messages(1).len();
+        assert!(arrived >= 12, "{arrived} of 20 among datagrams of {size}");
     }
-    assert!(arrived_during >= 15, "{arrived_during} of 20 came in time");
+}
+
+#[test]
+fn a_message_after_a_pause_gets_the_whole_time_to_be_confirmed() {
+    let patient = Times {
+        silence: Duration::from_secs(3600),
+        ..TIMES
+    };
+    let mut world = World::with_times(weather(5, 0, 0, 0), 1, [TIMES, patient]);
+    world.run(100.95);
+    world.muted = Some(0);
+    let now = world.now;
+    world.ends[0].connection.send_message(now, b"lost").unwrap();
+    for tenth in 1..=101 {
+        let now = world.now;
+        world.ends[1]
+            .connection
+            .send_datagram(now, b"here")
+            .unwrap();
+        world.run(0.1);
+        let closed = matches!(world.ends[0].events.last(), Some(Event::Closed(_)));
+        assert_eq!(closed, tenth >= 100, "after {tenth} tenths");
+    }
 }
 
 #[test]

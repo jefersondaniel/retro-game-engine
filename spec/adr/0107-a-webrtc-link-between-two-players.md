@@ -36,8 +36,8 @@ A game's frame never waits (ADR 0022), and most games never go online.
   those run a game's code, take one message at a time and have no sockets.
 - The thread waits for all its sockets at once: with `polling` on native hosts, which
   can also be woken, and with `poll` on the Vita, where a private pair of loopback
-  sockets wakes it. It is started through `host::threads`, and a libretro core waits
-  for those threads after it dropped the game and before the frontend can unload it.
+  sockets wakes it. It is started through `host::threads`, and a libretro core ends
+  those threads, and waits until they are gone, before the frontend can unload it.
 - **A browser** uses its own `RTCPeerConnection`, on the game's thread.
 - There is one socket for each usable local address, and routes are found from
   that same socket. Finding them (STUN) and relaying (TURN over UDP) is adapted

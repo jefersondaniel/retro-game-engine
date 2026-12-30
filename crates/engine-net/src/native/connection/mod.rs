@@ -58,11 +58,13 @@ pub(crate) struct Connection {
     /// Messages and datagrams in `events`.
     waiting: usize,
     ended: Option<CloseReason>,
-    /// Bytes given to the message lane so far, the most of them that the other side had
-    /// confirmed at once, and when that last grew or nothing was left to confirm.
+    /// Bytes given to the message lane so far, and how many of them the other side has
+    /// confirmed.
     sent: u64,
     confirmed: u64,
-    progress: Instant,
+    /// While some are not confirmed: since when that number has not grown.
+    unconfirmed_since: Option<Instant>,
+
     silence: Duration,
     /// This side's routes, until its description is set. `None` is their end.
     early: Vec<Option<String>>,
@@ -80,6 +82,8 @@ fn settings() -> SettingEngine {
         .with_prflx_acceptance_min_wait(Some(Duration::ZERO))
         .with_sctp_max_inbound_streams(2)
         .with_sctp_max_receive_buffer_size(RECEIVE_BUFFER)
+        // Else messages and heartbeats wait for as long as there are datagrams.
+        .with_sctp_weighted_fair_queueing(true)
         // A lost message is sent again after 0.4 s and not after one: browsers do so too.
         .with_sctp_rto(
             Duration::from_millis(500),
@@ -127,7 +131,7 @@ impl Connection {
             ended: None,
             sent: 0,
             confirmed: 0,
-            progress: now,
+            unconfirmed_since: None,
             silence: times.silence,
             early: Vec::new(),
             described: None,
@@ -180,7 +184,6 @@ impl Connection {
             log::debug!("rge-net: a timer of the connection failed");
         }
         self.step(now, Input::Tick);
-        self.check_progress(now);
         self.settle(now);
     }
 
@@ -189,12 +192,17 @@ impl Connection {
     fn check_progress(&mut self, now: Instant) {
         let unconfirmed = self.unconfirmed(self.messages) as u64;
         let confirmed = self.sent - unconfirmed;
-        if unconfirmed == 0 || confirmed > self.confirmed {
-            self.confirmed = confirmed;
-            self.progress = now;
-        } else if now >= self.progress + self.silence {
+        if unconfirmed == 0 {
+            self.unconfirmed_since = None;
+        } else if confirmed > self.confirmed {
+            self.unconfirmed_since = Some(now);
+        } else if self
+            .unconfirmed_since
+            .is_some_and(|since| now >= since + self.silence)
+        {
             self.step(now, Input::Failed(CloseReason::Silent));
         }
+        self.confirmed = confirmed;
     }
 
     /// Why the link ended, when it did. It does nothing more except give what is left in
@@ -205,12 +213,11 @@ impl Connection {
 
     /// When to call [`Self::tick`] at the latest.
     pub(crate) fn next_tick(&mut self) -> Option<Instant> {
-        let machine = self.machine.next_tick().map(|at| self.start + at);
-        match (machine, self.connection.poll_timeout()) {
-            (Some(ours), Some(theirs)) => Some(ours.min(theirs)),
-            // After the end only what was sent has to leave.
-            (ours, _) => ours,
-        }
+        // After the end only what was sent has to leave.
+        let machine = self.start + self.machine.next_tick()?;
+        let confirmation = self.unconfirmed_since.map(|since| since + self.silence);
+        let others = [self.connection.poll_timeout(), confirmation];
+        others.into_iter().flatten().chain([machine]).min()
     }
 
     pub(crate) fn poll_outgoing(&mut self) -> Option<Outgoing> {
@@ -298,6 +305,8 @@ impl Connection {
             return Err(error);
         }
         self.sent += packet.len() as u64;
+        self.unconfirmed_since.get_or_insert(now);
+
         Ok(())
     }
 
@@ -337,9 +346,10 @@ impl Connection {
             {
                 self.arrived(now, message);
             } else {
-                return;
+                break;
             }
         }
+        self.check_progress(now);
     }
 
     fn heard(&mut self, now: Instant, event: RTCPeerConnectionEvent) {

@@ -19,6 +19,8 @@ const LONGEST_WAIT: Duration = Duration::from_millis(50);
 
 /// How many datagrams move at once before everything else gets its turn.
 const MOST_AT_ONCE: usize = 128;
+/// The same for signals, which take longer.
+const MOST_SIGNALS_AT_ONCE: usize = 16;
 
 /// Starts a link's thread, which ends by itself after the link did.
 pub(super) fn start(config: LinkConfig, shared: Arc<Shared>) {
@@ -74,7 +76,18 @@ fn run(
     let mut unsent = None;
     loop {
         let now = Instant::now();
-        while let Some(command) = shared.next_command() {
+        if threads::ending() {
+            // The code of this thread is about to go away, and the game with it.
+            connection.close(now, CloseReason::Closed);
+            send_all(&mut connection, &sockets);
+            return Err(CloseReason::Closed);
+        }
+        let mut commands_left = MOST_SIGNALS_AT_ONCE;
+        while commands_left > 0 {
+            let Some(command) = shared.next_command() else {
+                break;
+            };
+            commands_left -= 1;
             match command {
                 Command::Signal(text) => match std::str::from_utf8(&text) {
                     Ok(text) => connection.signal(now, text),
@@ -112,7 +125,11 @@ fn run(
             .next_tick()
             .map_or(LONGEST_WAIT, |at| at - Instant::now().min(at));
         let failed = |_| CloseReason::Failed("the sockets failed");
-        sockets.wait(until.min(LONGEST_WAIT)).map_err(failed)?;
+        let longest = match commands_left {
+            0 => Duration::ZERO,
+            _ => LONGEST_WAIT,
+        };
+        sockets.wait(until.min(longest)).map_err(failed)?;
     }
 }
 
