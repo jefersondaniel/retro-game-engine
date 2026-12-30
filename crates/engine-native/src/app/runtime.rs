@@ -237,7 +237,7 @@ impl<G: Game> ApplicationHandler for NativeApp<G> {
             request_full_screen();
         }
         if matches!(event, WindowEvent::RedrawRequested) {
-            state.redraw_pending = false;
+            state.redraw_asked = None;
         }
         match event {
             WindowEvent::CloseRequested => {
@@ -248,17 +248,20 @@ impl<G: Game> ApplicationHandler for NativeApp<G> {
                 state.graphics.resize();
             }
             WindowEvent::RedrawRequested if !state.graphics.has_surface() => {}
-            WindowEvent::RedrawRequested => match state.tick(event_loop, self.options) {
-                Ok(capture) => {
-                    if self.capture.is_none() {
-                        self.capture = capture;
+            WindowEvent::RedrawRequested => {
+                state.uncover();
+                match state.tick(event_loop, self.options) {
+                    Ok(capture) => {
+                        if self.capture.is_none() {
+                            self.capture = capture;
+                        }
+                        if state.stopped {
+                            self.exit(event_loop);
+                        }
                     }
-                    if state.stopped {
-                        self.exit(event_loop);
-                    }
+                    Err(error) => self.fail(event_loop, error),
                 }
-                Err(error) => self.fail(event_loop, error),
-            },
+            }
             _ => {}
         }
     }
@@ -274,7 +277,11 @@ impl<G: Game> ApplicationHandler for NativeApp<G> {
                 // say) is paused but keeps its surface: winit delivers no
                 // redraws and `suspended` never comes. Asking again at once
                 // would spin a core until the app is uncovered.
-                if state.redraw_pending {
+                if let Some(asked) = state.redraw_asked {
+                    if cfg!(target_os = "android") && asked.elapsed() >= UNDELIVERED_REDRAW_RECHECK
+                    {
+                        state.cover();
+                    }
                     state.graphics.request_redraw();
                     event_loop.set_control_flow(ControlFlow::WaitUntil(
                         Instant::now() + UNDELIVERED_REDRAW_RECHECK,
@@ -288,7 +295,7 @@ impl<G: Game> ApplicationHandler for NativeApp<G> {
                     Some(deadline) => event_loop.set_control_flow(ControlFlow::WaitUntil(deadline)),
                     None => {
                         event_loop.set_control_flow(ControlFlow::Poll);
-                        state.redraw_pending = true;
+                        state.redraw_asked = Some(Instant::now());
                         state.graphics.request_redraw();
                     }
                 }
@@ -338,8 +345,10 @@ struct NativeRuntime<G: Game> {
     frame_limiter: NativeFrameLimiter,
     /// Window focus; false while an Android app is suspended.
     focused: bool,
-    /// A redraw was requested and has not been delivered yet.
-    redraw_pending: bool,
+    /// When a redraw was requested that has not been delivered yet.
+    redraw_asked: Option<Instant>,
+    /// An Android app that keeps its surface and gets no redraws.
+    covered: bool,
     pending_graphics_reset: bool,
     stopped: bool,
     #[cfg(feature = "frame-stages")]
@@ -474,7 +483,8 @@ impl<G: Game> NativeRuntime<G> {
             frame_driver,
             frame_limiter: NativeFrameLimiter::default(),
             focused: true,
-            redraw_pending: false,
+            redraw_asked: None,
+            covered: false,
             pending_graphics_reset: false,
             stopped: false,
             #[cfg(feature = "frame-stages")]
@@ -486,14 +496,33 @@ impl<G: Game> NativeRuntime<G> {
         self.graphics.window_id()
     }
 
+    /// The game stands still under another window, so its sound does too.
+    fn cover(&mut self) {
+        if !self.covered {
+            self.covered = true;
+            self.pause_sound(true);
+        }
+    }
+
+    fn uncover(&mut self) {
+        if self.covered {
+            self.covered = false;
+            self.pause_sound(false);
+        }
+    }
+
+    fn pause_sound(&self, paused: bool) {
+        if let Some(output) = &self.audio_output {
+            output.set_paused(paused);
+        }
+    }
+
     /// Android pause: the native window is about to be destroyed.
     fn suspend(&mut self) -> anyhow::Result<()> {
         if !self.graphics.has_surface() {
             return Ok(());
         }
-        if let Some(output) = &self.audio_output {
-            output.set_paused(true);
-        }
+        self.pause_sound(true);
         self.focused = false;
         self.input_collector
             .handle_window_event(&WindowEvent::Focused(false));
@@ -511,9 +540,7 @@ impl<G: Game> NativeRuntime<G> {
         self.graphics
             .resume_surface()
             .context("native runtime could not rebuild the window surface on resume")?;
-        if let Some(output) = &self.audio_output {
-            output.set_paused(false);
-        }
+        self.pause_sound(false);
         self.focused = true;
         request_full_screen();
         self.graphics.request_redraw();

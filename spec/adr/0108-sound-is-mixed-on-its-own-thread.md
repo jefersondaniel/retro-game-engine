@@ -41,6 +41,8 @@ Sound does not depend on the picture, so it should not wait for it.
 - When a desktop or phone output takes nothing for a second, such as an unplugged
   headset, the thread mixes on unheard at the same pace. Sounds still end, and an
   output that comes back is heard again.
+- An Android game that stands still under another window, such as a screensaver,
+  pauses its sound thread, as one in the background does.
 - Two sounds started in the same frame are now and then one mix apart, about 10 ms,
   because the thread can mix between the two calls.
 - A long frame no longer silences music and effects that are already playing.
