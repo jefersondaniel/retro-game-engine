@@ -1,0 +1,34 @@
+--- Cargo.toml
++++ Cargo.toml
+@@ -67,7 +67,7 @@
+ [dependencies.url]
+ version = "2.5.0"
+ 
+-[target."cfg(not(windows))".dependencies.nix]
++[target.'cfg(not(any(windows, target_os = "vita")))'.dependencies.nix]
+ version = "0.31"
+ features = ["net"]
+ default-features = false
+--- src/ifaces/ffi/mod.rs
++++ src/ifaces/ffi/mod.rs
+@@ -3,9 +3,9 @@
+ #[cfg(target_family = "windows")]
+ pub use self::windows::ifaces;
+ 
+-#[cfg(target_family = "unix")]
++#[cfg(all(target_family = "unix", not(target_os = "vita")))]
+ mod unix;
+-#[cfg(target_family = "unix")]
++#[cfg(all(target_family = "unix", not(target_os = "vita")))]
+ pub use self::unix::ifaces;
+ 
+ /// Enumerates local network interfaces.
+@@ -18,7 +18,7 @@
+ /// # Errors
+ ///
+ /// Always fails on such platforms.
+-#[cfg(not(any(target_family = "windows", target_family = "unix")))]
++#[cfg(any(target_os = "vita", not(any(target_family = "windows", target_family = "unix"))))]
+ pub fn ifaces() -> Result<Vec<super::Interface>, std::io::Error> {
+     Err(std::io::Error::new(
+         std::io::ErrorKind::Unsupported,

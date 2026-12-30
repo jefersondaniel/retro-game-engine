@@ -120,6 +120,10 @@ that converts it. Without an icon, the system shows its own.
 
 - One player, with the buttons, both sticks and the front touch panel. There
   is no keyboard, no rumble and no rear touch panel.
+- Two players can be [connected over a network](@/concepts/networking.md), which has only
+  been tried in the emulator. The link ends when the console sleeps. In Vita3K 0.2.1 the
+  Two-Player Link example can stop after some minutes, because it runs both players'
+  links in one program. A game with one link does not have that problem.
 - `user://` and `app://` files are not available.
 - `ctx.focused` is always true: the system stops the whole game while its menu
   is open.

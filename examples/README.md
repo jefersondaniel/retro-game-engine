@@ -27,6 +27,14 @@ Example | Description
 [`sprite-animation`](./sprite-animation) | Animates a sprite by cycling hard-coded sprite regions from a Kenney sprite sheet.
 [`text-hud`](./text-hud) | Renders and updates HUD text from a Kenney TTF font.
 
+## Networking
+
+Examples that connect players.
+
+Example | Description
+--- | ---
+[`two-player-link`](./two-player-link) | Links two games over WebRTC and shows both side by side.
+
 Native examples run through an explicit Cargo feature. Each native launcher is a thin wrapper that calls the same public `engine::run!(ExampleGame)` macro as library-style targets:
 
 ```bash

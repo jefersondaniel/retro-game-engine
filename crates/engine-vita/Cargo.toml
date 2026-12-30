@@ -34,3 +34,4 @@ pcm-stream = { path = "../../examples/pcm-stream" }
 platform-scene = { path = "../../examples/platform-scene" }
 sprite-animation = { path = "../../examples/sprite-animation" }
 text-hud = { path = "../../examples/text-hud" }
+two-player-link = { path = "../../examples/two-player-link" }

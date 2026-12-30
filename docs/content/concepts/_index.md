@@ -42,7 +42,8 @@ pages as your game grows. New words are collected in the
 
 17. [Freeing resources](@/concepts/resource-lifetime.md): unload a level's pictures and sounds when the player moves on.
 18. [Background work](@/concepts/background-work.md): run heavy calculations without dropping frames.
-19. [Platforms](@/concepts/host-targets.md): what is the same and what differs on desktop, browser, phone, and RetroArch.
+19. [Playing over a network](@/concepts/networking.md): connect two players with WebRTC, on every platform.
+20. [Platforms](@/concepts/host-targets.md): what is the same and what differs on desktop, browser, phone, and RetroArch.
 
 When your game needs a fixed simulation step, its own file formats,
 quick-saves, or more speed, continue with [Advanced Topics](@/advanced/_index.md).

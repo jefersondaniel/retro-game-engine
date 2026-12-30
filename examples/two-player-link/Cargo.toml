@@ -1,0 +1,42 @@
+[package]
+name = "two-player-link"
+publish = false
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[features]
+default = []
+native = ["engine/native"]
+libretro = ["engine/libretro"]
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+anyhow.workspace = true
+engine = { package = "rge-engine", path = "../../crates/engine" }
+engine-net = { package = "rge-net", path = "../../crates/engine-net" }
+
+[package.metadata.example]
+name = "Two-Player Link"
+description = "Links two games over WebRTC and shows both side by side."
+category = "Networking"
+wasm = true
+native = true
+libretro = true
+android = true
+ios = true
+
+# Asset paths are relative to the repository root (`examples/assets/...`),
+# so every example shares one asset folder (ADR 0103).
+[package.metadata.rge]
+content-root = "../.."
+assets = ["examples/assets"]
+
+# A link needs the network: Android wants to be told, and iOS asks the player.
+[package.metadata.rge.android]
+permissions = ["android.permission.INTERNET"]
+
+[package.metadata.rge.ios]
+local-network = "Connects to the other player's game."

@@ -26,6 +26,9 @@
 # Reading it takes Python 3.11. A package holds the folders the game's `assets`
 # list names, and the notices of the libraries in the program.
 #
+# Two libraries under rge-net need a small change to build for the console:
+# patched_crates.py makes changed copies and a lock file for them.
+#
 # No other build of the workspace needs any of this.
 set -euo pipefail
 
@@ -41,7 +44,7 @@ examples=(
   clear-color bouncing-sprite text-hud sprite-animation palette-sprite
   blend-clip mesh-basics logical-viewport platform-scene
   custom-loader-sprite-sheet bitmap-font-mugen pcm-stream background-worker
-  host-conformance
+  host-conformance two-player-link
 )
 
 fail() {
@@ -90,6 +93,10 @@ for name in "${wanted[@]}"; do
   icons[$name]="$(python3 "$repo_root/scripts/vita/settings.py" icon "$repo_root/examples/$name/Cargo.toml")"
 done
 
+# Before RUSTFLAGS, whose nightly options stop the stable cargo it runs.
+patched="$("$repo_root/scripts/vita/patched_crates.py" "$target_dir/vita-crates")"
+mapfile -t patched <<<"$patched"
+
 flags=()
 for name in "${wanted[@]}"; do
   flags+=(--example "vita_${name//-/_}")
@@ -98,17 +105,19 @@ done
 # compiler, and on 32-bit ARM that code needs this feature. Set here and not in
 # a Cargo config, so it reaches this build only.
 export RUSTFLAGS="${RUSTFLAGS:-} -Zcrate-attr=feature(stdarch_arm_neon_intrinsics)$cpu_flags"
+# For the C and assembly in ring, under rge-net.
+export CC_armv7_sony_vita_newlibeabihf=arm-vita-eabi-gcc AR_armv7_sony_vita_newlibeabihf=arm-vita-eabi-ar
 # Relative, as the linker runs at the repository root: RUSTFLAGS splits at spaces.
 RUSTFLAGS+=" -C link-arg=-Wl,-T,scripts/vita/sce-data-room.ld"
 cd "$repo_root"
-cargo "+$toolchain" build --release --locked -p rge-vita "${flags[@]}" \
+cargo "+$toolchain" build --release --locked -p rge-vita "${flags[@]}" "${patched[@]}" \
   --target "$target" -Z build-std=std,panic_abort
 
 work="$(mktemp -d "$target_dir/vita-package.XXXXXX")"
 trap 'rm -rf "$work"' EXIT
 mkdir -p "$out"
 cat LICENSE-MIT LICENSE-APACHE >"$work/LICENSES.txt"
-# Without RUSTFLAGS, whose nightly options stop the stable cargo it runs.
+# Without RUSTFLAGS, for the same reason.
 env -u RUSTFLAGS python3 scripts/third_party_notices.py -p rge-vita --edges normal,dev --target "$target" \
   --vitasdk "$VITASDK" >"$work/THIRD-PARTY-NOTICES.txt"
 for name in "${wanted[@]}"; do

@@ -18,6 +18,7 @@ To make a game of your own, start with the [Quick Start](@/quick-start/_index.md
 6. [`Platform Scene`](@/examples/platform-scene.md) - integrated layers, actions, sprite mutation, text, and audio.
 7. [`Custom Loader Sprite Sheet`](@/examples/custom-loader-sprite-sheet.md) - typed custom data and dependent assets.
 8. [`Background Worker`](@/examples/background-worker.md) - simulation in a worker with message passing.
+9. [`Two-Player Link`](@/examples/two-player-link.md) - two games connected over WebRTC.
 
 ## Basics
 
@@ -35,3 +36,9 @@ Small examples that introduce one engine concept at a time.
 - [`Platform Scene`](@/examples/platform-scene.md) - Shows layers, resident and streamed audio controls, and a fixed HUD.
 - [`Sprite Animation`](@/examples/sprite-animation.md) - Animates a sprite by cycling hard-coded sprite regions from a Kenney sprite sheet.
 - [`Text HUD`](@/examples/text-hud.md) - Renders and updates HUD text from a Kenney TTF font.
+
+## Networking
+
+Examples that connect players.
+
+- [`Two-Player Link`](@/examples/two-player-link.md) - Links two games over WebRTC and shows both side by side.

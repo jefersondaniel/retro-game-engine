@@ -54,6 +54,15 @@ def section(title, text):
     return f"{RULE}\n{title}\n{RULE}\n\n{text.strip()}\n"
 
 
+def changes(args):
+    """The crates scripts/vita/patched_crates.py changes are the only ones."""
+    if not args.vitasdk:
+        return "unmodified"
+    patches = sorted((ROOT / "scripts/vita/patches").glob("*.patch"))
+    names = ", ".join(patch.stem for patch in patches)
+    return f"unmodified except\n{names}, whose changes are in\n{program_source()}/scripts/vita/patches"
+
+
 def crate_notices(args):
     linked = linked_crates(args)
     metadata = json.loads(cargo("metadata", "--locked", "--format-version", "1"))
@@ -77,7 +86,7 @@ def crate_notices(args):
         texts.setdefault(mpl.strip(), []).append("the crates above under MPL-2.0")
     yield section(
         "Rust crates",
-        "This program contains the crates below, unmodified. The exact source of each is\n"
+        f"This program contains the crates below, {changes(args)}. The exact source of each is\n"
         "at https://crates.io/crates/<name>/<version>, which is also where to get the\n"
         "source of those under MPL-2.0. It also contains Rust's standard library, under\n"
         "MIT or Apache-2.0: https://github.com/rust-lang/rust\n\n" + "\n".join(listing),

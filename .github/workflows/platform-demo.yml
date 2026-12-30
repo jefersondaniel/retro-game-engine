@@ -24,7 +24,9 @@ on:
       - crates/engine-vita/**
       - crates/engine-core/**
       - crates/engine-audio/**
+      - crates/engine-net/**
       - examples/platform-scene/**
+      - examples/two-player-link/**
       - scripts/licences/**
       - scripts/package_demo.py
       - scripts/third_party_notices.py
@@ -122,7 +124,8 @@ jobs:
         run: |
           scripts/vita/install_sdk.sh "$HOME/vitasdk"
           echo "VITASDK=$HOME/vitasdk" >> "$GITHUB_ENV"
-      - run: scripts/vita/build.sh platform-scene
+      # The second is not released: it shows that the network code still builds.
+      - run: scripts/vita/build.sh platform-scene two-player-link
       - run: scripts/vita/build.sh --emulator platform-scene
       - name: Name the packages
         run: |

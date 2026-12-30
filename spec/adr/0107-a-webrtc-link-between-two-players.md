@@ -82,9 +82,13 @@ A game's frame never waits (ADR 0022), and most games never go online.
 - After standby or a change of network the link ends with its own reason and
   the game makes a new one. It does not repair itself.
 - The Vita needs one change in each of `rtc-shared` (it cannot list network
-  interfaces there) and `ring` (assembly for its processor). They are applied in
-  a build workspace of the Vita's own with its own lock file, so every other
-  build uses the published crates.
+  interfaces there) and `ring` (assembly for its processor). The patches are in
+  `scripts/vita/patches`. The Vita's build applies them to copies and derives a lock
+  file for those from the workspace's, so every other build uses the published
+  crates and there is one lock file to maintain. A new version of either crate stops
+  that build until somebody has looked at its patch.
+- On the Vita names are looked up one at a time, and the first socket is opened before a
+  second link opens one: its C library keeps both in places all threads share.
 
 ## Consequences
 
