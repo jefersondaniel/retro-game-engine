@@ -23,7 +23,7 @@ use engine_core::{
     SampledInputs, Storage, ViewportConfig, Workers,
 };
 
-use crate::audio::Output;
+use crate::audio::{mix_format, Output};
 use crate::gxm::GxmRenderer;
 use crate::input::Controls;
 use crate::sys;
@@ -100,8 +100,8 @@ impl<G: Game> Session<G> {
     /// `save_root`.
     pub(crate) fn new(config: GameConfig, root: PathBuf, save_root: PathBuf) -> Result<Self> {
         let input_config = config.input.validate()?;
-        // The device first: the mix runs at the rate it plays.
-        let (output, mix_format) = Output::open(config.audio);
+        let mix_format = mix_format(config.audio);
+        let (audio_backend, mixer) = engine_audio::SoftwareAudioBackend::split(mix_format)?;
         let mut builder = RuntimeBuilder::new()?;
         let mut assets = builder.take_assets()?;
         assets.set_path_case(config.asset_path_case);
@@ -123,10 +123,8 @@ impl<G: Game> Session<G> {
         renderer.set_render_resolution(config.render_resolution);
         renderer.set_present_filter(config.present_filter);
         renderer.set_texture_budget(config.texture_budget);
-        let mut audio = builder.take_audio_with_backend(
-            mix_format,
-            Box::new(engine_audio::SoftwareAudioBackend::new(mix_format)?),
-        )?;
+        let mut audio = builder.take_audio_with_backend(mix_format, Box::new(audio_backend))?;
+        let output = Output::start(mixer, mix_format);
         let backend = G::storage().unwrap_or_else(|| Box::new(FileStorage::new(save_root)));
         let (mut storage_driver, mut storage) = StorageDriver::start(config.storage_id, backend)?;
         load_storage_blocking(&mut storage_driver, &mut storage, STORAGE_LOAD_TIMEOUT)?;
