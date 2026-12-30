@@ -51,8 +51,8 @@ pub fn for_example(package: &str) -> Result<ExampleTeaching, String> {
         },
         "two-player-link" => ExampleTeaching {
             expected: "Two games run side by side and connect within about a second. Each shows its own player and the other's, whose place it only knows from the link.",
-            controls: &["Arrow keys move the left game's player", "Space sends a hello, which always arrives", "X leaves, and both games say why the link ended", "Space then connects again"],
-            concepts: &["Bringing the signals from one game to the other", "Datagrams for what is replaced by the next one, messages for what must arrive", "Handling the end of a link"],
+            controls: &["Arrow keys move the left game's player", "Space sends a hello", "X leaves, and both games say why the link ended", "Space then connects again"],
+            concepts: &["Bringing the signals from one game to the other", "Datagrams for what is replaced by the next one, messages for what must arrive", "Trying again when the link takes no message yet", "Handling the end of a link"],
             uses_audio: false,
         },
         "logical-viewport" => ExampleTeaching {

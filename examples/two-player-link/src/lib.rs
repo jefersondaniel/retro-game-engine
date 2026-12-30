@@ -6,7 +6,7 @@
 #![allow(dead_code)]
 
 use engine::prelude::*;
-use engine_net::{Event, Link, LinkConfig, Side};
+use engine_net::{Event, Link, LinkConfig, SendError, Side};
 
 const WIDTH: u32 = 640;
 const HEIGHT: u32 = 360;
@@ -50,6 +50,8 @@ struct PlayerGame {
 pub struct TwoPlayerLink {
     games: [PlayerGame; 2],
     time: f32,
+    /// A hello that the link did not take yet.
+    hello_waits: bool,
 }
 
 impl Game for TwoPlayerLink {
@@ -113,7 +115,11 @@ impl Game for TwoPlayerLink {
             })
         };
         let games = [game(0, Side::Offer)?, game(1, Side::Answer)?];
-        Ok(Self { games, time: 0.0 })
+        Ok(Self {
+            games,
+            time: 0.0,
+            hello_waits: false,
+        })
     }
 
     fn frame(&mut self, ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
@@ -136,10 +142,16 @@ impl Game for TwoPlayerLink {
                 game.status = "connecting".into();
             }
         } else if hello {
-            // A message always arrives. It is only refused before the link is up.
-            let _ = self.games[0].link.send_message(b"hello");
+            self.hello_waits = true;
         } else if leave {
             self.games[0].link.close();
+        }
+
+        // A message is refused before the link is up, and while too many wait to be sent.
+        // So it is tried again in the next frame.
+        if self.hello_waits {
+            let sent = self.games[0].link.send_message(b"hello");
+            self.hello_waits = matches!(sent, Err(SendError::NotConnected | SendError::Full));
         }
 
         for index in 0..2 {

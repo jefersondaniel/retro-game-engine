@@ -60,10 +60,18 @@ Nothing here waits for the network, so it never holds up a frame.
 | | Messages | Datagrams |
 |---|---|---|
 | Send with | `send_message` | `send_datagram` |
-| Arrives | always, and in order | usually, and in any order |
+| Arrives | in order, none missing, while the link lasts | usually, and in any order |
 | When a packet gets lost | later ones wait for it | nothing waits |
 | Largest | 16 KiB | 1,150 bytes |
 | Good for | chat, the chosen character, "ready" | places, pressed buttons |
+
+`send_message` can refuse: with `SendError::NotConnected` before the link is up, and with
+`SendError::Full` while too many wait to be sent. Keep the message and try again in the
+next frame.
+
+That it was taken does not mean the other player has it: the link can end first, and
+closing it does not wait for messages. When your game has to know, for example that the
+result of a match arrived, let the other game answer, and close after the answer.
 
 Put a counter in your datagrams so that an old one does not replace a newer one.
 Since any of them can get lost, let each one say everything: where the player

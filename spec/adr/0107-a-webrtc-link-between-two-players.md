@@ -39,6 +39,9 @@ A game's frame never waits (ADR 0022), and most games never go online.
   sockets wakes it. It is started through `host::threads`, and a libretro core ends
   those threads, and waits until they are gone, before the frontend can unload it.
 - **A browser** uses its own `RTCPeerConnection`, on the game's thread.
+- Android offers only the addresses that lead out, IPv4 and IPv6. The function that lists
+  all of them came with Android 7.0, and a library that names it does not load before. A
+  phone that shares its own connection is therefore found less often by the devices on it.
 - There is one socket for each usable local address, and routes are found from
   that same socket. Finding them (STUN) and relaying (TURN over UDP) is adapted
   from `webrtc`, with its licence and the revision, and with these corrected: a random

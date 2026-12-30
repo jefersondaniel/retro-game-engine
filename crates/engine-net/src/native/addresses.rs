@@ -22,7 +22,7 @@ pub(super) fn local_addresses() -> Vec<IpAddr> {
 }
 
 /// Of every network interface.
-#[cfg(not(target_os = "vita"))]
+#[cfg(not(any(target_os = "vita", target_os = "android")))]
 fn all_addresses() -> Vec<IpAddr> {
     let all = rtc::shared::ifaces::ifaces().unwrap_or_else(|_| {
         log::warn!("rge-net: the network interfaces could not be listed");
@@ -32,8 +32,10 @@ fn all_addresses() -> Vec<IpAddr> {
     addresses.map(|address| address.ip()).collect()
 }
 
-/// It has one interface, whose address is the one that leads out.
-#[cfg(target_os = "vita")]
+/// The Vita has one interface, whose address is the one that leads out. Android has more,
+/// but the function that lists them came with 7.0, and a game that names it does not even
+/// load on an older one.
+#[cfg(any(target_os = "vita", target_os = "android"))]
 fn all_addresses() -> Vec<IpAddr> {
     vec![Ipv4Addr::LOCALHOST.into()]
 }
