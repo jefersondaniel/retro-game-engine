@@ -2,6 +2,7 @@
 //! seconds and cannot be stopped, so a few threads do it for all links together.
 
 use std::net::{IpAddr, SocketAddr, ToSocketAddrs};
+use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 
@@ -148,12 +149,15 @@ impl Lookups {
             name.started = true;
             let (host, port) = (name.host.clone(), name.port);
             drop(names);
-            let places = (self.resolve)(&host, port);
+            // Whatever happens in there, or a logger does: the names and the count of threads
+            // have to stay right for the links to come.
+            let resolve = AssertUnwindSafe(|| (self.resolve)(&host, port));
+            let places = catch_unwind(resolve).unwrap_or_default();
             names = self.names();
             let done = |name: &Name| (&name.host, name.port) == (&host, port);
             if let Some(index) = names.all.iter().position(done) {
                 for asking in names.all.remove(index).asking {
-                    asking.answer(places.clone());
+                    let _ = catch_unwind(AssertUnwindSafe(|| asking.answer(places.clone())));
                 }
             }
         }
@@ -223,6 +227,24 @@ mod tests {
         let servers: Vec<_> = hosts.iter().map(read).collect();
         let sockets = Sockets::bind(&[]).unwrap();
         SLOW.look_up(servers.iter().enumerate(), || sockets.waker())
+    }
+
+    #[test]
+    fn a_lookup_that_panics_holds_nothing_up() {
+        static BROKEN: Lookups = Lookups::new(|_, _| panic!("this is part of the test"));
+        for _ in 0..MOST_AT_ONCE + 1 {
+            let server = Address::read("stun:a.example").unwrap();
+            let sockets = Sockets::bind(&[]).unwrap();
+            let answers = BROKEN.look_up([(3, &server)].into_iter(), || sockets.waker());
+            let answer = answers
+                .answers
+                .recv_timeout(Duration::from_secs(5))
+                .unwrap();
+            assert_eq!((answer.0, answer.1.len()), (3, 0));
+        }
+        while BROKEN.names().threads > 0 {
+            thread::sleep(Duration::from_millis(1));
+        }
     }
 
     #[test]

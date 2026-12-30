@@ -56,6 +56,9 @@ struct Net {
     /// When, from, to, bytes. Addresses as seen outside.
     flying: Vec<(Instant, SocketAddr, SocketAddr, BytesMut)>,
     server_answers: bool,
+    server_delay: Duration,
+    /// The players are in one network.
+    neighbours: bool,
     /// Of a hundred packets, how many are lost.
     lost: u64,
     random: u64,
@@ -100,6 +103,9 @@ impl Net {
             next_port: 40000,
             flying: Vec::new(),
             server_answers: true,
+            server_delay: Duration::from_millis(20),
+            neighbours: false,
+
             lost: 0,
             random: 7,
             signals: Vec::new(),
@@ -131,8 +137,9 @@ impl Net {
             .wrapping_mul(6364136223846793005)
             .wrapping_add(1442695040888963407);
         if (self.random >> 33) % 100 >= self.lost {
-            self.flying
-                .push((self.now + Duration::from_millis(20), from, to, bytes));
+            let to_server = from == server() || to == server();
+            let delay = [Duration::from_millis(20), self.server_delay][usize::from(to_server)];
+            self.flying.push((self.now + delay, from, to, bytes));
         }
     }
 
@@ -150,7 +157,13 @@ impl Net {
             while let Some(packet) = self.ends[me].connection.poll_outgoing() {
                 assert_eq!(packet.from, self.ends[me].address, "it has no other socket");
                 self.direct += usize::from(packet.to != server());
-                self.fly(Self::outside(me), packet.to, packet.bytes);
+                let inside = self.neighbours && packet.to == self.ends[1 - me].address;
+                let from = if inside {
+                    packet.from
+                } else {
+                    Self::outside(me)
+                };
+                self.fly(from, packet.to, packet.bytes);
             }
         }
         while let Some(told) = self.turn.poll_event() {
@@ -203,6 +216,9 @@ impl Net {
                 let address = self.ends[me].address;
                 self.ends[me].connection.receive(now, address, from, bytes);
             }
+        }
+        if let Some(me) = (0..2).find(|me| self.neighbours && self.ends[*me].address == to) {
+            self.ends[me].connection.receive(now, to, from, bytes);
         }
         // Everything else went to an address in a player's own network.
     }
@@ -453,4 +469,63 @@ fn a_relay_that_answers_nonsense_is_given_up() {
     asking.tick(until);
     assert_eq!(asking.poll_found(), Some(Found::NoRelay));
     assert_eq!(asking.next_tick(), None);
+}
+
+#[test]
+fn an_address_that_a_relay_gives_too_late_is_not_kept() {
+    let mut net = Net::new(Router::Strict, Routes::All, "secret", true);
+    net.neighbours = true;
+    net.server_delay = Duration::from_millis(3500);
+    net.connect();
+    // Two questions and answers of seven seconds each.
+    net.run(9.5);
+    assert_eq!(net.turn.allocation_count(), 2);
+    // The relay never hears that nobody wants them.
+    net.server_answers = false;
+    net.run(60.0);
+    net.server_answers = true;
+    net.run(700.0);
+    assert_eq!(net.turn.allocation_count(), 0, "somebody kept them alive");
+    net.talk();
+}
+
+#[test]
+fn an_answer_after_the_deadline_does_not_count() {
+    use rtc::stun::message::{Message, BINDING_SUCCESS};
+    use rtc::stun::xoraddr::XorMappedAddress;
+    let servers = [Server::stun("stun:192.0.2.1")];
+    let addresses = read_all(&servers, Routes::All).unwrap();
+    let at = SocketAddr::from(([10, 0, 0, 1], 5000));
+    let place = Place {
+        at: ([192, 0, 2, 1], 3478).into(),
+        from: None,
+    };
+    for (after, routes) in [(9_999, 2), (10_001, 1)] {
+        let mut asking = Servers::new(Routes::All, vec![at], &servers, &addresses);
+        let now = Instant::now();
+        asking.looked_up(now, 0, &[place]);
+        let mut request = Message::new();
+        request.raw = asking.poll_outgoing().unwrap().bytes.to_vec();
+        request.decode().unwrap();
+        let mut answer = Message::new();
+        let seen = XorMappedAddress {
+            ip: [198, 51, 100, 1].into(),
+            port: 6000,
+        };
+        let parts: [Box<dyn rtc::stun::message::Setter>; 3] = [
+            Box::new(request.transaction_id),
+            Box::new(BINDING_SUCCESS),
+            Box::new(seen),
+        ];
+        answer.build(&parts).unwrap();
+        asking.receive(
+            now + Duration::from_millis(after),
+            at,
+            place.at,
+            &answer.raw,
+        );
+        let found: Vec<_> = std::iter::from_fn(|| asking.poll_found()).collect();
+        assert_eq!(found.len(), routes + 1, "{found:?}");
+        assert_eq!(found.last(), Some(&Found::End));
+    }
 }

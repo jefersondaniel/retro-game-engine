@@ -88,6 +88,8 @@ struct Talk {
     /// When it stops waiting.
     until: Instant,
     relay: Option<Relay>,
+    /// Nothing more is wanted of it.
+    useless: bool,
 }
 
 struct Relay {
@@ -202,6 +204,7 @@ impl Servers {
             allocating,
             until: now + LONGEST_ANSWER,
             relay: None,
+            useless: false,
         };
         self.talks.push(talk);
     }
@@ -214,6 +217,8 @@ impl Servers {
         from: SocketAddr,
         bytes: &[u8],
     ) -> bool {
+        // First: an answer that comes too late does not count.
+        self.give_up_late(now);
         let mut known = false;
         for talk in &mut self.talks {
             if (talk.at, talk.server) != (at, from) {
@@ -268,6 +273,7 @@ impl Servers {
     }
 
     pub(crate) fn tick(&mut self, now: Instant) {
+        self.give_up_late(now);
         for talk in &mut self.talks {
             if talk.client.poll_timeout().is_some_and(|at| at <= now)
                 && talk.client.handle_timeout(now).is_err()
@@ -276,13 +282,6 @@ impl Servers {
             }
         }
         self.settle(now);
-        for talk in &mut self.talks {
-            if talk.busy() && talk.until <= now {
-                (talk.binding, talk.allocating) = (None, None);
-                log::warn!("rge-net: a server did not answer in time");
-            }
-        }
-        self.end_when_done();
     }
 
     pub(crate) fn poll_found(&mut self) -> Option<Found> {
@@ -312,6 +311,15 @@ impl Servers {
         self.asked.clear();
     }
 
+    fn give_up_late(&mut self, now: Instant) {
+        for talk in &mut self.talks {
+            if talk.busy() && talk.until <= now {
+                (talk.binding, talk.allocating) = (None, None);
+                log::warn!("rge-net: a server did not answer in time");
+            }
+        }
+    }
+
     /// Takes everything the clients have to say.
     fn settle(&mut self, now: Instant) {
         for index in 0..self.talks.len() {
@@ -320,6 +328,7 @@ impl Servers {
             }
         }
         self.collect();
+        self.talks.retain(|talk| !talk.useless);
         self.end_when_done();
     }
 
@@ -364,7 +373,9 @@ impl Servers {
                 self.route(RELAYED, socket, address, "relay raddr 0.0.0.0 rport 9");
             }
             Event::AllocateResponse(_, address) => {
-                // Too late to be of use, so somebody else may have it.
+                // Too late to be of use, so somebody else may have it. The client would keep
+                // it when this gets lost, so it goes too.
+                talk.useless = true;
                 let _ = talk
                     .client
                     .relay(address)
