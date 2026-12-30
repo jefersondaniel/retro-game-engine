@@ -85,12 +85,25 @@ impl Signal {
 /// Whether a description asks for data channels and nothing else, such as sound, and
 /// takes the largest message there is. The routes in it are limited like the later ones.
 pub(crate) fn usable(sdp: &str) -> bool {
-    // Read as `rtc-sdp` does, or a stray space could hide a line from these checks.
+    // Hosts differ in what they read a line as: some skip spaces, take a name in any case
+    // or end a line at `\r`. What any of them could take for such a line counts here.
+    if sdp.replace("\r\n", "\n").contains('\r') {
+        return false;
+    }
     let values = |kind: &'static str| {
-        sdp.split('\n')
-            .filter_map(|line| line.trim_start_matches('\r').split_once('='))
-            .filter(move |(found, _)| *found == kind)
+        sdp.lines()
+            .filter_map(|line| line.split_once('='))
+            .filter(move |(found, _)| found.trim().eq_ignore_ascii_case(kind))
             .map(|(_, value)| value.trim())
+    };
+    let attributes = |name: &'static str| {
+        values("a").filter_map(move |value| {
+            let end = value.find([':', ' ', '\t']).unwrap_or(value.len());
+            let (found, rest) = value.split_at(end);
+            found
+                .eq_ignore_ascii_case(name)
+                .then(|| rest.trim_start_matches([':', ' ', '\t']))
+        })
     };
     let mut sections = values("m");
     let only_data = sections
@@ -98,14 +111,13 @@ pub(crate) fn usable(sdp: &str) -> bool {
         .is_some_and(|media| media.starts_with("application "))
         && sections.next().is_none();
     // Without this line it is 64 KiB, and 0 is no limit (RFC 8841).
-    let mut limits = values("a").filter_map(|value| value.strip_prefix("max-message-size:"));
+    let mut limits = attributes("max-message-size");
     let large_enough = limits.all(|limit| {
         limit
-            .trim()
             .parse::<usize>()
             .is_ok_and(|limit| limit == 0 || limit >= PACKET_LIMIT)
     });
-    let routes = values("a").filter(|value| value.starts_with("candidate:"));
+    let routes = attributes("candidate");
     only_data && large_enough && routes.count() <= MOST_ROUTES
 }
 
@@ -193,16 +205,23 @@ mod tests {
         };
         assert!(usable(&with(MOST_ROUTES)));
         assert!(!usable(&with(MOST_ROUTES + 1)));
-        // The library reads these as the same line.
-        for hidden in ["\ra=", "a= ", "a=\r", "a=\t"] {
-            let routes =
-                with(MOST_ROUTES + 1).replace("a=candidate", &format!("{hidden}candidate"));
-            assert!(!usable(&routes), "{hidden:?}");
-            let small = with(1).replace(
-                "a=max-message-size:262144",
-                &format!("{hidden}max-message-size:9"),
-            );
-            assert!(!usable(&small), "{hidden:?}");
+        // Some host reads each of these as the same line.
+        let disguises: [fn(&str) -> String; 8] = [
+            |name| format!("\ra={name}:"),
+            |name| format!("a=\r{name}:"),
+            |name| format!("a= {name}:"),
+            |name| format!("a=\t{name}:"),
+            |name| format!("A={name}:"),
+            |name| format!("a={}:", name.to_uppercase()),
+            |name| format!("a={name} :"),
+            |name| format!("a={name} "),
+        ];
+        for disguise in disguises {
+            let routes = with(MOST_ROUTES + 1).replace("a=candidate:", &disguise("candidate"));
+            assert!(!usable(&routes), "{routes:?}");
+            let small = disguise("max-message-size") + "9";
+            let small = with(1).replace("a=max-message-size:262144", &small);
+            assert!(!usable(&small), "{small:?}");
         }
     }
 
