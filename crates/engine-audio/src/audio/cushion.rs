@@ -3,35 +3,47 @@
 use std::time::Duration;
 
 /// Keeps the queue short, because a new sound is heard only after what is
-/// queued already, and makes it longer for a device that nearly empties it:
-/// one that takes a lot at once, or a computer that wakes the sound thread
-/// late.
+/// queued already. It starts long and gets as short as what the device takes
+/// at once allows. A queue that nearly runs out later, on a computer that wakes
+/// the sound thread late, gets longer again and stays so.
 pub struct Cushion {
     sample_rate: u32,
-    target: Duration,
-    /// Looks to come that say nothing about the device yet.
-    settling: u32,
+    /// Frames to keep queued.
+    target: usize,
+    /// Frames queued after the last look.
+    held: usize,
+    /// The most frames gone between two looks while it settles.
+    most_taken: usize,
+    /// Looks since the device first took something, up to `SETTLED`.
+    looks: u32,
 }
 
 impl Cushion {
     /// Between two looks at the queue.
     pub const REST: Duration = Duration::from_millis(5);
-    /// The longest queue.
+    /// The longest queue, and the first.
     pub const MOST: Duration = Duration::from_millis(50);
-    const FIRST: Duration = Duration::from_millis(30);
-    /// Finding less than this queued makes it a step longer. Android takes
-    /// whole blocks of 10 ms, two of which leave a little less.
+    const LEAST: Duration = Duration::from_millis(30);
+    /// Less than this left makes it a step longer. Android takes whole blocks
+    /// of 10 ms, and 30 ms less two of them is a little less.
     const LOW: Duration = Duration::from_millis(11);
     const STEP: Duration = Duration::from_millis(10);
-    /// A tenth of a second: a device that starts fills its own buffers first.
-    const SETTLING: u32 = 20;
+    /// A device that starts fills its own buffers first, which says nothing
+    /// about what it takes later.
+    const STARTED: u32 = 10;
+    /// Long enough after that to see the largest common device take twice.
+    const SETTLED: u32 = 30;
 
     pub fn new(sample_rate: u32) -> Self {
-        Self {
+        let mut cushion = Self {
             sample_rate,
-            target: Self::FIRST,
-            settling: Self::SETTLING,
-        }
+            target: 0,
+            held: 0,
+            most_taken: 0,
+            looks: 0,
+        };
+        cushion.target = cushion.frames(Self::MOST);
+        cushion
     }
 
     /// Frames of sound in `time`, at this rate.
@@ -41,15 +53,27 @@ impl Cushion {
 
     /// Frames to add to a queue that holds `queued`.
     pub fn missing(&mut self, queued: usize) -> usize {
-        if self.settling > 0 {
-            self.settling -= 1;
+        let taken = self.held.saturating_sub(queued);
+        let [least, low, most] = [Self::LEAST, Self::LOW, Self::MOST].map(|time| self.frames(time));
+        if self.looks < Self::SETTLED {
+            if self.looks > 0 || taken > 0 {
+                self.looks += 1;
+            }
+            if self.looks > Self::STARTED {
+                self.most_taken = self.most_taken.max(taken);
+            }
+            if self.looks == Self::SETTLED {
+                self.target = (self.most_taken + low).clamp(least, most);
+            }
         } else if queued == 0 {
             // The sound was interrupted: once is enough.
-            self.target = Self::MOST;
-        } else if queued < self.frames(Self::LOW) {
-            self.target = Self::MOST.min(self.target + Self::STEP);
+            self.target = most;
+        } else if queued < low {
+            self.target = most.min(self.target + self.frames(Self::STEP));
         }
-        self.frames(self.target).saturating_sub(queued)
+        let missing = self.target.saturating_sub(queued);
+        self.held = queued + missing;
+        missing
     }
 }
 
@@ -57,31 +81,63 @@ impl Cushion {
 mod tests {
     use super::*;
 
-    /// Milliseconds queued after each of `taken` was taken and replaced.
-    fn queued_after(taken: &[usize]) -> Vec<usize> {
-        let mut cushion = Cushion::new(1_000);
-        for _ in 0..Cushion::SETTLING {
-            assert_eq!(cushion.missing(0), 30);
+    /// A queue in milliseconds, and the device that empties it.
+    struct Device {
+        cushion: Cushion,
+        queued: usize,
+    }
+
+    impl Device {
+        fn new() -> Self {
+            let mut cushion = Cushion::new(1_000);
+            let queued = cushion.missing(0);
+            assert_eq!(queued, 50);
+            Self { cushion, queued }
         }
-        let mut queued = 30_usize;
-        let after = taken.iter().map(|taken| {
-            queued = queued.saturating_sub(*taken);
-            queued += cushion.missing(queued);
-            queued
-        });
-        after.collect()
+
+        /// Takes `taken` before every one of `looks`, and returns the queue
+        /// after the last.
+        fn take(&mut self, taken: usize, looks: u32) -> usize {
+            for _ in 0..looks {
+                self.queued = self.queued.saturating_sub(taken);
+                self.queued += self.cushion.missing(self.queued);
+            }
+            self.queued
+        }
+
+        /// One that took `taken` at once from its start on.
+        fn settled(taken: usize) -> Self {
+            let mut device = Self::new();
+            assert_eq!(device.take(0, 100), 50, "it has not started");
+            // Its own buffers.
+            assert_eq!(device.take(40, 1), 50);
+            for _ in 0..4 {
+                assert_eq!(device.take(taken, 1), 50, "a sound may play already");
+                assert!(device.take(0, 6) >= 30);
+            }
+            device.take(taken, 9);
+            device
+        }
     }
 
     #[test]
-    fn a_device_that_takes_little_at_once_keeps_a_short_queue() {
-        assert_eq!(queued_after(&[10, 0, 19, 5]), [30, 30, 30, 30]);
+    fn the_queue_is_as_short_as_the_device_allows() {
+        for (taken, queued) in [(5, 30), (10, 30), (19, 30), (21, 32), (43, 50)] {
+            assert_eq!(Device::settled(taken).queued, queued, "{taken} ms at once");
+        }
     }
 
     #[test]
-    fn a_device_that_takes_much_at_once_gets_a_longer_one() {
-        assert_eq!(queued_after(&[20, 20, 20]), [40, 40, 40]);
-        // 21 ms, a common size, then more than there is, which was heard.
-        assert_eq!(queued_after(&[21, 21, 21]), [40, 40, 40]);
-        assert_eq!(queued_after(&[60, 60, 60, 0]), [50, 50, 50, 50]);
+    fn a_queue_that_nearly_runs_out_gets_longer() {
+        let mut device = Device::settled(10);
+        assert_eq!(device.take(20, 1), 40);
+        assert_eq!(device.take(20, 9), 40);
+        assert_eq!(device.take(30, 1), 50);
+        assert_eq!(device.take(0, 100), 50, "and stays so");
+    }
+
+    #[test]
+    fn a_sound_is_interrupted_once() {
+        assert_eq!(Device::settled(10).take(45, 1), 50);
     }
 }

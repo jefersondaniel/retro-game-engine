@@ -14,16 +14,17 @@ use ringbuf::traits::{Consumer, Observer};
 /// The game does nothing here after it asked for the sound.
 #[test]
 fn the_thread_keeps_the_device_supplied() {
-    /// 30 ms, of which the device takes half at a time.
-    const TARGET: usize = 2_880;
-    const TAKEN: usize = TARGET / 2;
+    /// 30 to 50 ms, of which the device takes 15 at a time.
+    const LEAST: usize = 2_880;
+    const MOST: usize = 4_800;
+    const TAKEN: usize = LEAST / 2;
     let config = AudioConfig {
         sample_rate: 48_000,
         channels: 2,
     };
     let (mut backend, mixer) = SoftwareAudioBackend::split(config).unwrap();
-    let (mut output, mut device) = NativeAudioOutput::new_for_test(TARGET * 4);
-    let pcm = DecodedPcm::new(48_000, 2, vec![i16::MAX / 4; TARGET * 6]).unwrap();
+    let (mut output, mut device) = NativeAudioOutput::new_for_test(MOST * 2);
+    let pcm = DecodedPcm::new(48_000, 2, vec![i16::MAX / 4; MOST * 4]).unwrap();
     let install = backend
         .install_sound(7, &SoundPayload::Pcm(pcm))
         .expect("test PCM should install");
@@ -37,11 +38,11 @@ fn the_thread_keeps_the_device_supplied() {
     output.start(mixer).unwrap();
     for taken in 1..=4 {
         let deadline = Instant::now() + Duration::from_secs(10);
-        while device.occupied_len() < TARGET {
+        while device.occupied_len() < LEAST {
             assert!(Instant::now() < deadline, "the queue stays short");
             thread::sleep(Duration::from_millis(1));
         }
-        assert_eq!(device.occupied_len(), TARGET, "and it never gets longer");
+        assert!(device.occupied_len() <= MOST, "the queue gets too long");
         let mut buffer = [0.0_f32; TAKEN];
         output.drain_for_test(&mut buffer, &mut device);
         assert!(buffer.iter().all(|sample| *sample > 0.1));
