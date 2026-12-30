@@ -1,0 +1,42 @@
+# 0108. Sound is mixed on a thread of its own
+
+- Status: Accepted
+- Date: 2026-12-30
+- Amends: [0014](0014-direct-call-audio.md), [0022](0022-threading-and-workers.md)
+
+## Context
+
+Hosts with their own mixer ran it on the game thread, once a frame, and kept
+about 50 ms queued for the device. A frame longer than the queue, such as one
+that loads a level, left the device with nothing to play. Mixing also took its
+time from the game's frame, on machines that often have another core idle.
+
+Sound does not depend on the picture, so it should not wait for it.
+
+## Decision
+
+- Where the platform has threads and the host owns the output, the engine
+  mixes on a sound thread. Games see no difference: `Audio` stays on the game
+  thread with the same methods.
+- `SoftwareAudioBackend` has two halves. The **control half** stays on the game
+  thread: it installs sounds, starts and retires decoders, gives out playback
+  ids and reports errors at once. The **mixer** owns only the voices that sound.
+- The halves talk through bounded queues without locks. The control half sends
+  finished voices to add, and stop, pause, resume and parameter changes. The
+  mixer sends back the voices that ended.
+- The mixer never allocates, frees, decodes, starts a thread or waits for the
+  game. A voice carries what it plays (`Arc` of the samples, or the reading end
+  of its stream), and goes back to the control half to be freed.
+- A game-fed PCM stream is a queue of its own, which the game fills and the
+  voice empties, so `push_pcm` still says at once how much was taken.
+- libretro keeps both halves on one thread, because the frontend asks for the
+  sound of each frame. Browsers mix by themselves. Without an output device the
+  game thread runs the mixer at the pace of its frames, so sounds still end.
+
+## Consequences
+
+- A long frame no longer silences music and effects that are already playing.
+  New sounds still wait for the game to ask for them.
+- `playback_status` reports an ended voice at the next `prepare`, as before.
+- A stopped sound is heard until what is already queued has played.
+- A PCM stream still runs dry if the game stops feeding it.
