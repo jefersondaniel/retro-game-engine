@@ -1,0 +1,354 @@
+//! The rules of a link, without a connection, a thread or a clock.
+//!
+//! A host tells [`Machine`] what happened and does what it answers. The same rules
+//! run on the native network thread and in a browser, and tests need neither.
+//!
+//! Time is how long ago the link was made.
+
+use std::time::Duration;
+
+use crate::error::{CloseReason, Stage};
+use crate::signal::{Body, Route, Signal};
+use crate::wire::{Lane, Packet, DATAGRAM_LIMIT, PROTOCOL};
+
+#[cfg(test)]
+mod tests;
+
+/// How often each side shows that it is still there.
+const HEARTBEAT_INTERVAL: Duration = Duration::from_secs(1);
+/// The most routes taken from the other side. A computer with several networks
+/// and relays offers about a dozen.
+pub(crate) const MOST_ROUTES: usize = 64;
+
+/// Which side of the link this is. The game decides, and the two must differ.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Side {
+    /// Speaks first.
+    Offer,
+    /// Waits for the other's offer.
+    Answer,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Times {
+    /// From making the link to [`Effect::Connected`].
+    pub connect: Duration,
+    /// Without anything from the other side, once connected.
+    pub silence: Duration,
+}
+
+/// Something that happened.
+#[derive(Clone, Debug)]
+pub(crate) enum Input {
+    /// The other player's game sent this.
+    Signal(Signal),
+    /// This side's description is set, and this is its text.
+    LocalDescription(String),
+    /// The other side's description is set.
+    RemoteDescription,
+    LocalRoute(Route),
+    LocalRoutesEnd,
+    LaneOpened(Lane),
+    LaneClosed,
+    /// Bytes came on a lane.
+    Received(Lane, Vec<u8>),
+    /// The host cannot go on.
+    Failed(CloseReason),
+    /// Only time passed.
+    Tick,
+}
+
+/// Something the host has to do, in order.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Effect {
+    /// Make and set an offer, then say [`Input::LocalDescription`].
+    CreateOffer,
+    /// Make and set an answer, then say [`Input::LocalDescription`].
+    CreateAnswer,
+    /// Set the other side's description, then say [`Input::RemoteDescription`].
+    SetRemote(Body),
+    AddRoute(Route),
+    /// The other side has no more routes.
+    RoutesEnd,
+    /// Hand this to the game, for the other player's.
+    Signal(Signal),
+    /// Send this on the message lane, before any message of the game's.
+    Send(Packet),
+    Connected,
+    Message(Vec<u8>),
+    Datagram(Vec<u8>),
+    /// The link ended. Nothing follows, and the host lets go of everything.
+    Closed(CloseReason),
+}
+
+pub(crate) struct Machine {
+    side: Side,
+    times: Times,
+    /// Known from the start on the offering side, from the offer on the other.
+    link: Option<u64>,
+    remote: Remote,
+    /// The other side's routes until its description is set, with their link's
+    /// number. `None` is the end of them.
+    early: Vec<(u64, Option<Route>)>,
+    routes: usize,
+    messages_open: bool,
+    datagrams_open: bool,
+    greeted: bool,
+    connected: bool,
+    closed: bool,
+    last_heard: Duration,
+    next_heartbeat: Duration,
+}
+
+/// How far the other side's description is.
+#[derive(Debug, PartialEq, Eq)]
+enum Remote {
+    Missing,
+    /// The host is setting it.
+    Given(Body),
+    Set(Body),
+}
+
+impl Machine {
+    /// `link` is a random number, which the answering side does not use.
+    pub(crate) fn new(side: Side, link: u64, times: Times, effects: &mut Vec<Effect>) -> Self {
+        if side == Side::Offer {
+            effects.push(Effect::CreateOffer);
+        }
+        Self {
+            side,
+            times,
+            link: (side == Side::Offer).then_some(link),
+            remote: Remote::Missing,
+            early: Vec::new(),
+            routes: 0,
+            messages_open: false,
+            datagrams_open: false,
+            greeted: false,
+            connected: false,
+            closed: false,
+            last_heard: Duration::ZERO,
+            next_heartbeat: Duration::ZERO,
+        }
+    }
+
+    pub(crate) fn connected(&self) -> bool {
+        self.connected && !self.closed
+    }
+
+    pub(crate) fn closed(&self) -> bool {
+        self.closed
+    }
+
+    /// When the machine wants [`Input::Tick`], if nothing else happens first.
+    pub(crate) fn next_tick(&self) -> Option<Duration> {
+        if self.closed {
+            None
+        } else if self.connected {
+            Some(
+                self.next_heartbeat
+                    .min(self.last_heard + self.times.silence),
+            )
+        } else {
+            Some(self.times.connect)
+        }
+    }
+
+    /// Takes one input and adds what to do about it. One input adds at most
+    /// a few effects and the routes that waited, never more than [`MOST_ROUTES`].
+    pub(crate) fn step(&mut self, now: Duration, input: Input, effects: &mut Vec<Effect>) {
+        if self.closed {
+            return;
+        }
+        if let Err(reason) = self.take(now, input, effects) {
+            self.close(reason, effects);
+        } else {
+            self.pass_time(now, effects);
+        }
+    }
+
+    pub(crate) fn close(&mut self, reason: CloseReason, effects: &mut Vec<Effect>) {
+        if !self.closed {
+            self.closed = true;
+            self.early = Vec::new();
+            effects.push(Effect::Closed(reason));
+        }
+    }
+
+    fn take(
+        &mut self,
+        now: Duration,
+        input: Input,
+        effects: &mut Vec<Effect>,
+    ) -> Result<(), CloseReason> {
+        match input {
+            Input::Signal(signal) => self.signal(signal, effects)?,
+            Input::LocalDescription(sdp) => {
+                let body = match self.side {
+                    Side::Offer => Body::Offer(sdp),
+                    Side::Answer => Body::Answer(sdp),
+                };
+                self.say(body, effects);
+            }
+            Input::RemoteDescription => self.remote_is_set(effects),
+            Input::LocalRoute(route) => self.say(Body::Route(route), effects),
+            Input::LocalRoutesEnd => self.say(Body::RoutesEnd, effects),
+            Input::LaneOpened(lane) => {
+                let open = match lane {
+                    Lane::Messages => &mut self.messages_open,
+                    Lane::Datagrams => &mut self.datagrams_open,
+                };
+                let first = !std::mem::replace(open, true);
+                if first && self.messages_open && self.datagrams_open {
+                    // The lanes cannot open before both descriptions were set.
+                    let link = self.link.ok_or(CloseReason::BadPeer)?;
+                    effects.push(Effect::Send(Packet::Hello {
+                        protocol: PROTOCOL,
+                        link,
+                    }));
+                    self.connect_if_ready(now, effects);
+                }
+            }
+            Input::LaneClosed => return Err(CloseReason::PeerLeft),
+            Input::Received(lane, bytes) => {
+                self.last_heard = now;
+                self.received(now, lane, bytes, effects)?;
+            }
+            Input::Failed(reason) => return Err(reason),
+            Input::Tick => {}
+        }
+        Ok(())
+    }
+
+    fn pass_time(&mut self, now: Duration, effects: &mut Vec<Effect>) {
+        if !self.connected {
+            if now >= self.times.connect {
+                self.close(CloseReason::Timeout(self.stage()), effects);
+            }
+        } else if now >= self.last_heard + self.times.silence {
+            self.close(CloseReason::Silent, effects);
+        } else if now >= self.next_heartbeat {
+            // Counted from now, so that a host that slept sends one and not many.
+            self.next_heartbeat = now + HEARTBEAT_INTERVAL;
+            effects.push(Effect::Send(Packet::Heartbeat));
+        }
+    }
+
+    fn stage(&self) -> Stage {
+        if self.messages_open && self.datagrams_open {
+            Stage::Greeting
+        } else if self.remote == Remote::Missing {
+            Stage::Signals
+        } else {
+            Stage::Routes
+        }
+    }
+
+    fn say(&self, body: Body, effects: &mut Vec<Effect>) {
+        // The answering side has nothing to say before the offer gave it the number.
+        if let Some(link) = self.link {
+            effects.push(Effect::Signal(Signal { link, body }));
+        }
+    }
+
+    fn signal(&mut self, signal: Signal, effects: &mut Vec<Effect>) -> Result<(), CloseReason> {
+        // A leftover of another connection.
+        if self.link.is_some_and(|link| link != signal.link) {
+            return Ok(());
+        }
+        match signal.body {
+            Body::Route(route) => self.route(signal.link, Some(route), effects),
+            Body::RoutesEnd => self.route(signal.link, None, effects),
+            description => {
+                let expected = match self.side {
+                    Side::Offer => matches!(description, Body::Answer(_)),
+                    Side::Answer => matches!(description, Body::Offer(_)),
+                };
+                match &self.remote {
+                    Remote::Missing if expected => {
+                        self.link = Some(signal.link);
+                        self.early.retain(|(link, _)| *link == signal.link);
+                        // Another link's leftovers do not use up this one's.
+                        self.routes = self.early.len();
+                        self.remote = Remote::Given(description.clone());
+                        effects.push(Effect::SetRemote(description));
+                    }
+                    // The same one again: whoever carries signals may repeat them.
+                    Remote::Given(known) | Remote::Set(known) if *known == description => {}
+                    _ => return Err(CloseReason::BadSignal),
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn route(&mut self, link: u64, route: Option<Route>, effects: &mut Vec<Effect>) {
+        // More routes than any computer has are not worth trying, and the first ones
+        // may still connect.
+        if self.routes == MOST_ROUTES {
+            return;
+        }
+        self.routes += 1;
+        if matches!(self.remote, Remote::Set(_)) {
+            effects.push(route.map_or(Effect::RoutesEnd, Effect::AddRoute));
+        } else {
+            self.early.push((link, route));
+        }
+    }
+
+    fn remote_is_set(&mut self, effects: &mut Vec<Effect>) {
+        if let Remote::Given(body) = std::mem::replace(&mut self.remote, Remote::Missing) {
+            self.remote = Remote::Set(body);
+            if self.side == Side::Answer {
+                effects.push(Effect::CreateAnswer);
+            }
+            for (_, route) in std::mem::take(&mut self.early) {
+                effects.push(route.map_or(Effect::RoutesEnd, Effect::AddRoute));
+            }
+        }
+    }
+
+    fn received(
+        &mut self,
+        now: Duration,
+        lane: Lane,
+        bytes: Vec<u8>,
+        effects: &mut Vec<Effect>,
+    ) -> Result<(), CloseReason> {
+        if lane == Lane::Datagrams {
+            if bytes.len() > DATAGRAM_LIMIT {
+                return Err(CloseReason::BadPeer);
+            }
+            // The other side may be connected first, and a datagram may overtake its hello.
+            if self.connected {
+                effects.push(Effect::Datagram(bytes));
+            }
+            return Ok(());
+        }
+        match Packet::read(bytes).ok_or(CloseReason::BadPeer)? {
+            Packet::Hello { protocol, .. } if protocol != PROTOCOL => {
+                return Err(CloseReason::Incompatible {
+                    ours: PROTOCOL,
+                    theirs: protocol,
+                });
+            }
+            Packet::Hello { link, .. } if !self.greeted && Some(link) == self.link => {
+                self.greeted = true;
+                self.connect_if_ready(now, effects);
+            }
+            Packet::Message(message) if self.connected => effects.push(Effect::Message(message)),
+            Packet::Heartbeat if self.greeted => {}
+            _ => return Err(CloseReason::BadPeer),
+        }
+        Ok(())
+    }
+
+    fn connect_if_ready(&mut self, now: Duration, effects: &mut Vec<Effect>) {
+        if self.greeted && self.messages_open && self.datagrams_open && !self.connected {
+            self.connected = true;
+            self.last_heard = now;
+            self.next_heartbeat = now + HEARTBEAT_INTERVAL;
+            effects.push(Effect::Connected);
+        }
+    }
+}

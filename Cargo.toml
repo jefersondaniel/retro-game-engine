@@ -12,6 +12,7 @@ members = [
     "crates/engine-sunxi",
     "crates/engine-vita",
     "crates/engine-files",
+    "crates/engine-net",
     "examples/background-worker",
     "examples/bouncing-sprite",
     "examples/blend-clip",
