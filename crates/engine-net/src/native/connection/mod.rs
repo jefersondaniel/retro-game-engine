@@ -10,12 +10,14 @@ use std::time::{Duration, Instant};
 use bytes::BytesMut;
 use rtc::data_channel::{RTCDataChannelId, RTCDataChannelInit};
 use rtc::ice::mdns::MulticastDnsMode;
-use rtc::peer_connection::configuration::setting_engine::{SettingEngine, SettingEngineBuilder};
+use rtc::peer_connection::configuration::setting_engine::{
+    SctpSnapMode, SettingEngine, SettingEngineBuilder,
+};
 use rtc::peer_connection::event::{RTCDataChannelEvent, RTCPeerConnectionEvent};
 use rtc::peer_connection::message::{RTCMessage, TaggedRTCMessage};
-use rtc::peer_connection::sdp::RTCSessionDescription;
+use rtc::peer_connection::sdp::{RTCSdpType, RTCSessionDescription};
 use rtc::peer_connection::state::RTCPeerConnectionState;
-use rtc::peer_connection::transport::RTCIceCandidateInit;
+use rtc::peer_connection::transport::{RTCDtlsRole, RTCIceCandidateInit, RTCSctpSnapOutcome};
 use rtc::peer_connection::{RTCPeerConnection, RTCPeerConnectionBuilder};
 use rtc::sansio::Protocol;
 use rtc::shared::{TaggedBytesMut, TransportContext, TransportProtocol};
@@ -72,6 +74,8 @@ pub(crate) struct Connection {
     silence: Duration,
     /// This side's routes, until its description is set. `None` is their end.
     early: Vec<Option<String>>,
+    /// Whether the other side begins the encryption, and with it the data's association.
+    other_begins: bool,
     /// The media id and the name fragment of this side's description.
     described: Option<(Option<String>, Option<String>)>,
 }
@@ -87,6 +91,9 @@ fn settings(routes: Routes) -> SettingEngine {
         // `None` would mean that default.
         .with_prflx_acceptance_min_wait(Some(Duration::ZERO))
         .with_relay_acceptance_min_wait(relay_wait)
+        // See `Connection::can_be_flooded`.
+        .with_answering_dtls_role(RTCDtlsRole::Client)
+        .with_sctp_snap(SctpSnapMode::Enabled)
         .with_sctp_max_inbound_streams(2)
         .with_sctp_max_receive_buffer_size(RECEIVE_BUFFER)
         // Else messages and heartbeats wait for as long as there are datagrams.
@@ -142,6 +149,7 @@ impl Connection {
             progress: Progress::new(),
             silence: times.silence,
             early: Vec::new(),
+            other_begins: false,
             described: None,
         };
         this.carry_out(now, effects);
@@ -561,6 +569,12 @@ impl Connection {
             );
             return;
         };
+        if side == Side::Answer && self.can_be_flooded() {
+            self.step(now, Input::Failed(CloseReason::BadSignal));
+            return;
+        }
+        // Asks the other side to let this one begin. The library only offers the choice.
+        let sdp = sdp.replace("a=setup:actpass", "a=setup:active");
         let line = |start| {
             sdp.lines()
                 .find_map(|line| line.strip_prefix(start))
@@ -579,10 +593,27 @@ impl Connection {
             Body::Answer(sdp) if usable(&sdp) => RTCSessionDescription::answer(sdp),
             _ => return false,
         };
-        description.is_ok_and(|description| {
-            self.connection
-                .set_remote_description(now, description)
-                .is_ok()
-        })
+        let Ok(description) = description else {
+            return false;
+        };
+        let answered = description.sdp_type == RTCSdpType::Answer;
+        self.other_begins = description
+            .unmarshal()
+            .is_ok_and(|sdp| RTCDtlsRole::from(&sdp) == RTCDtlsRole::Client);
+        self.connection
+            .set_remote_description(now, description)
+            .is_ok()
+            && !(answered && self.can_be_flooded())
+    }
+
+    /// Whether this side would wait for associations: the library takes 100,000 of them,
+    /// keeps them all and looks through them for every packet.
+    ///
+    /// It waits for none when it begins, which it does with every browser. Between two of
+    /// this kind neither has to: they begin with what the descriptions hold (`a=sctp-init`).
+    /// To be asked when both descriptions are set, before anything was received.
+    fn can_be_flooded(&self) -> bool {
+        let begun = self.connection.sctp().map(|sctp| sctp.snap_outcome());
+        self.other_begins && begun != Some(RTCSctpSnapOutcome::Negotiated)
     }
 }

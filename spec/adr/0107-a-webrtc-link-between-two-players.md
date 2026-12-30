@@ -80,6 +80,12 @@ A game's frame never waits (ADR 0022), and most games never go online.
 - Every queue has a limit in number and bytes. Only the few packets of datagrams that
   the library holds are limited in bytes alone, and an empty datagram is refused. A description that takes smaller
   messages than the link's, or asks for more than data, is refused.
+- A native side never waits for the other one to begin the data's association (SCTP).
+  `rtc` lets a side that waits take 100,000 of them and has no setting for it, so a
+  hostile player could fill its memory. It asks to begin (`a=setup:active` in an offer,
+  where the usual text leaves the choice open), and browsers accept that. Two native
+  sides begin with what their descriptions hold instead (`a=sctp-init`, a draft at the
+  IETF that `rtc` implements). Any other description is refused.
 - The log names stages and counts routes by kind. The libraries write addresses and passwords
   to it, so the engine's loggers leave their records out. A game with a logger of its own
   has to do the same.

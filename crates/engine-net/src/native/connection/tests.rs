@@ -697,8 +697,9 @@ fn a_confirmation_that_comes_too_late_does_not_count() {
 #[test]
 fn an_unanswered_hello_has_the_whole_time_to_connect() {
     let mut world = World::new(weather(5, 0, 0, 0), 1);
-    // Until the first lane opened, and then nothing arrives any more.
-    while world.ends[0]
+    // Until this side's lanes opened, which is before the other's hello can come, and
+    // then nothing arrives any more.
+    while world.ends[1]
         .connection
         .progress
         .deadline(Duration::ZERO)
@@ -709,7 +710,62 @@ fn an_unanswered_hello_has_the_whole_time_to_connect() {
     world.weather.lost = 100;
     world.flying.clear();
     world.run(25.0);
-    let events = &world.ends[0].events;
+    let events = &world.ends[1].events;
     let too_early = Event::Closed(CloseReason::Silent);
     assert!(!events.contains(&too_early), "{events:?}");
+}
+
+/// A side that waited for associations would keep every one that a hostile player begins.
+#[test]
+fn no_side_waits_for_associations() {
+    use rtc::peer_connection::transport::RTCSctpSnapOutcome::Negotiated;
+    let world = World::connected(weather(5, 0, 0, 0), 1);
+    for end in &world.ends {
+        let sctp = end.connection.connection.sctp().unwrap();
+        assert_eq!(sctp.snap_outcome(), Negotiated);
+    }
+
+    // The descriptions as each side gets them, changed on the way.
+    type Change = fn(&str) -> String;
+    let plain: Change = |sdp| {
+        let lines = sdp.lines().filter(|line| !line.starts_with("a=sctp-init"));
+        lines.map(|line| format!("{line}\r\n")).collect()
+    };
+    let same: Change = str::to_owned;
+    // What browsers send, and what one sends who wants to begin.
+    let any: Change = |sdp| sdp.replace("a=setup:active", "a=setup:actpass");
+    let begins: Change = |sdp| sdp.replace("a=setup:passive", "a=setup:active");
+    let cases: [(&[Change], &[Change], bool, bool); 5] = [
+        (&[same], &[same], true, true),
+        // The answering side begins; the offering one asked for that place.
+        (&[plain, any], &[same], true, false),
+        (&[plain], &[same], false, false),
+        (&[same], &[plain], true, true),
+        (&[same], &[plain, begins], true, false),
+    ];
+    let now = Instant::now();
+    for (index, (offer, answer, answered, accepted)) in cases.into_iter().enumerate() {
+        let pass = |connection: &mut Connection, changes: &[Change]| {
+            let Some(Event::Signal(text)) = connection.poll_event(now) else {
+                return None;
+            };
+            let mut signal = Signal::read(&text).unwrap();
+            if let Body::Offer(sdp) | Body::Answer(sdp) = &mut signal.body {
+                *sdp = changes.iter().fold(sdp.clone(), |sdp, change| change(&sdp));
+            }
+            Some(signal.write())
+        };
+        let mut sides = [Side::Offer, Side::Answer]
+            .map(|side| Connection::new(side, Routes::All, 1, TIMES, now).unwrap());
+        let offer = pass(&mut sides[0], offer).unwrap();
+        assert!(offer.contains("a=setup:act"), "{offer}");
+        sides[1].signal(now, &offer);
+        let answer = pass(&mut sides[1], answer);
+        assert_eq!(answer.is_some(), answered, "case {index}");
+        if let Some(answer) = answer {
+            sides[0].signal(now, &answer);
+            let ended = matches!(sides[0].poll_event(now), Some(Event::Closed(_)));
+            assert_eq!(ended, !accepted, "case {index}");
+        }
+    }
 }
