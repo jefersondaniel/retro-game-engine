@@ -572,6 +572,7 @@ Host seams are classified separately from game operations. Dependency types reta
 - [`engine::host::record_gpu_submission`](@/advanced/host-integration.md): hidden. Explicit compiler doc(hidden) export.
 - [`engine::host::refresh_renderer_backend_caps_for_reset`](@/advanced/host-integration.md): hidden. Explicitly doc(hidden) framework transport, diagnostic or host/test implementation seam; not a game-author reference construct.
 - [`engine::host::render_primitives_for_host`](@/advanced/host-integration.md): hidden. Explicitly doc(hidden) framework transport, diagnostic or host/test implementation seam; not a game-author reference construct.
+- [`engine::host::repeated_part`](@/advanced/host-integration.md): hidden. Explicit compiler doc(hidden) export.
 - [`engine::host::rumble`](@/advanced/host-integration.md): hidden. Explicit compiler doc(hidden) export.
 - [`engine::host::rumble::HeldRumble`](@/advanced/host-integration.md): hidden. Explicit compiler doc(hidden) export.
 - [`engine::host::rumble::MotorLevels`](@/advanced/host-integration.md): hidden. Explicit compiler doc(hidden) export.

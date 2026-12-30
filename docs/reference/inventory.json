@@ -31573,7 +31573,7 @@
       "kind": "struct",
       "signature": "struct GameAdapter<G: engine::Game>",
       "docs": "",
-      "source": "crates/engine-core/src/host.rs#L394",
+      "source": "crates/engine-core/src/host.rs#L403",
       "dependency": false,
       "members": [
         {
@@ -31583,7 +31583,7 @@
           "kind": "function",
           "signature": "fn game(&self) -> &G",
           "docs": "",
-          "source": "crates/engine-core/src/host.rs#L403",
+          "source": "crates/engine-core/src/host.rs#L412",
           "links": {}
         },
         {
@@ -31593,7 +31593,7 @@
           "kind": "function",
           "signature": "fn game_mut(&mut self) -> &mut G",
           "docs": "",
-          "source": "crates/engine-core/src/host.rs#L407",
+          "source": "crates/engine-core/src/host.rs#L416",
           "links": {}
         },
         {
@@ -31603,7 +31603,7 @@
           "kind": "trait_function",
           "signature": "fn frame(&mut self, ctx: &mut engine::FrameContext<'_>) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/host.rs#L413",
+          "source": "crates/engine-core/src/host.rs#L422",
           "links": {}
         },
         {
@@ -31613,7 +31613,7 @@
           "kind": "trait_function",
           "signature": "fn on_graphics_reset(&mut self, ctx: &mut engine::FrameContext<'_>) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/host.rs#L417",
+          "source": "crates/engine-core/src/host.rs#L426",
           "links": {}
         },
         {
@@ -31623,7 +31623,7 @@
           "kind": "function",
           "signature": "fn new(ctx: &mut engine::FrameContext<'_>) -> engine::Result<Self>",
           "docs": "",
-          "source": "crates/engine-core/src/host.rs#L399",
+          "source": "crates/engine-core/src/host.rs#L408",
           "links": {}
         }
       ],
@@ -31647,7 +31647,7 @@
       "kind": "trait",
       "signature": "trait HostAdapter",
       "docs": "",
-      "source": "crates/engine-core/src/host.rs#L388",
+      "source": "crates/engine-core/src/host.rs#L397",
       "dependency": false,
       "members": [
         {
@@ -31657,7 +31657,7 @@
           "kind": "function",
           "signature": "fn frame(&mut self, ctx: &mut engine::FrameContext<'_>) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/host.rs#L389",
+          "source": "crates/engine-core/src/host.rs#L398",
           "links": {}
         },
         {
@@ -31667,7 +31667,7 @@
           "kind": "function",
           "signature": "fn on_graphics_reset(&mut self, ctx: &mut engine::FrameContext<'_>) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/host.rs#L390",
+          "source": "crates/engine-core/src/host.rs#L399",
           "links": {}
         }
       ],
@@ -33651,7 +33651,7 @@
       "kind": "function",
       "signature": "fn extract_render_primitives_into(renderer: &mut engine::Renderer, context: engine::host::RendererOutputContext, scratch: &mut engine::host::RenderPrimitiveScratch)",
       "docs": "Extracts ordered render primitives into host-owned scratch storage, with\nevery layer transform baked into positions.\n\nThis clears previous scratch elements before filling and retains allocation\ncapacity for reuse. Extraction may perform bounded TTF glyph preparation\nbefore primitive emission, so host renderers should treat this as\nrender-phase work and clear scratch contents after consuming the slice.",
-      "source": "crates/engine-core/src/host.rs#L361",
+      "source": "crates/engine-core/src/host.rs#L370",
       "dependency": false,
       "members": [],
       "trait_impls": [],
@@ -34277,7 +34277,26 @@
       "kind": "function",
       "signature": "fn render_primitives_for_host(renderer: &mut engine::Renderer, context: engine::host::RendererOutputContext) -> alloc::vec::Vec<engine::RenderPrimitive>",
       "docs": "Allocating convenience wrapper for tests and transitional host code.\n\nHost render loops should own `RenderPrimitiveScratch` and call\n`extract_render_primitives_into` instead.",
-      "source": "crates/engine-core/src/host.rs#L378",
+      "source": "crates/engine-core/src/host.rs#L387",
+      "dependency": false,
+      "members": [],
+      "trait_impls": [],
+      "trait_symbols": {},
+      "compiler_trait_exclusions": {},
+      "aliases": [],
+      "availability": [
+        "libretro",
+        "native",
+        "wasm"
+      ]
+    },
+    "engine::host::repeated_part": {
+      "hidden": true,
+      "symbol": "engine::host::repeated_part",
+      "kind": "function",
+      "signature": "fn repeated_part(renderer: &engine::Renderer, id: u64) -> core::option::Option<engine::UvRect>",
+      "docs": "The part of texture `id` that meshes repeat, when it is a copy bordered for\nthat (`RenderMesh::repeat_rect`), and `None` for any other. For hosts whose\nGPU repeats only whole textures: a prewarm request for such a copy means\nthat part of it.",
+      "source": "crates/engine-core/src/host.rs#L358",
       "dependency": false,
       "members": [],
       "trait_impls": [],

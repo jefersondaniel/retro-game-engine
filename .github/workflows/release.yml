@@ -241,7 +241,9 @@ jobs:
           # only a set that is not whole is replaced. When GitHub does not say
           # what the release has, this stops here, as `set -e` is on.
           release="$(gh api "repos/$GH_REPO/releases/tags/$TAG")"
-          jq -e '.assets | type == "array"' <<< "$release" > /dev/null
+          jq -e '(.assets | type == "array") and all(.assets[];
+            type == "object" and (.name | type == "string") and
+            (.state | type == "string") and (.size | type == "number"))' <<< "$release" > /dev/null
           whole="$(jq -r '.assets[] | select(.state == "uploaded" and .size > 0) | .name' <<< "$release")"
           missing=0
           for file in "${files[@]}" SHA256SUMS.txt; do
