@@ -43,6 +43,7 @@ mod link;
 mod machine;
 #[cfg(not(target_arch = "wasm32"))]
 mod native;
+mod progress;
 mod queue;
 mod signal;
 mod wire;

@@ -58,14 +58,17 @@ A game's frame never waits (ADR 0022), and most games never go online.
   the moment the game makes the link to `Connected`, finding routes included.
   Afterwards each side sends a heartbeat every second in which no message is on its way, and ten
   seconds without anything from the other end the link. So do ten seconds in which the other side
-  is heard and confirms none of the messages that wait for it. On native hosts the network
+  is heard and confirms none of the messages that wait for it. A browser does not say what was
+  confirmed, only what it has sent, so there the ten seconds count while none of them leave.
+  On native hosts the network
   thread does this, so a game that is loading stays connected. A browser may stop a
   hidden page, and then the other side ends the link.
 - A link ends with one reason, which arrives also when every queue is full. The thread and
   its sockets are gone then, whether or not the game ever reads it.
 - A message that finds its queue full is refused, and the game is told at once. A
   datagram pushes out the oldest one that waits. Messages that the game does not
-  take slow the other side down before they end the link.
+  take slow the other side down before they end the link. A browser cannot slow it down:
+  there the link ends when they no longer fit.
 - Every queue has a limit in number and bytes. A description that takes smaller
   messages than the link's, or asks for more than data, is refused.
 - The log names stages and counts routes by kind. The libraries write addresses and passwords

@@ -678,7 +678,12 @@ fn a_confirmation_that_comes_too_late_does_not_count() {
 fn an_unanswered_hello_has_the_whole_time_to_connect() {
     let mut world = World::new(weather(5, 0, 0, 0), 1);
     // Until the first lane opened, and then nothing arrives any more.
-    while world.ends[0].connection.unconfirmed_since.is_none() {
+    while world.ends[0]
+        .connection
+        .progress
+        .deadline(Duration::ZERO)
+        .is_none()
+    {
         world.run(0.001);
     }
     world.weather.lost = 100;

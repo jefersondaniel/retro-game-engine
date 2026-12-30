@@ -9,7 +9,8 @@ use std::collections::VecDeque;
 use std::rc::{Rc, Weak};
 use std::time::Duration;
 
-use wasm_bindgen::JsValue;
+use js_sys::{Array, Function, Promise};
+use wasm_bindgen::{JsCast, JsValue};
 use wasm_bindgen_futures::{spawn_local, JsFuture};
 use web_sys::{
     RtcDataChannel, RtcDataChannelInit, RtcDataChannelType, RtcIceCandidateInit, RtcPeerConnection,
@@ -20,6 +21,7 @@ use crate::error::{CloseReason, SendError};
 use crate::inbox::{datagram_queue, Inbox};
 use crate::link::{Event, LinkConfig};
 use crate::machine::{Effect, Input, Machine};
+use crate::progress::Progress;
 use crate::queue::Queue;
 use crate::signal::{usable, Body, Route, Signal, SIGNAL_LIMIT};
 use crate::wire::{Packet, DATAGRAM_LIMIT};
@@ -54,8 +56,13 @@ struct State {
     connection: Option<Connection>,
     inbox: Inbox,
     datagrams_out: Queue,
+    /// What the browser sent of the message lane. It does not say what was confirmed.
+    progress: Progress<Duration>,
+    silence: Duration,
     /// Of the page's clock, in milliseconds.
     start: f64,
+    /// The page's timer that calls for this link.
+    timer: Option<i32>,
 }
 
 #[derive(Clone)]
@@ -63,6 +70,15 @@ struct Connection {
     peer: RtcPeerConnection,
     messages: RtcDataChannel,
     datagrams: RtcDataChannel,
+    ended: Ended,
+}
+
+/// A promise that is kept when the link ends. A browser may never settle the promises
+/// of a connection that was closed, and what waits for them would stay for ever.
+#[derive(Clone)]
+struct Ended {
+    promise: Promise,
+    keep: Option<Function>,
 }
 
 impl Host {
@@ -80,7 +96,10 @@ impl Host {
                 connection: connection.ok(),
                 inbox: Inbox::default(),
                 datagrams_out: datagram_queue(),
-                start: page_clock(),
+                progress: Progress::new(),
+                silence: config.times().silence,
+                start: page_clock().unwrap_or(0.0),
+                timer: None,
             }),
         });
         if failed {
@@ -94,7 +113,15 @@ impl Host {
         }
         let connection = page.state.borrow().connection.clone();
         let callbacks = connection.map(|connection| Callbacks::new(&page, connection));
+        let timer = callbacks.as_ref().and_then(Callbacks::start_timer);
+        page.state.borrow_mut().timer = timer;
         page.carry_out(effects);
+        if timer.is_none() {
+            page.tell(Input::Failed(CloseReason::Failed(
+                "this page has no timers",
+            )));
+        }
+
         Self {
             page,
             _callbacks: callbacks,
@@ -112,18 +139,24 @@ impl Host {
     }
 
     pub(crate) fn poll(&mut self) -> Option<Event> {
+        // A page that slept may come here before its timer.
+        self.page.tell(Input::Tick);
         self.page.state.borrow_mut().inbox.pop()
     }
 
     pub(crate) fn send_message(&mut self, message: &[u8]) -> Result<(), SendError> {
+        self.page.tell(Input::Tick);
         {
-            let state = self.page.state.borrow();
+            let mut state = self.page.state.borrow_mut();
+            let now = state.now();
             let connection = state.can_send()?;
             let waiting = connection.messages.buffered_amount();
             if waiting + message.len() as u32 > MOST_UNSENT_MESSAGES {
                 return Err(SendError::Full);
             }
-            if send(&connection.messages, &Packet::write_message(message)) {
+            let packet = Packet::write_message(message);
+            if send(&connection.messages, &packet) {
+                state.progress.gave(packet.len(), now);
                 return Ok(());
             }
         }
@@ -133,6 +166,7 @@ impl Host {
     }
 
     pub(crate) fn send_datagram(&mut self, datagram: &[u8]) -> Result<(), SendError> {
+        self.page.tell(Input::Tick);
         let mut state = self.page.state.borrow_mut();
         state.can_send()?;
         state.datagrams_out.push_newest(datagram.to_vec());
@@ -166,8 +200,14 @@ impl Page {
             let Some(input) = next else { break };
             let mut effects = Vec::new();
             let mut state = self.state.borrow_mut();
-            let now = Duration::from_secs_f64((page_clock() - state.start).max(0.0) / 1000.0);
+            let now = state.now();
+            // First, like the machine's own deadlines.
+            if state.is_stuck(now) {
+                let stuck = Input::Failed(CloseReason::Silent);
+                state.machine.step(now, stuck, &mut effects);
+            }
             state.machine.step(now, input, &mut effects);
+
             drop(state);
             self.carry_out(effects);
         }
@@ -186,35 +226,34 @@ impl Page {
             };
             let event = match effect {
                 Effect::CreateOffer => {
-                    self.describe(connection.peer, RtcSdpType::Offer);
+                    self.describe(connection, RtcSdpType::Offer);
                     continue;
                 }
                 Effect::CreateAnswer => {
-                    self.describe(connection.peer, RtcSdpType::Answer);
+                    self.describe(connection, RtcSdpType::Answer);
                     continue;
                 }
                 Effect::SetRemote(body) => {
-                    self.set_remote(connection.peer, body);
+                    self.set_remote(&connection, body);
                     continue;
                 }
                 Effect::AddRoute(route) => {
-                    add_route(connection.peer, route);
+                    add_route(&connection, route);
                     continue;
                 }
                 Effect::RoutesEnd => continue,
-                Effect::Send(packet) => {
-                    if !send(&connection.messages, &packet.write()) {
-                        self.happened
-                            .borrow_mut()
-                            .push_back(Input::Failed(CANNOT_SEND));
-                    }
-                    continue;
-                }
-                Effect::Heartbeat => {
-                    // What still waits shows as much, and more would only pile up.
-                    if connection.messages.buffered_amount() == 0
-                        && !send(&connection.messages, &Packet::Heartbeat.write())
-                    {
+                Effect::Send(_) | Effect::Heartbeat => {
+                    let packet = match effect {
+                        Effect::Send(packet) => packet,
+                        // What still waits shows as much, and more would only pile up.
+                        _ if connection.messages.buffered_amount() > 0 => continue,
+                        _ => Packet::Heartbeat,
+                    };
+                    let packet = packet.write();
+                    if send(&connection.messages, &packet) {
+                        let now = state.now();
+                        state.progress.gave(packet.len(), now);
+                    } else {
                         self.happened
                             .borrow_mut()
                             .push_back(Input::Failed(CANNOT_SEND));
@@ -224,12 +263,23 @@ impl Page {
                 Effect::Closed(reason) => {
                     state.connection = None;
                     state.inbox.finish(reason, std::iter::empty());
-                    // No callback comes after this.
+                    if let (Some(timer), Some(window)) = (state.timer.take(), web_sys::window()) {
+                        window.clear_interval_with_handle(timer);
+                    }
                     connection.peer.close();
+                    if let Some(keep) = &connection.ended.keep {
+                        let _ = keep.call0(&JsValue::UNDEFINED);
+                    }
+
                     continue;
                 }
                 Effect::Signal(signal) => Event::Signal(signal.write()),
-                Effect::Connected => Event::Connected,
+                Effect::Connected => {
+                    // This side's hello has the whole time from here.
+                    let now = state.now();
+                    state.progress.restart(now);
+                    Event::Connected
+                }
                 Effect::Message(message) => Event::Message(message),
                 Effect::Datagram(datagram) => Event::Datagram(datagram),
             };
@@ -244,9 +294,10 @@ impl Page {
 
     /// Makes and sets this side's description. An empty one of the right type asks the
     /// browser to do both at once.
-    fn describe(self: &Rc<Self>, peer: RtcPeerConnection, kind: RtcSdpType) {
+    fn describe(self: &Rc<Self>, connection: Connection, kind: RtcSdpType) {
+        let Connection { peer, ended, .. } = connection;
         let set = peer.set_local_description(&RtcSessionDescriptionInit::new(kind));
-        self.when_done(JsFuture::from(set), move |done| {
+        self.when_done(ended.or(set), move |done| {
             match done.then(|| peer.local_description()).flatten() {
                 Some(description) => Input::LocalDescription(description.sdp()),
                 None => Input::Failed(CloseReason::Failed("no description could be made")),
@@ -254,7 +305,7 @@ impl Page {
         });
     }
 
-    fn set_remote(self: &Rc<Self>, peer: RtcPeerConnection, body: Body) {
+    fn set_remote(self: &Rc<Self>, connection: &Connection, body: Body) {
         let (kind, sdp) = match &body {
             Body::Offer(sdp) if usable(sdp) => (RtcSdpType::Offer, sdp),
             Body::Answer(sdp) if usable(sdp) => (RtcSdpType::Answer, sdp),
@@ -266,7 +317,8 @@ impl Page {
         };
         let description = RtcSessionDescriptionInit::new(kind);
         description.set_sdp(sdp);
-        let set = JsFuture::from(peer.set_remote_description(&description));
+        let set = connection.peer.set_remote_description(&description);
+        let set = connection.ended.or(set);
         self.when_done(set, |done| match done {
             true => Input::RemoteDescription,
             false => Input::Failed(CloseReason::BadSignal),
@@ -293,6 +345,31 @@ impl Page {
 }
 
 impl State {
+    fn now(&self) -> Duration {
+        let now = page_clock().unwrap_or(self.start);
+        Duration::from_secs_f64((now - self.start).max(0.0) / 1000.0)
+    }
+
+    /// Whether the other side may be heard and none of the messages leave.
+    fn is_stuck(&mut self, now: Duration) -> bool {
+        let Some(connection) = &self.connection else {
+            return false;
+        };
+        let late = self
+            .progress
+            .deadline(self.silence)
+            .is_some_and(|deadline| now >= deadline);
+        self.progress
+            .note(connection.messages.buffered_amount() as usize, now);
+        // After a sleep only what still waits is stuck, and before the start of the
+        // game there is one deadline for everything.
+        late && self
+            .progress
+            .deadline(self.silence)
+            .is_some_and(|deadline| now >= deadline)
+            && self.machine.connected()
+    }
+
     fn can_send(&self) -> Result<&Connection, SendError> {
         match &self.connection {
             _ if self.machine.closed() => Err(SendError::Closed),
@@ -319,7 +396,9 @@ impl State {
 
 impl Connection {
     fn new() -> Result<Self, JsValue> {
+        page_clock().ok_or(JsValue::UNDEFINED)?;
         let peer = RtcPeerConnection::new()?;
+
         let lane = |name, id, ordered, most_retransmits: Option<u16>| {
             let init = RtcDataChannelInit::new();
             init.set_negotiated(true);
@@ -339,7 +418,22 @@ impl Connection {
             peer,
             messages,
             datagrams,
+            ended: Ended::new(),
         })
+    }
+}
+
+impl Ended {
+    fn new() -> Self {
+        let mut keep = None;
+        let promise = Promise::new(&mut |resolve, _| keep = Some(resolve.unchecked_into()));
+        Self { promise, keep }
+    }
+
+    /// Waits for `promise` or the link's end.
+    fn or<T: AsRef<JsValue>>(&self, promise: T) -> JsFuture {
+        let both = Array::of2(promise.as_ref(), &self.promise);
+        JsFuture::from(Promise::race(&both))
     }
 }
 
@@ -348,25 +442,24 @@ fn send(lane: &RtcDataChannel, bytes: &[u8]) -> bool {
 }
 
 /// One that the browser cannot use, such as a kind it does not know, is left out.
-fn add_route(peer: RtcPeerConnection, route: Route) {
+fn add_route(connection: &Connection, route: Route) {
     let init = RtcIceCandidateInit::new(&route.candidate);
     init.set_sdp_mid(route.mid.as_deref());
     init.set_sdp_m_line_index(route.line);
+    let peer = &connection.peer;
     let added = peer.add_ice_candidate_with_opt_rtc_ice_candidate_init(Some(&init));
+    let added = connection.ended.or(added);
     spawn_local(async move {
         // Without the error: its text can hold an address.
-        if JsFuture::from(added).await.is_err() {
+        if added.await.is_err() {
             log::debug!("rge-net: a route of the other side was not understood");
         }
     });
 }
 
 /// Milliseconds since the page was opened. It never goes back.
-fn page_clock() -> f64 {
-    let window = web_sys::window();
-    window
-        .and_then(|window| window.performance())
-        .map_or(0.0, |clock| clock.now())
+fn page_clock() -> Option<f64> {
+    Some(web_sys::window()?.performance()?.now())
 }
 
 /// 32 random bits. They only tell links apart and protect nothing.

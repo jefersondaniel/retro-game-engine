@@ -23,6 +23,7 @@ use rtc::shared::{TaggedBytesMut, TransportContext, TransportProtocol};
 use crate::error::{CloseReason, SendError};
 use crate::link::Event;
 use crate::machine::{Effect, Input, Machine, Side, Times};
+use crate::progress::Progress;
 use crate::signal::{usable, Body, Route, Signal};
 use crate::wire::{Lane, Packet, DATAGRAM_LIMIT, MESSAGE_LIMIT};
 
@@ -58,12 +59,8 @@ pub(crate) struct Connection {
     /// Messages and datagrams in `events`.
     waiting: usize,
     ended: Option<CloseReason>,
-    /// Bytes given to the message lane so far, and how many of them the other side has
-    /// confirmed.
-    sent: u64,
-    confirmed: u64,
-    /// While some are not confirmed: since when that number has not grown.
-    unconfirmed_since: Option<Instant>,
+    /// What the other side confirmed of the message lane.
+    progress: Progress<Instant>,
 
     silence: Duration,
     /// This side's routes, until its description is set. `None` is their end.
@@ -129,9 +126,7 @@ impl Connection {
             events: VecDeque::new(),
             waiting: 0,
             ended: None,
-            sent: 0,
-            confirmed: 0,
-            unconfirmed_since: None,
+            progress: Progress::new(),
             silence: times.silence,
             early: Vec::new(),
             described: None,
@@ -203,21 +198,14 @@ impl Connection {
 
     /// Only once connected. Until then there is one deadline for everything.
     fn confirmation_deadline(&self) -> Option<Instant> {
-        let since = self
-            .unconfirmed_since
-            .filter(|_| self.machine.connected())?;
-        Some(since + self.silence)
+        self.progress
+            .deadline(self.silence)
+            .filter(|_| self.machine.connected())
     }
 
     fn note_confirmations(&mut self, now: Instant) {
-        let unconfirmed = self.unconfirmed(self.messages) as u64;
-        let confirmed = self.sent - unconfirmed;
-        if unconfirmed == 0 {
-            self.unconfirmed_since = None;
-        } else if confirmed > self.confirmed {
-            self.unconfirmed_since = Some(now);
-        }
-        self.confirmed = confirmed;
+        let unconfirmed = self.unconfirmed(self.messages);
+        self.progress.note(unconfirmed, now);
     }
 
     /// Why the link ended, when it did. It does nothing more except give what is left in
@@ -319,8 +307,7 @@ impl Connection {
             );
             return Err(error);
         }
-        self.sent += packet.len() as u64;
-        self.unconfirmed_since.get_or_insert(now);
+        self.progress.gave(packet.len(), now);
 
         Ok(())
     }
@@ -451,7 +438,7 @@ impl Connection {
                 }
                 Effect::Connected => {
                     // This side's hello has the whole time from here.
-                    self.unconfirmed_since = self.unconfirmed_since.map(|_| now);
+                    self.progress.restart(now);
                     self.events.push_back(Event::Connected);
                 }
                 Effect::Message(message) => {

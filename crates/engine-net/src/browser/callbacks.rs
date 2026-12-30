@@ -3,7 +3,7 @@
 
 use std::rc::Rc;
 
-use js_sys::{ArrayBuffer, Uint8Array};
+use js_sys::{ArrayBuffer, Function, Uint8Array};
 use wasm_bindgen::closure::Closure;
 use wasm_bindgen::{JsCast, JsValue};
 use web_sys::{MessageEvent, RtcDataChannel, RtcPeerConnectionIceEvent, RtcPeerConnectionState};
@@ -19,7 +19,8 @@ const TICK_MILLISECONDS: i32 = 200;
 
 pub(super) struct Callbacks {
     connection: Connection,
-    timer: Option<i32>,
+    tick: Function,
+
     /// Kept alive for the browser.
     _closures: Vec<Closure<dyn FnMut(JsValue)>>,
 }
@@ -38,10 +39,7 @@ impl Callbacks {
                     page.send_datagrams();
                 }
             });
-            let function = closure
-                .as_ref()
-                .clone()
-                .unchecked_into::<js_sys::Function>();
+            let function = closure.as_ref().clone().unchecked_into::<Function>();
             closures.push(closure);
             function
         };
@@ -57,6 +55,9 @@ impl Callbacks {
             _ => None,
         }));
         peer.set_onconnectionstatechange(Some(&state));
+        // Both lanes were agreed on, so whatever the other side opens is not the link's.
+        let other = callback(Box::new(|_| Some(Input::Failed(CloseReason::BadPeer))));
+        peer.set_ondatachannel(Some(&other));
         let channels = [
             (&connection.messages, Lane::Messages, PACKET_LIMIT),
             (&connection.datagrams, Lane::Datagrams, DATAGRAM_LIMIT),
@@ -68,20 +69,22 @@ impl Callbacks {
             let received = callback(Box::new(move |event| Some(received(event, lane, limit))));
             channel.set_onmessage(Some(&received));
         }
-        // Only for what every callback does: the datagrams that wait can leave.
-        let low = callback(Box::new(|_| None));
+        // For what every callback does: the datagrams that wait can leave.
+        let low = callback(Box::new(|_| Some(Input::Tick)));
         connection.datagrams.set_onbufferedamountlow(Some(&low));
         let tick = callback(Box::new(|_| Some(Input::Tick)));
-        let timer = web_sys::window().and_then(|window| {
-            let set = window
-                .set_interval_with_callback_and_timeout_and_arguments_0(&tick, TICK_MILLISECONDS);
-            set.ok()
-        });
         Self {
             connection,
-            timer,
+            tick,
             _closures: closures,
         }
+    }
+
+    /// The link stops it when it ends.
+    pub(super) fn start_timer(&self) -> Option<i32> {
+        web_sys::window()?
+            .set_interval_with_callback_and_timeout_and_arguments_0(&self.tick, TICK_MILLISECONDS)
+            .ok()
     }
 }
 
@@ -89,6 +92,7 @@ impl Drop for Callbacks {
     fn drop(&mut self) {
         self.connection.peer.set_onicecandidate(None);
         self.connection.peer.set_onconnectionstatechange(None);
+        self.connection.peer.set_ondatachannel(None);
         let off = |channel: &RtcDataChannel| {
             channel.set_onopen(None);
             channel.set_onclose(None);
@@ -97,9 +101,6 @@ impl Drop for Callbacks {
         };
         off(&self.connection.messages);
         off(&self.connection.datagrams);
-        if let (Some(timer), Some(window)) = (self.timer, web_sys::window()) {
-            window.clear_interval_with_handle(timer);
-        }
     }
 }
 

@@ -145,7 +145,8 @@ impl Machine {
     }
 
     /// When the machine wants [`Input::Tick`], if nothing else happens first.
-    #[cfg(not(target_arch = "wasm32"))]
+    // A browser looks at the time now and then.
+    #[cfg(any(test, not(target_arch = "wasm32")))]
     pub(crate) fn next_tick(&self) -> Option<Duration> {
         if self.closed {
             None
