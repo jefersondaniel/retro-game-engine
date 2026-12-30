@@ -246,7 +246,7 @@ fn a_game_feeds_a_stream_while_the_thread_plays_it() {
     let stream = install(&mut backend, 1, SoundPayload::PcmStream(config));
     play(&mut backend, stream, PlayParams::default());
     const SAMPLES: i16 = 20_000;
-    let listener = std::thread::spawn(move || {
+    let listener = std::thread::Builder::new().spawn(move || {
         let mut expected = 1;
         let deadline = Instant::now() + DEADLINE;
         while expected <= SAMPLES {
@@ -261,6 +261,7 @@ fn a_game_feeds_a_stream_while_the_thread_plays_it() {
         }
         mixer
     });
+    let listener = listener.unwrap();
     let samples: Vec<i16> = (1..=SAMPLES).collect();
     let mut pushed = 0;
     while pushed < samples.len() {

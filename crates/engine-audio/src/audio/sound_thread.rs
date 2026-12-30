@@ -12,6 +12,7 @@ use std::thread::{self, JoinHandle, Thread};
 use std::time::Duration;
 
 use super::software_mixer::Mixer;
+use crate::diagnostics::join_worker_with_warning;
 
 /// How long an ending backend waits for its mixer: far longer than a host's
 /// loop takes to see [`SoftwareMixer::wanted`].
@@ -154,8 +155,7 @@ impl Drop for SoundThread {
     fn drop(&mut self) {
         self.home.end();
         if let Some(thread) = self.thread.take() {
-            // A panic in it was printed already.
-            let _ = thread.join();
+            join_worker_with_warning(thread);
         }
     }
 }
