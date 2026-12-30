@@ -540,6 +540,9 @@ impl<G: Game> NativeRuntime<G> {
         self.graphics
             .resume_surface()
             .context("native runtime could not rebuild the window surface on resume")?;
+        // Android may give the surface back while the app is still paused: then
+        // it is covered again.
+        self.covered = false;
         self.pause_sound(false);
         self.focused = true;
         request_full_screen();
