@@ -14,13 +14,12 @@
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
-use std::time::Duration;
 
 use anyhow::Context;
 use ringbuf::traits::{Consumer, Observer, Producer, Split};
 use ringbuf::HeapRb;
 
-use engine_audio::{SoftwareMixer, SoundThread, StreamDiagnosticsReader};
+use engine_audio::{Cushion, SoftwareMixer, SoundThread, StreamDiagnosticsReader};
 use engine_core::AudioConfig as MixFormat;
 
 #[cfg(not(target_os = "android"))]
@@ -31,13 +30,9 @@ use super::device_opensles::DeviceStream;
 const OUTPUT_BUFFER_SECONDS: usize = 1;
 const MAX_OUTPUT_RING_SAMPLES: usize = 384_000 * 32 * OUTPUT_BUFFER_SECONDS;
 
-/// Mixed sound kept queued ahead of the device.
-const TARGET_QUEUE: Duration = Duration::from_millis(50);
-/// Between two looks at the queue, short enough for a few to come late.
-const REFILL_REST: Duration = Duration::from_millis(10);
 /// Looks at a queue that nothing was taken from, a second of them, after
 /// which the device counts as gone, such as a headset that was unplugged.
-const LOOKS_BEFORE_GONE: u32 = 100;
+const LOOKS_BEFORE_GONE: u32 = 200;
 
 pub(crate) struct NativeAudioOutput {
     stream: Option<DeviceStream>,
@@ -188,15 +183,14 @@ impl DeviceQueue {
     /// changed, sounds end, and a device that comes back is heard again.
     fn keep_filled(mut self, mixer: &mut SoftwareMixer, format: MixFormat) {
         let channels = usize::from(format.channels);
-        let samples_in = |time: Duration| {
-            (time.as_secs_f64() * f64::from(format.sample_rate)).ceil() as usize * channels
-        };
-        let mut buffer = vec![0; samples_in(TARGET_QUEUE)];
+        let mut cushion = Cushion::new(format.sample_rate);
+        let mut buffer = vec![0; cushion.frames(Cushion::MOST) * channels];
+        let unheard = cushion.frames(Cushion::REST) * channels;
         let mut looks_in_vain = 0;
         while mixer.wanted() {
             // The device may be in the middle of taking a frame.
-            let missing = buffer.len().saturating_sub(self.producer.occupied_len());
-            let missing = missing - missing % channels;
+            let queued = self.producer.occupied_len().div_ceil(channels);
+            let missing = cushion.missing(queued) * channels;
             looks_in_vain = match missing {
                 0 => looks_in_vain + 1,
                 _ => 0,
@@ -207,9 +201,9 @@ impl DeviceQueue {
                 self.push(&buffer[..missing]);
             } else {
                 looks_in_vain = LOOKS_BEFORE_GONE;
-                mixer.fill(&mut buffer[..samples_in(REFILL_REST)]);
+                mixer.fill(&mut buffer[..unheard]);
             }
-            mixer.rest(REFILL_REST);
+            mixer.rest(Cushion::REST);
         }
     }
 

@@ -14,7 +14,9 @@ use ringbuf::traits::{Consumer, Observer};
 /// The game does nothing here after it asked for the sound.
 #[test]
 fn the_thread_keeps_the_device_supplied() {
-    const TARGET: usize = 4_800;
+    /// 30 ms, of which the device takes half at a time.
+    const TARGET: usize = 2_880;
+    const TAKEN: usize = TARGET / 2;
     let config = AudioConfig {
         sample_rate: 48_000,
         channels: 2,
@@ -40,12 +42,12 @@ fn the_thread_keeps_the_device_supplied() {
             thread::sleep(Duration::from_millis(1));
         }
         assert_eq!(device.occupied_len(), TARGET, "and it never gets longer");
-        let mut buffer = [0.0_f32; TARGET];
+        let mut buffer = [0.0_f32; TAKEN];
         output.drain_for_test(&mut buffer, &mut device);
         assert!(buffer.iter().all(|sample| *sample > 0.1));
         let (callbacks, drained, underrun, non_zero, dropped, stream_errors) =
             output.diagnostic_counts_for_test();
-        let samples = taken * TARGET as u64;
+        let samples = taken * TAKEN as u64;
         assert_eq!((callbacks, drained, non_zero), (taken, samples, samples));
         assert_eq!((underrun, dropped, stream_errors), (0, 0, 0));
     }

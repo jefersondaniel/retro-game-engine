@@ -15,6 +15,7 @@ use engine_core::{
     DecodedPcm, PlayParams, SoundPayload, StreamedAudioSource,
 };
 
+mod cushion;
 mod decoder;
 mod mix_arithmetic;
 mod mix_blocks;
@@ -30,6 +31,7 @@ mod stream;
 mod unheard;
 
 use crate::diagnostics::{StreamDiagnosticsReader, StreamDiagnosticsRecorder};
+pub use cushion::Cushion;
 use decoder::{DecodeOutcome, DecodePayload, DecodeWorker};
 use mixer::{MixFormat, Playback, ResidentSound};
 use pcm_stream::{pcm_stream, PcmStreamPlayback, PcmStreamWriter};

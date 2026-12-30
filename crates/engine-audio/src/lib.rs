@@ -7,7 +7,7 @@
 
 mod audio;
 mod diagnostics;
-pub use audio::{SoftwareAudioBackend, SoftwareMixer, SoundThread, UnheardMix};
+pub use audio::{Cushion, SoftwareAudioBackend, SoftwareMixer, SoundThread, UnheardMix};
 pub use diagnostics::{StreamDiagnostics, StreamDiagnosticsReader};
 
 #[cfg(test)]

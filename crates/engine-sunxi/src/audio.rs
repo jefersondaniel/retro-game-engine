@@ -6,9 +6,9 @@
 //! for playing interleaved 16-bit samples are few: describe the stream
 //! (`HW_PARAMS`), `PREPARE`, then `write` samples.
 //!
-//! A thread of its own mixes (ADR 0108). Every 10 ms it asks the device how
-//! much sound is still queued and mixes enough to bring the queue back to a
-//! target of 50 ms, as the desktop host keeps; the H133's HDMI device holds
+//! A thread of its own mixes (ADR 0108). Every 5 ms it asks the device how
+//! much sound is still queued and mixes enough to bring the queue back to 30
+//! to 50 ms (`Cushion`), as the desktop host does; the H133's HDMI device holds
 //! 85 ms at most. The device is opened non-blocking. Samples it does not take
 //! at once (it was full, or a signal cut the write short) wait in
 //! `Pcm::pending` and go first at the next pump: the mix has already moved past
@@ -34,22 +34,18 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::{bail, Context, Result};
-use engine_audio::{SoftwareMixer, SoundThread, UnheardMix};
+use engine_audio::{Cushion, SoftwareMixer, SoundThread, UnheardMix};
 use engine_core::{log, Audio, AudioConfig};
 use libc::{c_long, c_ulong};
 
 const DEVICE: &str = "/dev/snd/pcmC0D0p";
-/// Sound kept queued ahead of the device, in seconds.
-const TARGET_QUEUE: f32 = 0.050;
-/// Between two pumps.
-const REST: Duration = Duration::from_millis(10);
 /// Rates tried, in order, when the device does not play the game's.
 const FALLBACK_RATES: [u32; 3] = [48_000, 44_100, 32_000];
 /// `ESTRPIPE`: the stream was suspended.
 const SUSPENDED: i32 = 86;
 /// Pumps a device may stop at once after a restart before it is given up
 /// for good: a seventh of a second.
-const STALLED_PUMPS: u32 = 14;
+const STALLED_PUMPS: u32 = 28;
 
 const ACCESS_RW_INTERLEAVED: u32 = 3;
 const FORMAT_S16_LE: u32 = 2;
@@ -172,7 +168,7 @@ impl Output {
                         return;
                     }
                     counted.store(pcm.underruns, Ordering::Relaxed);
-                    mixer.rest(REST);
+                    mixer.rest(Cushion::REST);
                 }
             })
             .inspect_err(|error| log::warn!("audio: no sound ({error})"))
@@ -201,8 +197,7 @@ impl Output {
 pub(crate) struct Pcm {
     file: File,
     channels: usize,
-    /// Frames to keep queued.
-    target: usize,
+    cushion: Cushion,
     scratch: Vec<i16>,
     /// The samples of `scratch` that are mixed and not yet written.
     pending: Range<usize>,
@@ -284,24 +279,25 @@ impl Pcm {
                 )
             })?;
         let buffer = params.intervals[BUFFER_SIZE].min as usize;
-        let target = (config.sample_rate as f32 * TARGET_QUEUE) as usize;
+        let cushion = Cushion::new(config.sample_rate);
+        let most = cushion.frames(Cushion::MOST);
         let period = params.intervals[PERIOD_SIZE].min as usize;
-        if buffer < target + period {
-            bail!("the device's buffer of {buffer} frames is too small to queue {target}");
+        if buffer < most + period {
+            bail!("the device's buffer of {buffer} frames is too small to queue {most}");
         }
         let channels = config.channels as usize;
         let pcm = Self {
             file,
             channels,
-            target,
-            scratch: vec![0; target * channels],
+            cushion,
+            scratch: vec![0; most * channels],
             pending: 0..0,
             underruns: 0,
             stalled: 0,
         };
         pcm.prepare().context("could not prepare the device")?;
         log::info!(
-            "audio: {} Hz, {} channels, device buffer {buffer} frames, period {period}, queue target {target}",
+            "audio: {} Hz, {} channels, device buffer {buffer} frames, period {period}",
             config.sample_rate,
             config.channels,
         );
@@ -322,7 +318,7 @@ impl Pcm {
             self.restart(io::Error::last_os_error())?;
             queued = 0;
         }
-        let frames = self.target.saturating_sub(queued.max(0) as usize);
+        let frames = self.cushion.missing(queued.max(0) as usize);
         if frames == 0 {
             return Ok(());
         }
