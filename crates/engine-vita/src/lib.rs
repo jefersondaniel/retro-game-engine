@@ -16,7 +16,7 @@
 //! - `gxp.rs`: the shader pair, written out as GPU instructions.
 //! - `geometry.rs`, `texels.rs`: what the renderer computes on the CPU.
 //! - `audio.rs`: the engine's mix to `sceAudioOut`.
-//! - `input.rs`: the buttons, sticks and front touch panel.
+//! - `input.rs`, `touch.rs`: the buttons, sticks and front touch panel.
 //! - `session.rs`: the engine's state and the order of a frame.
 //! - `logging.rs`: `engine::log` records and panics to the debug output.
 //! - `sys.rs`: the system calls all of that makes.
@@ -69,6 +69,8 @@ mod session;
 mod sys;
 #[cfg(any(target_os = "vita", test))]
 mod texels;
+#[cfg(any(target_os = "vita", test))]
+mod touch;
 
 /// Where the package's files are.
 #[cfg(target_os = "vita")]

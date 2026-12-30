@@ -17,6 +17,7 @@ use engine_core::{
 
 use crate::gxm::SCREEN;
 use crate::sys;
+use crate::touch::Fingers;
 
 const BUTTONS: [(u32, ControllerButton); 12] = [
     (0x0001, ControllerButton::Select),
@@ -42,46 +43,6 @@ pub(crate) struct Controls {
     /// Where the finger was in the last frame, if it was on the scene.
     pointer: Option<Vec2>,
     pressed: bool,
-}
-
-/// The finger that is the pointer, among those on the panel: the first to
-/// land, until it lifts. Fingers already down never take over from it, and one
-/// that landed outside the scene never presses.
-#[derive(Default)]
-struct Fingers {
-    /// Its id, and whether it landed on the scene.
-    pointer: Option<(u8, bool)>,
-    /// Fingers that were down when the pointer was chosen or last seen.
-    known: Vec<u8>,
-}
-
-impl Fingers {
-    /// Take a frame's fingers, as ids and places on the scene (`None` beside
-    /// it). Returns the pointer's place and whether it presses.
-    fn follow(&mut self, down: &[(u8, Option<Vec2>)]) -> (Option<Vec2>, bool) {
-        let find = |id: u8| down.iter().find(|(at, _)| *at == id);
-        match self.pointer {
-            // Seen lifted for a frame before another finger may land.
-            Some((id, _)) if find(id).is_none() => {
-                self.pointer = None;
-                self.known.retain(|id| find(*id).is_some());
-                return (None, false);
-            }
-            Some(_) => {}
-            None => {
-                self.pointer = down
-                    .iter()
-                    .find(|(id, _)| !self.known.contains(id))
-                    .map(|(id, place)| (*id, place.is_some()));
-            }
-        }
-        self.known.clear();
-        self.known.extend(down.iter().map(|(id, _)| *id));
-        let Some((id, on_scene)) = self.pointer else {
-            return (None, false);
-        };
-        (find(id).and_then(|(_, place)| *place), on_scene)
-    }
 }
 
 /// A stick byte, 0 to 255 with rest in the middle, as -1 to 1.
@@ -173,44 +134,8 @@ impl Controls {
             ButtonState::from_down_transition(self.pressed, pressed),
         );
         self.pressed = pressed;
-        self.pointer = position;
+        // The next finger does not come from where this one lifted.
+        self.pointer = position.filter(|_| self.fingers.holds_pointer());
         snapshot
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    const ON: Option<Vec2> = Some(Vec2::new(5.0, 5.0));
-    const ELSEWHERE: Option<Vec2> = Some(Vec2::new(90.0, 5.0));
-
-    #[test]
-    fn a_finger_that_lands_beside_the_scene_never_presses() {
-        let mut fingers = Fingers::default();
-        assert_eq!(fingers.follow(&[(1, None)]), (None, false));
-        assert_eq!(fingers.follow(&[(1, ON)]), (ON, false));
-        // One that lands on it stays pressed while it slides off.
-        fingers.follow(&[]);
-        assert_eq!(fingers.follow(&[(2, ON)]), (ON, true));
-        assert_eq!(fingers.follow(&[(2, None)]), (None, true));
-    }
-
-    #[test]
-    fn another_finger_never_takes_over_a_drag() {
-        let mut fingers = Fingers::default();
-        assert_eq!(fingers.follow(&[(1, ON)]), (ON, true));
-        assert_eq!(fingers.follow(&[(1, ON), (2, ELSEWHERE)]), (ON, true));
-        assert_eq!(fingers.follow(&[(2, ELSEWHERE)]), (None, false));
-        assert_eq!(fingers.follow(&[(2, ELSEWHERE)]), (None, false));
-        assert_eq!(fingers.follow(&[(2, ELSEWHERE), (3, ON)]), (ON, true));
-    }
-
-    #[test]
-    fn a_quick_second_tap_is_a_release_and_a_press() {
-        let mut fingers = Fingers::default();
-        assert_eq!(fingers.follow(&[(1, ON)]), (ON, true));
-        assert_eq!(fingers.follow(&[(2, ON)]), (None, false));
-        assert_eq!(fingers.follow(&[(2, ON)]), (ON, true));
     }
 }
