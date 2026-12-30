@@ -19,7 +19,8 @@ impl Cushion {
     /// The longest queue.
     pub const MOST: Duration = Duration::from_millis(50);
     const FIRST: Duration = Duration::from_millis(30);
-    /// Finding less than this queued makes it longer by as much.
+    /// Finding no more than this queued makes it longer by as much. Android
+    /// takes whole blocks of 10 ms, two of which leave exactly this.
     const LOW: Duration = Duration::from_millis(10);
     /// A tenth of a second: a device that starts fills its own buffers first.
     const SETTLING: u32 = 20;
@@ -44,7 +45,7 @@ impl Cushion {
         } else if queued == 0 {
             // The sound was interrupted: once is enough.
             self.target = Self::MOST;
-        } else if queued < self.frames(Self::LOW) {
+        } else if queued <= self.frames(Self::LOW) {
             self.target = Self::MOST.min(self.target + Self::LOW);
         }
         self.frames(self.target).saturating_sub(queued)
@@ -72,11 +73,12 @@ mod tests {
 
     #[test]
     fn a_device_that_takes_little_at_once_keeps_a_short_queue() {
-        assert_eq!(queued_after(&[10, 0, 20, 5]), [30, 30, 30, 30]);
+        assert_eq!(queued_after(&[10, 0, 19, 5]), [30, 30, 30, 30]);
     }
 
     #[test]
     fn a_device_that_takes_much_at_once_gets_a_longer_one() {
+        assert_eq!(queued_after(&[20, 20, 20]), [40, 40, 40]);
         // 21 ms, a common size, then more than there is, which was heard.
         assert_eq!(queued_after(&[21, 21, 21]), [40, 40, 40]);
         assert_eq!(queued_after(&[60, 60, 60, 0]), [50, 50, 50, 50]);
