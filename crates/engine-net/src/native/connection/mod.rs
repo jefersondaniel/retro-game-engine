@@ -23,7 +23,9 @@ use rtc::shared::{TaggedBytesMut, TransportContext, TransportProtocol};
 use crate::error::{CloseReason, SendError};
 use crate::link::Event;
 use crate::machine::{Effect, Input, Machine, Side, Times};
+use crate::native::servers::{Found, Place, Servers};
 use crate::progress::Progress;
+use crate::server::{Routes, NO_RELAY};
 use crate::signal::{usable, Body, Route, Signal};
 use crate::wire::{Lane, Packet, DATAGRAM_LIMIT, MESSAGE_LIMIT};
 
@@ -51,6 +53,7 @@ pub(crate) struct Outgoing {
 
 pub(crate) struct Connection {
     connection: RTCPeerConnection,
+    servers: Servers,
     machine: Machine,
     messages: RTCDataChannelId,
     datagrams: RTCDataChannelId,
@@ -59,6 +62,8 @@ pub(crate) struct Connection {
     /// Messages and datagrams in `events`.
     waiting: usize,
     ended: Option<CloseReason>,
+    /// When it ended, until the servers were told.
+    leaving: Option<Instant>,
     /// What the other side confirmed of the message lane.
     progress: Progress<Instant>,
 
@@ -69,7 +74,9 @@ pub(crate) struct Connection {
     described: Option<(Option<String>, Option<String>)>,
 }
 
-fn settings() -> SettingEngine {
+fn settings(routes: Routes) -> SettingEngine {
+    // By default a relay waits two seconds, in case a direct route works.
+    let relay_wait = (routes == Routes::RelayOnly).then_some(Duration::ZERO);
     SettingEngineBuilder::new()
         // The host has no socket for multicast. A browser's hidden address is
         // learned from its first check.
@@ -77,6 +84,7 @@ fn settings() -> SettingEngine {
         // Such an address waits a second by default, in case a better one comes.
         // `None` would mean that default.
         .with_prflx_acceptance_min_wait(Some(Duration::ZERO))
+        .with_relay_acceptance_min_wait(relay_wait)
         .with_sctp_max_inbound_streams(2)
         .with_sctp_max_receive_buffer_size(RECEIVE_BUFFER)
         // Else messages and heartbeats wait for as long as there are datagrams.
@@ -93,13 +101,14 @@ fn settings() -> SettingEngine {
 impl Connection {
     pub(crate) fn new(
         side: Side,
+        routes: Routes,
         link: u64,
         times: Times,
         now: Instant,
     ) -> Result<Self, CloseReason> {
         let failed = |_| CloseReason::Failed("the connection could not be made");
         let mut connection = RTCPeerConnectionBuilder::new()
-            .with_setting_engine(settings())
+            .with_setting_engine(settings(routes))
             .build(now)
             .map_err(failed)?;
         let mut lane = |name, id, ordered, max_retransmits| {
@@ -119,6 +128,7 @@ impl Connection {
         let mut effects = Vec::new();
         let mut this = Self {
             connection,
+            servers: Servers::default(),
             machine: Machine::new(side, link, times, &mut effects),
             messages,
             datagrams,
@@ -126,6 +136,7 @@ impl Connection {
             events: VecDeque::new(),
             waiting: 0,
             ended: None,
+            leaving: None,
             progress: Progress::new(),
             silence: times.silence,
             early: Vec::new(),
@@ -133,6 +144,32 @@ impl Connection {
         };
         this.carry_out(now, effects);
         Ok(this)
+    }
+
+    /// Offers the routes that `servers` finds, and sends through the relays it has.
+    pub(crate) fn use_servers(&mut self, now: Instant, servers: Servers) {
+        self.servers = servers;
+        self.serve(now);
+    }
+
+    /// The addresses of a server's name, or none when it has none.
+    pub(crate) fn looked_up(&mut self, now: Instant, server: usize, places: &[Place]) {
+        self.servers.looked_up(now, server, places);
+        self.serve(now);
+    }
+
+    /// Takes everything the servers have to say.
+    fn serve(&mut self, now: Instant) {
+        while let Some(packet) = self.servers.poll_arrived() {
+            self.read(now, packet.at, packet.from, packet.bytes);
+        }
+        while let Some(found) = self.servers.poll_found() {
+            match found {
+                Found::Route(candidate) => self.add_route(now, candidate),
+                Found::End => self.end_routes(now),
+                Found::NoRelay => self.step(now, Input::Failed(NO_RELAY)),
+            }
+        }
     }
 
     /// An address of this side to offer, as a candidate line.
@@ -156,6 +193,15 @@ impl Connection {
     /// A packet that arrived at the socket bound to `at`.
     pub(crate) fn receive(&mut self, now: Instant, at: SocketAddr, from: SocketAddr, bytes: &[u8]) {
         self.check_confirmation(now);
+        if self.servers.receive(now, at, from, bytes) {
+            self.serve(now);
+        } else {
+            self.read(now, at, from, BytesMut::from(bytes));
+        }
+        self.settle(now);
+    }
+
+    fn read(&mut self, now: Instant, at: SocketAddr, from: SocketAddr, message: BytesMut) {
         let packet = TaggedBytesMut {
             now,
             transport: TransportContext {
@@ -164,13 +210,12 @@ impl Connection {
                 ecn: None,
                 transport_protocol: TransportProtocol::UDP,
             },
-            message: BytesMut::from(bytes),
+            message,
         };
         // Anyone can send to a socket, so a packet that makes no sense ends nothing.
         if self.connection.handle_read(packet).is_err() {
             log::debug!("rge-net: a packet was not understood");
         }
-        self.settle(now);
     }
 
     pub(crate) fn tick(&mut self, now: Instant) {
@@ -180,6 +225,8 @@ impl Connection {
         {
             log::debug!("rge-net: a timer of the connection failed");
         }
+        self.servers.tick(now);
+        self.serve(now);
         self.step(now, Input::Tick);
         self.settle(now);
     }
@@ -219,16 +266,33 @@ impl Connection {
         // After the end only what was sent has to leave.
         let machine = self.start + self.machine.next_tick()?;
         let confirmation = self.confirmation_deadline();
-        let others = [self.connection.poll_timeout(), confirmation];
+        let others = [
+            self.connection.poll_timeout(),
+            self.servers.next_tick(),
+            confirmation,
+        ];
         others.into_iter().flatten().chain([machine]).min()
     }
 
     pub(crate) fn poll_outgoing(&mut self) -> Option<Outgoing> {
-        self.connection.poll_write().map(|packet| Outgoing {
-            from: packet.transport.local_addr,
-            to: packet.transport.peer_addr,
-            bytes: packet.message,
-        })
+        loop {
+            if let Some(packet) = self.servers.poll_outgoing() {
+                return Some(packet);
+            }
+            let Some(packet) = self.connection.poll_write() else {
+                // The goodbye to the other side has left, through a relay perhaps.
+                self.servers.close(self.leaving.take()?);
+                continue;
+            };
+            let outgoing = Outgoing {
+                from: packet.transport.local_addr,
+                to: packet.transport.peer_addr,
+                bytes: packet.message,
+            };
+            if let Some(direct) = self.servers.send(packet.now, outgoing) {
+                return Some(direct);
+            }
+        }
     }
 
     pub(crate) fn poll_event(&mut self, now: Instant) -> Option<Event> {
@@ -457,6 +521,7 @@ impl Connection {
                         reason => reason,
                     };
                     self.ended = Some(reason.clone());
+                    self.leaving = Some(now);
                     self.events.push_back(Event::Closed(reason));
                     // This also tells the other side, in packets that still have to be sent.
                     if self.connection.close().is_err() {

@@ -1,6 +1,6 @@
 //! This computer's own addresses, which the other player may reach it at.
 
-use std::net::IpAddr;
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, UdpSocket};
 
 use rtc::shared::ifaces::ifaces;
 
@@ -14,11 +14,33 @@ pub(super) fn local_addresses() -> Vec<IpAddr> {
         log::warn!("rge-net: the network interfaces could not be listed");
         Vec::new()
     });
-    choose(
-        all.into_iter()
-            .filter_map(|interface| interface.addr)
-            .map(|address| address.ip()),
-    )
+    let all: Vec<_> = all
+        .into_iter()
+        .filter_map(|interface| interface.addr)
+        .map(|address| address.ip())
+        .collect();
+    // First those that lead out: a computer can have many others, of virtual machines
+    // for example. These two are nobody's, and nothing is sent to them.
+    let anywhere = [
+        IpAddr::from(Ipv4Addr::new(192, 0, 2, 1)),
+        IpAddr::from(Ipv6Addr::new(0x2001, 0xdb8, 0, 0, 0, 0, 0, 1)),
+    ];
+    let leading_out = anywhere
+        .into_iter()
+        .filter_map(|to| address_towards((to, 9).into()));
+    let leading_out: Vec<_> = leading_out.filter(|ip| all.contains(ip)).collect();
+    choose(leading_out.into_iter().chain(all))
+}
+
+/// The address that the system sends from to get to `to`. Nothing is sent.
+pub(super) fn address_towards(to: SocketAddr) -> Option<IpAddr> {
+    let any: IpAddr = match to {
+        SocketAddr::V4(_) => Ipv4Addr::UNSPECIFIED.into(),
+        SocketAddr::V6(_) => Ipv6Addr::UNSPECIFIED.into(),
+    };
+    let socket = UdpSocket::bind((any, 0)).ok()?;
+    socket.connect(to).ok()?;
+    Some(socket.local_addr().ok()?.ip())
 }
 
 fn choose(all: impl Iterator<Item = IpAddr>) -> Vec<IpAddr> {

@@ -2,7 +2,7 @@
 
 use std::time::{Duration, Instant};
 
-use crate::{CloseReason, Event, Link, LinkConfig, SendError, Side};
+use crate::{CloseReason, Event, Link, LinkConfig, SendError, Server, Side};
 
 struct Pair {
     links: [Link; 2],
@@ -255,4 +255,43 @@ fn a_game_that_takes_one_event_a_frame_gets_both_kinds() {
     assert_eq!((events.len(), messages), (10, 5), "{events:?}");
     let empty = pair.links[0].send_datagram(&[]);
     assert_eq!(empty, Err(SendError::Empty));
+}
+
+#[test]
+fn servers_that_do_not_help_do_not_hinder() {
+    let link = |side| {
+        let mut config = LinkConfig::new(side);
+        config.servers = vec![
+            Server::stun("stun:no-such-name.invalid"),
+            // Nobody answers there (RFC 5737), and natively this kind is left out.
+            Server::turn("turn:192.0.2.1", "player", "secret"),
+            Server::turn("turns:192.0.2.1", "player", "secret"),
+        ];
+        Link::new(config)
+    };
+    let mut pair = Pair {
+        links: [link(Side::Offer), link(Side::Answer)],
+        events: Default::default(),
+    };
+    pair.until("both connect", |pair| {
+        pair.events.iter().all(|e| e == &[Event::Connected])
+    });
+}
+
+#[test]
+fn a_server_with_a_wrong_address_ends_the_link_with_a_reason() {
+    let mut config = LinkConfig::new(Side::Offer);
+    config.servers = vec![Server::stun("https://example.org")];
+    let mut link = Link::new(config);
+    let end = Instant::now() + Duration::from_secs(5);
+    let event = loop {
+        assert!(Instant::now() < end);
+        if let Some(event) = link.poll() {
+            break event;
+        }
+    };
+    assert!(
+        matches!(event, Event::Closed(CloseReason::Failed(_))),
+        "{event:?}"
+    );
 }

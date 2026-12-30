@@ -13,8 +13,8 @@ use js_sys::{Array, Function, Promise};
 use wasm_bindgen::{JsCast, JsValue};
 use wasm_bindgen_futures::{spawn_local, JsFuture};
 use web_sys::{
-    RtcDataChannel, RtcDataChannelInit, RtcDataChannelType, RtcIceCandidateInit, RtcPeerConnection,
-    RtcSdpType, RtcSessionDescriptionInit,
+    RtcConfiguration, RtcDataChannel, RtcDataChannelInit, RtcDataChannelType, RtcIceCandidateInit,
+    RtcIceServer, RtcIceTransportPolicy, RtcPeerConnection, RtcSdpType, RtcSessionDescriptionInit,
 };
 
 use crate::error::{CloseReason, SendError};
@@ -23,6 +23,7 @@ use crate::link::{Event, LinkConfig};
 use crate::machine::{Effect, Input, Machine};
 use crate::progress::Progress;
 use crate::queue::Queue;
+use crate::server::{read_all, Routes};
 use crate::signal::{usable, Body, Route, Signal, SIGNAL_LIMIT};
 use crate::wire::{Packet, DATAGRAM_LIMIT};
 
@@ -86,8 +87,8 @@ impl Host {
         let mut effects = Vec::new();
         let link = (random() << 32) | random();
         let machine = Machine::new(config.side, link, config.times(), &mut effects);
-        let connection = Connection::new();
-        let failed = connection.is_err();
+        let connection = Connection::new(&config);
+        let failure = connection.as_ref().err().cloned();
         let page = Rc::new(Page {
             happened: RefCell::default(),
             working: Cell::new(false),
@@ -102,10 +103,8 @@ impl Host {
                 timer: None,
             }),
         });
-        if failed {
-            page.tell(Input::Failed(CloseReason::Failed(
-                "this browser gives no connection",
-            )));
+        if let Some(reason) = failure {
+            page.tell(Input::Failed(reason));
             return Self {
                 page,
                 _callbacks: None,
@@ -395,9 +394,13 @@ impl State {
 }
 
 impl Connection {
-    fn new() -> Result<Self, JsValue> {
-        page_clock().ok_or(JsValue::UNDEFINED)?;
-        let peer = RtcPeerConnection::new()?;
+    fn new(config: &LinkConfig) -> Result<Self, CloseReason> {
+        read_all(&config.servers, config.routes)?;
+        let failed = CloseReason::Failed("this browser gives no connection");
+        page_clock().ok_or(failed.clone())?;
+        // The error's text would name the servers.
+        let peer = RtcPeerConnection::new_with_configuration(&settings(config));
+        let peer = peer.map_err(|_| failed)?;
 
         let lane = |name, id, ordered, most_retransmits: Option<u16>| {
             let init = RtcDataChannelInit::new();
@@ -421,6 +424,26 @@ impl Connection {
             ended: Ended::new(),
         })
     }
+}
+
+fn settings(config: &LinkConfig) -> RtcConfiguration {
+    let settings = RtcConfiguration::new();
+    let servers = Array::new();
+    for server in &config.servers {
+        let entry = RtcIceServer::new();
+        entry.set_urls(&JsValue::from_str(&server.url));
+        if let Some((username, password)) = &server.login {
+            entry.set_username(username);
+            entry.set_credential(password);
+        }
+        servers.push(&entry);
+    }
+    settings.set_ice_servers(&servers);
+    settings.set_ice_transport_policy(match config.routes {
+        Routes::All => RtcIceTransportPolicy::All,
+        Routes::RelayOnly => RtcIceTransportPolicy::Relay,
+    });
+    settings
 }
 
 impl Ended {

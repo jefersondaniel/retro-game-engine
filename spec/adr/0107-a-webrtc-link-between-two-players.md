@@ -45,6 +45,10 @@ A game's frame never waits (ADR 0022), and most games never go online.
   id for each request (kept when it is sent again), IPv6 server names, and
   a relay's permission, which is for the other player's IP address: when it is
   granted, everything waiting for that address goes out, each to its own port.
+  Every socket asks for the address others see. Only the one that leads to a relay
+  asks for an address there, because relays count them and a computer can have many
+  sockets. Each server's name is looked up on a thread of its own: the system's way
+  can take many seconds. A relay's `turns:` and TCP addresses work in browsers only.
 - The link's routes are `All` or `RelayOnly`. With the second, the other player
   never learns this player's own addresses, local or public: none is offered,
   a relay's related address is blanked, and the native host has no way to send
@@ -96,7 +100,8 @@ A datagram shares its connection with the messages, so it can wait behind them.
 
 Browsers hide a player's local address behind a `.local` name. The native side does not look
 those names up at first; it learns the address when the browser's own check
-arrives. For that `rtc` waits a second by default, which the link turns off.
+arrives. For that `rtc` waits a second by default, which the link turns off. It also
+waits two seconds before it settles for a relay, which the link turns off for `RelayOnly`.
 
 The engine has no WebSocket client to begin with. A game brings its own way to
 carry signals; a helper can come once the link is proven.

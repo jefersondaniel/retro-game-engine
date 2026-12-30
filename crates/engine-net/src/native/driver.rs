@@ -8,10 +8,13 @@ use engine_core::host::threads;
 
 use super::addresses::local_addresses;
 use super::connection::Connection;
+use super::names::look_up;
+use super::servers::Servers;
 use super::shared::{Command, Shared};
 use super::sockets::Sockets;
 use crate::error::CloseReason;
 use crate::link::{Event, LinkConfig};
+use crate::server::read_all;
 
 /// The longest wait. Everything the thread waits for ends it, so this is only for a
 /// wake-up that the system lost.
@@ -59,17 +62,32 @@ fn run(
     shared: &Shared,
     now: Instant,
 ) -> Result<(CloseReason, Vec<Event>), CloseReason> {
+    let addresses = read_all(&config.servers, config.routes)?;
     let failed = |_| CloseReason::Failed("no socket could be opened");
     let mut sockets = Sockets::bind(&local_addresses()).map_err(failed)?;
     if sockets.is_empty() {
         return Err(CloseReason::Failed("this device has no network"));
     }
     shared.set_waker(sockets.waker());
-    let mut connection = Connection::new(config.side, rand::random(), config.times(), now)?;
-    for (index, at) in sockets.addresses().enumerate() {
-        connection.add_route(now, host_candidate(index, at));
-    }
-    connection.end_routes(now);
+    let mut connection = Connection::new(
+        config.side,
+        config.routes,
+        rand::random(),
+        config.times(),
+        now,
+    )?;
+    let servers = Servers::new(
+        config.routes,
+        sockets.addresses().collect(),
+        &config.servers,
+        &addresses,
+    );
+    let wanted = addresses
+        .iter()
+        .enumerate()
+        .filter(|(index, _)| servers.wants(*index));
+    let answers = look_up(wanted, || sockets.waker());
+    connection.use_servers(now, servers);
 
     // An event that waits for the game to take others first.
     let mut held = None;
@@ -101,6 +119,9 @@ fn run(
                     return Err(reason);
                 }
             }
+        }
+        for (server, found) in answers.try_iter() {
+            connection.looked_up(now, server, &found);
         }
         sockets.receive(|at, from, bytes| connection.receive(now, at, from, bytes));
         if connection.next_tick().is_some_and(|at| at <= now) {
@@ -168,17 +189,4 @@ fn send_queued(
             Err(_) => return,
         }
     }
-}
-
-/// A candidate line (RFC 8839) for an address of this computer. The system lists its
-/// preferred addresses first, and so does the priority.
-fn host_candidate(index: usize, at: std::net::SocketAddr) -> String {
-    const HOST: u32 = 126 << 24;
-    let priority = HOST + ((u16::MAX as u32 - index as u32) << 8) + 255;
-    format!(
-        "candidate:{} 1 udp {priority} {} {} typ host",
-        index + 1,
-        at.ip(),
-        at.port()
-    )
 }

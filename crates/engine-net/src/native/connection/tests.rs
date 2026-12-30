@@ -3,6 +3,8 @@
 
 use super::*;
 
+mod relay;
+
 const TIMES: Times = Times {
     connect: Duration::from_secs(30),
     silence: Duration::from_secs(10),
@@ -50,7 +52,7 @@ impl World {
     fn with_times(weather: Weather, seed: u64, times: [Times; 2]) -> Self {
         let now = Instant::now();
         let end = |side, times, last: u8| End {
-            connection: Connection::new(side, 0x1234, times, now).unwrap(),
+            connection: Connection::new(side, Routes::All, 0x1234, times, now).unwrap(),
             address: SocketAddr::from(([192, 0, 2, last], 5000)),
             events: Vec::new(),
             takes_events: true,
@@ -437,7 +439,7 @@ fn strange_signals_end_the_link_and_strange_packets_do_not() {
     });
     for text in offers.iter().map(String::as_str).chain(["", "{}", "null"]) {
         let now = Instant::now();
-        let mut connection = Connection::new(Side::Answer, 1, TIMES, now).unwrap();
+        let mut connection = Connection::new(Side::Answer, Routes::All, 1, TIMES, now).unwrap();
         connection.signal(now, text);
         assert_eq!(
             connection.poll_event(now),
@@ -446,7 +448,7 @@ fn strange_signals_end_the_link_and_strange_packets_do_not() {
     }
     // An offer that is right but for the sound it also asks for.
     let now = Instant::now();
-    let mut offering = Connection::new(Side::Offer, 1, TIMES, now).unwrap();
+    let mut offering = Connection::new(Side::Offer, Routes::All, 1, TIMES, now).unwrap();
     let Some(Event::Signal(offer)) = offering.poll_event(now) else {
         panic!("no offer")
     };
@@ -468,7 +470,7 @@ fn strange_signals_end_the_link_and_strange_packets_do_not() {
         ("", true),
         ("m=audio 9 UDP/TLS/RTP/SAVPF 0\r\na=mid:1\r\n", false),
     ] {
-        let mut connection = Connection::new(Side::Answer, 1, TIMES, now).unwrap();
+        let mut connection = Connection::new(Side::Answer, Routes::All, 1, TIMES, now).unwrap();
         connection.signal(now, &with_sound(sound));
         let event = connection.poll_event(now);
         assert_eq!(
@@ -590,7 +592,7 @@ fn a_message_after_a_pause_gets_the_whole_time_to_be_confirmed() {
 #[test]
 fn a_peer_that_takes_only_small_messages_is_refused() {
     let now = Instant::now();
-    let mut offering = Connection::new(Side::Offer, 1, TIMES, now).unwrap();
+    let mut offering = Connection::new(Side::Offer, Routes::All, 1, TIMES, now).unwrap();
     let Some(Event::Signal(offer)) = offering.poll_event(now) else {
         panic!("no offer")
     };
@@ -609,7 +611,7 @@ fn a_peer_that_takes_only_small_messages_is_refused() {
         };
         assert!(sdp.contains("a=max-message-size:65536"));
         let sdp = sdp.replace("size:65536", &format!("size:{limit}"));
-        let mut connection = Connection::new(Side::Answer, 1, TIMES, now).unwrap();
+        let mut connection = Connection::new(Side::Answer, Routes::All, 1, TIMES, now).unwrap();
         connection.signal(
             now,
             &Signal {

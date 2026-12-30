@@ -33,7 +33,18 @@
 //! # } }
 //! ```
 //!
-//! So far it finds the other player only in the same network.
+//! This finds a player in the same network. For players anywhere else, name a [`Server`]
+//! that tells each its public address, and one that passes packets on when they cannot
+//! reach each other:
+//!
+//! ```
+//! # use engine_net::{LinkConfig, Server, Side};
+//! let mut config = LinkConfig::new(Side::Offer);
+//! config.servers = vec![
+//!     Server::stun("stun:stun.example.org"),
+//!     Server::turn("turn:turn.example.org", "name", "password"),
+//! ];
+//! ```
 
 #[cfg(target_arch = "wasm32")]
 mod browser;
@@ -45,11 +56,13 @@ mod machine;
 mod native;
 mod progress;
 mod queue;
+mod server;
 mod signal;
 mod wire;
 
 pub use error::{CloseReason, SendError, Stage};
 pub use link::{Event, Link, LinkConfig};
 pub use machine::Side;
+pub use server::{Routes, Server};
 pub use signal::SIGNAL_LIMIT;
 pub use wire::{DATAGRAM_LIMIT, MESSAGE_LIMIT};

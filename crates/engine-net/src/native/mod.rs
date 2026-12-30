@@ -9,6 +9,8 @@ use crate::link::{Event, LinkConfig};
 mod addresses;
 mod connection;
 mod driver;
+mod names;
+mod servers;
 mod shared;
 mod sockets;
 #[cfg(test)]

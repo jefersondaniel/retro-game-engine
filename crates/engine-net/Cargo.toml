@@ -47,6 +47,8 @@ features = [
     "RtcDataChannelType",
     "RtcIceCandidate",
     "RtcIceCandidateInit",
+    "RtcIceServer",
+    "RtcIceTransportPolicy",
     "RtcPeerConnection",
     "RtcPeerConnectionIceEvent",
     "RtcPeerConnectionState",

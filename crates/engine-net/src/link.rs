@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use crate::error::{CloseReason, SendError};
 use crate::machine::{Side, Times};
+use crate::server::{Routes, Server};
 use crate::wire::{DATAGRAM_LIMIT, MESSAGE_LIMIT};
 
 #[cfg(target_arch = "wasm32")]
@@ -26,6 +27,10 @@ pub struct LinkConfig {
     pub connect_timeout: Duration,
     /// How long nothing may come from the other side before the link ends.
     pub silence_timeout: Duration,
+    /// Servers that help players in different networks. Without any, a link only finds
+    /// a player in the same network or at a public address.
+    pub servers: Vec<Server>,
+    pub routes: Routes,
 }
 
 impl LinkConfig {
@@ -34,6 +39,8 @@ impl LinkConfig {
             side,
             connect_timeout: Duration::from_secs(30),
             silence_timeout: Duration::from_secs(10),
+            servers: Vec::new(),
+            routes: Routes::All,
         }
     }
 
