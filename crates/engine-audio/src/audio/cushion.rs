@@ -3,9 +3,10 @@
 use std::time::Duration;
 
 /// Keeps the queue short, because a new sound is heard only after what is
-/// queued already. It starts long and gets as short as what the device takes
-/// at once allows. A queue that nearly runs out later, on a computer that wakes
-/// the sound thread late, gets longer again and stays so.
+/// queued already. It starts long and shrinks to twice what the device takes at
+/// once: when the thread comes too late for one take, the next is still
+/// covered, and the queue gets longer before anyone hears a gap. It never gets
+/// shorter after that.
 pub struct Cushion {
     sample_rate: u32,
     /// Frames to keep queued.
@@ -63,7 +64,7 @@ impl Cushion {
                 self.most_taken = self.most_taken.max(taken);
             }
             if self.looks == Self::SETTLED {
-                self.target = (self.most_taken + low).clamp(least, most);
+                self.target = (2 * self.most_taken).clamp(least, most);
             }
         } else if queued == 0 {
             // The sound was interrupted: once is enough.
@@ -122,8 +123,18 @@ mod tests {
 
     #[test]
     fn the_queue_is_as_short_as_the_device_allows() {
-        for (taken, queued) in [(5, 30), (10, 30), (19, 30), (21, 32), (43, 50)] {
+        for (taken, queued) in [(5, 30), (10, 30), (15, 30), (21, 42), (43, 50)] {
             assert_eq!(Device::settled(taken).queued, queued, "{taken} ms at once");
+        }
+    }
+
+    #[test]
+    fn a_refill_that_comes_a_take_late_is_not_heard_and_makes_it_longer() {
+        for taken in [10, 13, 15, 20, 21, 24] {
+            let mut device = Device::settled(taken);
+            let before = device.queued;
+            assert!(before >= 2 * taken, "{taken} ms at once");
+            assert!(device.take(2 * taken, 1) > before, "{taken} ms at once");
         }
     }
 

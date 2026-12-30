@@ -37,8 +37,8 @@ Sound does not depend on the picture, so it should not wait for it.
 
 - Desktop, iOS, Android and ARM Linux look at the queue every 5 ms. A new sound is heard
   after what is queued already, so the queue is as short as the device allows
-  (`Cushion`): 50 ms at first, then what the device takes at once and 11 ms more, and at
-  least 30 ms. When it nearly runs out later it gets longer again, up to 50 ms, for as
+  (`Cushion`): 50 ms at first, then twice what the device takes at once, but at least
+  30 ms. When it nearly runs out later it gets longer again, up to 50 ms, for as
   long as the game runs.
 - The Vita's thread mixes one block of 12 ms ahead and waits for the device.
 - A device that fails on the Vita is opened again while the thread keeps the pace.

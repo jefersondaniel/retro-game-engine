@@ -101,5 +101,10 @@ fn the_game_goes_on_without_its_device() {
         backend.stop(playback);
         ended += backend.poll_playback_events().len();
     }
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while ended == 0 && Instant::now() < deadline {
+        thread::sleep(Duration::from_millis(10));
+        ended += backend.poll_playback_events().len();
+    }
     assert_eq!(ended, 1, "the short sound");
 }
