@@ -7,8 +7,10 @@
 //! that runs long eats into the queue; if it runs dry the thread plays
 //! silence and carries on.
 //!
-//! The system's main output runs at 48 kHz and nothing else, so the mix does
-//! too, whatever rate the game asks for.
+//! The music port at 44.1 kHz in blocks of 512, at the thread's ordinary
+//! priority, is what a Godot port found clean on a console, after 48 kHz in
+//! blocks of 2048 crackled there. So every game is mixed at that rate:
+//! <https://github.com/WolffsRoom/godot4-psvita/blob/45b0181/platform/vita/AUDIO_BACKEND.md>
 
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -20,11 +22,11 @@ use engine_core::{log, Audio, AudioConfig};
 
 use crate::sys::{self, check};
 
-const SAMPLE_RATE: u32 = 48_000;
+const SAMPLE_RATE: u32 = 44_100;
 /// Sound kept queued ahead of the device: 50 ms.
 const TARGET_FRAMES: usize = SAMPLE_RATE as usize / 20;
-/// Frames in a block, a multiple of 64: about 5 ms.
-const BLOCK_FRAMES: usize = 256;
+/// Frames in a block, a multiple of 64: about 12 ms.
+const BLOCK_FRAMES: usize = 512;
 
 type Queue = Mutex<VecDeque<i16>>;
 
@@ -41,7 +43,7 @@ fn lock(queue: &Queue) -> std::sync::MutexGuard<'_, VecDeque<i16>> {
 }
 
 impl Output {
-    /// The output, and the format to mix in: 48 kHz, mono if that is what
+    /// The output, and the format to mix in: 44.1 kHz, mono if that is what
     /// the game mixes, otherwise stereo.
     pub(crate) fn open(config: AudioConfig) -> (Self, AudioConfig) {
         let format = AudioConfig {
@@ -127,7 +129,7 @@ impl Port {
         // SAFETY: takes numbers only.
         let port = check("sceAudioOutOpenPort", unsafe {
             sys::sceAudioOutOpenPort(
-                sys::AUDIO_PORT_MAIN,
+                sys::AUDIO_PORT_MUSIC,
                 BLOCK_FRAMES as i32,
                 SAMPLE_RATE as i32,
                 mode,

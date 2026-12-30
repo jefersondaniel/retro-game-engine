@@ -85,22 +85,27 @@ impl Signal {
 /// Whether a description asks for data channels and nothing else, such as sound, and
 /// takes the largest message there is. The routes in it are limited like the later ones.
 pub(crate) fn usable(sdp: &str) -> bool {
-    let mut sections = sdp.lines().filter(|line| line.starts_with("m="));
+    // Read as `rtc-sdp` does, or a stray space could hide a line from these checks.
+    let values = |kind: &'static str| {
+        sdp.split('\n')
+            .filter_map(|line| line.trim_start_matches('\r').split_once('='))
+            .filter(move |(found, _)| *found == kind)
+            .map(|(_, value)| value.trim())
+    };
+    let mut sections = values("m");
     let only_data = sections
         .next()
-        .is_some_and(|line| line.starts_with("m=application "))
+        .is_some_and(|media| media.starts_with("application "))
         && sections.next().is_none();
     // Without this line it is 64 KiB, and 0 is no limit (RFC 8841).
-    let mut limits = sdp
-        .lines()
-        .filter_map(|line| line.strip_prefix("a=max-message-size:"));
+    let mut limits = values("a").filter_map(|value| value.strip_prefix("max-message-size:"));
     let large_enough = limits.all(|limit| {
         limit
             .trim()
             .parse::<usize>()
             .is_ok_and(|limit| limit == 0 || limit >= PACKET_LIMIT)
     });
-    let routes = sdp.lines().filter(|line| line.starts_with("a=candidate:"));
+    let routes = values("a").filter(|value| value.starts_with("candidate:"));
     only_data && large_enough && routes.count() <= MOST_ROUTES
 }
 
@@ -188,6 +193,17 @@ mod tests {
         };
         assert!(usable(&with(MOST_ROUTES)));
         assert!(!usable(&with(MOST_ROUTES + 1)));
+        // The library reads these as the same line.
+        for hidden in ["\ra=", "a= ", "a=\r", "a=\t"] {
+            let routes =
+                with(MOST_ROUTES + 1).replace("a=candidate", &format!("{hidden}candidate"));
+            assert!(!usable(&routes), "{hidden:?}");
+            let small = with(1).replace(
+                "a=max-message-size:262144",
+                &format!("{hidden}max-message-size:9"),
+            );
+            assert!(!usable(&small), "{hidden:?}");
+        }
     }
 
     #[test]

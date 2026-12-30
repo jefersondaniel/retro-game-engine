@@ -115,6 +115,17 @@ It must be a 128×128 PNG with an 8-bit palette and no transparency, the only
 kind the console takes. The build refuses any other and prints the command
 that converts it. Without an icon, the system shows its own.
 
+### Keep loading short
+
+Opening a file can be slow on the console: the author of a
+[Godot port](https://github.com/WolffsRoom/godot4-psvita) measured about 150 ms for
+each one on its memory card. We have not measured it for this engine. To be safe:
+
+- Put small pictures together in one sheet instead of a file each.
+- Load behind a [loading screen](@/concepts/assets-loading.md), not in the middle of play.
+- Write asset paths in their exact case. `AssetPathCase::Insensitive` can search
+  every folder on the way to a file.
+
 ### What is different there
 
 - One player, with the buttons, both sticks and the front touch panel. There
@@ -122,7 +133,7 @@ that converts it. Without an icon, the system shows its own.
 - Two players can be [connected over a network](@/concepts/networking.md), which has only
   been tried in the emulator. The link ends when the console sleeps. In Vita3K 0.2.1 the
   Two-Player Link example can stop after some minutes, because it runs both players'
-  links in one program. A game with one link does not have that problem.
+  links in one program. We have not seen it with one link.
 - `user://` and `app://` files are not available.
 - `ctx.focused` is always true: the system stops the whole game while its menu
   is open.

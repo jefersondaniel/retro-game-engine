@@ -41,6 +41,9 @@ whole device.
   needs no "unsafe homebrew" setting.
 - The host asks the system for its full speed at start, which costs battery. A
   program that asks for nothing probably runs a quarter slower.
+- Sound goes to the music port at 44.1 kHz in blocks of 512, the setup a Godot
+  port found clean on a console. Its 48 kHz ones crackled; which part of them was
+  to blame is not known.
 - Every release offers the platform demo as a download, with checksums: for a
   Vita, and for Linux and Windows computers. CI builds it with a
   VitaSDK release pinned by SHA-256. It holds up neither the crates nor the docs.

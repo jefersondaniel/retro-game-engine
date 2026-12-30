@@ -413,7 +413,7 @@ extern "C" {
     pub(crate) fn sceTouchPeek(port: u32, data: *mut TouchData, count: u32) -> c_int;
 }
 
-pub(crate) const AUDIO_PORT_MAIN: c_int = 0;
+pub(crate) const AUDIO_PORT_MUSIC: c_int = 1;
 pub(crate) const AUDIO_MONO: c_int = 0;
 pub(crate) const AUDIO_STEREO: c_int = 1;
 
