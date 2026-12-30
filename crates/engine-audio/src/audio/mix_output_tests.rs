@@ -29,13 +29,13 @@ fn oversized_fill_preserves_stereo_continuity_without_scratch_growth() -> anyhow
     let mut warm = [0; 6];
     backend.fill(&mut warm);
 
-    let capacity = backend.mix_scratch.capacity();
-    let scratch_len = backend.mix_scratch.len();
+    let capacity = backend.mixer.as_ref().unwrap().scratch.capacity();
+    let scratch_len = backend.mixer.as_ref().unwrap().scratch.len();
     let mut output = vec![0; scratch_len * 3 + 8];
     let allocations = count_allocations(|| backend.fill(&mut output));
     assert_eq!(allocations, 0);
-    assert_eq!(backend.mix_scratch.capacity(), capacity);
-    assert_eq!(backend.mix_scratch.len(), scratch_len);
+    assert_eq!(backend.mixer.as_ref().unwrap().scratch.capacity(), capacity);
+    assert_eq!(backend.mixer.as_ref().unwrap().scratch.len(), scratch_len);
     for (index, sample) in output.iter().enumerate() {
         assert_eq!(
             *sample,

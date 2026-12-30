@@ -13,17 +13,15 @@ use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use engine_core::{
-    AudioBackend, AudioConfig, BackendPlaybackEvent, BackendPlaybackId, BackendSoundId, PlayParams,
-};
+use engine_core::{AudioBackend, AudioConfig, BackendPlaybackEvent, BackendPlaybackId, PlayParams};
 
 use super::super::worker::{
     DecodePass, DecodePassOutcome, StreamWorker, StreamWorkerReaper, MAX_STREAM_CHUNK_SAMPLES,
     MAX_STREAM_MESSAGES_PER_MIX, STREAM_MESSAGE_CAPACITY,
 };
-use super::super::{MixFormat, StreamedPlayback, StreamedSound, MAX_START_WAIT_FILLS};
+use super::super::{MixFormat, StreamedPlayback, MAX_START_WAIT_FILLS};
 use super::{emit_driver_chunk, retirement, synthetic, MONO_FORMAT};
-use crate::audio::{SoftwareAudioBackend, SoftwarePlayback, SoftwareSound};
+use crate::audio::SoftwareAudioBackend;
 use crate::diagnostics::StreamDiagnosticsRecorder;
 
 const FORMAT: MixFormat = MixFormat {
@@ -200,19 +198,9 @@ fn backend_with_synthetic_stream() -> (
         channels: FORMAT.channels,
     })
     .expect("test backend");
-    backend.sounds.insert(
-        BackendSoundId::new(1),
-        SoftwareSound::Streamed(StreamedSound::mp3(
-            Arc::from([]),
-            StreamDiagnosticsRecorder::default(),
-        )),
-    );
     let playback_id = BackendPlaybackId::new(7);
     let (playback, transport) = synthetic(PlayParams::default());
-    backend.reserve_playback_scratch();
-    backend
-        .playbacks
-        .insert(playback_id, SoftwarePlayback::Streamed(playback));
+    backend.start_streamed_for_test(playback_id, playback);
     (backend, playback_id, transport)
 }
 
@@ -355,12 +343,7 @@ fn looping_worker_stream(
         driver,
     )
     .expect("injected stream worker should start");
-    let playback = StreamedPlayback::with_worker(
-        BackendSoundId::new(1),
-        PlayParams::default().looped(),
-        0,
-        worker,
-    );
+    let playback = StreamedPlayback::with_worker(PlayParams::default().looped(), 0, worker);
     (playback, sent)
 }
 
@@ -444,19 +427,9 @@ fn a_withheld_start_moves_the_finished_event_to_the_fill_with_the_last_sample() 
         channels: FORMAT.channels,
     })
     .expect("test backend");
-    backend.sounds.insert(
-        BackendSoundId::new(1),
-        SoftwareSound::Streamed(StreamedSound::mp3(
-            Arc::from([]),
-            StreamDiagnosticsRecorder::default(),
-        )),
-    );
     let playback_id = BackendPlaybackId::new(7);
     let (playback, transport) = synthetic(PlayParams::default());
-    backend.reserve_playback_scratch();
-    backend
-        .playbacks
-        .insert(playback_id, SoftwarePlayback::Streamed(playback));
+    backend.start_streamed_for_test(playback_id, playback);
     let audible_in = |left: Vec<i16>| left.iter().filter(|sample| **sample != 0).count();
 
     transport.chunk(FORMAT.sample_rate, 2, audible(704, 0));

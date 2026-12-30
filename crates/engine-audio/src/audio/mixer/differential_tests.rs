@@ -8,7 +8,7 @@
 //! and pauses between buffers. After every buffer the two buses, the finished
 //! flags and the positions must be identical.
 
-use engine_core::{BackendSoundId, DecodedPcm, LoopRegion, PlayParams};
+use engine_core::{DecodedPcm, LoopRegion, PlayParams};
 
 use super::super::mix_test_support::{assert_bus_matches_reference, same_position, TestRandom};
 use super::{MixFormat, Playback, ResidentSound};
@@ -23,7 +23,7 @@ struct Voices {
 
 impl Voices {
     fn new(sound: &ResidentSound, params: PlayParams) -> Self {
-        let voice = || Playback::new(BackendSoundId::new(1), sound, params).expect("valid region");
+        let voice = || Playback::new(sound, params).expect("valid region");
         Self {
             production: voice(),
             reference: voice(),

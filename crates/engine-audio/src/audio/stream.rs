@@ -21,7 +21,7 @@ mod tests;
 
 use std::sync::Arc;
 
-use engine_core::{BackendSoundId, PlayParams};
+use engine_core::PlayParams;
 
 use super::mix_arithmetic::{ChannelGains, Gain, VoiceGains};
 use super::mix_frames::{
@@ -66,12 +66,10 @@ impl StreamedSound {
 
     pub(super) fn play(
         &self,
-        sound_id: BackendSoundId,
         params: PlayParams,
         worker_slot: usize,
     ) -> anyhow::Result<StreamedPlayback> {
         StreamedPlayback::new(
-            sound_id,
             Arc::clone(&self.bytes),
             self.codec,
             params,
@@ -88,7 +86,6 @@ impl StreamedSound {
 const MAX_START_WAIT_FILLS: usize = 2;
 
 pub(super) struct StreamedPlayback {
-    pub(super) sound_id: BackendSoundId,
     pub(super) params: PlayParams,
     pub(super) paused: bool,
     worker_slot: usize,
@@ -113,7 +110,6 @@ pub(super) struct StreamedPlayback {
 
 impl StreamedPlayback {
     fn new(
-        sound_id: BackendSoundId,
         bytes: Arc<[u8]>,
         codec: StreamCodec,
         params: PlayParams,
@@ -127,17 +123,11 @@ impl StreamedPlayback {
             params.loop_region,
             diagnostics,
         )?;
-        Ok(Self::with_worker(sound_id, params, worker_slot, worker))
+        Ok(Self::with_worker(params, worker_slot, worker))
     }
 
-    fn with_worker(
-        sound_id: BackendSoundId,
-        params: PlayParams,
-        worker_slot: usize,
-        worker: StreamWorker,
-    ) -> Self {
+    fn with_worker(params: PlayParams, worker_slot: usize, worker: StreamWorker) -> Self {
         Self {
-            sound_id,
             params,
             paused: false,
             worker_slot,
@@ -159,12 +149,9 @@ impl StreamedPlayback {
     }
 
     #[cfg(test)]
-    fn synthetic(
-        sound_id: BackendSoundId,
-        params: PlayParams,
-    ) -> (Self, worker::SyntheticStreamTransport) {
+    fn synthetic(params: PlayParams) -> (Self, worker::SyntheticStreamTransport) {
         let (worker, transport) = StreamWorker::synthetic(params.looping);
-        (Self::with_worker(sound_id, params, 0, worker), transport)
+        (Self::with_worker(params, 0, worker), transport)
     }
 
     pub(super) fn set_params(&mut self, params: PlayParams) {

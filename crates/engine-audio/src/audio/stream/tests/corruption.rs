@@ -9,7 +9,7 @@ use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use engine_core::{BackendSoundId, PlayParams, SoundPayload, StreamedAudioSource};
+use engine_core::{PlayParams, SoundPayload, StreamedAudioSource};
 
 use super::super::{MixFormat, StreamWorkerReaper, StreamedSound};
 use super::retirement;
@@ -49,9 +49,7 @@ fn decode_stream(bytes: Arc<[u8]>) -> (Option<String>, u64) {
     let diagnostics = StreamDiagnosticsRecorder::default();
     let reader = diagnostics.reader();
     let sound = StreamedSound::mp3(bytes, diagnostics);
-    let mut playback = sound
-        .play(BackendSoundId::new(2), PlayParams::default(), 0)
-        .unwrap();
+    let mut playback = sound.play(PlayParams::default(), 0).unwrap();
     let format = MixFormat {
         sample_rate: 8_000,
         channels: 1,

@@ -2841,6 +2841,7 @@ dependencies = [
  "anyhow",
  "platform-scene",
  "rge-core",
+ "ringbuf",
  "symphonia",
 ]
 

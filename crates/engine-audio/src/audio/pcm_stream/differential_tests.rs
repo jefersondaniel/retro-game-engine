@@ -10,7 +10,7 @@
 use engine_core::{BackendSoundId, PcmStreamConfig};
 
 use super::super::mix_test_support::{assert_bus_matches_reference, same_position, TestRandom};
-use super::{MixFormat, PcmStreamPlayback, PcmStreamSound};
+use super::{pcm_stream, MixFormat, PcmStreamPlayback};
 
 const RANDOM_CASES: usize = 3_000;
 const STEPS_PER_CASE: usize = 40;
@@ -23,11 +23,12 @@ fn production_matches_reference_for_random_streams() {
         let sample_rate = random.sample_rate();
         let buffer_frames = random.pick(&[1, 2, 3, 8, 64, 1_000, 4_096]);
         let config = PcmStreamConfig::new(sample_rate, channels).buffer_frames(buffer_frames);
-        let mut production_sound = PcmStreamSound::new(config);
-        let mut reference_sound = PcmStreamSound::new(config);
+        let id = BackendSoundId::new(1);
+        let (mut production_writer, mut production_sound) = pcm_stream(id, config);
+        let (mut reference_writer, mut reference_sound) = pcm_stream(id, config);
         let mut params = random.params();
-        let mut production = PcmStreamPlayback::new(BackendSoundId::new(1), params);
-        let mut reference = PcmStreamPlayback::new(BackendSoundId::new(1), params);
+        let mut production = PcmStreamPlayback::new(id, params);
+        let mut reference = PcmStreamPlayback::new(id, params);
         let format = MixFormat {
             sample_rate: if random.one_in(2) {
                 sample_rate
@@ -41,8 +42,8 @@ fn production_matches_reference_for_random_streams() {
                 let frames = random.pick(&[0, 1, 2, 5, 40, 300, 900]);
                 let samples = random.samples(frames * channels as usize);
                 assert_eq!(
-                    production_sound.push(&samples),
-                    reference_sound.push(&samples)
+                    production_writer.push(&samples),
+                    reference_writer.push(&samples)
                 );
             }
             if random.one_in(6) {

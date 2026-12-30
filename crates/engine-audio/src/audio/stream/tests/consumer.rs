@@ -225,15 +225,15 @@ fn streamed_playback_applies_volume_and_pan() {
 #[test]
 fn streamed_and_resident_voices_share_unclipped_accumulation() -> anyhow::Result<()> {
     use super::super::super::mixer::{output_sample, Playback, ResidentSound};
-    use engine_core::{BackendSoundId, DecodedPcm};
+    use engine_core::DecodedPcm;
 
     let (mut streamed, transport) = synthetic(PlayParams::default());
     transport.chunk(48_000, 1, vec![30_000]);
     transport.end();
     let positive = ResidentSound::from_pcm(DecodedPcm::new(48_000, 1, vec![30_000])?);
     let negative = ResidentSound::from_pcm(DecodedPcm::new(48_000, 1, vec![-30_000])?);
-    let mut first = Playback::new(BackendSoundId::new(2), &positive, PlayParams::default())?;
-    let mut last = Playback::new(BackendSoundId::new(3), &negative, PlayParams::default())?;
+    let mut first = Playback::new(&positive, PlayParams::default())?;
+    let mut last = Playback::new(&negative, PlayParams::default())?;
     let mut accumulator = [0];
     streamed.mix_into(&mut accumulator, MONO_FORMAT);
     first.mix_into(&mut accumulator, &positive, MONO_FORMAT);

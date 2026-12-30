@@ -1,9 +1,10 @@
 //! Game-fed PCM streams for the software mixer.
 //!
-//! A stream sound owns a fixed ring that `push_pcm` fills on the game thread.
-//! Its one voice drains the ring at the stream's rate, resampled by linear
-//! interpolation like every voice, and plays silence while the ring is empty,
-//! keeping its place until more samples arrive. Nothing here allocates after
+//! A stream is a fixed ring with an end for each thread: `push_pcm` fills the
+//! [`PcmStreamWriter`] on the game thread, and the mixer holds the
+//! [`PcmStreamSound`]. Its one voice drains the ring at the stream's rate,
+//! resampled by linear interpolation like every voice, and plays silence
+//! while the ring is empty, keeping its place until more samples arrive. Nothing here allocates after
 //! the stream is created. The mix reads the ring's front slice in runs, like
 //! the resident mixer (see `mixer.rs`), and equals the reference in
 //! `pcm_stream/reference.rs`.
@@ -15,40 +16,65 @@ use super::mix_frames::{
     dispatch, mix_boundary_frame, mix_interpolated_frame, AnyShape, FrameShape, VoiceLoop,
 };
 use super::mixer::MixFormat;
-use super::pcm_ring::PcmRing;
+use super::pcm_ring::PcmReader;
+
+use ringbuf::traits::{Observer, Producer, Split};
+use ringbuf::{HeapProd, HeapRb};
 
 #[cfg(test)]
 mod differential_tests;
 #[cfg(test)]
 mod reference;
 
-pub(super) struct PcmStreamSound {
-    sample_rate: u32,
-    channels: u16,
-    ring: PcmRing,
-}
-
-impl PcmStreamSound {
-    pub(super) fn new(config: PcmStreamConfig) -> Self {
-        Self {
+/// The two ends of a new stream.
+pub(super) fn pcm_stream(
+    id: BackendSoundId,
+    config: PcmStreamConfig,
+) -> (PcmStreamWriter, PcmStreamSound) {
+    let samples = config.buffer_frames as usize * config.channels as usize;
+    let (writer, reader) = HeapRb::new(samples).split();
+    (
+        PcmStreamWriter {
+            channels: config.channels as usize,
+            ring: writer,
+        },
+        PcmStreamSound {
+            id,
             sample_rate: config.sample_rate,
             channels: config.channels,
-            ring: PcmRing::new(config.buffer_frames as usize * config.channels as usize),
-        }
-    }
+            ring: PcmReader::new(reader),
+        },
+    )
+}
 
+/// The game's end of a stream.
+pub(super) struct PcmStreamWriter {
+    channels: usize,
+    ring: HeapProd<i16>,
+}
+
+impl PcmStreamWriter {
     /// Appends whole frames from `samples`, as many as fit; returns how many.
     pub(super) fn push(&mut self, samples: &[i16]) -> usize {
-        let channels = self.channels as usize;
-        let frames = (samples.len() / channels).min(self.free_frames());
-        self.ring.push(&samples[..frames * channels]);
+        let frames = (samples.len() / self.channels).min(self.free_frames());
+        self.ring.push_slice(&samples[..frames * self.channels]);
         frames
     }
 
     pub(super) fn free_frames(&self) -> usize {
-        self.ring.remaining() / self.channels as usize
+        self.ring.vacant_len() / self.channels
     }
+}
 
+/// The mixer's end of a stream.
+pub(super) struct PcmStreamSound {
+    pub(super) id: BackendSoundId,
+    sample_rate: u32,
+    channels: u16,
+    ring: PcmReader,
+}
+
+impl PcmStreamSound {
     fn available_frames(&self) -> usize {
         self.ring.len() / self.channels as usize
     }
@@ -187,7 +213,7 @@ impl PcmStreamPlayback {
 /// once at the end, which leaves it as the per-frame consumes did.
 struct PcmStreamRun<'a> {
     position_frames: &'a mut f64,
-    ring: &'a mut PcmRing,
+    ring: &'a mut PcmReader,
     output: &'a mut [i32],
     source_step: f64,
 }
@@ -273,37 +299,49 @@ mod tests {
 
     #[test]
     fn pushes_fill_the_ring_up_to_its_capacity() {
-        let mut sound = PcmStreamSound::new(PcmStreamConfig::new(4, 2).buffer_frames(3));
-        assert_eq!(sound.free_frames(), 3);
-        assert_eq!(sound.push(&[1, 1, 2, 2]), 2);
-        assert_eq!(sound.push(&[3, 3, 4, 4]), 1);
-        assert_eq!(sound.free_frames(), 0);
-        assert_eq!(sound.push(&[5, 5]), 0);
+        let (mut writer, _sound) = pcm_stream(
+            BackendSoundId::new(1),
+            PcmStreamConfig::new(4, 2).buffer_frames(3),
+        );
+        assert_eq!(writer.free_frames(), 3);
+        assert_eq!(writer.push(&[1, 1, 2, 2]), 2);
+        assert_eq!(writer.push(&[3, 3, 4, 4]), 1);
+        assert_eq!(writer.free_frames(), 0);
+        assert_eq!(writer.push(&[5, 5]), 0);
     }
 
     #[test]
     fn voices_play_pushed_frames_then_silence_and_resume_with_new_pushes() {
-        let mut sound = PcmStreamSound::new(PcmStreamConfig::new(4, 1).buffer_frames(8));
+        let (mut writer, mut sound) = pcm_stream(
+            BackendSoundId::new(1),
+            PcmStreamConfig::new(4, 1).buffer_frames(8),
+        );
         let mut playback = PcmStreamPlayback::new(BackendSoundId::new(1), PlayParams::default());
-        sound.push(&[10, 20, 30]);
+        writer.push(&[10, 20, 30]);
         assert_eq!(mix(&mut playback, &mut sound, 5), vec![10, 20, 30, 0, 0]);
-        assert_eq!(sound.free_frames(), 8);
-        sound.push(&[40, 50]);
+        assert_eq!(writer.free_frames(), 8);
+        writer.push(&[40, 50]);
         assert_eq!(mix(&mut playback, &mut sound, 3), vec![40, 50, 0]);
     }
 
     #[test]
     fn slower_streams_interpolate_and_hold_their_last_frame() {
         // A 2 Hz stream into a 4 Hz mix: midpoints between frames.
-        let mut sound = PcmStreamSound::new(PcmStreamConfig::new(2, 1).buffer_frames(8));
+        let (mut writer, mut sound) = pcm_stream(
+            BackendSoundId::new(1),
+            PcmStreamConfig::new(2, 1).buffer_frames(8),
+        );
         let mut playback = PcmStreamPlayback::new(BackendSoundId::new(1), PlayParams::default());
-        sound.push(&[0, 100]);
+        writer.push(&[0, 100]);
         assert_eq!(mix(&mut playback, &mut sound, 4), vec![0, 50, 100, 100]);
     }
 
     #[test]
     fn the_mix_path_does_not_allocate() {
-        let mut sound = PcmStreamSound::new(PcmStreamConfig::new(4, 2).buffer_frames(64));
+        let (mut writer, mut sound) = pcm_stream(
+            BackendSoundId::new(1),
+            PcmStreamConfig::new(4, 2).buffer_frames(64),
+        );
         let mut playback = PcmStreamPlayback::new(BackendSoundId::new(1), PlayParams::default());
         let samples = [7_i16; 64];
         let mut output = vec![0_i32; 32];
@@ -312,7 +350,7 @@ mod tests {
             channels: 2,
         };
         let allocations = crate::allocation_counter::count_allocations(|| {
-            sound.push(&samples);
+            writer.push(&samples);
             playback.mix_into(&mut output, &mut sound, format);
         });
         assert_eq!(allocations, 0);
