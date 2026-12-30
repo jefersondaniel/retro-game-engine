@@ -33,12 +33,14 @@ whole device.
   and no transparency. `scripts/vita/settings.py` refuses any other before the
   build. It is checked and not converted, so no image library is needed and the
   game's artist chooses the 256 colours.
-- `--emulator` builds without NEON: Vita3K 0.2.1 skips the 64-bit saturating
-  instructions the compiler uses for ordinary code.
+- There is one build, with NEON, for a console and for an emulator. Vita3K 0.2.1
+  skips the 64-bit saturating instructions the compiler uses for ordinary code, so
+  the engine is tested with a Vita3K that has them. A second build without NEON
+  would hide the emulator's fault, and leave the players' file untested.
 - Packages are "safe": they ask for no extended permissions, so installing one
   needs no "unsafe homebrew" setting.
 - Every release offers the platform demo as a download, with checksums: for a
-  Vita, for Vita3K, and for Linux and Windows computers. CI builds it with a
+  Vita, and for Linux and Windows computers. CI builds it with a
   VitaSDK release pinned by SHA-256. It holds up neither the crates nor the docs.
 - Each download carries its licences. `scripts/third_party_notices.py` gathers
   them from the crates that were linked, so the list cannot fall behind. The

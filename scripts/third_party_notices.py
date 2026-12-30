@@ -129,7 +129,7 @@ def vitasdk_notices(sdk):
         "4. In the program's source, delete target/armv7-sony-vita-newlibeabihf if it\n"
         "   exists, install the Rust toolchain that CONTRIBUTING.md names for the Vita,\n"
         "   and run scripts/vita/build.sh platform-scene, or the name of the game you\n"
-        "   have, with --emulator before it for the emulator's package.\n\n"
+        "   have.\n\n"
         + (TEXTS / "LGPL-2.1.txt").read_text(encoding="utf-8"),
     )
     yield section(
