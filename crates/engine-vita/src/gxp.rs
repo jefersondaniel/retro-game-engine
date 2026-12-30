@@ -57,6 +57,12 @@ const NO_OPERATION: u64 = 0xf800_0940_0000_0000;
 /// Hand the output registers to the rasteriser and end.
 const EMIT_VERTEX: u64 = 0xfb27_5000_a020_0000;
 
+/// The GPU may run other work between two instructions, and an internal
+/// register is not kept across that. This bit forbids it between the two
+/// instructions that follow the one that has it, as in every sample program.
+/// Packing instructions have it in bit 54 instead.
+const NO_SWITCH_AFTER_NEXT: u64 = 1 << 43;
+
 /// Register banks as source operands name them.
 const PRIMARY: u64 = 2;
 const TEMPORARY: u64 = 0;
@@ -143,7 +149,8 @@ struct Parameter {
 /// Attributes are listed with four components whatever they hold, as the
 /// sample programs' are.
 const FLOAT_ATTRIBUTE: u32 = 0x0000_0400;
-const SAMPLER_2D: u32 = 0x0002_0402;
+/// A texture whose texels arrive as floats. As halves it would be `0x0002_0402`.
+const FLOAT_SAMPLER_2D: u32 = 0x0001_0402;
 
 /// What differs between the two programs' headers.
 struct Shape<'a> {
@@ -246,11 +253,13 @@ pub(crate) fn vertex_program() -> Program {
     const HAS_POSITION: u32 = 0x1000;
     /// Three bits a coordinate set: 1 for x and y, 2 for z, 4 for w.
     const COORDINATE_SETS: u32 = 0b001 | 0b111 << 3 | 0b111 << 6;
-    const ATTRIBUTE_REGISTERS: u32 = 14;
+    /// Four for each of the four attributes, though the last fills two.
+    const ATTRIBUTE_REGISTERS: u32 = 16;
+    const REGISTERS_READ: u32 = 14;
 
     let interface = [
         // A bit for every attribute register the program reads.
-        (1 << ATTRIBUTE_REGISTERS) - 1,
+        (1 << REGISTERS_READ) - 1,
         0,
         0,
         0,
@@ -330,7 +339,7 @@ pub(crate) fn fragment_program() -> Program {
             (PRIMARY, ADD / 2),
             INTERNAL_0,
             Order::Wwww,
-        ),
+        ) | NO_SWITCH_AFTER_NEXT,
         // color = multiply * texel
         vector(
             Operation::Multiply,
@@ -339,7 +348,7 @@ pub(crate) fn fragment_program() -> Program {
             (PRIMARY, MULTIPLY / 2),
             INTERNAL_0,
             Order::Xyzw,
-        ),
+        ) | NO_SWITCH_AFTER_NEXT,
         // color.rgb += offset.rgb
         vector(
             Operation::Add,
@@ -348,7 +357,7 @@ pub(crate) fn fragment_program() -> Program {
             (TEMPORARY, INTERNAL_0),
             INTERNAL_1,
             Order::Xyzw,
-        ),
+        ) | NO_SWITCH_AFTER_NEXT,
         // color.rgb = min(color.rgb, offset.a)
         vector(
             Operation::Minimum,
@@ -374,7 +383,7 @@ pub(crate) fn fragment_program() -> Program {
         code: &code,
         parameters: &[Parameter {
             name: "image",
-            description: SAMPLER_2D,
+            description: FLOAT_SAMPLER_2D,
             resource: 0,
         }],
     })
@@ -390,10 +399,15 @@ mod tests {
     #[test]
     fn encoders_reproduce_known_instructions() {
         // clear_v: o0.xy = pa0.xy differs in its source only; color_v moves
-        // pa4..pa7 to o4..o7, with the no-schedule bit this pair leaves off.
-        const NO_SCHEDULE: u64 = 1 << 43;
-        assert_eq!(move_to_output(4, 4, 2) | NO_SCHEDULE, 0x3880_1d21_8308_0080);
-        assert_eq!(move_to_output(4, 4, 1) | NO_SCHEDULE, 0x3880_0d21_8308_0080);
+        // pa4..pa7 to o4..o7, with the bit that this pair leaves off.
+        assert_eq!(
+            move_to_output(4, 4, 2) | NO_SWITCH_AFTER_NEXT,
+            0x3880_1d21_8308_0080
+        );
+        assert_eq!(
+            move_to_output(4, 4, 1) | NO_SWITCH_AFTER_NEXT,
+            0x3880_0d21_8308_0080
+        );
         // texture_tint_f: i0 = the texel at pa0.
         assert_eq!(load_texel(0), 0x40c0_0dbc_af99_8002);
         // texture_tint_f: i0 = sa0 * i0.
@@ -443,6 +457,30 @@ mod tests {
     fn programs_are_whole() {
         check(&vertex_program(), 6, &["position", "multiply", "add", "uv"]);
         check(&fragment_program(), 8, &["image"]);
+    }
+
+    /// An internal register is in use from the third instruction to the last,
+    /// so of the four that calculate, the last does not carry the bit.
+    #[test]
+    fn nothing_else_runs_while_an_internal_register_is_in_use() {
+        let program = fragment_program();
+        let code = (0x40 + word(&program, 0x40)) / 8;
+        let marked = |at: usize| program[code + at] & NO_SWITCH_AFTER_NEXT != 0;
+        assert_eq!([3, 4, 5, 6].map(marked), [true, true, true, false]);
+        assert!(marked(1), "the empty instruction, for the third and fourth");
+        // Packing has it in another place.
+        assert_ne!(program[code + 2] & 1 << 54, 0);
+        assert_eq!(program[code + 7] & 1 << 54, 0);
+    }
+
+    /// The libvita2d sample programs declare four registers an attribute, and
+    /// name a sampler by the form its texels arrive in.
+    #[test]
+    fn declarations_match_the_sample_programs() {
+        assert_eq!(word(&vertex_program(), 0x30) & 0xffff, 16);
+        let program = fragment_program();
+        let table = 0x28 + word(&program, 0x28);
+        assert_eq!(word(&program, table + 4), 0x0001_0402);
     }
 
     /// The fragment inputs sit where the header says they do.
