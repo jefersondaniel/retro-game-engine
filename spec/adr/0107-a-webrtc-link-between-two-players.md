@@ -47,8 +47,9 @@ A game's frame never waits (ADR 0022), and most games never go online.
   granted, everything waiting for that address goes out, each to its own port.
   Every socket asks for the address others see. Only the one that leads to a relay
   asks for an address there, because relays count them and a computer can have many
-  sockets. Each server's name is looked up on a thread of its own: the system's way
-  can take many seconds. A relay's `turns:` and TCP addresses work in browsers only.
+  sockets. The system's way to look a server's name up can take many
+  seconds and cannot be stopped, so at most eight threads do it for all links, each name
+  once. A server has ten seconds to answer. An address at a relay is always IPv4. A relay's `turns:` and TCP addresses work in browsers only.
 - The link's routes are `All` or `RelayOnly`. With the second, the other player
   never learns this player's own addresses, local or public: none is offered,
   a relay's related address is blanked, and the native host has no way to send

@@ -23,7 +23,7 @@ use crate::link::{Event, LinkConfig};
 use crate::machine::{Effect, Input, Machine};
 use crate::progress::Progress;
 use crate::queue::Queue;
-use crate::server::{read_all, Routes};
+use crate::server::{read_all, Routes, NO_RELAY};
 use crate::signal::{usable, Body, Route, Signal, SIGNAL_LIMIT};
 use crate::wire::{Packet, DATAGRAM_LIMIT};
 
@@ -60,6 +60,7 @@ struct State {
     /// What the browser sent of the message lane. It does not say what was confirmed.
     progress: Progress<Duration>,
     silence: Duration,
+    routes: Routes,
     /// Of the page's clock, in milliseconds.
     start: f64,
     /// The page's timer that calls for this link.
@@ -99,6 +100,7 @@ impl Host {
                 datagrams_out: datagram_queue(),
                 progress: Progress::new(),
                 silence: config.times().silence,
+                routes: config.routes,
                 start: page_clock().unwrap_or(0.0),
                 timer: None,
             }),
@@ -199,6 +201,10 @@ impl Page {
             let Some(input) = next else { break };
             let mut effects = Vec::new();
             let mut state = self.state.borrow_mut();
+            let input = match input {
+                Input::LocalRoutesEnd if state.lacks_relay() => Input::Failed(NO_RELAY),
+                input => input,
+            };
             let now = state.now();
             // First, like the machine's own deadlines.
             if state.is_stuck(now) {
@@ -349,6 +355,17 @@ impl State {
         Duration::from_secs_f64((now - self.start).max(0.0) / 1000.0)
     }
 
+    /// Whether nothing but a relay may be used, and there is none now that all routes are
+    /// known. The browser adds each to the description.
+    fn lacks_relay(&self) -> bool {
+        let description = self
+            .connection
+            .as_ref()
+            .and_then(|c| c.peer.local_description());
+        let relay = |sdp: String| sdp.lines().any(|line| line.contains(" typ relay"));
+        self.routes == Routes::RelayOnly && !description.is_some_and(|d| relay(d.sdp()))
+    }
+
     /// Whether the other side may be heard and none of the messages leave.
     fn is_stuck(&mut self, now: Duration) -> bool {
         let Some(connection) = &self.connection else {
@@ -396,7 +413,8 @@ impl State {
 impl Connection {
     fn new(config: &LinkConfig) -> Result<Self, CloseReason> {
         read_all(&config.servers, config.routes)?;
-        let failed = CloseReason::Failed("this browser gives no connection");
+        let failed =
+            CloseReason::Failed("this browser refuses the connection or one of its servers");
         page_clock().ok_or(failed.clone())?;
         // The error's text would name the servers.
         let peer = RtcPeerConnection::new_with_configuration(&settings(config));

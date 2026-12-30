@@ -8,7 +8,7 @@ use rtc::stun::integrity::MessageIntegrity;
 use rtc::turn::server::{AllocationId, Authenticator, Event as Told, Server as Turn, ServerConfig};
 
 use super::*;
-use crate::native::servers::{Place, Servers};
+use crate::native::servers::{Found, Place, Servers};
 use crate::server::{read_all, Routes, Server};
 
 const SERVER: ([u8; 4], u16) = ([203, 0, 113, 1], 3478);
@@ -417,10 +417,40 @@ fn one_address_at_the_relay_is_enough() {
         from: Some(sockets[1].ip()),
     };
     asking.looked_up(Instant::now(), 0, &[place]);
-    asking.tick(Instant::now());
     let from: Vec<_> = std::iter::from_fn(|| asking.poll_outgoing())
         .map(|p| p.from)
         .collect();
     // Each asks for its own address, and the one that leads there also for the relay's.
     assert_eq!(from, [sockets[0], sockets[1], sockets[1], sockets[2]]);
+}
+
+/// Its client drops the request then and says nothing more about it.
+#[test]
+fn a_relay_that_answers_nonsense_is_given_up() {
+    use rtc::stun::message::{Message, MessageType, CLASS_SUCCESS_RESPONSE, METHOD_ALLOCATE};
+    let servers = [Server::turn("turn:192.0.2.1", "player", "secret")];
+    let addresses = read_all(&servers, Routes::RelayOnly).unwrap();
+    let at = SocketAddr::from(([10, 0, 0, 1], 5000));
+    let mut asking = Servers::new(Routes::RelayOnly, vec![at], &servers, &addresses);
+    let now = Instant::now();
+    let place = Place {
+        at: ([192, 0, 2, 1], 3478).into(),
+        from: None,
+    };
+    asking.looked_up(now, 0, &[place]);
+    let mut request = Message::new();
+    request.raw = asking.poll_outgoing().unwrap().bytes.to_vec();
+    request.decode().unwrap();
+    let mut nonsense = Message::new();
+    let kind = MessageType::new(METHOD_ALLOCATE, CLASS_SUCCESS_RESPONSE);
+    nonsense
+        .build(&[Box::new(request.transaction_id), Box::new(kind)])
+        .unwrap();
+    assert!(asking.receive(now, at, place.at, &nonsense.raw));
+    assert_eq!(asking.poll_found(), None);
+    let until = asking.next_tick().unwrap();
+    assert!(until <= now + Duration::from_secs(10));
+    asking.tick(until);
+    assert_eq!(asking.poll_found(), Some(Found::NoRelay));
+    assert_eq!(asking.next_tick(), None);
 }

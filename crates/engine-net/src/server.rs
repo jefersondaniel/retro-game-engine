@@ -12,7 +12,8 @@ pub enum Routes {
     #[default]
     All,
     /// Only through a relay, so that the other player does not learn this player's
-    /// addresses. The relay does, and so does whoever carries the signals.
+    /// addresses. The relay does, and so does whoever carries the signals: use ones that do
+    /// not work together with the other player.
     RelayOnly,
 }
 
@@ -116,6 +117,10 @@ impl Address {
     }
 }
 
+/// Each costs packets for every address of the computer. Those that only browsers can use
+/// do not count.
+const MOST_SERVERS: usize = 8;
+
 /// Reads every address, or says why the link cannot be made with these servers.
 pub(crate) fn read_all(servers: &[Server], routes: Routes) -> Result<Vec<Address>, CloseReason> {
     let read = |server: &Server| {
@@ -125,6 +130,11 @@ pub(crate) fn read_all(servers: &[Server], routes: Routes) -> Result<Vec<Address
     let addresses = addresses.ok_or(CloseReason::Failed(
         "the address of a server could not be read",
     ))?;
+    if addresses.iter().filter(|address| address.plain).count() > MOST_SERVERS {
+        return Err(CloseReason::Failed(
+            "a link takes no more than eight servers",
+        ));
+    }
     if routes == Routes::RelayOnly && !addresses.iter().any(|address| address.relays) {
         return Err(NO_RELAY);
     }
@@ -199,5 +209,13 @@ mod tests {
         assert_eq!(read_all(&[stun], Routes::RelayOnly), Err(NO_RELAY));
         assert!(read_all(&[Server::stun("turn:a.b")], Routes::All).is_err());
         assert!(!format!("{turn:?}").contains("secret"));
+        let mut many = vec![Server::turn("turns:a.b", "me", "secret"); 20];
+        many.extend(vec![turn; 8]);
+        assert!(
+            read_all(&many, Routes::RelayOnly).is_ok(),
+            "only browsers use the others"
+        );
+        many.push(Server::stun("stun:a.b"));
+        assert!(read_all(&many, Routes::RelayOnly).is_err());
     }
 }

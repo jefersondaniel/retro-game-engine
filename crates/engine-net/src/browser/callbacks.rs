@@ -103,12 +103,11 @@ impl Drop for Callbacks {
     }
 }
 
-/// No candidate, or one without text, is the end of them.
+/// No candidate is the end of them all. One without text is only the end of some.
 fn local_route(event: JsValue) -> Input {
-    let candidate = event
-        .unchecked_into::<RtcPeerConnectionIceEvent>()
-        .candidate();
-    match candidate.filter(|candidate| !candidate.candidate().is_empty()) {
+    let event = event.unchecked_into::<RtcPeerConnectionIceEvent>();
+    match event.candidate() {
+        Some(candidate) if candidate.candidate().is_empty() => Input::Tick,
         Some(candidate) => Input::LocalRoute(Route {
             candidate: candidate.candidate(),
             mid: candidate.sdp_mid(),

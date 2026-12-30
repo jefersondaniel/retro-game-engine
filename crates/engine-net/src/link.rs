@@ -28,7 +28,8 @@ pub struct LinkConfig {
     /// How long nothing may come from the other side before the link ends.
     pub silence_timeout: Duration,
     /// Servers that help players in different networks. Without any, a link only finds
-    /// a player in the same network or at a public address.
+    /// a player in the same network or at a public address. No more than eight, not counting
+    /// those that only browsers use.
     pub servers: Vec<Server>,
     pub routes: Routes,
 }

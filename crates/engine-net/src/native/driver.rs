@@ -120,7 +120,7 @@ fn run(
                 }
             }
         }
-        for (server, found) in answers.try_iter() {
+        while let Some((server, found)) = answers.next() {
             connection.looked_up(now, server, &found);
         }
         sockets.receive(|at, from, bytes| connection.receive(now, at, from, bytes));

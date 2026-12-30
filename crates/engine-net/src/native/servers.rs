@@ -7,7 +7,7 @@
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use bytes::BytesMut;
 use rtc::crypto::RTCCryptoProvider;
@@ -20,8 +20,10 @@ use rtc::turn::client::{Client, ClientConfig, Event};
 use super::connection::Outgoing;
 use crate::server::{Address, Routes, Server};
 
-/// Servers that are asked. Each costs a few packets for every address of this computer.
-pub(crate) const MOST_SERVERS: usize = 8;
+/// How long a server may take to say what it is asked for. The client's own limit does not
+/// count when an answer lacks something.
+const LONGEST_ANSWER: Duration = Duration::from_secs(10);
+
 /// Packets that wait until the relay lets them through to their address.
 const MOST_WAITING: usize = 64;
 
@@ -83,6 +85,8 @@ struct Talk {
     /// What it still waits for: its address, and one at the relay.
     binding: Option<TransactionId>,
     allocating: Option<TransactionId>,
+    /// When it stops waiting.
+    until: Instant,
     relay: Option<Relay>,
 }
 
@@ -113,7 +117,7 @@ impl Servers {
                 this.route(HOST, index, at, "host");
             }
         }
-        let servers = servers.iter().zip(addresses).take(MOST_SERVERS);
+        let servers = servers.iter().zip(addresses);
         this.asked = servers
             .map(|(server, address)| {
                 // Without a way to use it, or a reason to.
@@ -151,6 +155,7 @@ impl Servers {
                 }
             }
         }
+        self.collect();
         self.end_when_done();
     }
 
@@ -195,6 +200,7 @@ impl Servers {
             server: to,
             binding,
             allocating,
+            until: now + LONGEST_ANSWER,
             relay: None,
         };
         self.talks.push(talk);
@@ -254,10 +260,11 @@ impl Servers {
     }
 
     pub(crate) fn next_tick(&mut self) -> Option<Instant> {
-        self.talks
-            .iter_mut()
-            .filter_map(|talk| talk.client.poll_timeout())
-            .min()
+        let ticks = self.talks.iter_mut().flat_map(|talk| {
+            let until = talk.busy().then_some(talk.until);
+            [talk.client.poll_timeout(), until]
+        });
+        ticks.flatten().min()
     }
 
     pub(crate) fn tick(&mut self, now: Instant) {
@@ -269,6 +276,13 @@ impl Servers {
             }
         }
         self.settle(now);
+        for talk in &mut self.talks {
+            if talk.busy() && talk.until <= now {
+                (talk.binding, talk.allocating) = (None, None);
+                log::warn!("rge-net: a server did not answer in time");
+            }
+        }
+        self.end_when_done();
     }
 
     pub(crate) fn poll_found(&mut self) -> Option<Found> {
@@ -349,6 +363,13 @@ impl Servers {
                 // The related address would be this side's own.
                 self.route(RELAYED, socket, address, "relay raddr 0.0.0.0 rport 9");
             }
+            Event::AllocateResponse(_, address) => {
+                // Too late to be of use, so somebody else may have it.
+                let _ = talk
+                    .client
+                    .relay(address)
+                    .and_then(|mut relay| relay.close(now));
+            }
             Event::AllocateError(id, error) if talk.allocating == Some(id) => {
                 talk.allocating = None;
                 match error {
@@ -388,8 +409,8 @@ impl Servers {
     }
 
     fn end_when_done(&mut self) {
-        let busy = |talk: &Talk| talk.binding.is_some() || talk.allocating.is_some();
-        if self.ended || self.asked.iter().any(Option::is_some) || self.talks.iter().any(busy) {
+        if self.ended || self.asked.iter().any(Option::is_some) || self.talks.iter().any(Talk::busy)
+        {
             return;
         }
         self.ended = true;
@@ -402,6 +423,10 @@ impl Servers {
 }
 
 impl Talk {
+    fn busy(&self) -> bool {
+        self.binding.is_some() || self.allocating.is_some()
+    }
+
     fn relays(&self) -> bool {
         self.allocating.is_some() || self.relay.is_some()
     }
