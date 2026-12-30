@@ -28,14 +28,13 @@ pub(super) struct Callbacks {
 impl Callbacks {
     pub(super) fn new(page: &Rc<Page>, connection: Connection) -> Self {
         let mut closures = Vec::new();
-        // A callback that says what an event means, or nothing.
-        let mut callback = |meaning: Box<dyn Fn(JsValue) -> Option<Input>>| {
+        // Every callback means something, if only that time has passed: what follows
+        // sends, and a page that slept may have missed the link's end.
+        let mut callback = |meaning: Box<dyn Fn(JsValue) -> Input>| {
             let page = Rc::downgrade(page);
             let closure = Closure::<dyn FnMut(JsValue)>::new(move |event| {
                 if let Some(page) = page.upgrade() {
-                    if let Some(input) = meaning(event) {
-                        page.tell(input);
-                    }
+                    page.tell(meaning(event));
                     page.send_datagrams();
                 }
             });
@@ -45,34 +44,34 @@ impl Callbacks {
         };
 
         let peer = connection.peer.clone();
-        peer.set_onicecandidate(Some(&callback(Box::new(|event| Some(local_route(event))))));
+        peer.set_onicecandidate(Some(&callback(Box::new(local_route))));
         let state_of = peer.clone();
         let state = callback(Box::new(move |_| match state_of.connection_state() {
-            RtcPeerConnectionState::Failed => Some(Input::Failed(CloseReason::Failed(
-                "no route to the other player works",
-            ))),
-            RtcPeerConnectionState::Closed => Some(Input::LaneClosed),
-            _ => None,
+            RtcPeerConnectionState::Failed => {
+                Input::Failed(CloseReason::Failed("no route to the other player works"))
+            }
+            RtcPeerConnectionState::Closed => Input::LaneClosed,
+            _ => Input::Tick,
         }));
         peer.set_onconnectionstatechange(Some(&state));
         // Both lanes were agreed on, so whatever the other side opens is not the link's.
-        let other = callback(Box::new(|_| Some(Input::Failed(CloseReason::BadPeer))));
+        let other = callback(Box::new(|_| Input::Failed(CloseReason::BadPeer)));
         peer.set_ondatachannel(Some(&other));
         let channels = [
             (&connection.messages, Lane::Messages, PACKET_LIMIT),
             (&connection.datagrams, Lane::Datagrams, DATAGRAM_LIMIT),
         ];
         for (channel, lane, limit) in channels {
-            let opened = callback(Box::new(move |_| Some(Input::LaneOpened(lane))));
+            let opened = callback(Box::new(move |_| Input::LaneOpened(lane)));
             channel.set_onopen(Some(&opened));
-            channel.set_onclose(Some(&callback(Box::new(|_| Some(Input::LaneClosed)))));
-            let received = callback(Box::new(move |event| Some(received(event, lane, limit))));
+            channel.set_onclose(Some(&callback(Box::new(|_| Input::LaneClosed))));
+            let received = callback(Box::new(move |event| received(event, lane, limit)));
             channel.set_onmessage(Some(&received));
         }
         // For what every callback does: the datagrams that wait can leave.
-        let low = callback(Box::new(|_| Some(Input::Tick)));
+        let low = callback(Box::new(|_| Input::Tick));
         connection.datagrams.set_onbufferedamountlow(Some(&low));
-        let tick = callback(Box::new(|_| Some(Input::Tick)));
+        let tick = callback(Box::new(|_| Input::Tick));
         Self {
             connection,
             tick,
