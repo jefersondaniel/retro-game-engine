@@ -7,8 +7,8 @@
 
 use std::io;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
-use std::thread::{self, JoinHandle};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, PoisonError};
+use std::thread::{self, JoinHandle, Thread};
 use std::time::Duration;
 
 use super::software_mixer::Mixer;
@@ -24,6 +24,8 @@ pub(super) struct Home {
     came: Condvar,
     ending: AtomicBool,
     paused: AtomicBool,
+    /// The thread that has it, which may rest in a pause.
+    thread: OnceLock<Thread>,
 }
 
 impl Home {
@@ -36,9 +38,20 @@ impl Home {
         self.mixer().take()
     }
 
+    fn end(&self) {
+        self.ending.store(true, Ordering::Release);
+        self.wake();
+    }
+
+    fn wake(&self) {
+        if let Some(thread) = self.thread.get() {
+            thread.unpark();
+        }
+    }
+
     /// Asks the thread to end, and waits for the mixer.
     pub(super) fn call(&self) -> Option<Mixer> {
-        self.ending.store(true, Ordering::Release);
+        self.end();
         let (mut mixer, _) = self
             .came
             .wait_timeout_while(self.mixer(), HOMECOMING, |mixer| mixer.is_none())
@@ -116,6 +129,7 @@ impl SoundThread {
                 let mut mixer = mixer;
                 play(&mut mixer);
             })?;
+        let _ = home.thread.set(thread.thread().clone());
         Ok(Self {
             home,
             thread: Some(thread),
@@ -132,20 +146,13 @@ impl SoundThread {
     /// While paused, the thread stays in [`SoftwareMixer::rest`].
     pub fn set_paused(&self, paused: bool) {
         self.home.paused.store(paused, Ordering::Release);
-        self.wake();
-    }
-
-    fn wake(&self) {
-        if let Some(thread) = &self.thread {
-            thread.thread().unpark();
-        }
+        self.home.wake();
     }
 }
 
 impl Drop for SoundThread {
     fn drop(&mut self) {
-        self.home.ending.store(true, Ordering::Release);
-        self.wake();
+        self.home.end();
         if let Some(thread) = self.thread.take() {
             // A panic in it was printed already.
             let _ = thread.join();

@@ -140,18 +140,17 @@ impl CompactSpan {
     }
 }
 
-/// The audio refill of a frame. The underrun, drop and error counts are the
-/// output's own, as differences since the previous frame's reading, so each
-/// belongs to the interval between the two readings, not to one callback.
+/// The sound since the previous frame's reading, which a thread of its own mixes.
+/// The counts are the output's own, as differences between the two readings, so
+/// each belongs to the time between them, not to one refill or callback.
 /// Counts are of samples (each channel's value is one), as the output counts
 /// them.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(super) struct AudioRefill {
-    /// Samples queued for the output before the refill; `None` without an
-    /// output device.
-    pub(super) queued_before: Option<u32>,
-    /// Samples mixed and pushed this frame.
-    pub(super) requested: u32,
+    /// Samples queued for the output now; `None` without an output device.
+    pub(super) queued: Option<u32>,
+    /// Samples mixed and queued.
+    pub(super) mixed: u32,
     /// Samples the output played as silence because its ring was empty.
     pub(super) underrun_samples: u32,
     /// Samples the output dropped because its ring was full.
@@ -346,7 +345,7 @@ impl FrameStageSample<'_> {
             let _ = write!(text, ",{0}_ns,{0}_cpu_ns", stage.name());
         }
         text.push_str(
-            ",offscreen,audio_queued_before,audio_requested,audio_underrun_samples,audio_dropped_samples,\
+            ",offscreen,audio_queued,audio_mixed,audio_underrun_samples,audio_dropped_samples,\
              audio_stream_errors,scene_draw_calls,batches,texture_uploads,uploaded_texture_bytes,\
              deferred_texture_uploads,texture_bytes_over_upload_budget,buffer_uploads,uploaded_vertex_bytes,layers_reused,layers_rebuilt,\
              present_draw_calls,present_buffer_uploads,present_buffer_upload_bytes,total_draw_calls\n",
@@ -413,8 +412,8 @@ fn write_record(text: &mut String, record: &FrameStageRecord, previous: Option<&
         text,
         ",{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{}",
         u8::from(record.offscreen),
-        optional(audio.queued_before.map(u64::from)),
-        audio.requested,
+        optional(audio.queued.map(u64::from)),
+        audio.mixed,
         deltas(audio.underrun_samples),
         deltas(audio.dropped_samples),
         deltas(audio.stream_errors),
@@ -559,8 +558,8 @@ mod tests {
         recorder.finish_frame(first);
         let mut second = record(2, 17_000, 20_000);
         second.audio = AudioRefill {
-            queued_before: Some(4_800),
-            requested: 1_600,
+            queued: Some(4_800),
+            mixed: 1_600,
             underrun_samples: 0,
             dropped_samples: 0,
             stream_errors: 0,
@@ -590,7 +589,7 @@ mod tests {
             "1000",
             "8000 of 7000 in stages"
         );
-        assert_eq!(field(&csv, &lines[1], "audio_queued_before"), "4800");
+        assert_eq!(field(&csv, &lines[1], "audio_queued"), "4800");
         assert_eq!(field(&csv, &lines[1], "audio_underrun_samples"), "0");
         assert_eq!(
             field(&csv, &lines[0], "audio_underrun_samples"),

@@ -208,7 +208,11 @@ fn a_paused_thread_mixes_nothing_and_goes_on_or_ends() {
     thread.set_paused(false);
     wait_for_sound(&played);
     thread.set_paused(true);
+    std::thread::sleep(Duration::from_millis(50));
+    let started = Instant::now();
+    drop(backend);
     drop(thread);
+    assert!(started.elapsed() < Duration::from_secs(1));
 }
 
 /// The output may fail for good: the sounds of the game still have to end.

@@ -239,7 +239,7 @@ impl<G: Game> Session<G> {
         // The console has no motors: take the requests so they don't pile up.
         take_requests(&mut self.rumble).for_each(drop);
         self.storage_driver.pump(&mut self.storage, self.dt);
-        self.output.pump(&mut self.audio, self.dt.as_secs_f32());
+        self.output.pump(&mut self.audio, self.dt);
 
         self.render_stats = self.gxm.render(&mut self.renderer)?;
         let shown = Instant::now();

@@ -1,8 +1,8 @@
 //! One running game: the engine's parts, and the order a frame visits them.
 //!
-//! A frame is: read the pads, let finished loads in, run the game, mix sound,
-//! draw, show the frame and wait for its vsync. Everything happens on the one
-//! thread that calls `tick`, apart from the engine's own load and audio decode
+//! A frame is: read the pads, let finished loads in, run the game, draw, show
+//! the frame and wait for its vsync. Everything happens on the one thread that
+//! calls `tick`, apart from the engine's own load, audio decode and mixing
 //! threads and the renderer's helper. The order follows the other hosts
 //! (`engine-libretro`'s session is the closest), so a game behaves the same
 //! here.
@@ -36,7 +36,7 @@ use engine_core::{
 };
 use engine_soft::{FrameBuffer, FrameReport, LastFrame, SoftRenderer};
 
-use crate::audio::Output;
+use crate::audio::{Output, Pcm};
 use crate::display::{monotonic_now, Display};
 use crate::input::Pads;
 use crate::stats::Stats;
@@ -128,7 +128,8 @@ impl<G: Game> Session<G> {
         let input_config = config.input.validate()?;
         let soft = SoftRenderer::new();
         // The device first: the mix runs at the rate it plays.
-        let (output, mix_format) = Output::open(config.audio);
+        let (pcm, mix_format) = Pcm::open_for(config.audio);
+        let (audio_backend, mixer) = engine_audio::SoftwareAudioBackend::split(mix_format)?;
         let mut builder = RuntimeBuilder::new()?;
         let mut assets = builder.take_assets()?;
         assets.set_path_case(config.asset_path_case);
@@ -153,10 +154,8 @@ impl<G: Game> Session<G> {
         renderer.set_render_resolution(config.render_resolution);
         renderer.set_present_filter(config.present_filter);
         renderer.set_texture_budget(config.texture_budget);
-        let mut audio = builder.take_audio_with_backend(
-            mix_format,
-            Box::new(engine_audio::SoftwareAudioBackend::new(mix_format)?),
-        )?;
+        let mut audio = builder.take_audio_with_backend(mix_format, Box::new(audio_backend))?;
+        let output = Output::start(pcm, mixer, mix_format);
         let backend = G::storage().unwrap_or_else(|| Box::new(FileStorage::new(save_root)));
         let (mut storage_driver, mut storage) = StorageDriver::start(config.storage_id, backend)?;
         load_storage_blocking(&mut storage_driver, &mut storage, STORAGE_LOAD_TIMEOUT)?;
@@ -292,7 +291,7 @@ impl<G: Game> Session<G> {
         self.storage_driver.pump(&mut self.storage, self.dt);
         let game_done = stamp();
 
-        self.output.pump(&mut self.audio, self.dt.as_secs_f32());
+        self.output.pump(&mut self.audio, self.dt);
         let audio_done = stamp();
 
         let report = self.draw()?;

@@ -12,7 +12,7 @@
 use std::time::{Duration, Instant};
 
 use anyhow::Result;
-use engine_audio::{SoftwareMixer, SoundThread};
+use engine_audio::{SoftwareMixer, SoundThread, UnheardMix};
 use engine_core::{log, Audio, AudioConfig};
 
 use crate::sys::{self, check};
@@ -44,8 +44,8 @@ pub(crate) fn mix_format(config: AudioConfig) -> AudioConfig {
 
 pub(crate) struct Output {
     thread: Option<SoundThread>,
-    /// What the game mixes itself when the thread could not start.
-    scratch: Vec<i16>,
+    /// For a thread that could not start.
+    unheard: UnheardMix,
 }
 
 impl Output {
@@ -55,18 +55,14 @@ impl Output {
             thread: SoundThread::start(mixer, move |mixer| keep_playing(mixer, channels))
                 .inspect_err(|error| log::warn!("audio: no sound ({error})"))
                 .ok(),
-            scratch: vec![0; BLOCK_FRAMES * channels],
+            unheard: UnheardMix::new(format),
         }
     }
 
     /// Without the thread, mix this frame's sound, so that sounds still end.
-    pub(crate) fn pump(&mut self, audio: &mut Audio, frame_seconds: f32) {
-        if self.thread.as_ref().is_some_and(SoundThread::is_playing) {
-            return;
-        }
-        let blocks = frame_seconds * SAMPLE_RATE as f32 / BLOCK_FRAMES as f32;
-        for _ in 0..blocks.round() as usize {
-            audio.fill(&mut self.scratch);
+    pub(crate) fn pump(&mut self, audio: &mut Audio, dt: Duration) {
+        if !self.thread.as_ref().is_some_and(SoundThread::is_playing) {
+            self.unheard.pump(audio, dt);
         }
     }
 }

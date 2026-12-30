@@ -27,6 +27,7 @@ mod pcm_stream;
 mod software_mixer;
 mod sound_thread;
 mod stream;
+mod unheard;
 
 use crate::diagnostics::{StreamDiagnosticsReader, StreamDiagnosticsRecorder};
 use decoder::{DecodeOutcome, DecodePayload, DecodeWorker};
@@ -39,6 +40,7 @@ use sound_thread::Home;
 pub use sound_thread::{SoftwareMixer, SoundThread};
 use stream::worker::{Retirement, MAX_STREAM_WORKERS};
 use stream::{StreamCodec, StreamWorkerReaper, StreamedSound};
+pub use unheard::UnheardMix;
 
 /// Voices and PCM streams a new mixer has room for. It is given longer lists
 /// before there are more.

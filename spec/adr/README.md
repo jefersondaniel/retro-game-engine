@@ -149,3 +149,4 @@ that hold the full history.
 | [0105](0105-the-mix-follows-the-stream-that-opened.md) | The mix runs in the format of the stream that opened: the request, else the device's own rate, else its default config; cpal 0.18.2 at least | Accepted |
 | [0106](0106-playstation-vita-host.md) | An experimental PlayStation Vita host (`rge-vita`) that draws with GXM, with a shader pair written in the crate; opt-in through `scripts/vita/build.sh` | Accepted |
 | [0107](0107-a-webrtc-link-between-two-players.md) | A WebRTC link between two players (`rge-net`), on native hosts through `rtc` and in browsers through their own; the game brings the introducing texts | Accepted |
+| [0108](0108-sound-is-mixed-on-its-own-thread.md) | Hosts that own their sound output mix on a thread of their own; the game thread keeps `Audio`, and the two halves of the mixer talk through bounded queues | Accepted |

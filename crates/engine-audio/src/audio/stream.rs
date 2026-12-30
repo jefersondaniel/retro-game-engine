@@ -1,7 +1,7 @@
 //! Memory-bounded streamed MP3 and OGG playback state for software host audio.
 //!
 //! `StreamedPlayback` consumes bounded worker messages into a fixed PCM ring and
-//! performs only remix/resample work on the game thread. Worker ownership,
+//! performs only remix/resample work on the thread that mixes. Worker ownership,
 //! decoder transport, cancellation, and joining live in [`worker`], and codec
 //! passes in [`codecs`]; codec work never runs from `mix_into` or the cpal
 //! callback. Loop regions are applied by the worker: it ends each pass at the

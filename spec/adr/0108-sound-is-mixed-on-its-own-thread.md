@@ -2,7 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-30
-- Amends: [0014](0014-direct-call-audio.md), [0022](0022-threading-and-workers.md)
+- Amends: [0022](0022-threading-and-workers.md), [0034](0034-loop-regions-in-frames-on-every-sound.md)
 
 ## Context
 
@@ -35,6 +35,9 @@ Sound does not depend on the picture, so it should not wait for it.
 
 ## Consequences
 
+- Desktop, iOS, Android and ARM Linux keep 50 ms queued, looked at every 10 ms. The
+  Vita's thread mixes one block of 12 ms ahead and waits for the device.
+- A device that fails on the Vita is opened again while the thread keeps the pace.
 - A long frame no longer silences music and effects that are already playing.
   New sounds still wait for the game to ask for them.
 - `playback_status` reports an ended voice at the next `prepare`, as before.

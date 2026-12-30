@@ -58,7 +58,7 @@ If you don't want the `Game` trait, this library is not for you. There are many 
 - Per-item `z: i32` for stable draw order **within a layer** (ties break by insertion order). Full sort key is `(layer.priority, item.z, insertion_order)`
 - **Cascading + idempotent destroy** for ID-based items / layers / groups and explicit built-in asset unload/destroy; non-idempotent operations on stale IDs or stale asset handles return `Err(StaleHandle)` (never panic).
 - Direct-call audio playback API (`audio.play(sound, params)?`, `audio.pause(handle)?`, `audio.resume(handle)?`, `audio.stop(handle)`, `audio.set_params`, …) — no game-facing event queue
-- On software-mixer backends, the host runner drives `Audio::fill` according to the platform's audio model. Native desktop advances a bounded output ring from the game thread using elapsed frame time, and the `cpal` callback drains that ring on the OS audio thread (`Audio` itself stays !Send). The libretro runner uses push: call `Audio::fill` inside `retro_run` and submit the result via `audio_batch_cb`, including silence when nothing is playing (required to advance the frontend's audio clock). On graph-based backends (`WebAudioBackend`) the platform handles output directly and `fill` is unused. `AudioConfig { sample_rate, channels }` is consumed by software-mixer backends at construction; graph backends ignore it
+- On software-mixer backends, the host runner drives `Audio::fill` according to the platform's audio model. Hosts that own their output mix on a thread of their own ([ADR 0108](../adr/0108-sound-is-mixed-on-its-own-thread.md)): on native desktop it keeps a bounded output ring filled, and the `cpal` callback drains that ring on the OS audio thread (`Audio` itself stays !Send). The libretro runner uses push: call `Audio::fill` inside `retro_run` and submit the result via `audio_batch_cb`, including silence when nothing is playing (required to advance the frontend's audio clock). On graph-based backends (`WebAudioBackend`) the platform handles output directly and `fill` is unused. `AudioConfig { sample_rate, channels }` is consumed by software-mixer backends at construction; graph backends ignore it
 - **Singleton output `Viewport`** owned by `Renderer`; it can be changed through the logical-viewport API but is not a runtime resource
 - Resources can be created and used in the same `frame(ctx)` call — no deferred-creation rule, no resource-creation timing invariant
 - **Save-state support is not part of the framework contract.** Games that need it implement it themselves over their own gameplay state; the framework provides no `SaveStateGame`, no `serialize_state`/`deserialize_state`, no restore protocol
@@ -537,7 +537,7 @@ Game logic that wants a fixed-rate simulation runs one tick per frame under `Fix
 
 ### Threading
 
-Decided in [ADR 0022](../adr/0022-threading-and-workers.md). The game thread is single-threaded: `Renderer` and `Audio` are not `Send`/`Sync`-safe across threads, and `Game::frame` is invoked sequentially. Native loaders use worker-capable loading and wasm uses a `spawn_local` browser task. Libretro uses a synchronous load pump. Software-mixer audio output is host-runner-shaped: native desktop sets up a `Send`-able output ring shared with the `cpal` callback thread; the callback drains the ring, and `Audio::fill` called from the game thread between frames advances the ring by elapsed frame time rather than by a fixed redraw-sized chunk. The libretro host is push-style: it calls `Audio::fill` inline in `retro_run` and submits the result via `audio_batch_cb`. These arrangements are host-runner-internal; `Audio` itself stays single-threaded.
+Decided in [ADR 0022](../adr/0022-threading-and-workers.md). The game thread is single-threaded: `Renderer` and `Audio` are not `Send`/`Sync`-safe across threads, and `Game::frame` is invoked sequentially. Native loaders use worker-capable loading and wasm uses a `spawn_local` browser task. Libretro uses a synchronous load pump. Software-mixer audio output is host-runner-shaped: on native desktop a sound thread mixes into an output ring that the `cpal` callback drains ([ADR 0108](../adr/0108-sound-is-mixed-on-its-own-thread.md)). The libretro host is push-style: it calls `Audio::fill` inline in `retro_run` and submits the result via `audio_batch_cb`. These arrangements are host-runner-internal; `Audio` itself stays single-threaded.
 
 Host runner services communicate with the game only through `ctx` fields and the asset handles `Assets` returns. They never call into `Renderer`, `Audio`, or game state from another thread.
 
@@ -635,11 +635,9 @@ porting to a new platform (see *Appendix B*).
 
 // Audio output (software mixers only): the host runner drives `Audio::fill`
 // according to the platform model.
-//   - cpal on desktop: pull. The host runner sets up a Send-able mixer-state shim shared
-//     with the audio callback thread. The game thread calls
-//     `Audio::fill(&mut buf)` between frames to advance the shim's PCM ring;
-//     the callback drains it.
-//     `Audio` itself stays !Send.
+//   - cpal on desktop: pull. `SoftwareAudioBackend::split` gives the mixer
+//     to a sound thread, which keeps a PCM ring filled; the callback drains
+//     it. `Audio` itself stays !Send, and its `fill` is not called.
 //   - libretro: push. Each `retro_run`, the host runner calls
 //     `Audio::fill(&mut buf)` itself and submits the result via
 //     `audio_batch_cb(&buf, frames)`. Silence must still be submitted
@@ -945,7 +943,7 @@ See *Appendix A.7* for the M.U.G.E.N enforcement of this rule.
 Game        (inside frame)    → ctx.assets.load_audio / ctx.audio.create_sound / play / stop / set_params / …
 Host worker/load pump         → fetch bytes; load(&self, stream: StreamPayload, deps: &LoadDeps) -> SoundData (wrapping SoundPayload) (off-thread where available)
 Host runner (between frames)  → assets.prepare() routes sound payloads; audio.prepare() advances pending installs (queued voices unblock as installs complete)
-Host runner (audio output)    → audio.fill(&mut [i16])          (software-mixer backends only; native desktop calls from the game thread to advance a Send output ring drained by the cpal callback, libretro calls inside retro_run + pushes via audio_batch_cb; no-op on WebAudioBackend)
+Host runner (audio output)    → audio.fill(&mut [i16])          (software-mixer backends only; hosts that own their output mix on a sound thread instead and call this only without a device, libretro calls inside retro_run + pushes via audio_batch_cb; no-op on WebAudioBackend)
 ```
 
 `Audio::fill` delegates to the active backend. Software-mixer backends produce interleaved PCM into the buffer; graph-based backends (`WebAudioBackend`) leave the buffer untouched because the browser handles output through its own audio graph. Mixing is decoupled from render pacing as long as the host runner keeps the software-mixer shim filled; long game-thread stalls can still underrun.
@@ -2874,12 +2872,9 @@ impl Audio {
     /// Delegates to the active backend: software-mixer backends
     /// produce real PCM; graph-based backends (WebAudioBackend) leave it
     /// untouched and rely on the platform's own audio output. Always called from the
-    /// game thread (`Audio` is !Send) — the host runner is responsible for
-    /// whatever cross-thread plumbing the platform's audio output requires:
-    ///   - cpal on native desktop: the host
-    ///     runner sets up a Send-able shim shared with the callback thread. The game thread calls
-    ///     `Audio::fill` between frames to refill the shim's ring; the
-    ///     callback drains it. `Audio` itself never crosses threads.
+    /// game thread (`Audio` is !Send):
+    ///   - hosts that own their output give the mixer to a sound thread
+    ///     instead (ADR 0108), and call this only without a device.
     ///   - libretro: the host runner calls `Audio::fill` once per
     ///     `retro_run` and submits the result via `audio_batch_cb(&buf,
     ///     frames)`. Submit silence when nothing is queued — required to

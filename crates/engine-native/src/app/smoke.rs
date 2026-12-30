@@ -242,9 +242,8 @@ fn checked_capture_byte_len(
 pub struct AudioSmokeOptions {
     pub sample_rate: u32,
     pub channels: u16,
-    pub frames_per_fill: usize,
-    pub max_fills: u32,
-    pub sleep_per_fill: Duration,
+    pub max_polls: u32,
+    pub sleep_per_poll: Duration,
 }
 
 impl Default for AudioSmokeOptions {
@@ -252,9 +251,8 @@ impl Default for AudioSmokeOptions {
         Self {
             sample_rate: 48_000,
             channels: 2,
-            frames_per_fill: 1024,
-            max_fills: 120,
-            sleep_per_fill: Duration::from_millis(8),
+            max_polls: 120,
+            sleep_per_poll: Duration::from_millis(8),
         }
     }
 }
@@ -267,7 +265,8 @@ pub enum AudioSmokeOutcome {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct AudioSmokeReport {
-    pub fills: u32,
+    /// Looks at the output until it had played sound.
+    pub polls: u32,
     pub diagnostics: AudioSmokeDiagnostics,
     pub routes: AudioSmokeRoutes,
 }
@@ -288,7 +287,7 @@ pub struct AudioSmokeDiagnostics {
     pub non_zero_samples: u64,
     pub dropped_samples: u64,
     pub stream_errors: u64,
-    /// Output ring fill right after the latest push: the latency the pump
+    /// Output ring fill right after the latest push: the latency the thread
     /// keeps, in samples.
     pub queued_samples_after_push: u64,
 }
@@ -300,11 +299,8 @@ pub fn run_audio_probe(options: AudioSmokeOptions) -> anyhow::Result<AudioSmokeO
     if options.channels == 0 {
         anyhow::bail!("native audio smoke channel count must be non-zero");
     }
-    if options.frames_per_fill == 0 {
-        anyhow::bail!("native audio smoke frames_per_fill must be non-zero");
-    }
-    if options.max_fills == 0 {
-        anyhow::bail!("native audio smoke max_fills must be non-zero");
+    if options.max_polls == 0 {
+        anyhow::bail!("native audio smoke max_polls must be non-zero");
     }
 
     let mut output = match NativeAudioOutput::open(AudioConfig {
@@ -320,24 +316,21 @@ pub fn run_audio_probe(options: AudioSmokeOptions) -> anyhow::Result<AudioSmokeO
         }
     };
     let config = output.mix_format();
-    let mut backend = SoftwareAudioBackend::new(config)?;
+    let (mut backend, mixer) = SoftwareAudioBackend::split(config)?;
     let diagnostics_reader = output.diagnostics_reader(backend.stream_diagnostics_reader());
     let routes =
-        install_and_start_audio_smoke_routes(&mut backend, config, options.sleep_per_fill)?;
+        install_and_start_audio_smoke_routes(&mut backend, config, options.sleep_per_poll)?;
 
-    let samples_per_fill = options.frames_per_fill * config.channels as usize;
-    let mut mix_buffer = vec![0; samples_per_fill];
-    for fill in 1..=options.max_fills {
-        backend.fill(&mut mix_buffer);
-        output.push_samples(&mix_buffer);
-        thread::sleep(options.sleep_per_fill);
+    output.start(mixer)?;
+    for poll in 1..=options.max_polls {
+        thread::sleep(options.sleep_per_poll);
         let diagnostics = audio_smoke_diagnostics(diagnostics_reader.snapshot());
         if let Some(failure) = audio_smoke_failure(&diagnostics) {
             anyhow::bail!("{failure}");
         }
         if audio_smoke_device_proven(&diagnostics) {
             return Ok(AudioSmokeOutcome::Device(AudioSmokeReport {
-                fills: fill,
+                polls: poll,
                 diagnostics,
                 routes,
             }));
@@ -346,8 +339,8 @@ pub fn run_audio_probe(options: AudioSmokeOptions) -> anyhow::Result<AudioSmokeO
 
     let diagnostics = audio_smoke_diagnostics(diagnostics_reader.snapshot());
     anyhow::bail!(
-        "native audio smoke did not observe non-zero samples in the output callback after {} fills: callbacks={}, drained_samples={}, non_zero_samples={}, underrun_samples={}, dropped_samples={}, stream_errors={}",
-        options.max_fills,
+        "native audio smoke did not observe non-zero samples in the output callback after {} polls: callbacks={}, drained_samples={}, non_zero_samples={}, underrun_samples={}, dropped_samples={}, stream_errors={}",
+        options.max_polls,
         diagnostics.callbacks,
         diagnostics.drained_samples,
         diagnostics.non_zero_samples,

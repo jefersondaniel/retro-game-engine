@@ -35,6 +35,9 @@ principle are not allowed.
 - A thread of the engine's own may do blocking work that a worker cannot, such as
   a network link's sockets. It runs no game code and shares only bounded queues.
   [ADR 0107](adr/0107-a-webrtc-link-between-two-players.md)
+- Sound is mixed on a thread of its own wherever the platform has threads and the
+  host owns the output, so a long frame does not silence it.
+  [ADR 0108](adr/0108-sound-is-mixed-on-its-own-thread.md)
 - Only pure Rust data crosses the load pipeline or thread boundaries.
   Backend-native handles stay inside the crate that created them.
   [ADR 0003](adr/0003-workspace-crate-boundaries.md)
