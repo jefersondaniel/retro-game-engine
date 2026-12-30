@@ -34163,7 +34163,7 @@
       "kind": "function",
       "signature": "fn format_record(record: &log::Record<'_>) -> alloc::string::String",
       "docs": "The line every engine sink writes: `[WARN my_game::parser] message`.",
-      "source": "crates/engine-core/src/host/logging.rs#L51",
+      "source": "crates/engine-core/src/host/logging.rs#L72",
       "dependency": false,
       "members": [],
       "trait_impls": [],
