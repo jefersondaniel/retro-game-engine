@@ -6,7 +6,8 @@ use std::time::{Duration, Instant};
 use super::*;
 use engine_audio::SoftwareAudioBackend;
 use engine_core::{
-    AudioBackend, AudioConfig, BackendInstall, DecodedPcm, PlayParams, SoundPayload,
+    AudioBackend, AudioConfig, BackendInstall, BackendPlay, DecodedPcm, PlayParams, SoundPayload,
+    StreamedAudioSource,
 };
 use ringbuf::traits::{Consumer, Observer};
 
@@ -55,4 +56,47 @@ fn the_thread_keeps_the_device_supplied() {
     thread::sleep(Duration::from_millis(50));
     assert_eq!(device.occupied_len(), 0, "it mixes while paused");
     assert!(output.is_playing());
+}
+
+/// A headset was unplugged: `_device` is never emptied. More changes of music
+/// than there are decoders, and a sound that ends by itself.
+#[test]
+fn the_game_goes_on_without_its_device() {
+    const MUSIC: &[u8] =
+        include_bytes!("../../../../../examples/assets/komiku-poupi-adventures/adventure.mp3");
+    let config = AudioConfig {
+        sample_rate: 48_000,
+        channels: 2,
+    };
+    let (mut backend, mixer) = SoftwareAudioBackend::split(config).unwrap();
+    let (mut output, _device) = NativeAudioOutput::new_for_test(96_000);
+    output.start(mixer).unwrap();
+    let mut install = |id, payload| match backend.install_sound(id, &payload).unwrap() {
+        BackendInstall::Ready(sound) => sound,
+        _ => panic!("sound {id} should install at once"),
+    };
+    let short = DecodedPcm::new(48_000, 2, vec![1; 48_000]).unwrap();
+    let short = install(1, SoundPayload::Pcm(short));
+    let music = install(
+        2,
+        SoundPayload::Streamed {
+            source: StreamedAudioSource::Bytes(MUSIC.into()),
+            mime: "audio/mpeg",
+        },
+    );
+
+    backend.play(short, &PlayParams::default()).unwrap();
+    let mut ended = 0;
+    for change in 1..=24 {
+        let play = backend
+            .play(music, &PlayParams::default().looped())
+            .unwrap();
+        let BackendPlay::Started(playback) = play else {
+            panic!("music change {change}: {play:?}");
+        };
+        thread::sleep(Duration::from_millis(80));
+        backend.stop(playback);
+        ended += backend.poll_playback_events().len();
+    }
+    assert_eq!(ended, 1, "the short sound");
 }

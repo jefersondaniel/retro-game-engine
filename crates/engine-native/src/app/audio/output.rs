@@ -35,6 +35,9 @@ const MAX_OUTPUT_RING_SAMPLES: usize = 384_000 * 32 * OUTPUT_BUFFER_SECONDS;
 const TARGET_QUEUE: Duration = Duration::from_millis(50);
 /// Between two looks at the queue, short enough for a few to come late.
 const REFILL_REST: Duration = Duration::from_millis(10);
+/// Looks at a queue that nothing was taken from, a second of them, after
+/// which the device counts as gone, such as a headset that was unplugged.
+const LOOKS_BEFORE_GONE: u32 = 100;
 
 pub(crate) struct NativeAudioOutput {
     stream: Option<DeviceStream>,
@@ -181,17 +184,30 @@ impl NativeAudioOutput {
 }
 
 impl DeviceQueue {
+    /// While the device is gone, the sound goes on unheard: music can still be
+    /// changed, sounds end, and a device that comes back is heard again.
     fn keep_filled(mut self, mixer: &mut SoftwareMixer, format: MixFormat) {
         let channels = usize::from(format.channels);
-        let frames = (TARGET_QUEUE.as_secs_f64() * f64::from(format.sample_rate)).ceil();
-        let mut buffer = vec![0; frames as usize * channels];
+        let samples_in = |time: Duration| {
+            (time.as_secs_f64() * f64::from(format.sample_rate)).ceil() as usize * channels
+        };
+        let mut buffer = vec![0; samples_in(TARGET_QUEUE)];
+        let mut looks_in_vain = 0;
         while mixer.wanted() {
             // The device may be in the middle of taking a frame.
             let missing = buffer.len().saturating_sub(self.producer.occupied_len());
-            let samples = &mut buffer[..missing - missing % channels];
-            if !samples.is_empty() {
-                mixer.fill(samples);
-                self.push(samples);
+            let missing = missing - missing % channels;
+            looks_in_vain = match missing {
+                0 => looks_in_vain + 1,
+                _ => 0,
+            };
+            if looks_in_vain < LOOKS_BEFORE_GONE {
+                // Without a sample to mix, it still does what the game asked.
+                mixer.fill(&mut buffer[..missing]);
+                self.push(&buffer[..missing]);
+            } else {
+                looks_in_vain = LOOKS_BEFORE_GONE;
+                mixer.fill(&mut buffer[..samples_in(REFILL_REST)]);
             }
             mixer.rest(REFILL_REST);
         }
