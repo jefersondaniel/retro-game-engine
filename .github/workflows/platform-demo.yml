@@ -71,10 +71,15 @@ jobs:
       run:
         shell: bash
     steps:
-      # The container has no compiler, and checkout wants Git.
+      # The container has no compiler, and checkout wants Git. The packing
+      # scripts read TOML with Python's own reader, new in 3.11; the Python
+      # that setup-python has is for a newer system than the container's.
       - name: Install Linux build dependencies
         if: runner.os == 'Linux'
-        run: apt-get update && apt-get install --yes --no-install-recommends build-essential ca-certificates curl git libasound2-dev libudev-dev pkg-config
+        run: |
+          apt-get update
+          apt-get install --yes --no-install-recommends build-essential ca-certificates curl git libasound2-dev libudev-dev pkg-config python3.11
+          ln -s /usr/bin/python3.11 /usr/local/bin/python
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.ref }}
@@ -82,8 +87,8 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.target }}
-      # The packing scripts read TOML with Python's own reader, new in 3.11.
       - uses: actions/setup-python@v5
+        if: runner.os == 'Windows'
         with:
           python-version: "3.12"
       - run: cargo build --locked --release --target ${{ matrix.target }} -p platform-scene --features native --bin platform-scene

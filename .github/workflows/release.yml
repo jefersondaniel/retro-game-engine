@@ -53,7 +53,6 @@ jobs:
       pull-requests: write
     outputs:
       tag: ${{ steps.tag.outputs.tag }}
-      demo: ${{ steps.tag.outputs.demo }}
     steps:
       # A manual run with a tag finishes that release and nothing else: a
       # release-please run could create a newer release and publish it instead.
@@ -94,14 +93,6 @@ jobs:
             tag="$CREATED_TAG"
           fi
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
-          # Releases from before the demo have nothing to build it with.
-          if [ -n "$tag" ]; then
-            if gh api "repos/$GH_REPO/contents/scripts/package_demo.py?ref=refs/tags/$tag" --silent; then
-              echo "demo=true" >> "$GITHUB_OUTPUT"
-            else
-              echo "::notice::$tag has no platform demo to build."
-            fi
-          fi
 
   # Builds a game made outside the workspace against the crates about to be
   # published (scripts/check_standalone_game.py). It compiles freshly
@@ -188,9 +179,31 @@ jobs:
     with:
       tag: ${{ needs.release-please.outputs.tag }}
 
-  demo:
+  # Releases from before the demo have nothing to build it with.
+  has-demo:
     needs: release-please
-    if: needs.release-please.outputs.demo == 'true'
+    if: needs.release-please.outputs.tag != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      demo: ${{ steps.look.outputs.demo }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ needs.release-please.outputs.tag }}
+          persist-credentials: false
+      - id: look
+        run: |
+          if [ -f scripts/package_demo.py ]; then
+            echo "demo=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::This release has no platform demo to build."
+          fi
+
+  demo:
+    needs: [release-please, has-demo]
+    if: needs.has-demo.outputs.demo == 'true'
     permissions:
       contents: read
     uses: ./.github/workflows/platform-demo.yml
@@ -200,7 +213,6 @@ jobs:
   # The only job that writes to the release. It runs nothing that was built.
   attach-demo:
     needs: [release-please, demo]
-    if: needs.release-please.outputs.demo == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -223,13 +235,26 @@ jobs:
             "rge-platform-demo-$TAG-vita3k-emulator.vpk"
             "rge-platform-demo-$TAG-windows-x86_64.zip"
           )
-          sha256sum -- "${files[@]}" | tee SHA256SUMS.txt
-          # The checksums go last, so a release that has them has the rest.
+          sha256sum -- "${files[@]}" > SHA256SUMS.txt
+          cat SHA256SUMS.txt
           # Replacing a file deletes it first, and players may be downloading:
-          # only a set that was left unfinished is replaced.
-          if gh release view "$TAG" --json assets -q '.assets[].name' | grep -qx SHA256SUMS.txt; then
+          # only a set that is not whole is replaced. When GitHub does not say
+          # what the release has, this stops here, as `set -e` is on.
+          release="$(gh api "repos/$GH_REPO/releases/tags/$TAG")"
+          jq -e '.assets | type == "array"' <<< "$release" > /dev/null
+          whole="$(jq -r '.assets[] | select(.state == "uploaded" and .size > 0) | .name' <<< "$release")"
+          missing=0
+          for file in "${files[@]}" SHA256SUMS.txt; do
+            grep -qxF -- "$file" <<< "$whole" || missing=$((missing + 1))
+          done
+          if [ "$missing" = 0 ]; then
             echo "::notice::$TAG has its demo already. To replace it, delete SHA256SUMS.txt from the release first."
             exit 0
+          fi
+          # The checksums go first and come last: while a release has them,
+          # they are those of its files.
+          if jq -e '.assets[] | select(.name == "SHA256SUMS.txt")' <<< "$release" > /dev/null; then
+            gh release delete-asset "$TAG" SHA256SUMS.txt --yes
           fi
           gh release upload "$TAG" "${files[@]}" --clobber
           gh release upload "$TAG" SHA256SUMS.txt

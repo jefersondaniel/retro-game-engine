@@ -65,9 +65,11 @@ where its source is, and how to put another version in. None of its code is here
 
 Desaturating a sprite whose texture has its own colours converts the sprite's
 texels on the CPU at every new amount, and a mesh its whole texture.
-A tint alpha above 1 does the same. A mesh whose vertices disagree on one
-above 1 is drawn as at 1, so its translucent texels are less opaque than on
-other hosts.
+A tint alpha above 1 does the same. The texels are edited before filtering and
+not after, so the soft edges of a linearly filtered sprite are less opaque than
+on other hosts. So are the translucent texels of a mesh whose vertices disagree
+on an alpha above 1, which is drawn as at 1. Doing either right takes more
+instructions in the fragment program, which wait for a console to try them on.
 
 An atlas page that holds both straight and premultiplied images takes its GPU
 memory twice.

@@ -267,33 +267,33 @@ impl GxmRenderer {
         let mut stats = RenderStats::default();
         let budget = renderer.texture_budget().upload_bytes_per_frame;
         // The scene, wherever it goes. An image that already shows it is
-        // left as it is, but everything up to the uploads goes on: a game may
-        // be repeating the frame until they are done (ADR 0075).
+        // left as it is, and what was prewarmed has the whole upload budget: a
+        // game may be repeating the frame until it is ready (ADR 0075).
         let fit = image_fit.unwrap_or(screen_fit);
         let scene_drawn = !(repeat && image_holds);
-        if !image_holds || renderer.clear_mode() != ClearMode::Never {
+        if scene_drawn && (!image_holds || renderer.clear_mode() != ClearMode::Never) {
             self.fill(0, fit.physical_output_size, renderer.clear_color());
         }
         let context = RendererOutputContext::from_projection_fit(fit);
         extract_render_primitives_into(renderer, context, &mut self.scratch);
         stats.culled_items = self.scratch.culled_items();
         let scratch = std::mem::take(&mut self.scratch);
-        let result = self
-            .build(&scratch, &Surface::new(fit), number)
-            .and_then(|()| {
-                stats.texture_bytes_over_upload_budget =
-                    self.textures.uploads.bytes.saturating_sub(budget);
-                stats.deferred_texture_uploads =
-                    self.prewarm(renderer, scratch.prewarm(), number, budget)?;
-                Ok(())
-            });
+        let built = if scene_drawn {
+            self.build(&scratch, &Surface::new(fit), number)
+        } else {
+            Ok(())
+        };
+        let result = built.and_then(|()| {
+            stats.texture_bytes_over_upload_budget =
+                self.textures.uploads.bytes.saturating_sub(budget);
+            stats.deferred_texture_uploads =
+                self.prewarm(renderer, scratch.prewarm(), number, budget)?;
+            Ok(())
+        });
         self.scratch = scratch;
         // Snapshots held longer would make the engine copy whole pages.
         self.scratch.clear();
         result?;
-        if !scene_drawn {
-            self.frame.clear();
-        }
         let scene = 0..self.frame.batches.len();
 
         // The image on the screen, with the colour change it is shown with.
