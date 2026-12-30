@@ -400,9 +400,10 @@ pub(crate) struct TouchData {
     pub time: u64,
     pub status: u32,
     pub count: u32,
-    pub reports: [TouchReport; 8],
+    pub reports: [TouchReport; TOUCH_REPORTS],
 }
 
+pub(crate) const TOUCH_REPORTS: usize = 8;
 pub(crate) const TOUCH_FRONT: u32 = 0;
 pub(crate) const TOUCH_START: u32 = 1;
 

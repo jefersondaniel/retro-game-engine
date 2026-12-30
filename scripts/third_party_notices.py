@@ -86,6 +86,16 @@ def crate_notices(args):
         yield section("Licence of " + ", ".join(names), text)
 
 
+def program_source():
+    """Where the source this program is built from can be had."""
+    commit = subprocess.run(
+        ["git", "rev-parse", "HEAD"], cwd=ROOT, stdout=subprocess.PIPE, encoding="utf-8"
+    )
+    if commit.returncode:
+        return REPOSITORY
+    return f"{REPOSITORY}/tree/{commit.stdout.strip()}"
+
+
 def vitasdk_notices(sdk):
     built = dict(
         line.split(None, 1)
@@ -100,10 +110,17 @@ def vitasdk_notices(sdk):
         "modify it and use the program with your version of it, and take the program\n"
         "apart to debug that.\n\n"
         f"Its source: https://github.com/vitasdk/pthread-embedded/tree/{threads}\n"
-        f"The program's source: {REPOSITORY}\n\n"
-        "To put your version in the program: build it as its README says, replace\n"
-        "arm-vita-eabi/lib/libpthread.a in the VitaSDK folder with it, and run\n"
-        "scripts/vita/build.sh from the program's source at the version you have.\n\n"
+        f"The program's source: {program_source()}\n\n"
+        "To put your version in the program, on x86_64 Linux:\n\n"
+        "1. In the program's source, run scripts/vita/install_sdk.sh ~/vitasdk, then\n"
+        "   export VITASDK=~/vitasdk PATH=~/vitasdk/bin:$PATH\n"
+        "2. In your source of pthread-embedded, run make -C platform/vita\n"
+        "3. Copy the platform/vita/libpthread.a it makes over\n"
+        "   ~/vitasdk/arm-vita-eabi/lib/libpthread.a\n"
+        "4. In the program's source, delete target/armv7-sony-vita-newlibeabihf if it\n"
+        "   exists, install the Rust toolchain that CONTRIBUTING.md names for the Vita,\n"
+        "   and run scripts/vita/build.sh platform-scene, or the name of the game you\n"
+        "   have, with --emulator before it for the emulator's package.\n\n"
         + (TEXTS / "LGPL-2.1.txt").read_text(encoding="utf-8"),
     )
     yield section(

@@ -36,8 +36,8 @@ pub(crate) struct Vertex {
 ///
 /// They hold the engine's colour stage (ADR 0032): multiply, invert and add
 /// on the straight colour, a clamp to 1, then the multiplication by alpha and
-/// by the blend mode's source weights. Desaturation mixes channels, so it is
-/// done to the texels instead (`texels::desaturate`).
+/// by the blend mode's source weights. Desaturation and a tint alpha above 1 are
+/// done to the texels instead (`texels::Edit`).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct ColorTerms {
     pub multiply: [f32; 4],
@@ -55,7 +55,8 @@ impl ColorTerms {
             BlendMode::AlphaSrcDst { src, dst } => (src.get(), 1.0 - dst.get()),
             _ => (1.0, 1.0),
         };
-        let weight = color.a * source_color;
+        let alpha = color.a.clamp(0.0, 1.0);
+        let weight = alpha * source_color;
         let sign = if transform.is_inverted() { -1.0 } else { 1.0 };
         let add = transform.add_color();
         // Inverting is 1 - c, so its multiplier turns negative and what is
@@ -69,7 +70,7 @@ impl ColorTerms {
                 sign * color.r * weight,
                 sign * color.g * weight,
                 sign * color.b * weight,
-                color.a * source_alpha,
+                alpha * source_alpha,
             ],
             add: [
                 offset(color.r, add.r),

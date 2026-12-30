@@ -7,7 +7,7 @@ name: Release
 # workflow then publishes the crates to crates.io, deploys the docs for that
 # tag to GitHub Pages (ADR 0102) and attaches the platform demo to the release
 # (ADR 0106). The demo holds up neither of the others: when it fails, nothing
-# is attached, and a run by hand with the tag tries again.
+# is attached.
 #
 # Publishing uses crates.io trusted publishing: each rge-* crate trusts this
 # repository and this file (release.yml), and the job exchanges its GitHub
@@ -16,8 +16,12 @@ name: Release
 # To retry a release that stopped halfway, run this workflow by hand from
 # main with the release tag: it skips release-please, publishes the crates of
 # that tag that are not on crates.io yet, then deploys the tag's docs and
-# attaches its demo, replacing the files of an earlier run. The tag
-# must be a published GitHub release whose version is the workspace's.
+# attaches its demo. The tag must be a published GitHub release whose version
+# is the workspace's.
+#
+# When only the demo is missing, tick demo_only as well: the crates and the
+# docs are left alone, so an older release's docs don't replace the current.
+# A release that has all of the demo's files keeps them as they are.
 
 on:
   push:
@@ -28,6 +32,11 @@ on:
         description: Release tag to publish again, for example v0.10.0 (empty runs release-please only)
         required: false
         type: string
+      demo_only:
+        description: Only attach the platform demo to that tag's release
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -44,11 +53,12 @@ jobs:
       pull-requests: write
     outputs:
       tag: ${{ steps.tag.outputs.tag }}
+      demo: ${{ steps.tag.outputs.demo }}
     steps:
       # A manual run with a tag finishes that release and nothing else: a
       # release-please run could create a newer release and publish it instead.
       - id: release
-        if: inputs.tag == ''
+        if: inputs.tag == '' && !inputs.demo_only
         uses: googleapis/release-please-action@v4
         with:
           # Pull requests opened with GITHUB_TOKEN start no workflows. With a
@@ -67,7 +77,12 @@ jobs:
           CREATED: ${{ steps.release.outputs.release_created }}
           CREATED_TAG: ${{ steps.release.outputs.tag_name }}
           REQUESTED_TAG: ${{ inputs.tag }}
+          DEMO_ONLY: ${{ inputs.demo_only }}
         run: |
+          if [ "$DEMO_ONLY" = "true" ] && [ -z "$REQUESTED_TAG" ]; then
+            echo "::error title=Release refused::demo_only needs the release's tag."
+            exit 1
+          fi
           tag=""
           if [ -n "$REQUESTED_TAG" ]; then
             if ! gh release view "$REQUESTED_TAG" --json isDraft -q 'select(.isDraft | not)' | grep -q .; then
@@ -79,14 +94,24 @@ jobs:
             tag="$CREATED_TAG"
           fi
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          # Releases from before the demo have nothing to build it with.
+          if [ -n "$tag" ]; then
+            if gh api "repos/$GH_REPO/contents/scripts/package_demo.py?ref=refs/tags/$tag" --silent; then
+              echo "demo=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "::notice::$tag has no platform demo to build."
+            fi
+          fi
 
   # Builds a game made outside the workspace against the crates about to be
   # published (scripts/check_standalone_game.py). It compiles freshly
   # resolved third-party code, whose build scripts run, so it has no
   # publishing rights; the crates job uploads only after it passes.
+  # The crates job needs it, and the docs job needs that one, so demo_only
+  # skips all three here.
   standalone-game:
     needs: release-please
-    if: needs.release-please.outputs.tag != ''
+    if: needs.release-please.outputs.tag != '' && !inputs.demo_only
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -165,7 +190,7 @@ jobs:
 
   demo:
     needs: release-please
-    if: needs.release-please.outputs.tag != ''
+    if: needs.release-please.outputs.demo == 'true'
     permissions:
       contents: read
     uses: ./.github/workflows/platform-demo.yml
@@ -175,7 +200,7 @@ jobs:
   # The only job that writes to the release. It runs nothing that was built.
   attach-demo:
     needs: [release-please, demo]
-    if: needs.release-please.outputs.tag != ''
+    if: needs.release-please.outputs.demo == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -191,5 +216,20 @@ jobs:
           GH_REPO: ${{ github.repository }}
           TAG: ${{ needs.release-please.outputs.tag }}
         run: |
-          (cd dist && sha256sum -- * | tee ../SHA256SUMS.txt)
-          gh release upload "$TAG" dist/* SHA256SUMS.txt --clobber
+          cd dist
+          files=(
+            "rge-platform-demo-$TAG-linux-x86_64.tar.gz"
+            "rge-platform-demo-$TAG-vita.vpk"
+            "rge-platform-demo-$TAG-vita3k-emulator.vpk"
+            "rge-platform-demo-$TAG-windows-x86_64.zip"
+          )
+          sha256sum -- "${files[@]}" | tee SHA256SUMS.txt
+          # The checksums go last, so a release that has them has the rest.
+          # Replacing a file deletes it first, and players may be downloading:
+          # only a set that was left unfinished is replaced.
+          if gh release view "$TAG" --json assets -q '.assets[].name' | grep -qx SHA256SUMS.txt; then
+            echo "::notice::$TAG has its demo already. To replace it, delete SHA256SUMS.txt from the release first."
+            exit 0
+          fi
+          gh release upload "$TAG" "${files[@]}" --clobber
+          gh release upload "$TAG" SHA256SUMS.txt

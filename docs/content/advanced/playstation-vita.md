@@ -34,6 +34,8 @@ the file manager [VitaShell](https://github.com/TheOfficialFloW/VitaShell).
    settings, it shows an FTP address or connects by USB.
    - **USB:** connect the cable. The memory card appears on your computer as a
      drive. A PlayStation TV has no USB connection to a computer: use FTP.
+     If VitaShell answers that it lacks permission, it runs in safe mode,
+     where only FTP works: press **START** and set the SELECT button to FTP.
    - **FTP:** open the address it shows, such as `ftp://192.168.1.20:1337`, in
      an FTP program on a computer in the same network.
 3. Copy the `.vpk` file to the memory card, for example into `ux0:data/`, and

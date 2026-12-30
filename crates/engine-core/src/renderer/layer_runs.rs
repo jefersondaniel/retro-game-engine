@@ -585,6 +585,10 @@ impl Renderer {
         }
     }
 
+    pub(crate) fn repeated_part(&self, texture_id: u64) -> Option<crate::UvRect> {
+        self.tiles.repeated_part(texture_id)
+    }
+
     pub(crate) fn extract_prewarm_into(&mut self, primitives: &mut Vec<RenderPrimitive>) {
         append_prewarm_primitives(self, primitives);
     }

@@ -65,6 +65,12 @@ where its source is, and how to put another version in. None of its code is here
 
 Desaturating a sprite whose texture has its own colours converts the sprite's
 texels on the CPU at every new amount, and a mesh its whole texture.
+A tint alpha above 1 does the same. A mesh whose vertices disagree on one
+above 1 is drawn as at 1, so its translucent texels are less opaque than on
+other hosts.
+
+An atlas page that holds both straight and premultiplied images takes its GPU
+memory twice.
 
 Saving is not atomic there: replacing a file removes the old one and then
 renames the new one, so a power cut in between leaves only `<key>.bin.tmp`,

@@ -204,6 +204,12 @@ fn prewarming_a_mesh_wrap_uploads_the_copy_a_mesh_wrapping_so_later_samples() ->
     assert!(is_prewarm(prewarm));
     let (copy, width, height) = image_texture(&prewarm.texture);
     assert_eq!((width, height), (5, 2), "bordered across only");
+    let part = crate::host::repeated_part(&renderer, copy).expect("a bordered copy");
+    assert_eq!(
+        (part.x, part.width),
+        (0.2, 0.6),
+        "the image inside its border"
+    );
     renderer.record_render(&rendered(0));
     renderer.prewarm_mesh(source, across);
     assert!(!renderer.has_pending_work(), "the copy was uploaded");

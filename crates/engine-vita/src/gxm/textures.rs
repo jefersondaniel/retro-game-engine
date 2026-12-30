@@ -7,9 +7,9 @@
 //!
 //! Two kinds of draw need a texture of their own beside the plain one: a
 //! mesh that repeats a part of a texture, since the texture unit only
-//! repeats whole ones, and a desaturated picture with its own colours. A
-//! desaturated indexed picture needs only another palette. Desaturated texels
-//! are kept only while they are drawn, as a fade makes new ones every frame.
+//! repeats whole ones, and a picture whose texels a draw edits. An edited
+//! indexed picture needs only another palette. Edited texels are kept only
+//! while they are drawn, as a fade makes new ones every frame.
 
 use std::collections::HashMap;
 
@@ -22,7 +22,7 @@ use engine_core::{
 use super::context::{Gxm, Target, FRAMES_IN_FLIGHT};
 use super::memory::GpuMemory;
 use crate::sys::{self, check};
-use crate::texels::{self, Desaturate, DesaturateKey, BYTES_PER_TEXEL};
+use crate::texels::{self, Edit, EditKey, BYTES_PER_TEXEL};
 
 /// The widest and tallest texture the GPU samples.
 pub(crate) const MAX_TEXTURE_SIZE: u32 = 4096;
@@ -55,6 +55,17 @@ impl Region {
             height: texels(part.height, size.y).clamp(1, size.y - y),
         }
     }
+
+    /// With `texels` more on each side, as far as a picture of `size` has any.
+    pub(crate) fn with_border(self, texels: u32, size: UVec2) -> Self {
+        let (x, y) = (self.x.saturating_sub(texels), self.y.saturating_sub(texels));
+        Self {
+            x,
+            y,
+            width: (self.x + self.width + texels).min(size.x) - x,
+            height: (self.y + self.height + texels).min(size.y) - y,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -62,7 +73,10 @@ struct Key {
     source: Source,
     /// The part held, when not the whole picture.
     region: Option<Region>,
-    desaturate: Option<DesaturateKey>,
+    /// How its texels relate to their alpha. Images of both kinds can share
+    /// an atlas page (ADR 0062), which is then held once for each.
+    alpha: AlphaMode,
+    edit: Option<EditKey>,
 }
 
 /// What the kinds of `RenderTexture` have in common.
@@ -181,19 +195,28 @@ impl Textures {
         frame: u32,
         texture: &RenderTexture,
         part: Option<Region>,
-        desaturate: Option<Desaturate>,
+        edit: Option<Edit>,
         sampling: Sampling,
     ) -> Result<sys::Texture> {
         let picture = Picture::of(texture);
-        // Indexed pictures are desaturated in their palette.
-        let desaturate = desaturate.filter(|_| picture.texel_bytes == BYTES_PER_TEXEL);
+        // Indexed pictures are edited in their palette.
+        let edit = edit.filter(|_| picture.texel_bytes == BYTES_PER_TEXEL);
         let region = part.filter(|part| *part != picture.whole());
         let key = Key {
             source: picture.source,
             region,
-            desaturate: desaturate.map(Desaturate::key),
+            alpha: picture.alpha,
+            edit: edit.map(Edit::key),
         };
         let area = region.unwrap_or_else(|| picture.whole());
+        // An atlas page grows under the same id: it needs new memory then, and
+        // the GPU may still be reading the old.
+        let size = UVec2::new(area.width, area.height);
+        let outgrown = self.entries.get(&key).is_some_and(|held| held.size != size);
+        if let Some(entry) = outgrown.then(|| self.entries.remove(&key)).flatten() {
+            self.resident_bytes -= entry.memory.size() as u64;
+            self.retired.push(entry);
+        }
         if !self.entries.contains_key(&key) {
             let entry = self.allocate(gxm, frame, &picture, area)?;
             self.resident_bytes += entry.memory.size() as u64;
@@ -207,7 +230,7 @@ impl Textures {
             if entry.revision != NEVER_WRITTEN && in_flight(entry.used, frame) {
                 gxm.wait_idle();
             }
-            let bytes = entry.update(&picture, area, region.is_some(), desaturate);
+            let bytes = entry.update(&picture, area, region.is_some(), edit);
             self.uploads.count += 1;
             self.uploads.bytes += bytes;
         }
@@ -215,25 +238,35 @@ impl Textures {
         sampled(entry.words, sampling)
     }
 
-    /// The bytes `resident` would copy to have the whole of `texture` ready.
-    pub(crate) fn upload_bytes(&self, texture: &RenderTexture) -> u64 {
+    /// The bytes `resident` would copy to have `texture`, or `part` of it,
+    /// ready.
+    pub(crate) fn upload_bytes(&self, texture: &RenderTexture, part: Option<Region>) -> u64 {
         let picture = Picture::of(texture);
+        let region = part.filter(|part| *part != picture.whole());
+        let area = region.unwrap_or_else(|| picture.whole());
+        let area = UVec2::new(area.width, area.height);
         let key = Key {
             source: picture.source,
-            region: None,
-            desaturate: None,
+            region,
+            alpha: picture.alpha,
+            edit: None,
         };
         let bytes = |width: u32, height: u32| {
             u64::from(width) * u64::from(height) * picture.texel_bytes as u64
         };
-        let held = self.entries.get(&key).map(|entry| entry.revision);
+        let held = self
+            .entries
+            .get(&key)
+            .filter(|entry| entry.size == area)
+            .map(|entry| entry.revision);
         if held == Some(picture.revision) {
             return 0;
         }
         held.filter(|revision| *revision != NEVER_WRITTEN)
+            .filter(|_| region.is_none())
             .and_then(|revision| picture.changes?.since(revision))
             .map_or_else(
-                || bytes(picture.size.x, picture.size.y),
+                || bytes(area.x, area.y),
                 |rects| rects.map(|rect| bytes(rect.width, rect.height)).sum(),
             )
     }
@@ -259,7 +292,7 @@ impl Textures {
             Err(_) => {
                 // Full: give up everything this frame has not drawn yet.
                 gxm.wait_idle();
-                self.retired.clear();
+                self.retired.retain(|entry| entry.used == frame);
                 self.evict_unless(|_, entry| entry.used == frame);
                 GpuMemory::for_texture(bytes)?
             }
@@ -302,13 +335,13 @@ impl Textures {
         }
     }
 
-    /// Free what the GPU is done with, desaturated texels no longer drawn, and
+    /// Free what the GPU is done with, edited texels no longer drawn, and
     /// the least recently drawn textures beyond the game's budget. Called
     /// before `frame` draws.
     pub(crate) fn collect(&mut self, frame: u32, budget: TextureBudget) {
         self.uploads = Uploads::default();
         self.retired.retain(|entry| in_flight(entry.used, frame));
-        self.evict_unless(|key, entry| key.desaturate.is_none() || in_flight(entry.used, frame));
+        self.evict_unless(|key, entry| key.edit.is_none() || in_flight(entry.used, frame));
         while self.resident_bytes > budget.resident_bytes {
             let oldest = self
                 .entries
@@ -341,7 +374,7 @@ impl Entry {
         picture: &Picture<'_>,
         area: Region,
         is_part: bool,
-        desaturate: Option<Desaturate>,
+        edit: Option<Edit>,
     ) -> u64 {
         let changed = picture
             .changes
@@ -358,22 +391,16 @@ impl Entry {
                         width: rect.width,
                         height: rect.height,
                     };
-                    bytes += self.copy(picture, rect, UVec2::new(rect.x, rect.y), desaturate);
+                    bytes += self.copy(picture, rect, UVec2::new(rect.x, rect.y), edit);
                 }
                 bytes
             }
-            None => self.copy(picture, area, UVec2::ZERO, desaturate),
+            None => self.copy(picture, area, UVec2::ZERO, edit),
         }
     }
 
     /// Copy the texels of `from` in `picture` to `to` here.
-    fn copy(
-        &mut self,
-        picture: &Picture<'_>,
-        from: Region,
-        to: UVec2,
-        desaturate: Option<Desaturate>,
-    ) -> u64 {
+    fn copy(&mut self, picture: &Picture<'_>, from: Region, to: UVec2, edit: Option<Edit>) -> u64 {
         debug_assert!(to.x + from.width <= self.size.x && to.y + from.height <= self.size.y);
         let texel = picture.texel_bytes;
         let row = from.width as usize * texel;
@@ -388,7 +415,7 @@ impl Entry {
             if texel == 1 {
                 target.copy_from_slice(source);
             } else {
-                texels::convert(source, target, picture.alpha, desaturate);
+                texels::convert(source, target, picture.alpha, edit);
             }
         }
         (row * from.height as usize) as u64

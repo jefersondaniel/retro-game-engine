@@ -69,7 +69,10 @@ Each release offers the platform demo for Linux, Windows and the Vita. The
 Platform demo workflow builds it, and the Release workflow attaches it with
 `SHA256SUMS.txt`. A pull request that changes how it is built gets the same
 files as artifacts of its run. If a release is missing them, run the Release
-workflow by hand with the release's tag.
+workflow by hand with the release's tag and **demo_only** ticked. Without it,
+the run also publishes that tag's docs, over those of a newer release. Files
+that are all there are kept; to replace them, delete `SHA256SUMS.txt` from the
+release first.
 
 ## Desktop Audio
 

@@ -58,7 +58,7 @@ pub(crate) struct Settings {
     pub(crate) android: Option<AndroidSettings>,
     /// `[package.metadata.rge.ios]`, read by `cargo rge ios`.
     pub(crate) ios: Option<IosSettings>,
-    /// `[package.metadata.rge.vita]`, read by `scripts/vita/icon.py` in the
+    /// `[package.metadata.rge.vita]`, read by `scripts/vita/settings.py` in the
     /// engine's repository: known here only so that it is no typo (ADR 0106).
     pub(crate) vita: Option<serde_json::Value>,
     /// Keys this version does not know, reported once so a typo is visible.

@@ -47,10 +47,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # The oldest Linux image: a program needs the C library it was
-          # linked on, or a newer one.
+          # An old system to link on: a program needs the C library it was
+          # linked with, or a newer one. A container, as GitHub retires its
+          # old runners first.
           - platform: linux-x86_64
-            runner: ubuntu-22.04
+            runner: ubuntu-latest
+            container: ubuntu:22.04
             target: x86_64-unknown-linux-gnu
             program: platform-scene
           # crt-static: players need no Visual C++ runtime installed.
@@ -61,6 +63,7 @@ jobs:
             rustflags: -C target-feature=+crt-static
     name: Desktop (${{ matrix.platform }})
     runs-on: ${{ matrix.runner }}
+    container: ${{ matrix.container }}
     env:
       RUSTFLAGS: ${{ matrix.rustflags }}
       CARGO_PROFILE_RELEASE_STRIP: symbols
@@ -68,13 +71,14 @@ jobs:
       run:
         shell: bash
     steps:
+      # The container has no compiler, and checkout wants Git.
+      - name: Install Linux build dependencies
+        if: runner.os == 'Linux'
+        run: apt-get update && apt-get install --yes --no-install-recommends build-essential ca-certificates curl git libasound2-dev libudev-dev pkg-config
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.ref }}
           persist-credentials: false
-      - name: Install Linux build dependencies
-        if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends libasound2-dev libudev-dev
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.target }}

@@ -350,6 +350,15 @@ pub fn extract_prewarm_into(renderer: &mut Renderer, primitives: &mut Vec<Render
     renderer.extract_prewarm_into(primitives);
 }
 
+/// The part of texture `id` that meshes repeat, when it is a copy bordered for
+/// that (`RenderMesh::repeat_rect`), and `None` for any other. For hosts whose
+/// GPU repeats only whole textures: a prewarm request for such a copy means
+/// that part of it.
+#[doc(hidden)]
+pub fn repeated_part(renderer: &Renderer, id: u64) -> Option<crate::UvRect> {
+    renderer.repeated_part(id)
+}
+
 /// Extracts ordered render primitives into host-owned scratch storage, with
 /// every layer transform baked into positions.
 ///

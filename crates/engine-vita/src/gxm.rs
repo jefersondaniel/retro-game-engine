@@ -32,17 +32,18 @@ use std::ops::Range;
 
 use anyhow::Result;
 use engine_core::host::{
-    extract_prewarm_into, extract_render_primitives_into, take_released_textures,
-    take_repeat_request, RenderPrimitiveScratch, RendererOutputContext,
+    extract_render_primitives_into, repeated_part, take_released_textures, take_repeat_request,
+    RenderPrimitiveScratch, RendererOutputContext,
 };
 use engine_core::{
-    BlendMode, ClearMode, Color, MeshWrap, PhysicalScissorRect, PresentFilter, RenderPrimitive,
-    RenderStats, RenderTexture, Renderer, RendererBackendCaps, TextureFilter, UVec2,
+    BlendMode, ClearMode, Color, MeshWrap, PhysicalScissorRect, PresentFilter, RenderMesh,
+    RenderPrimitive, RenderStats, RenderTexture, Renderer, RendererBackendCaps, TextureFilter,
+    UVec2,
 };
 
 use crate::geometry::{ColorTerms, Point, Surface, Triangles, Vertex, QUAD_INDICES};
 use crate::sys;
-use crate::texels::{self, Desaturate, DesaturateKey, PALETTE_BYTES};
+use crate::texels::{self, Edit, EditKey, PALETTE_BYTES};
 use context::{Blend, Gxm, Target, FRAMES_IN_FLIGHT};
 use memory::{GpuMemory, Place};
 use textures::{linear_texture, sampled, Region, Sampling, Textures, MAX_TEXTURE_SIZE};
@@ -76,8 +77,8 @@ struct Frame {
     triangles: Triangles,
     batches: Vec<Batch>,
     palettes: Vec<u8>,
-    /// Where each palette used is in `palettes`: page, row, desaturation.
-    palette_at: HashMap<(u64, u32, Option<DesaturateKey>), usize>,
+    /// Where each palette used is in `palettes`: page, row, edit.
+    palette_at: HashMap<(u64, u32, Option<EditKey>), usize>,
 }
 
 impl Frame {
@@ -120,11 +121,7 @@ impl Frame {
     }
 
     /// Where the palette `texture` is drawn with is in this frame's.
-    fn palette(
-        &mut self,
-        texture: &RenderTexture,
-        desaturate: Option<Desaturate>,
-    ) -> Option<usize> {
+    fn palette(&mut self, texture: &RenderTexture, edit: Option<Edit>) -> Option<usize> {
         let RenderTexture::Indexed {
             palette,
             palette_row,
@@ -133,7 +130,7 @@ impl Frame {
         else {
             return None;
         };
-        let key = (palette.id, *palette_row, desaturate.map(Desaturate::key));
+        let key = (palette.id, *palette_row, edit.map(Edit::key));
         Some(*self.palette_at.entry(key).or_insert_with(|| {
             let at = self.palettes.len();
             self.palettes.resize(at + PALETTE_BYTES, 0);
@@ -142,7 +139,7 @@ impl Frame {
                 &palette.pixels[row..row + PALETTE_BYTES],
                 &mut self.palettes[at..],
                 texture.alpha_mode(),
-                desaturate,
+                edit,
             );
             at
         }))
@@ -169,8 +166,6 @@ pub(crate) struct GxmRenderer {
     gxm: Gxm,
     frame: Frame,
     scratch: RenderPrimitiveScratch,
-    /// What a repeated frame asks to have ready.
-    prewarm: Vec<RenderPrimitive>,
     released: Vec<u64>,
     /// Counts from `FRAMES_IN_FLIGHT`, so that waiting for the frame that
     /// many back is always meaningful.
@@ -232,7 +227,6 @@ impl GxmRenderer {
             gxm,
             frame: Frame::default(),
             scratch: RenderPrimitiveScratch::new(),
-            prewarm: Vec::new(),
             released: Vec::new(),
             number: FRAMES_IN_FLIGHT as u32,
         })
@@ -273,38 +267,32 @@ impl GxmRenderer {
         let mut stats = RenderStats::default();
         let budget = renderer.texture_budget().upload_bytes_per_frame;
         // The scene, wherever it goes. An image that already shows it is
-        // left as it is, but uploads go on: a game may be repeating the frame
-        // until they are done (ADR 0075).
+        // left as it is, but everything up to the uploads goes on: a game may
+        // be repeating the frame until they are done (ADR 0075).
         let fit = image_fit.unwrap_or(screen_fit);
         let scene_drawn = !(repeat && image_holds);
-        if scene_drawn {
-            if !image_holds || renderer.clear_mode() != ClearMode::Never {
-                self.fill(0, fit.physical_output_size, renderer.clear_color());
-            }
-            let context = RendererOutputContext::from_projection_fit(fit);
-            extract_render_primitives_into(renderer, context, &mut self.scratch);
-            stats.culled_items = self.scratch.culled_items();
-            let scratch = std::mem::take(&mut self.scratch);
-            let result = self
-                .build(&scratch, &Surface::new(fit), number)
-                .and_then(|()| {
-                    stats.texture_bytes_over_upload_budget =
-                        self.textures.uploads.bytes.saturating_sub(budget);
-                    stats.deferred_texture_uploads =
-                        self.prewarm(scratch.prewarm(), number, budget)?;
-                    Ok(())
-                });
-            self.scratch = scratch;
-            // Snapshots held longer would make the engine copy whole pages.
-            self.scratch.clear();
-            result?;
-        } else {
-            let mut prewarm = std::mem::take(&mut self.prewarm);
-            extract_prewarm_into(renderer, &mut prewarm);
-            let deferred = self.prewarm(&prewarm, number, budget);
-            prewarm.clear();
-            self.prewarm = prewarm;
-            stats.deferred_texture_uploads = deferred?;
+        if !image_holds || renderer.clear_mode() != ClearMode::Never {
+            self.fill(0, fit.physical_output_size, renderer.clear_color());
+        }
+        let context = RendererOutputContext::from_projection_fit(fit);
+        extract_render_primitives_into(renderer, context, &mut self.scratch);
+        stats.culled_items = self.scratch.culled_items();
+        let scratch = std::mem::take(&mut self.scratch);
+        let result = self
+            .build(&scratch, &Surface::new(fit), number)
+            .and_then(|()| {
+                stats.texture_bytes_over_upload_budget =
+                    self.textures.uploads.bytes.saturating_sub(budget);
+                stats.deferred_texture_uploads =
+                    self.prewarm(renderer, scratch.prewarm(), number, budget)?;
+                Ok(())
+            });
+        self.scratch = scratch;
+        // Snapshots held longer would make the engine copy whole pages.
+        self.scratch.clear();
+        result?;
+        if !scene_drawn {
+            self.frame.clear();
         }
         let scene = 0..self.frame.batches.len();
 
@@ -397,17 +385,21 @@ impl GxmRenderer {
                 RenderPrimitive::Quad(quad) => (&quad.texture, quad.color_transform, quad.state),
                 RenderPrimitive::Mesh(mesh) => (&mesh.texture, mesh.color_transform, mesh.state),
             };
-            let desaturate = Desaturate::of(transform);
+            let edit = match primitive {
+                RenderPrimitive::Quad(quad) => Edit::of(transform, quad.color_mod.a),
+                RenderPrimitive::Mesh(mesh) => Edit::of(transform, mesh_alpha(mesh)),
+            };
             let size = texture_size(texture);
+            let filter = filter_of(texture);
             let (wrap, part) = match primitive {
                 RenderPrimitive::Mesh(mesh) if mesh.wrap != MeshWrap::CLAMP_TO_EDGE => {
                     (mesh.wrap, Some(Region::of(mesh.repeat_rect, size)))
                 }
-                // Desaturated texels are made anew at every step of a fade:
-                // only the sprite's own, not its whole atlas.
+                // Edited texels are made anew at every step of a fade: only
+                // the sprite's own, not its whole atlas. A smooth sprite also
+                // samples the texel past its edges.
                 RenderPrimitive::Quad(quad)
-                    if desaturate.is_some()
-                        && !matches!(texture, RenderTexture::Indexed { .. }) =>
+                    if edit.is_some() && !matches!(texture, RenderTexture::Indexed { .. }) =>
                 {
                     let source = quad.source_rect;
                     let part = Region {
@@ -416,18 +408,22 @@ impl GxmRenderer {
                         width: source.width,
                         height: source.height,
                     };
-                    (MeshWrap::CLAMP_TO_EDGE, Some(part))
+                    let border = match filter {
+                        TextureFilter::Nearest => 0,
+                        TextureFilter::Linear => 1,
+                    };
+                    (
+                        MeshWrap::CLAMP_TO_EDGE,
+                        Some(part.with_border(border, size)),
+                    )
                 }
                 _ => (MeshWrap::CLAMP_TO_EDGE, None),
             };
-            let sampling = Sampling {
-                filter: filter_of(texture),
-                wrap,
-            };
+            let sampling = Sampling { filter, wrap };
             let words = self
                 .textures
-                .resident(&self.gxm, number, texture, part, desaturate, sampling)?;
-            let palette = self.frame.palette(texture, desaturate);
+                .resident(&self.gxm, number, texture, part, edit, sampling)?;
+            let palette = self.frame.palette(texture, edit);
 
             let triangles = &mut self.frame.triangles;
             let start = triangles.indices.len();
@@ -436,7 +432,11 @@ impl GxmRenderer {
                     let source = quad.source_rect;
                     // Counted in the texture drawn from, a part or the whole.
                     let (x, y, size) = match part {
-                        Some(part) => (0, 0, UVec2::new(part.width, part.height)),
+                        Some(part) => (
+                            source.x - part.x,
+                            source.y - part.y,
+                            UVec2::new(part.width, part.height),
+                        ),
                         None => (source.x, source.y, size),
                     };
                     let size = size.as_vec2();
@@ -487,15 +487,27 @@ impl GxmRenderer {
 
     /// Upload pictures the game asked to have ready, within what is left of
     /// the frame's budget. Returns how many wait for a later frame.
-    fn prewarm(&mut self, primitives: &[RenderPrimitive], number: u32, budget: u64) -> Result<u32> {
+    fn prewarm(
+        &mut self,
+        renderer: &Renderer,
+        primitives: &[RenderPrimitive],
+        number: u32,
+        budget: u64,
+    ) -> Result<u32> {
         let mut deferred = 0;
         for primitive in primitives {
             let texture = match primitive {
                 RenderPrimitive::Quad(quad) => &quad.texture,
                 RenderPrimitive::Mesh(mesh) => &mesh.texture,
             };
+            // A copy made for a repeating mesh is drawn from its inner part.
+            let part = match texture {
+                RenderTexture::Image { snapshot, .. } => repeated_part(renderer, snapshot.id)
+                    .map(|part| Region::of(part, texture_size(texture))),
+                _ => None,
+            };
             // The first upload of a frame always goes, however large.
-            let bytes = self.textures.upload_bytes(texture);
+            let bytes = self.textures.upload_bytes(texture, part);
             let uploads = self.textures.uploads;
             if bytes > 0 && uploads.count > 0 && uploads.bytes + bytes > budget {
                 deferred += 1;
@@ -506,7 +518,7 @@ impl GxmRenderer {
                 wrap: MeshWrap::CLAMP_TO_EDGE,
             };
             self.textures
-                .resident(&self.gxm, number, texture, None, None, sampling)?;
+                .resident(&self.gxm, number, texture, part, None, sampling)?;
         }
         Ok(deferred)
     }
@@ -578,6 +590,20 @@ impl GxmRenderer {
         };
         self.gxm.end(Some(self.number))?;
         drawn
+    }
+}
+
+/// The tint alpha of a mesh's texels. Where vertices disagree, one above 1 is
+/// taken as 1: the texels would need a different edit at every point.
+fn mesh_alpha(mesh: &RenderMesh) -> f32 {
+    let mut alphas = mesh.vertices().map(|vertex| vertex.color.a);
+    let Some(first) = alphas.next().filter(|alpha| *alpha > 1.0) else {
+        return 1.0;
+    };
+    if alphas.all(|alpha| alpha == first) {
+        first
+    } else {
+        1.0
     }
 }
 
