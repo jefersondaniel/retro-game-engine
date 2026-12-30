@@ -37,7 +37,8 @@ Sound does not depend on the picture, so it should not wait for it.
 
 - Desktop, iOS, Android and ARM Linux keep 30 ms queued, looked at every 5 ms, because
   a new sound is heard after what is queued already. A device that nearly empties the
-  queue gets a longer one, up to 50 ms, for as long as the game runs (`Cushion`). The
+  queue gets a longer one, up to 50 ms, for as long as the game runs (`Cushion`); one
+  that empties it gets the 50 ms at once. The
   Vita's thread mixes one block of 12 ms ahead and waits for the device.
 - A device that fails on the Vita is opened again while the thread keeps the pace.
 - When a desktop or phone output takes nothing for a second, such as an unplugged
@@ -45,7 +46,7 @@ Sound does not depend on the picture, so it should not wait for it.
   output that comes back is heard again.
 - An Android game that stands still under another window, such as a screensaver,
   pauses its sound thread, as one in the background does.
-- Two sounds started in the same frame are now and then one mix apart, about 5 ms,
+- Two sounds started in the same frame are now and then one mix apart, about 10 ms,
   because the thread can mix between the two calls.
 - A long frame no longer silences music and effects that are already playing.
   New sounds still wait for the game to ask for them.

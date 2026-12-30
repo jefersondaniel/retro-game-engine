@@ -41,6 +41,9 @@ impl Cushion {
     pub fn missing(&mut self, queued: usize) -> usize {
         if self.settling > 0 {
             self.settling -= 1;
+        } else if queued == 0 {
+            // The sound was interrupted: once is enough.
+            self.target = Self::MOST;
         } else if queued < self.frames(Self::LOW) {
             self.target = Self::MOST.min(self.target + Self::LOW);
         }
@@ -74,8 +77,8 @@ mod tests {
 
     #[test]
     fn a_device_that_takes_much_at_once_gets_a_longer_one() {
-        // 21 ms, a common size, then one that takes more than there is.
+        // 21 ms, a common size, then more than there is, which was heard.
         assert_eq!(queued_after(&[21, 21, 21]), [40, 40, 40]);
-        assert_eq!(queued_after(&[60, 60, 60, 0]), [40, 50, 50, 50]);
+        assert_eq!(queued_after(&[60, 60, 60, 0]), [50, 50, 50, 50]);
     }
 }
