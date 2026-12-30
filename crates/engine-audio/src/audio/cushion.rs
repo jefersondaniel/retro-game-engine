@@ -19,9 +19,10 @@ impl Cushion {
     /// The longest queue.
     pub const MOST: Duration = Duration::from_millis(50);
     const FIRST: Duration = Duration::from_millis(30);
-    /// Finding no more than this queued makes it longer by as much. Android
-    /// takes whole blocks of 10 ms, two of which leave exactly this.
-    const LOW: Duration = Duration::from_millis(10);
+    /// Finding less than this queued makes it a step longer. Android takes
+    /// whole blocks of 10 ms, two of which leave a little less.
+    const LOW: Duration = Duration::from_millis(11);
+    const STEP: Duration = Duration::from_millis(10);
     /// A tenth of a second: a device that starts fills its own buffers first.
     const SETTLING: u32 = 20;
 
@@ -45,8 +46,8 @@ impl Cushion {
         } else if queued == 0 {
             // The sound was interrupted: once is enough.
             self.target = Self::MOST;
-        } else if queued <= self.frames(Self::LOW) {
-            self.target = Self::MOST.min(self.target + Self::LOW);
+        } else if queued < self.frames(Self::LOW) {
+            self.target = Self::MOST.min(self.target + Self::STEP);
         }
         self.frames(self.target).saturating_sub(queued)
     }
