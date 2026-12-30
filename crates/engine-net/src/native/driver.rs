@@ -11,7 +11,7 @@ use super::connection::Connection;
 use super::names::look_up;
 use super::servers::Servers;
 use super::shared::{Command, Shared};
-use super::sockets::Sockets;
+use super::sockets::{start_network, Sockets};
 use crate::error::CloseReason;
 use crate::link::{Event, LinkConfig};
 use crate::server::read_all;
@@ -64,6 +64,7 @@ fn run(
 ) -> Result<(CloseReason, Vec<Event>), CloseReason> {
     let addresses = read_all(&config.servers, config.routes)?;
     let failed = |_| CloseReason::Failed("no socket could be opened");
+    start_network();
     let mut sockets = Sockets::bind(&local_addresses()).map_err(failed)?;
     if sockets.is_empty() {
         return Err(CloseReason::Failed("this device has no network"));
@@ -115,7 +116,7 @@ fn run(
                     // The game wants nothing more, not even what waits for it, and may
                     // have dropped the link. Only the goodbye still leaves.
                     connection.close(now, reason.clone());
-                    send_all(&mut connection, &sockets);
+                    say_goodbye(&mut connection, &sockets);
                     return Err(reason);
                 }
             }
@@ -151,6 +152,23 @@ fn run(
             _ => LONGEST_WAIT,
         };
         sockets.wait(until.min(longest)).map_err(failed)?;
+    }
+}
+
+/// Nobody is left to send the goodbye again when it gets lost, and the other side would
+/// wait for seconds. So it leaves three times: who has it drops the others.
+fn say_goodbye(connection: &mut Connection, sockets: &Sockets) {
+    let packets: Vec<_> = std::iter::from_fn(|| connection.poll_outgoing()).collect();
+    for again in 0..3 {
+        if again > 0 {
+            thread::sleep(Duration::from_millis(30));
+        }
+        for packet in &packets {
+            sockets.send(packet.from, packet.to, &packet.bytes);
+        }
+        if threads::ending() {
+            return;
+        }
     }
 }
 

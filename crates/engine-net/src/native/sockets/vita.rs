@@ -1,10 +1,13 @@
 //! Waiting with the C library's `poll`, which nothing but a socket can end.
+//!
+//! Vita3K 0.2.1 numbers the objects under `poll` without a lock. There, two links in one
+//! program can fail or hang after some minutes. One link has one thread that waits.
 
 use std::ffi::{c_int, c_short, c_uint};
 use std::io;
 use std::net::{Ipv4Addr, UdpSocket};
 use std::os::fd::AsRawFd;
-use std::sync::{Arc, Weak};
+use std::sync::{Arc, Once, Weak};
 use std::thread;
 use std::time::Duration;
 
@@ -16,12 +19,21 @@ struct Watched {
     happened: c_short,
 }
 
+const MOST_WAKES: usize = 64;
+
 const READABLE: c_short = 0x0001;
 const FAILED: c_short = 0x0008 | 0x0010;
 const GONE: c_short = 0x0020;
 
 extern "C" {
     fn poll(watched: *mut Watched, count: c_uint, milliseconds: c_int) -> c_int;
+}
+
+/// The C library starts the system's network with the first socket, and a second thread
+/// that wants one meanwhile would find it half started.
+pub(in crate::native) fn start_network() {
+    static STARTED: Once = Once::new();
+    STARTED.call_once(|| drop(UdpSocket::bind((Ipv4Addr::LOCALHOST, 0))));
 }
 
 /// Ends the network thread's wait. Waking it early or twice does no harm. After the
@@ -114,7 +126,13 @@ impl Wait {
             thread::sleep(Duration::from_millis(1));
         }
         let mut wakes = [0; 8];
-        while self.woken.recv(&mut wakes).is_ok() {}
+        // Not all of them: a game that sends without a pause would keep the thread here.
+        // What is left ends the next wait at once.
+        for _ in 0..MOST_WAKES {
+            if self.woken.recv(&mut wakes).is_err() {
+                break;
+            }
+        }
         Ok(())
     }
 }

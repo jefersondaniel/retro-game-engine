@@ -466,6 +466,10 @@ fn a_relay_that_answers_nonsense_is_given_up() {
     assert_eq!(asking.poll_found(), None);
     let until = asking.next_tick().unwrap();
     assert!(until <= now + Duration::from_secs(10));
+    // Somebody else's packet at that very moment does not make it forget.
+    let stranger = SocketAddr::from(([192, 0, 2, 99], 1));
+    asking.receive(until, at, stranger, b"hello");
+    assert_eq!(asking.next_tick(), Some(until));
     asking.tick(until);
     assert_eq!(asking.poll_found(), Some(Found::NoRelay));
     assert_eq!(asking.next_tick(), None);

@@ -18,7 +18,7 @@ mod wait;
 mod wait;
 
 use wait::Wait;
-pub(super) use wait::Waker;
+pub(super) use wait::{start_network, Waker};
 
 pub(super) struct Sockets {
     wait: Wait,

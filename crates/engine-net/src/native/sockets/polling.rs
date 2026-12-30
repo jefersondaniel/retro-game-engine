@@ -7,6 +7,9 @@ use std::time::Duration;
 
 use polling::{Event, Events, Poller};
 
+/// The system's network is always there.
+pub(in crate::native) fn start_network() {}
+
 /// Ends the network thread's wait. Waking it early or twice does no harm. After the
 /// thread's end it does nothing, and the system's part of it is gone.
 pub(in crate::native) struct Waker(Weak<Poller>);

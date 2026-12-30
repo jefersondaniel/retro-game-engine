@@ -2,7 +2,7 @@
 //! a clock: the address that others see (STUN) and one at a relay (TURN over UDP).
 //!
 //! Follows the gatherer and the relayer of `webrtc` 0.21.1 (revision d658b5a, MIT or
-//! Apache-2.0), over the same client from `rtc-turn`.
+//! Apache-2.0, see `LICENSE-webrtc`), over the same client from `rtc-turn`.
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::net::{IpAddr, SocketAddr};
@@ -217,14 +217,16 @@ impl Servers {
         from: SocketAddr,
         bytes: &[u8],
     ) -> bool {
-        // First: an answer that comes too late does not count.
+        let is_from = |talk: &Talk| (talk.at, talk.server) == (at, from);
+        if !self.talks.iter().any(is_from) {
+            return self.routes == Routes::RelayOnly;
+        }
+        // An answer that comes too late does not count.
         self.give_up_late(now);
-        let mut known = false;
         for talk in &mut self.talks {
-            if (talk.at, talk.server) != (at, from) {
+            if !is_from(talk) {
                 continue;
             }
-            known = true;
             let transport = TransportContext {
                 local_addr: at,
                 peer_addr: from,
@@ -240,10 +242,8 @@ impl Servers {
                 log::debug!("rge-net: a packet from a server was not understood");
             }
         }
-        if known {
-            self.settle(now);
-        }
-        known || self.routes == Routes::RelayOnly
+        self.settle(now);
+        true
     }
 
     /// Gives a packet back that leaves from a socket of this side, and passes the others

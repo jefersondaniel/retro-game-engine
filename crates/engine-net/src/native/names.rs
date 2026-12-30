@@ -13,8 +13,9 @@ use super::servers::Place;
 use super::sockets::Waker;
 use crate::server::Address;
 
-/// Names that are looked up at once, however many links ask.
-const MOST_AT_ONCE: usize = 8;
+/// Names that are looked up at once, however many links ask. The Vita's C library keeps
+/// the result in one place for all threads, so a second lookup would change the first's.
+const MOST_AT_ONCE: usize = if cfg!(target_os = "vita") { 1 } else { 8 };
 
 /// A server's place in the list and its addresses, or none.
 type Answer = (usize, Vec<Place>);
