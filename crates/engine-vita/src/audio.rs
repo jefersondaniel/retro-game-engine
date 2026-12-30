@@ -7,8 +7,9 @@
 //! that runs long eats into the queue; if it runs dry the thread plays
 //! silence and carries on.
 //!
-//! The music port at 44.1 kHz in blocks of 512 is what a Godot port found clean on a console, after 48 kHz in
-//! blocks of 2048 crackled there. So every game is mixed at that rate:
+//! The music port at 44.1 kHz in blocks of 512 is what a Godot port found
+//! clean on a console, after 48 kHz in blocks of 2048 crackled there. So
+//! every game is mixed at that rate:
 //! <https://github.com/WolffsRoom/godot4-psvita/blob/45b0181/platform/vita/AUDIO_BACKEND.md>
 
 use std::collections::VecDeque;
@@ -69,7 +70,6 @@ impl Output {
         let playing = Arc::new(AtomicBool::new(false));
         let thread = Port::open(channels).and_then(|port| {
             let (queue, stop, playing) = (queue.clone(), stop.clone(), playing.clone());
-            playing.store(true, Ordering::Relaxed);
             Ok(std::thread::Builder::new()
                 .name("rge-audio".into())
                 .spawn(move || keep_playing(port, &queue, &stop, &playing))?)
@@ -120,6 +120,7 @@ impl Drop for Output {
 /// Play until told to stop. A device that fails is opened again.
 fn keep_playing(mut port: Port, queue: &Queue, stop: &AtomicBool, playing: &AtomicBool) {
     sys::set_priority(sys::PRIORITY_SOUND);
+    playing.store(true, Ordering::Relaxed);
     let mut reported = false;
     while let Err(error) = port.play(queue, stop) {
         playing.store(false, Ordering::Relaxed);
@@ -175,7 +176,8 @@ impl Port {
             vec![0i16; BLOCK_FRAMES * self.channels],
         ];
         let mut turn = 0;
-        while !stop.load(Ordering::Relaxed) {
+        let mut result = Ok(());
+        while result.is_ok() && !stop.load(Ordering::Relaxed) {
             let block = &mut blocks[turn];
             {
                 let mut queue = lock(queue);
@@ -187,13 +189,14 @@ impl Port {
             }
             // SAFETY: the block is as long as the port was opened for and is
             // left alone until the next call returns.
-            let result = unsafe { sys::sceAudioOutOutput(self.port, block.as_ptr().cast()) };
-            check("sceAudioOutOutput", result)?;
+            let code = unsafe { sys::sceAudioOutOutput(self.port, block.as_ptr().cast()) };
+            result = check("sceAudioOutOutput", code).map(|_| ());
             turn = 1 - turn;
         }
-        // SAFETY: wait for the last block before its memory goes.
+        // SAFETY: wait for the last block before its memory goes, after an
+        // error too.
         unsafe { sys::sceAudioOutOutput(self.port, std::ptr::null()) };
-        Ok(())
+        result
     }
 }
 
