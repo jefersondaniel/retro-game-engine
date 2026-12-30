@@ -33,6 +33,13 @@ enough for your art:
 | 640 x 360 | 16:9 | 1280 x 720 (2x), 1920 x 1080 (3x), 4K (6x) | Detailed pixel art, larger sprites |
 | 320 x 240 | 4:3 | 640 x 480, 960 x 720 | A classic console look |
 
+Pixel art looks best when the scale is a whole number. At 2x, every pixel of
+your art covers two screen pixels. At 1.5x, some cover two and some cover one,
+so lines that should be equally thick are not, and moving sprites can shimmer.
+To find the scale, divide the screen's width and height by your game's: the
+smaller result is the one used. If your game is mainly for one device, choose a
+size that divides its screen evenly.
+
 On a screen of a different shape, such as a tall phone or an ultrawide
 monitor, the projection below decides what fills the rest.
 

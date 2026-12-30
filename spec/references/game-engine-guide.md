@@ -1070,6 +1070,7 @@ Desktop and libretro can draw a game with `engine-soft`, a CPU renderer, in plac
 - The desktop shows the picture with `softbuffer` in a plain window; no OpenGL is loaded on that path.
 - Its pixel loops are NEON assembly on 32-bit ARM and compiler-vectorised elsewhere, with AVX2 chosen at run time on x86-64 (ADRs 0093, 0097).
 - `engine-sunxi`, a host for GPU-less Allwinner sticks, always draws with the same renderer. It is a device host beside the five: a game ships for it with a launcher that calls `engine_sunxi::run` (ADR 0092).
+- `engine-vita`, an experimental host for the PlayStation Vita, draws with GXM through a renderer of its own. It is a device host too, with launchers that call `engine_vita::run` (ADR 0106).
 
 ### Android Integration (Hidden from Game Code)
 

@@ -1,0 +1,137 @@
+#!/usr/bin/env python3
+"""Print the notices that must go with a program built from this workspace.
+
+    scripts/third_party_notices.py -p platform-scene --features native \
+        --target x86_64-unknown-linux-gnu
+    scripts/third_party_notices.py -p rge-vita --edges normal,dev \
+        --target armv7-sony-vita-newlibeabihf --vitasdk "$VITASDK"
+
+Lists every crate from a registry the program links, with the licence it
+declares, then the licence files those crates ship, each text once. The crates
+must be downloaded already, as they are after a build. --vitasdk adds the C
+libraries VitaSDK links into every program (ADR 0106).
+
+Standard library only.
+"""
+
+import argparse
+import json
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+TEXTS = ROOT / "scripts/licences"
+LICENCE_FILE = re.compile(r"^(licen[cs]e|copying|notice|copyright|unlicense)", re.IGNORECASE)
+REPOSITORY = "https://github.com/jefersondaniel/retro-game-engine"
+RULE = "=" * 78
+
+
+def cargo(*arguments):
+    run = subprocess.run(["cargo", *arguments], cwd=ROOT, stdout=subprocess.PIPE, encoding="utf-8")
+    if run.returncode:
+        sys.exit(f"third_party_notices: cargo {arguments[0]} failed")
+    return run.stdout
+
+
+def linked_crates(args):
+    """(name, version) of every crate from a registry in the program."""
+    command = ["tree", "--locked", "-p", args.package, "--edges", args.edges]
+    command += ["--target", args.target, "--prefix", "none", "--format", "{p}"]
+    if args.features:
+        command += ["--features", args.features]
+    crates = set()
+    for line in cargo(*command).splitlines():
+        parts = line.replace("(*)", "").replace("(proc-macro)", "").split()
+        # A workspace crate prints its path after the version.
+        if len(parts) == 2:
+            crates.add((parts[0], parts[1].removeprefix("v")))
+    return crates
+
+
+def section(title, text):
+    return f"{RULE}\n{title}\n{RULE}\n\n{text.strip()}\n"
+
+
+def crate_notices(args):
+    linked = linked_crates(args)
+    metadata = json.loads(cargo("metadata", "--locked", "--format-version", "1"))
+    packages = [p for p in metadata["packages"] if (p["name"], p["version"]) in linked]
+    if len(packages) != len(linked):
+        sys.exit("third_party_notices: cargo tree and cargo metadata disagree")
+    packages.sort(key=lambda package: package["name"])
+
+    listing, texts = [], {}
+    for package in packages:
+        name = f"{package['name']} {package['version']}"
+        source = package["repository"] or f"https://crates.io/crates/{package['name']}"
+        licence = package["license"] or "see its licence file below"
+        listing.append(f"- {name}: {licence}. {source}")
+        for path in sorted(Path(package["manifest_path"]).parent.iterdir()):
+            if path.is_file() and LICENCE_FILE.match(path.name):
+                text = path.read_text(encoding="utf-8", errors="replace").strip()
+                texts.setdefault("\n".join(line.rstrip() for line in text.splitlines()), []).append(name)
+    if any("MPL-2.0" in (package["license"] or "") for package in packages):
+        mpl = (TEXTS / "MPL-2.0.txt").read_text(encoding="utf-8")
+        texts.setdefault(mpl.strip(), []).append("the crates above under MPL-2.0")
+    yield section(
+        "Rust crates",
+        "This program contains the crates below, unmodified. The exact source of each is\n"
+        "at https://crates.io/crates/<name>/<version>, which is also where to get the\n"
+        "source of those under MPL-2.0. It also contains Rust's standard library, under\n"
+        "MIT or Apache-2.0: https://github.com/rust-lang/rust\n\n" + "\n".join(listing),
+    )
+    for text, names in texts.items():
+        yield section("Licence of " + ", ".join(names), text)
+
+
+def vitasdk_notices(sdk):
+    built = dict(
+        line.split(None, 1)
+        for line in (sdk / "version_info.txt").read_text(encoding="utf-8").splitlines()
+        if len(line.split(None, 1)) == 2
+    )
+    threads, newlib = built["pthread-embedded"].strip(), built["newlib"].strip()
+    yield section(
+        "pthread-embedded",
+        "This program contains the thread library pthread-embedded, unmodified, which is\n"
+        "under the GNU Lesser General Public License, version 2 or later. You may\n"
+        "modify it and use the program with your version of it, and take the program\n"
+        "apart to debug that.\n\n"
+        f"Its source: https://github.com/vitasdk/pthread-embedded/tree/{threads}\n"
+        f"The program's source: {REPOSITORY}\n\n"
+        "To put your version in the program: build it as its README says, replace\n"
+        "arm-vita-eabi/lib/libpthread.a in the VitaSDK folder with it, and run\n"
+        "scripts/vita/build.sh from the program's source at the version you have.\n\n"
+        + (TEXTS / "LGPL-2.1.txt").read_text(encoding="utf-8"),
+    )
+    yield section(
+        "pthread-embedded, its part for the Vita",
+        (TEXTS / "pthread-embedded-vita-MIT.txt").read_text(encoding="utf-8"),
+    )
+    yield section(
+        "newlib, the C library",
+        f"https://github.com/vitasdk/newlib/tree/{newlib}\n\n"
+        + (TEXTS / "newlib.txt").read_text(encoding="utf-8", errors="replace"),
+    )
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("-p", "--package", required=True)
+    parser.add_argument("--features")
+    parser.add_argument("--target", required=True)
+    parser.add_argument("--edges", default="normal")
+    parser.add_argument("--vitasdk", type=Path)
+    args = parser.parse_args()
+    sys.stdout.reconfigure(encoding="utf-8", newline="\n")
+    print("Notices for the software this program contains. The engine and the example\ngames are under MIT or Apache-2.0, at your choice.\n")
+    if args.vitasdk:
+        for text in vitasdk_notices(args.vitasdk):
+            print(text)
+    for text in crate_notices(args):
+        print(text)
+
+
+main()

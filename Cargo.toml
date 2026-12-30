@@ -10,6 +10,7 @@ members = [
     "crates/engine-libretro",
     "crates/engine-soft",
     "crates/engine-sunxi",
+    "crates/engine-vita",
     "crates/engine-files",
     "examples/background-worker",
     "examples/bouncing-sprite",

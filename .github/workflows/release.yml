@@ -4,8 +4,10 @@ name: Release
 # CHANGELOG.md entry built from Conventional Commits, and the version bumped in
 # Cargo.toml, Cargo.lock and the facade's README (release-please-config.json,
 # ADR 0029). Merging that PR tags vX.Y.Z and publishes a GitHub release; this
-# workflow then publishes the crates to crates.io and deploys the docs for
-# that tag to GitHub Pages (ADR 0102).
+# workflow then publishes the crates to crates.io, deploys the docs for that
+# tag to GitHub Pages (ADR 0102) and attaches the platform demo to the release
+# (ADR 0106). The demo holds up neither of the others: when it fails, nothing
+# is attached, and a run by hand with the tag tries again.
 #
 # Publishing uses crates.io trusted publishing: each rge-* crate trusts this
 # repository and this file (release.yml), and the job exchanges its GitHub
@@ -13,7 +15,8 @@ name: Release
 #
 # To retry a release that stopped halfway, run this workflow by hand from
 # main with the release tag: it skips release-please, publishes the crates of
-# that tag that are not on crates.io yet, then deploys the tag's docs. The tag
+# that tag that are not on crates.io yet, then deploys the tag's docs and
+# attaches its demo, replacing the files of an earlier run. The tag
 # must be a published GitHub release whose version is the workspace's.
 
 on:
@@ -159,3 +162,34 @@ jobs:
     uses: ./.github/workflows/docs-pages.yml
     with:
       tag: ${{ needs.release-please.outputs.tag }}
+
+  demo:
+    needs: release-please
+    if: needs.release-please.outputs.tag != ''
+    permissions:
+      contents: read
+    uses: ./.github/workflows/platform-demo.yml
+    with:
+      ref: refs/tags/${{ needs.release-please.outputs.tag }}
+
+  # The only job that writes to the release. It runs nothing that was built.
+  attach-demo:
+    needs: [release-please, demo]
+    if: needs.release-please.outputs.tag != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: platform-demo-*
+          path: dist
+          merge-multiple: true
+      - name: Attach the demo to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.release-please.outputs.tag }}
+        run: |
+          (cd dist && sha256sum -- * | tee ../SHA256SUMS.txt)
+          gh release upload "$TAG" dist/* SHA256SUMS.txt --clobber

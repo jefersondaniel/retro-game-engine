@@ -2381,6 +2381,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "rge-vita"
+version = "0.12.1"
+dependencies = [
+ "anyhow",
+ "background-worker",
+ "bitmap-font-mugen",
+ "blend-clip",
+ "bouncing-sprite",
+ "clear-color",
+ "custom-loader-sprite-sheet",
+ "host-conformance",
+ "logical-viewport",
+ "mesh-basics",
+ "palette-sprite",
+ "pcm-stream",
+ "platform-scene",
+ "rge-audio",
+ "rge-core",
+ "sprite-animation",
+ "text-hud",
+]
+
+[[package]]
 name = "rge-wasm"
 version = "0.12.1"
 dependencies = [

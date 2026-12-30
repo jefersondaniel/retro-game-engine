@@ -58,6 +58,9 @@ pub(crate) struct Settings {
     pub(crate) android: Option<AndroidSettings>,
     /// `[package.metadata.rge.ios]`, read by `cargo rge ios`.
     pub(crate) ios: Option<IosSettings>,
+    /// `[package.metadata.rge.vita]`, read by `scripts/vita/icon.py` in the
+    /// engine's repository: known here only so that it is no typo (ADR 0106).
+    pub(crate) vita: Option<serde_json::Value>,
     /// Keys this version does not know, reported once so a typo is visible.
     #[serde(flatten)]
     pub(crate) unknown: BTreeMap<String, serde_json::Value>,
@@ -593,7 +596,8 @@ mod tests {
                 "assets": ["examples/assets"],
                 "app-dir": "app-files",
                 "android": { "app-id": "x" },
-                "ios": { "bundle-id": "dev.example.game" }
+                "ios": { "bundle-id": "dev.example.game" },
+                "vita": { "icon": "vita-icon.png" }
             },
             "example": { "name": "Other tool's table" }
         });
