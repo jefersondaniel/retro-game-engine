@@ -145,6 +145,7 @@ impl Machine {
     }
 
     /// When the machine wants [`Input::Tick`], if nothing else happens first.
+    #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn next_tick(&self) -> Option<Duration> {
         if self.closed {
             None

@@ -593,6 +593,10 @@ Host seams are classified separately from game operations. Dependency types reta
 - [`engine::host::take_repeat_request`](@/advanced/host-integration.md): hidden. Explicit compiler doc(hidden) export.
 - [`engine::host::texture_page_placements`](@/advanced/host-integration.md): hidden. Explicit compiler doc(hidden) export.
 - [`engine::host::thread_workers`](@/advanced/host-integration.md): hidden. Explicit compiler doc(hidden) export.
+- [`engine::host::threads`](@/advanced/host-integration.md): hidden. Explicit compiler doc(hidden) export.
+- [`engine::host::threads::end_all`](@/advanced/host-integration.md): hidden. Explicit compiler doc(hidden) export.
+- [`engine::host::threads::ending`](@/advanced/host-integration.md): hidden. Explicit compiler doc(hidden) export.
+- [`engine::host::threads::spawn`](@/advanced/host-integration.md): hidden. Explicit compiler doc(hidden) export.
 - [`engine::log`](https://docs.rs/log/0.4/log/): dependency. Dependency-owned logging facade; the engine only installs a per-host sink, described on the HostEffect page.
 - [`engine::planning_probe`](@/advanced/host-integration.md): hidden. Explicit compiler doc(hidden) export.
 - [`engine::planning_probe::PROBES_COMPILED_IN`](@/advanced/host-integration.md): hidden. Explicit compiler doc(hidden) export.

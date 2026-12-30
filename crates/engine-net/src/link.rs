@@ -7,6 +7,8 @@ use crate::error::{CloseReason, SendError};
 use crate::machine::{Side, Times};
 use crate::wire::{DATAGRAM_LIMIT, MESSAGE_LIMIT};
 
+#[cfg(target_arch = "wasm32")]
+use crate::browser::Host;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::native::Host;
 

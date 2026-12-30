@@ -33,25 +33,21 @@
 //! # } }
 //! ```
 //!
-//! So far it finds the other player only in the same network, and the browser's half
-//! is missing.
+//! So far it finds the other player only in the same network.
 
-// Until the browser's half uses them.
-#![cfg_attr(target_arch = "wasm32", allow(dead_code))]
-
+#[cfg(target_arch = "wasm32")]
+mod browser;
 mod error;
-#[cfg(not(target_arch = "wasm32"))]
+mod inbox;
 mod link;
 mod machine;
 #[cfg(not(target_arch = "wasm32"))]
 mod native;
-#[cfg(not(target_arch = "wasm32"))]
 mod queue;
 mod signal;
 mod wire;
 
 pub use error::{CloseReason, SendError, Stage};
-#[cfg(not(target_arch = "wasm32"))]
 pub use link::{Event, Link, LinkConfig};
 pub use machine::Side;
 pub use signal::SIGNAL_LIMIT;

@@ -31573,7 +31573,7 @@
       "kind": "struct",
       "signature": "struct GameAdapter<G: engine::Game>",
       "docs": "",
-      "source": "crates/engine-core/src/host.rs#L403",
+      "source": "crates/engine-core/src/host.rs#L406",
       "dependency": false,
       "members": [
         {
@@ -31583,7 +31583,7 @@
           "kind": "function",
           "signature": "fn game(&self) -> &G",
           "docs": "",
-          "source": "crates/engine-core/src/host.rs#L412",
+          "source": "crates/engine-core/src/host.rs#L415",
           "links": {}
         },
         {
@@ -31593,7 +31593,7 @@
           "kind": "function",
           "signature": "fn game_mut(&mut self) -> &mut G",
           "docs": "",
-          "source": "crates/engine-core/src/host.rs#L416",
+          "source": "crates/engine-core/src/host.rs#L419",
           "links": {}
         },
         {
@@ -31603,7 +31603,7 @@
           "kind": "trait_function",
           "signature": "fn frame(&mut self, ctx: &mut engine::FrameContext<'_>) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/host.rs#L422",
+          "source": "crates/engine-core/src/host.rs#L425",
           "links": {}
         },
         {
@@ -31613,7 +31613,7 @@
           "kind": "trait_function",
           "signature": "fn on_graphics_reset(&mut self, ctx: &mut engine::FrameContext<'_>) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/host.rs#L426",
+          "source": "crates/engine-core/src/host.rs#L429",
           "links": {}
         },
         {
@@ -31623,7 +31623,7 @@
           "kind": "function",
           "signature": "fn new(ctx: &mut engine::FrameContext<'_>) -> engine::Result<Self>",
           "docs": "",
-          "source": "crates/engine-core/src/host.rs#L408",
+          "source": "crates/engine-core/src/host.rs#L411",
           "links": {}
         }
       ],
@@ -31647,7 +31647,7 @@
       "kind": "trait",
       "signature": "trait HostAdapter",
       "docs": "",
-      "source": "crates/engine-core/src/host.rs#L397",
+      "source": "crates/engine-core/src/host.rs#L400",
       "dependency": false,
       "members": [
         {
@@ -31657,7 +31657,7 @@
           "kind": "function",
           "signature": "fn frame(&mut self, ctx: &mut engine::FrameContext<'_>) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/host.rs#L398",
+          "source": "crates/engine-core/src/host.rs#L401",
           "links": {}
         },
         {
@@ -31667,7 +31667,7 @@
           "kind": "function",
           "signature": "fn on_graphics_reset(&mut self, ctx: &mut engine::FrameContext<'_>) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/host.rs#L399",
+          "source": "crates/engine-core/src/host.rs#L402",
           "links": {}
         }
       ],
@@ -32261,7 +32261,7 @@
       "kind": "struct",
       "signature": "struct RenderPrimitiveScratch",
       "docs": "Host-owned scratch storage for extracted render primitives.\n\nThe scratch owns private primitive storage so host renderers can reuse outer\nvector capacity across frames. Extraction clears stale elements before\nfilling it, but extracted primitives can hold CPU image/glyph/page snapshots;\nhosts should call `clear` after backend batch or command planning and on\nskipped render/reset/destroy paths. Atlas, palette and glyph pages are\nwritten in place only when no snapshot of them is alive; a held snapshot\nmakes the next write copy the whole page (ADR 0045).",
-      "source": "crates/engine-core/src/host.rs#L216",
+      "source": "crates/engine-core/src/host.rs#L219",
       "dependency": false,
       "members": [
         {
@@ -32271,7 +32271,7 @@
           "kind": "function",
           "signature": "fn as_slice(&self) -> &[engine::RenderPrimitive]",
           "docs": "",
-          "source": "crates/engine-core/src/host.rs#L242",
+          "source": "crates/engine-core/src/host.rs#L245",
           "links": {}
         },
         {
@@ -32281,7 +32281,7 @@
           "kind": "function",
           "signature": "fn capacity(&self) -> usize",
           "docs": "",
-          "source": "crates/engine-core/src/host.rs#L266",
+          "source": "crates/engine-core/src/host.rs#L269",
           "links": {}
         },
         {
@@ -32291,7 +32291,7 @@
           "kind": "function",
           "signature": "fn clear(&mut self)",
           "docs": "Drops retained primitive contents while keeping allocation capacity.\n\nHost renderers should call this after backend batch or command planning,\nand on skipped render/reset/destroy paths, so previous-frame CPU texture\nsnapshots are not retained longer than needed.",
-          "source": "crates/engine-core/src/host.rs#L232",
+          "source": "crates/engine-core/src/host.rs#L235",
           "links": {}
         },
         {
@@ -32301,7 +32301,7 @@
           "kind": "function",
           "signature": "fn culled_items(&self) -> u32",
           "docs": "Items the last extraction culled (ADR 0046).",
-          "source": "crates/engine-core/src/host.rs#L238",
+          "source": "crates/engine-core/src/host.rs#L241",
           "links": {}
         },
         {
@@ -32311,7 +32311,7 @@
           "kind": "function",
           "signature": "fn drawn(&self) -> &[engine::RenderPrimitive]",
           "docs": "The primitives that draw: every one before the prewarm ones.",
-          "source": "crates/engine-core/src/host.rs#L247",
+          "source": "crates/engine-core/src/host.rs#L250",
           "links": {}
         },
         {
@@ -32321,7 +32321,7 @@
           "kind": "function",
           "signature": "fn is_empty(&self) -> bool",
           "docs": "",
-          "source": "crates/engine-core/src/host.rs#L262",
+          "source": "crates/engine-core/src/host.rs#L265",
           "links": {}
         },
         {
@@ -32331,7 +32331,7 @@
           "kind": "function",
           "signature": "fn len(&self) -> usize",
           "docs": "",
-          "source": "crates/engine-core/src/host.rs#L258",
+          "source": "crates/engine-core/src/host.rs#L261",
           "links": {}
         },
         {
@@ -32341,7 +32341,7 @@
           "kind": "function",
           "signature": "fn new() -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/host.rs#L223",
+          "source": "crates/engine-core/src/host.rs#L226",
           "links": {}
         },
         {
@@ -32351,7 +32351,7 @@
           "kind": "function",
           "signature": "fn prewarm(&self) -> &[engine::RenderPrimitive]",
           "docs": "The upload-only prewarm primitives, last in the slice (ADR 0033);\nkeep them apart (`BatchPlanner::build_frame_with_prewarm_into`) so a\nrepeated frame still uploads them without drawing the rest (ADR 0060).",
-          "source": "crates/engine-core/src/host.rs#L254",
+          "source": "crates/engine-core/src/host.rs#L257",
           "links": {}
         }
       ],
@@ -32716,7 +32716,7 @@
       "kind": "struct",
       "signature": "struct RuntimeBuilder",
       "docs": "One-shot host composition for the three runtime facades.\n\nA builder gives `Assets`, `Renderer`, and `Audio` one shared resource owner,\nso built-in handles can move between those facades without becoming foreign.\nEach part can be taken once; failed construction leaves that slot available.\nOrdinary game code receives the parts through [`FrameContext`] and does not\nconstruct them.\n\nThe facades are deliberately game-thread-only:\n\n```compile_fail\nuse engine_core::{host::RuntimeBuilder, RendererConfig};\nfn assert_send<T: Send>() {}\nlet mut runtime = RuntimeBuilder::new().unwrap();\nlet _renderer = runtime.take_renderer(RendererConfig::default()).unwrap();\nassert_send::<engine_core::Renderer>();\n```\n\n```compile_fail\nuse engine_core::host::RuntimeBuilder;\nfn assert_send<T: Send>() {}\nlet mut runtime = RuntimeBuilder::new().unwrap();\nlet _assets = runtime.take_assets().unwrap();\nassert_send::<engine_core::Assets>();\n```\n\n```compile_fail\nuse engine_core::{host::RuntimeBuilder, AudioConfig};\nfn assert_send<T: Send>() {}\nlet mut runtime = RuntimeBuilder::new().unwrap();\nlet _audio = runtime.take_audio(AudioConfig::default()).unwrap();\nassert_send::<engine_core::Audio>();\n```",
-      "source": "crates/engine-core/src/host.rs#L100",
+      "source": "crates/engine-core/src/host.rs#L103",
       "dependency": false,
       "members": [
         {
@@ -32726,7 +32726,7 @@
           "kind": "function",
           "signature": "fn new() -> engine::Result<Self>",
           "docs": "Allocates a fresh, process-unique runtime resource owner.",
-          "source": "crates/engine-core/src/host.rs#L128",
+          "source": "crates/engine-core/src/host.rs#L131",
           "links": {}
         },
         {
@@ -32736,7 +32736,7 @@
           "kind": "function",
           "signature": "fn take_assets(&mut self) -> engine::Result<engine::Assets>",
           "docs": "Takes the sole asset facade for this runtime.",
-          "source": "crates/engine-core/src/host.rs#L138",
+          "source": "crates/engine-core/src/host.rs#L141",
           "links": {}
         },
         {
@@ -32746,7 +32746,7 @@
           "kind": "function",
           "signature": "fn take_audio(&mut self, config: engine::AudioConfig) -> engine::Result<engine::Audio>",
           "docs": "Takes the sole audio facade with the framework's silent backend.",
-          "source": "crates/engine-core/src/host.rs#L156",
+          "source": "crates/engine-core/src/host.rs#L159",
           "links": {}
         },
         {
@@ -32756,7 +32756,7 @@
           "kind": "function",
           "signature": "fn take_audio_with_backend(&mut self, config: engine::AudioConfig, backend: alloc::boxed::Box<dyn engine::AudioBackend>) -> engine::Result<engine::Audio>",
           "docs": "Takes the sole audio facade with a host-provided backend.",
-          "source": "crates/engine-core/src/host.rs#L165",
+          "source": "crates/engine-core/src/host.rs#L168",
           "links": {}
         },
         {
@@ -32766,7 +32766,7 @@
           "kind": "function",
           "signature": "fn take_renderer(&mut self, config: engine::RendererConfig) -> engine::Result<engine::Renderer>",
           "docs": "Takes the sole renderer facade for this runtime.",
-          "source": "crates/engine-core/src/host.rs#L147",
+          "source": "crates/engine-core/src/host.rs#L150",
           "links": {}
         }
       ],
@@ -32817,7 +32817,7 @@
       "kind": "enum",
       "signature": "enum RuntimePart",
       "docs": "A one-shot facade slot owned by [`RuntimeBuilder`].",
-      "source": "crates/engine-core/src/host.rs#L109",
+      "source": "crates/engine-core/src/host.rs#L112",
       "dependency": false,
       "members": [
         {
@@ -32827,7 +32827,7 @@
           "kind": "variant",
           "signature": "Assets",
           "docs": "The runtime's asset loading facade.",
-          "source": "crates/engine-core/src/host.rs#L111",
+          "source": "crates/engine-core/src/host.rs#L114",
           "links": {}
         },
         {
@@ -32837,7 +32837,7 @@
           "kind": "variant",
           "signature": "Audio",
           "docs": "The runtime's audio facade, regardless of backend selection.",
-          "source": "crates/engine-core/src/host.rs#L115",
+          "source": "crates/engine-core/src/host.rs#L118",
           "links": {}
         },
         {
@@ -32847,7 +32847,7 @@
           "kind": "variant",
           "signature": "Renderer",
           "docs": "The runtime's retained renderer facade.",
-          "source": "crates/engine-core/src/host.rs#L113",
+          "source": "crates/engine-core/src/host.rs#L116",
           "links": {}
         }
       ],
@@ -32914,7 +32914,7 @@
       "kind": "struct",
       "signature": "struct RuntimePartAlreadyTaken",
       "docs": "Returned when a host tries to take the same runtime facade twice.",
-      "source": "crates/engine-core/src/host.rs#L121",
+      "source": "crates/engine-core/src/host.rs#L124",
       "dependency": false,
       "members": [
         {
@@ -32924,7 +32924,7 @@
           "kind": "field",
           "signature": "part: engine::host::RuntimePart",
           "docs": "The facade slot that was already consumed.",
-          "source": "crates/engine-core/src/host.rs#L123",
+          "source": "crates/engine-core/src/host.rs#L126",
           "links": {}
         }
       ],
@@ -33400,7 +33400,7 @@
       "kind": "function",
       "signature": "fn begin_render_frame(renderer: &mut engine::Renderer, context: engine::host::RendererOutputContext, runs: &mut engine::host::RunList)",
       "docs": "Start a frame of run-by-run extraction (ADR 0044): rebuild the draw order\nif needed, prepare text glyphs, and list the frame's runs in draw order.\nHosts compare each run's key and stamp with what they cached, call\n`extract_run_into` for runs that changed, then `extract_prewarm_into`.\n\nKeep one `RunList` from frame to frame: a list this renderer filled last\nis rewritten only where layers changed, and says which runs those are\n(`RunList::changed_since`, ADR 0087), so a host can skip the others.",
-      "source": "crates/engine-core/src/host.rs#L323",
+      "source": "crates/engine-core/src/host.rs#L326",
       "dependency": false,
       "members": [],
       "trait_impls": [],
@@ -33632,7 +33632,7 @@
       "kind": "function",
       "signature": "fn extract_prewarm_into(renderer: &mut engine::Renderer, primitives: &mut alloc::vec::Vec<engine::RenderPrimitive>)",
       "docs": "Append this frame's prewarm requests as upload-only primitives\n(ADR 0033); call after every run, so real draws get the upload budget\nfirst.",
-      "source": "crates/engine-core/src/host.rs#L349",
+      "source": "crates/engine-core/src/host.rs#L352",
       "dependency": false,
       "members": [],
       "trait_impls": [],
@@ -33651,7 +33651,7 @@
       "kind": "function",
       "signature": "fn extract_render_primitives_into(renderer: &mut engine::Renderer, context: engine::host::RendererOutputContext, scratch: &mut engine::host::RenderPrimitiveScratch)",
       "docs": "Extracts ordered render primitives into host-owned scratch storage, with\nevery layer transform baked into positions.\n\nThis clears previous scratch elements before filling and retains allocation\ncapacity for reuse. Extraction may perform bounded TTF glyph preparation\nbefore primitive emission, so host renderers should treat this as\nrender-phase work and clear scratch contents after consuming the slice.",
-      "source": "crates/engine-core/src/host.rs#L370",
+      "source": "crates/engine-core/src/host.rs#L373",
       "dependency": false,
       "members": [],
       "trait_impls": [],
@@ -33670,7 +33670,7 @@
       "kind": "function",
       "signature": "fn extract_run_into(renderer: &mut engine::Renderer, index: usize, context: engine::host::RendererOutputContext, sink: &mut dyn engine::host::PrimitiveSink) -> engine::host::RunExtraction",
       "docs": "Hand run `index` of the last `begin_render_frame` list to `sink` in draw\norder, culled (ADR 0046), and return the transform hosts apply to its\npositions on the GPU and how many items it culled. A\n`Vec<RenderPrimitive>` sink is appended to, not cleared.",
-      "source": "crates/engine-core/src/host.rs#L336",
+      "source": "crates/engine-core/src/host.rs#L339",
       "dependency": false,
       "members": [],
       "trait_impls": [],
@@ -34163,7 +34163,7 @@
       "kind": "function",
       "signature": "fn format_record(record: &log::Record<'_>) -> alloc::string::String",
       "docs": "The line every engine sink writes: `[WARN my_game::parser] message`.",
-      "source": "crates/engine-core/src/host/logging.rs#L26",
+      "source": "crates/engine-core/src/host/logging.rs#L51",
       "dependency": false,
       "members": [],
       "trait_impls": [],
@@ -34220,7 +34220,7 @@
       "kind": "function",
       "signature": "fn record_gpu_completion(renderer: &mut engine::Renderer, completion: engine::GpuCompletion)",
       "docs": "Report the submissions the host's GPU is known to have finished, from\nits fences. Hosts without fences never call it (ADR 0071).",
-      "source": "crates/engine-core/src/host.rs#L292",
+      "source": "crates/engine-core/src/host.rs#L295",
       "dependency": false,
       "members": [],
       "trait_impls": [],
@@ -34239,7 +34239,7 @@
       "kind": "function",
       "signature": "fn record_gpu_submission(renderer: &mut engine::Renderer, submission: &engine::GpuSubmission<'_>)",
       "docs": "Report a submission the host made, with the ids of every texture its\ndraws may sample, including the draws of a submission that failed part\nway (ADR 0071). Pages that take new texels avoid those textures until the\nsubmission is known finished.",
-      "source": "crates/engine-core/src/host.rs#L285",
+      "source": "crates/engine-core/src/host.rs#L288",
       "dependency": false,
       "members": [],
       "trait_impls": [],
@@ -34258,7 +34258,7 @@
       "kind": "function",
       "signature": "fn refresh_renderer_backend_caps_for_reset(renderer: &mut engine::Renderer, caps: engine::RendererBackendCaps) -> engine::Result<()>",
       "docs": "",
-      "source": "crates/engine-core/src/host.rs#L198",
+      "source": "crates/engine-core/src/host.rs#L201",
       "dependency": false,
       "members": [],
       "trait_impls": [],
@@ -34277,7 +34277,7 @@
       "kind": "function",
       "signature": "fn render_primitives_for_host(renderer: &mut engine::Renderer, context: engine::host::RendererOutputContext) -> alloc::vec::Vec<engine::RenderPrimitive>",
       "docs": "Allocating convenience wrapper for tests and transitional host code.\n\nHost render loops should own `RenderPrimitiveScratch` and call\n`extract_render_primitives_into` instead.",
-      "source": "crates/engine-core/src/host.rs#L387",
+      "source": "crates/engine-core/src/host.rs#L390",
       "dependency": false,
       "members": [],
       "trait_impls": [],
@@ -34296,7 +34296,7 @@
       "kind": "function",
       "signature": "fn repeated_part(renderer: &engine::Renderer, id: u64) -> core::option::Option<engine::UvRect>",
       "docs": "The part of texture `id` that meshes repeat, when it is a copy bordered for\nthat (`RenderMesh::repeat_rect`), and `None` for any other. For hosts whose\nGPU repeats only whole textures: a prewarm request for such a copy means\nthat part of it.",
-      "source": "crates/engine-core/src/host.rs#L358",
+      "source": "crates/engine-core/src/host.rs#L361",
       "dependency": false,
       "members": [],
       "trait_impls": [],
@@ -35190,7 +35190,7 @@
       "kind": "function",
       "signature": "fn take_released_textures(renderer: &mut engine::Renderer, into: &mut alloc::vec::Vec<u64>)",
       "docs": "Move into `into` the ids of textures the game freed since the last call:\nunloaded images, destroyed atlases' pages, and their tiles. Hosts delete\nthose GPU textures in their next frame instead of waiting for the resident\nbudget to evict them (ADR 0043).",
-      "source": "crates/engine-core/src/host.rs#L276",
+      "source": "crates/engine-core/src/host.rs#L279",
       "dependency": false,
       "members": [],
       "trait_impls": [],
@@ -35209,7 +35209,7 @@
       "kind": "function",
       "signature": "fn take_repeat_request(renderer: &mut engine::Renderer) -> bool",
       "docs": "Whether the game asked this render to show the last frame again\n(`Renderer::repeat_frame`), clearing the request. Hosts honour it while\ntheir offscreen image holds the last frame, under either clear mode\n(ADRs 0060, 0075); every render takes it, so it never outlives one.",
-      "source": "crates/engine-core/src/host.rs#L310",
+      "source": "crates/engine-core/src/host.rs#L313",
       "dependency": false,
       "members": [],
       "trait_impls": [],
@@ -35228,7 +35228,7 @@
       "kind": "function",
       "signature": "fn texture_page_placements(renderer: &engine::Renderer) -> u64",
       "docs": "Placements into atlas, palette and glyph pages so far, a count that only\ngrows. Each chose its page by which textures are busy, so a host that\nfences only some submissions fences the one after a frame whose count\ngrew (ADR 0088).",
-      "source": "crates/engine-core/src/host.rs#L301",
+      "source": "crates/engine-core/src/host.rs#L304",
       "dependency": false,
       "members": [],
       "trait_impls": [],
@@ -35247,7 +35247,79 @@
       "kind": "function",
       "signature": "fn thread_workers<G: engine::Game>() -> engine::Result<engine::Workers>",
       "docs": "`ctx.workers` on hosts with OS threads (native desktop, Android, iOS, and libretro):\n`Game::workers` validated, one thread per worker.",
-      "source": "crates/engine-core/src/host.rs#L61",
+      "source": "crates/engine-core/src/host.rs#L64",
+      "dependency": false,
+      "members": [],
+      "trait_impls": [],
+      "trait_symbols": {},
+      "compiler_trait_exclusions": {},
+      "aliases": [],
+      "availability": [
+        "libretro",
+        "native"
+      ]
+    },
+    "engine::host::threads": {
+      "hidden": true,
+      "symbol": "engine::host::threads",
+      "kind": "module",
+      "signature": "mod threads",
+      "docs": "Threads of the engine's own that end by themselves, such as a network link's.\n\nNobody waits for them while a game runs. A host that a frontend can unload has\nto, because its code goes away with it.",
+      "source": "crates/engine-core/src/host/threads.rs#L1",
+      "dependency": false,
+      "members": [],
+      "trait_impls": [],
+      "trait_symbols": {},
+      "compiler_trait_exclusions": {},
+      "aliases": [],
+      "availability": [
+        "libretro",
+        "native"
+      ]
+    },
+    "engine::host::threads::end_all": {
+      "hidden": true,
+      "symbol": "engine::host::threads::end_all",
+      "kind": "function",
+      "signature": "fn end_all(expected: core::time::Duration, slow: impl core::ops::FnOnce())",
+      "docs": "Ends every thread of [`spawn`] and returns when none is left. `slow` is called\nonce when that takes longer than `expected`; it still waits then, because\nunloading code that runs crashes the frontend.",
+      "source": "crates/engine-core/src/host/threads.rs#L44",
+      "dependency": false,
+      "members": [],
+      "trait_impls": [],
+      "trait_symbols": {},
+      "compiler_trait_exclusions": {},
+      "aliases": [],
+      "availability": [
+        "libretro",
+        "native"
+      ]
+    },
+    "engine::host::threads::ending": {
+      "hidden": true,
+      "symbol": "engine::host::threads::ending",
+      "kind": "function",
+      "signature": "fn ending() -> bool",
+      "docs": "Whether every thread of [`spawn`] has to end now, whatever it works for.",
+      "source": "crates/engine-core/src/host/threads.rs#L37",
+      "dependency": false,
+      "members": [],
+      "trait_impls": [],
+      "trait_symbols": {},
+      "compiler_trait_exclusions": {},
+      "aliases": [],
+      "availability": [
+        "libretro",
+        "native"
+      ]
+    },
+    "engine::host::threads::spawn": {
+      "hidden": true,
+      "symbol": "engine::host::threads::spawn",
+      "kind": "function",
+      "signature": "fn spawn(name: &str, work: impl core::ops::FnOnce() + core::marker::Send + 'static) -> core::io::error::Result<()>",
+      "docs": "Starts `work` on a thread of its own, unless all threads are being ended. It has\nto look at [`ending`] every now and then.",
+      "source": "crates/engine-core/src/host/threads.rs#L22",
       "dependency": false,
       "members": [],
       "trait_impls": [],

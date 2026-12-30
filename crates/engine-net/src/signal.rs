@@ -5,6 +5,8 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::wire::PACKET_LIMIT;
+
 const VERSION: u8 = 1;
 /// The longest signal, in bytes. A description of two data channels is about 1 KiB.
 pub const SIGNAL_LIMIT: usize = 16 * 1024;
@@ -77,6 +79,27 @@ impl Signal {
         })
         .expect("a signal holds only text and numbers")
     }
+}
+
+/// Whether a description asks for data channels and nothing else, such as sound, and
+/// takes the largest message there is.
+pub(crate) fn usable(sdp: &str) -> bool {
+    let mut sections = sdp.lines().filter(|line| line.starts_with("m="));
+    let only_data = sections
+        .next()
+        .is_some_and(|line| line.starts_with("m=application "))
+        && sections.next().is_none();
+    // Without this line it is 64 KiB, and 0 is no limit (RFC 8841).
+    let mut limits = sdp
+        .lines()
+        .filter_map(|line| line.strip_prefix("a=max-message-size:"));
+    let large_enough = limits.all(|limit| {
+        limit
+            .trim()
+            .parse::<usize>()
+            .is_ok_and(|limit| limit == 0 || limit >= PACKET_LIMIT)
+    });
+    only_data && large_enough
 }
 
 #[cfg(test)]

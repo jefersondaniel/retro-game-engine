@@ -23,8 +23,8 @@ use rtc::shared::{TaggedBytesMut, TransportContext, TransportProtocol};
 use crate::error::{CloseReason, SendError};
 use crate::link::Event;
 use crate::machine::{Effect, Input, Machine, Side, Times};
-use crate::signal::{Body, Route, Signal};
-use crate::wire::{Lane, Packet, DATAGRAM_LIMIT, MESSAGE_LIMIT, PACKET_LIMIT};
+use crate::signal::{usable, Body, Route, Signal};
+use crate::wire::{Lane, Packet, DATAGRAM_LIMIT, MESSAGE_LIMIT};
 
 #[cfg(test)]
 mod tests;
@@ -160,6 +160,7 @@ impl Connection {
 
     /// A packet that arrived at the socket bound to `at`.
     pub(crate) fn receive(&mut self, now: Instant, at: SocketAddr, from: SocketAddr, bytes: &[u8]) {
+        self.check_confirmation(now);
         let packet = TaggedBytesMut {
             now,
             transport: TransportContext {
@@ -178,6 +179,7 @@ impl Connection {
     }
 
     pub(crate) fn tick(&mut self, now: Instant) {
+        self.check_confirmation(now);
         if self.connection.poll_timeout().is_some_and(|at| at <= now)
             && self.connection.handle_timeout(now).is_err()
         {
@@ -188,19 +190,32 @@ impl Connection {
     }
 
     /// Ends the link when the other side talks and never confirms a message: they would
-    /// pile up without end.
-    fn check_progress(&mut self, now: Instant) {
+    /// pile up without end. Before anything that arrived is looked at, because a
+    /// confirmation that comes too late does not count.
+    fn check_confirmation(&mut self, now: Instant) {
+        if self
+            .confirmation_deadline()
+            .is_some_and(|deadline| now >= deadline)
+        {
+            self.step(now, Input::Failed(CloseReason::Silent));
+        }
+    }
+
+    /// Only once connected. Until then there is one deadline for everything.
+    fn confirmation_deadline(&self) -> Option<Instant> {
+        let since = self
+            .unconfirmed_since
+            .filter(|_| self.machine.connected())?;
+        Some(since + self.silence)
+    }
+
+    fn note_confirmations(&mut self, now: Instant) {
         let unconfirmed = self.unconfirmed(self.messages) as u64;
         let confirmed = self.sent - unconfirmed;
         if unconfirmed == 0 {
             self.unconfirmed_since = None;
         } else if confirmed > self.confirmed {
             self.unconfirmed_since = Some(now);
-        } else if self
-            .unconfirmed_since
-            .is_some_and(|since| now >= since + self.silence)
-        {
-            self.step(now, Input::Failed(CloseReason::Silent));
         }
         self.confirmed = confirmed;
     }
@@ -215,7 +230,7 @@ impl Connection {
     pub(crate) fn next_tick(&mut self) -> Option<Instant> {
         // After the end only what was sent has to leave.
         let machine = self.start + self.machine.next_tick()?;
-        let confirmation = self.unconfirmed_since.map(|since| since + self.silence);
+        let confirmation = self.confirmation_deadline();
         let others = [self.connection.poll_timeout(), confirmation];
         others.into_iter().flatten().chain([machine]).min()
     }
@@ -349,7 +364,7 @@ impl Connection {
                 break;
             }
         }
-        self.check_progress(now);
+        self.note_confirmations(now);
     }
 
     fn heard(&mut self, now: Instant, event: RTCPeerConnectionEvent) {
@@ -434,7 +449,11 @@ impl Connection {
                         let _ = self.send_packet(now, &Packet::Heartbeat.write());
                     }
                 }
-                Effect::Connected => self.events.push_back(Event::Connected),
+                Effect::Connected => {
+                    // This side's hello has the whole time from here.
+                    self.unconfirmed_since = self.unconfirmed_since.map(|_| now);
+                    self.events.push_back(Event::Connected);
+                }
                 Effect::Message(message) => {
                     self.waiting += 1;
                     self.events.push_back(Event::Message(message));
@@ -503,25 +522,4 @@ impl Connection {
                 .is_ok()
         })
     }
-}
-
-/// Whether a description asks for data channels and nothing else, such as sound, and
-/// takes the largest message there is.
-fn usable(sdp: &str) -> bool {
-    let mut sections = sdp.lines().filter(|line| line.starts_with("m="));
-    let only_data = sections
-        .next()
-        .is_some_and(|line| line.starts_with("m=application "))
-        && sections.next().is_none();
-    // Without this line it is 64 KiB, and 0 is no limit (RFC 8841).
-    let mut limits = sdp
-        .lines()
-        .filter_map(|line| line.strip_prefix("a=max-message-size:"));
-    let large_enough = limits.all(|limit| {
-        limit
-            .trim()
-            .parse::<usize>()
-            .is_ok_and(|limit| limit == 0 || limit >= PACKET_LIMIT)
-    });
-    only_data && large_enough
 }

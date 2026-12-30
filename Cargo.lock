@@ -2969,6 +2969,7 @@ name = "rge-net"
 version = "0.12.1"
 dependencies = [
  "bytes",
+ "js-sys",
  "log",
  "polling",
  "rand",
@@ -2977,6 +2978,9 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror 1.0.69",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
 ]
 
 [[package]]

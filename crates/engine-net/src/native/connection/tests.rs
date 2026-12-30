@@ -626,3 +626,65 @@ fn a_peer_that_takes_only_small_messages_is_refused() {
         );
     }
 }
+
+#[test]
+fn a_confirmation_that_comes_too_late_does_not_count() {
+    let patient = Times {
+        silence: Duration::from_secs(3600),
+        ..TIMES
+    };
+    let mut world = World::with_times(weather(5, 0, 0, 0), 1, [TIMES, patient]);
+    world.run(5.0);
+    let now = world.now;
+    let [ours, theirs] = &mut world.ends;
+    // Sent before the message came, so it confirms nothing, and slow on its way.
+    theirs.connection.send_datagram(now, b"still here").unwrap();
+    let slow = theirs.connection.poll_outgoing().unwrap();
+    ours.connection
+        .send_message(now, b"to be confirmed")
+        .unwrap();
+    while let Some(packet) = ours.connection.poll_outgoing() {
+        theirs
+            .connection
+            .receive(now, packet.to, packet.from, &packet.bytes);
+    }
+
+    let mut kept = Vec::new();
+    let later = now + Duration::from_secs(1);
+    theirs.connection.tick(later);
+    while let Some(packet) = theirs.connection.poll_outgoing() {
+        kept.push(packet);
+    }
+    assert!(!kept.is_empty());
+    let heard = now + Duration::from_secs(9);
+    ours.connection
+        .receive(heard, slow.to, slow.from, &slow.bytes);
+    assert_eq!(
+        ours.connection.poll_event(heard),
+        Some(Event::Datagram(b"still here".to_vec()))
+    );
+    assert_eq!(ours.connection.ended(), None);
+    // This thread wakes late and finds the confirmation.
+    let late = now + TIMES.silence + Duration::from_millis(1);
+    for packet in kept {
+        ours.connection
+            .receive(late, packet.to, packet.from, &packet.bytes);
+    }
+    let last = std::iter::from_fn(|| ours.connection.poll_event(late)).last();
+    assert_eq!(last, Some(Event::Closed(CloseReason::Silent)));
+}
+
+#[test]
+fn an_unanswered_hello_has_the_whole_time_to_connect() {
+    let mut world = World::new(weather(5, 0, 0, 0), 1);
+    // Until the first lane opened, and then nothing arrives any more.
+    while world.ends[0].connection.unconfirmed_since.is_none() {
+        world.run(0.001);
+    }
+    world.weather.lost = 100;
+    world.flying.clear();
+    world.run(25.0);
+    let events = &world.ends[0].events;
+    let too_early = Event::Closed(CloseReason::Silent);
+    assert!(!events.contains(&too_early), "{events:?}");
+}

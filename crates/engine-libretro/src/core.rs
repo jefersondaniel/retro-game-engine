@@ -17,6 +17,8 @@
 //! (`OutputQuality`, ADR 0101) is read at load too, and again whenever the
 //! frontend says an option changed, as it changes nothing the frontend
 //! holds.
+use std::io::Write as _;
+
 use crate::{
     output_plan::Output,
     output_quality::OutputQuality,
@@ -130,13 +132,20 @@ static NEXT_SESSION: AtomicU64 = AtomicU64::new(1);
 /// Long, because these threads look for their end many times a second.
 const THREAD_END_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
 
-/// Returns when no thread of the engine's own runs core code any more.
-fn end_threads() {
-    engine_core::host::threads::end_all(THREAD_END_TIMEOUT, || {
-        eprintln!(
-            "libretro: a thread of the engine still runs after {THREAD_END_TIMEOUT:?}; waiting, because unloading the core now would crash the frontend"
-        );
-    });
+/// When this is dropped, also by a panic, no thread of the engine's own runs core
+/// code any more.
+struct EndThreads;
+
+impl Drop for EndThreads {
+    fn drop(&mut self) {
+        engine_core::host::threads::end_all(THREAD_END_TIMEOUT, || {
+            // Not `eprintln!`, which panics when nobody reads it.
+            let _ = writeln!(
+                std::io::stderr(),
+                "libretro: a thread of the engine still runs after {THREAD_END_TIMEOUT:?}; waiting, because unloading the core now would crash the frontend"
+            );
+        });
+    }
 }
 
 /// The right to reach a proxy's session: whether the caller is on the
@@ -231,12 +240,14 @@ impl<G: Game> EngineCore<G> {
         if !self.on_owner() {
             if self.owner.is_some() {
                 // The game stays, but nothing of it may run when the core is unloaded.
-                end_threads();
+                drop(EndThreads);
                 eprintln!("libretro: wrong-thread teardown rejected; owner session quarantined until owner cleanup/thread exit");
             }
             self.failed = true;
             return;
         }
+        // Before the game goes, whose own end may panic.
+        let end_threads = EndThreads;
         SESSION.with(|slot| {
             if let Ok(mut slot) = slot.try_borrow_mut() {
                 if slot.as_ref().is_some_and(|(token, _)| *token == self.token) {
@@ -244,7 +255,7 @@ impl<G: Game> EngineCore<G> {
                 }
             }
         });
-        end_threads();
+        drop(end_threads);
         self.root = None;
         self.user_root = None;
         self.save_root = None;

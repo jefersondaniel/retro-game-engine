@@ -4,6 +4,7 @@
 //! to, because its code goes away with it.
 
 use std::io;
+use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::thread::{self, JoinHandle};
@@ -53,7 +54,8 @@ pub fn end_all(expected: Duration, slow: impl FnOnce()) {
         while !thread.is_finished() {
             if Instant::now() >= late {
                 if let Some(slow) = slow.take() {
-                    slow();
+                    // Whatever it does, the threads are joined.
+                    let _ = catch_unwind(AssertUnwindSafe(slow));
                 }
             }
             thread::sleep(Duration::from_millis(1));
@@ -90,7 +92,10 @@ mod tests {
         })
         .unwrap();
         let slow = Cell::new(false);
-        end_all(Duration::from_millis(10), || slow.set(true));
+        end_all(Duration::from_millis(10), || {
+            slow.set(true);
+            panic!("a report that fails changes nothing");
+        });
         assert!(ended.load(Ordering::SeqCst) && slow.get());
         spawn("the next game's", || {}).unwrap();
         end_all(Duration::from_secs(10), || panic!("it is quick"));
