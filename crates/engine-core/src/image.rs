@@ -180,11 +180,13 @@ impl ImageData {
     /// only until they are uploaded, and calls `make` in those cases, during
     /// the frame that draws the image. So it takes half the memory, and `make`
     /// should be quick enough for a frame. A host that draws on the CPU keeps
-    /// the pixels, as does an image packed in an `Atlas` page. An image larger
-    /// than the GPU's largest texture, or a linearly filtered one that a mesh
-    /// repeats, still takes both: the engine holds the tiles it cuts from it.
-    /// Leave `make` out for those. A repeated one would also call it while
-    /// loading, as the tiles take the first pixels and the upload needs them too.
+    /// the pixels, as does an image packed in an `Atlas` page.
+    ///
+    /// An image larger than the GPU's largest texture, or a linearly filtered
+    /// one that a mesh repeats, draws from tiles the engine cuts from it and
+    /// holds in memory. With `make` memory has the tiles alone, not the image
+    /// too. Cutting them takes the first pixels, so drawing or prewarming the
+    /// repeated image without repeating it calls `make`.
     ///
     /// A PlayStation Vita greys pictures on the CPU, and raises their alpha for
     /// a tint whose alpha is above 1. Drawing the image so there calls `make`
@@ -255,7 +257,9 @@ impl ImageData {
     /// The engine never shrinks images by itself; call this when an image
     /// must fit a size, such as `ctx.renderer.max_texture_size()` for an
     /// image a mesh draws, then pass the result to `create_image`. Shrinking
-    /// a large image takes a moment; do it on a loading screen.
+    /// a large image takes a moment; do it on a loading screen. A copy that
+    /// was shrunk loses its [`made_again_by`](Self::made_again_by), which makes
+    /// pixels of the old size: call that after shrinking.
     pub fn shrunk_to_fit(&self, max_side: u32, filter: ShrinkFilter) -> Result<Self> {
         if max_side == 0 {
             anyhow::bail!("cannot shrink an image to fit a maximum side of 0");
