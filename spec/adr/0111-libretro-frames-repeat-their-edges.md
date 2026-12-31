@@ -23,7 +23,7 @@ seen on a TV stick (Mali-450), and is there in RetroArch 1.22.2 on a desktop.
   right and one pixel up, clipped to the column and the row past the frame
   (`engine_gl::EdgeRepeat`). They hold what the frame's last column and row hold,
   whatever drew them.
-- A frame presented from the scene image (ADR 0101, and `ClearMode::Never`)
+- A frame presented from the scene image, such as a supersampled one (ADR 0101),
   repeats its last draw: two more quads. A frame drawn straight to the
   framebuffer repeats its draws, but for those whose clip stays off the edge.
 - Always, as libretro doesn't tell a core whether the frontend smooths, nor how

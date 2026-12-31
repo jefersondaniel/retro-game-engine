@@ -180,7 +180,7 @@ Two things follow:
 | Field | Meaning |
 |---|---|
 | `draw_calls` | Draw calls sent to the GPU: the main number to watch |
-| `batches` | Groups the engine formed; close to `draw_calls`, which can be up to three times as many [in a libretro core](@/advanced/libretro.md), where a frame not drawn larger first (Smooth or Sharp quality) draws its edges again |
+| `batches` | Groups the engine formed; close to `draw_calls`, which can be up to three times as many [in a libretro core](@/advanced/libretro.md), where a frame drawn straight into the frontend's framebuffer draws its edges again |
 | `primitive_counts.quads`, `.meshes`, `.total` | How many sprites and text letters (quads) and meshes were drawn |
 | `texture_uploads` | Images copied to the GPU in that frame |
 | `uploaded_texture_bytes` | Bytes those copies sent ([below](#textures-that-change-during-play)) |
