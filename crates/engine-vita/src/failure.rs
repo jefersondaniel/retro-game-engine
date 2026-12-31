@@ -1,10 +1,11 @@
 //! Telling the player why the game stopped.
 //!
 //! A console has no terminal, so an error that ends the game is shown on the
-//! screen until a button is pressed, as LÖVE does. The same text goes to
-//! `ERROR_FILE` on the memory card first.
+//! screen until a button is pressed, as LÖVE does. The same text then goes to
+//! `ERROR_FILE` on the memory card and to the log.
 //!
-//! The renderer need not work for this, and it takes nothing from the heap. The text is
+//! The renderer need not work for this, and nothing up to the picture on the screen
+//! takes memory from the heap. The text is
 //! built in a buffer of its own, the letters are bits in the program (`font.rs`), and the
 //! CPU draws them into a plain frame buffer. That is contiguous main memory, which nothing
 //! else here takes, so a game cannot have filled it; video memory is tried if the
@@ -21,6 +22,7 @@
 
 mod font;
 
+use std::ffi::CStr;
 use std::fmt;
 
 const WIDTH: usize = 960;
@@ -46,7 +48,8 @@ const FOOTER: [&str; 2] = [
 #[cfg(target_os = "vita")]
 const UNREAD_FRAMES: u32 = 120;
 
-/// A message in memory of its own. What does not fit is left out.
+/// A message in memory of its own. What does not fit is left out, and the last byte
+/// stays 0 so that C can read it.
 struct Text {
     bytes: [u8; 2048],
     length: usize,
@@ -63,11 +66,16 @@ impl Text {
     fn as_str(&self) -> &str {
         std::str::from_utf8(&self.bytes[..self.length]).unwrap_or_default()
     }
+
+    #[cfg_attr(not(target_os = "vita"), allow(dead_code))]
+    fn as_c_str(&self) -> &CStr {
+        CStr::from_bytes_until_nul(&self.bytes).unwrap_or_default()
+    }
 }
 
 impl fmt::Write for Text {
     fn write_str(&mut self, text: &str) -> fmt::Result {
-        let mut fits = text.len().min(self.bytes.len() - self.length);
+        let mut fits = text.len().min(self.bytes.len() - 1 - self.length);
         while !text.is_char_boundary(fits) {
             fits -= 1;
         }
@@ -211,28 +219,29 @@ mod device {
     pub(crate) fn watch_panics() {
         let game_thread = std::thread::current().id();
         std::panic::set_hook(Box::new(move |panic| {
-            logging::print(&format!("panic: {panic}"));
+            let mut text = Text::new();
+            let _ = write!(text, "{panic}");
+            logging::print_c(text.as_c_str());
             if std::thread::current().id() == game_thread {
                 // The last and not the first: one before it was caught, and the game went on.
-                let mut text = PANIC.lock().unwrap_or_else(PoisonError::into_inner);
-                *text = Text::new();
-                let _ = write!(text, "{panic}");
+                *PANIC.lock().unwrap_or_else(PoisonError::into_inner) = text;
             }
         }));
     }
 
     fn show(text: &Text) {
-        let text = text.as_str();
-        if let Err(error) =
-            std::fs::create_dir_all(SAVE_ROOT).and_then(|()| std::fs::write(ERROR_FILE, text))
-        {
-            logging::print(&format!("{ERROR_FILE}: {error}"));
-        }
-        logging::print(text);
         // Main memory first also for Vita3K: at the address of an image the game drew into
         // and freed, it shows that image and not what the CPU wrote.
         let kinds = [sys::MEMORY_MAIN_CONTIGUOUS, sys::MEMORY_VIDEO];
-        if !kinds.into_iter().any(|kind| show_in(kind, text)) {
+        let shown = kinds.into_iter().any(|kind| show_in(kind, text.as_str()));
+        logging::print_c(text.as_c_str());
+        // Last, as only this may need the heap.
+        if let Err(error) = std::fs::create_dir_all(SAVE_ROOT)
+            .and_then(|()| std::fs::write(ERROR_FILE, text.as_str()))
+        {
+            logging::print(&format!("{ERROR_FILE}: {error}"));
+        }
+        if !shown {
             return;
         }
         // Someone who is playing presses buttons, and has not read this yet.
@@ -349,7 +358,8 @@ mod tests {
             folder: None,
         };
         let text = message(&game, ["é".repeat(5000)]);
-        assert_eq!(text.length, text.bytes.len());
+        assert_eq!(text.length, text.bytes.len() - 1);
+        assert_eq!(text.as_c_str().to_bytes(), text.as_str().as_bytes());
         assert!(text.as_str().trim_end().ends_with('é'));
     }
 
