@@ -179,9 +179,20 @@ impl Uploads {
     }
 }
 
+/// The texels of a picture that edited copies are made from, held while any
+/// is drawn: a fade makes one at every step, and the game may have to decode
+/// a file for the texels (`ImageData::made_again_by`).
+struct EditSource {
+    pixels: TexturePixels,
+    /// The last frame that drew an edited copy.
+    used: u32,
+}
+
 #[derive(Default)]
 pub(crate) struct Textures {
     entries: HashMap<Key, Entry>,
+    /// Only of pictures whose texels aren't in memory anyway.
+    edit_sources: HashMap<Source, EditSource>,
     /// Freed by the game, waiting for the GPU to be done with them.
     retired: Vec<Entry>,
     resident_bytes: u64,
@@ -207,9 +218,20 @@ impl Textures {
         edit: Option<Edit>,
         sampling: Sampling,
     ) -> Result<sys::Texture> {
-        let picture = Picture::of(texture);
+        let mut picture = Picture::of(texture);
         // Indexed pictures are edited in their palette.
         let edit = edit.filter(|_| picture.texel_bytes == BYTES_PER_TEXEL);
+        if edit.is_some() && picture.pixels.in_memory().is_none() {
+            let source = self
+                .edit_sources
+                .entry(picture.source)
+                .or_insert_with(|| EditSource {
+                    pixels: picture.pixels.kept_in_memory(),
+                    used: frame,
+                });
+            source.used = frame;
+            picture.pixels = source.pixels.clone();
+        }
         let region = part.filter(|part| *part != picture.whole());
         let key = Key {
             source: picture.source,
@@ -350,6 +372,8 @@ impl Textures {
             return;
         }
         let released = |key: &Key| matches!(key.source, Source::Texture(id) if ids.contains(&id));
+        self.edit_sources
+            .retain(|source, _| !matches!(source, Source::Texture(id) if ids.contains(id)));
         for (_, entry) in self.entries.extract_if(|key, _| released(key)) {
             self.resident_bytes -= entry.memory.size() as u64;
             self.retired.push(entry);
@@ -364,6 +388,8 @@ impl Textures {
         self.edited_uploads = Uploads::default();
         self.retired.retain(|entry| in_flight(entry.used, frame));
         self.evict_unless(|key, entry| key.edit.is_none() || in_flight(entry.used, frame));
+        self.edit_sources
+            .retain(|_, source| in_flight(source.used, frame));
         while self.resident_bytes > budget.resident_bytes {
             let oldest = self
                 .entries

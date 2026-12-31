@@ -38,6 +38,9 @@ back during play. That is why this engine asks how.
 - On a host that uploads, an image with a texture of its own holds its pixels
   until their first upload, then only `make`. It is called on the game thread
   during the frame that uploads the image again.
+- The PlayStation Vita host greys a picture on the CPU, from its pixels. While
+  greyed copies of an image are drawn it holds the pixels, so a fade calls
+  `make` once.
 - Images packed in an `Atlas` keep their pixels: a page is written in place as
   images join it, from the page's own copy.
 - `ImageSnapshot::pixels` and `IndexTextureSnapshot::indices` are
@@ -48,7 +51,10 @@ back during play. That is why this engine asks how.
 
 ## Consequences
 
-- An image drawn on the GPU takes its memory once.
+- An image drawn on the GPU takes its memory once. Not so for one the engine
+  cuts tiles from, which it holds in memory: larger than the GPU's largest
+  texture, or smoothly filtered and repeated by a mesh. It takes what it did
+  before.
 - An image that left the GPU and shows again costs what `make` does, in that
   frame. Games give `make` for pictures that are large and stay on screen
   while they are needed, not for those that come and go during play.

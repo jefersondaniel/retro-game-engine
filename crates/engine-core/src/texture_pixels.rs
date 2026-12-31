@@ -90,6 +90,16 @@ impl TexturePixels {
         }
     }
 
+    /// The same texels, in memory from now on: made now if they aren't. For a
+    /// host that needs them many times over, such as for one step of a fade
+    /// after another, to hold for that long.
+    pub fn kept_in_memory(&self) -> Self {
+        match &self.0 {
+            Kept::InMemory(_) => self.clone(),
+            Kept::MadeAgain(_) => self.read().into_arc().into(),
+        }
+    }
+
     /// The texels, made if they aren't in memory, which can take as long as
     /// decoding a picture: read them only to upload or copy them, and let
     /// them go after. A source that makes none, or the wrong number of
@@ -201,6 +211,11 @@ mod tests {
         assert_eq!(&*pixels.read(), [1, 2, 3, 4]);
         assert_eq!(&*pixels.read(), [1, 2, 3, 4]);
         assert_eq!(made.load(Ordering::Relaxed), 2);
+        let kept = pixels.kept_in_memory();
+        assert_eq!(made.load(Ordering::Relaxed), 3);
+        assert_eq!(&*kept.read(), [1, 2, 3, 4]);
+        assert_eq!(kept.in_memory(), Some(&[1, 2, 3, 4][..]));
+        assert_eq!(made.load(Ordering::Relaxed), 3, "kept texels are not made");
     }
 
     #[test]

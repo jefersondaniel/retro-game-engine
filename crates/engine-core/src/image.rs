@@ -179,7 +179,9 @@ impl ImageData {
     /// only until they are uploaded, and calls `make` in those cases, during
     /// the frame that draws the image. So it takes half the memory, and `make`
     /// should be quick enough for a frame. A host that draws on the CPU keeps
-    /// the pixels, as does an image packed in an `Atlas` page.
+    /// the pixels, as does an image packed in an `Atlas` page. An image larger
+    /// than the GPU's largest texture, or a linearly filtered one that a mesh
+    /// repeats, still takes both: the engine holds the tiles it cuts from it.
     pub fn made_again_by(
         mut self,
         make: impl Fn() -> Option<Vec<u8>> + Send + Sync + 'static,

@@ -219,7 +219,7 @@ fn build_tiles(source: &TileSource<'_>, tile_size: UVec2) -> Result<TileSet> {
         tile_size.x > 0 && tile_size.y > 0,
         "tile size must be non-zero"
     );
-    // Made here, when they aren't in memory, and let go once the tiles are cut.
+    // Made here, when they aren't in memory. The tiles keep copies of theirs.
     let texels = &source.pixels.read()[..];
     let row_bytes = source.stride as usize * source.bytes_per_texel;
     let rows = (source.origin.y + source.height) as usize;
