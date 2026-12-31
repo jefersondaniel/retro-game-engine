@@ -409,12 +409,14 @@ impl Renderer {
     }
 
     /// Rebuild the layers that drew from glyph pages the glyph cache has
-    /// dropped since the last call (a font unloaded, the scale changed).
+    /// dropped since the last call (a font unloaded, the scale changed), and
+    /// have hosts delete the textures of those pages: nothing draws them again.
     pub(super) fn apply_dropped_glyph_pages(&mut self) {
         let mut dropped = std::mem::take(&mut self.runs.dropped_glyph_pages);
         self.ttf_glyph_cache.take_dropped_pages(&mut dropped);
         for page in dropped.drain(..) {
             self.dependency_changed(Dependency::Texture(page));
+            self.released_textures.push(page);
         }
         self.runs.dropped_glyph_pages = dropped;
     }

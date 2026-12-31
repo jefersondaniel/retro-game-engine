@@ -157,6 +157,37 @@ fn new_letters_leave_other_text_alone_and_dropped_pages_do_not() -> Result<()> {
 }
 
 #[test]
+fn unloading_a_font_has_hosts_delete_the_glyph_pages_it_drops() -> Result<()> {
+    let mut renderer = test_renderer(RendererConfig::default())?;
+    let font = renderer.create_ttf_font(kenney_ttf())?;
+    let hud = layer(&mut renderer, 0)?;
+    renderer.create_text(TextInit::new(font, hud).text("AB"))?;
+    let context = context(&renderer);
+    let mut drawn = Vec::new();
+    for index in 0..begin_frame_runs(&mut renderer, context).len() {
+        extract_run_into(&mut renderer, index, context, &mut drawn);
+    }
+    let glyph_pages: Vec<u64> = drawn
+        .iter()
+        .filter_map(|primitive| match primitive {
+            RenderPrimitive::Quad(quad) => match &quad.texture {
+                RenderTexture::GlyphAtlas { page, .. } => Some(page.id),
+                _ => None,
+            },
+            RenderPrimitive::Mesh(_) => None,
+        })
+        .collect();
+    assert!(!glyph_pages.is_empty(), "the letters were drawn");
+
+    renderer.unload_font(font)?;
+    extract_all(&mut renderer);
+    let mut released = Vec::new();
+    host::take_released_textures(&mut renderer, &mut released);
+    assert!(glyph_pages.iter().all(|page| released.contains(page)));
+    Ok(())
+}
+
+#[test]
 fn a_finished_load_leaves_layers_that_were_not_waiting_alone() -> Result<()> {
     let mut runtime = host::RuntimeBuilder::new()?;
     let mut assets = runtime.take_assets()?;
