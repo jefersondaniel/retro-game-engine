@@ -5,7 +5,8 @@
 //! at (`GlowRenderer::render_supersampled`); `present` then clears the
 //! host's drawable to the bars' color and draws that texture once over the
 //! projection fit's content rect with the present filter, linear for a
-//! scene drawn larger. An image the driver refuses, by a GL error when its
+//! scene drawn larger, and twice more for a frontend's framebuffer, a pixel
+//! past two of its edges (ADR 0111). An image the driver refuses, by a GL error when its
 //! storage is allocated or an incomplete framebuffer, is an error from
 //! `begin`, with no image left behind; `offscreen.rs` decides what then. A
 //! GL error already pending when the image is made is not the image's, and
