@@ -519,13 +519,11 @@ fn every_scene_plans_what_it_planned_before() {
 }
 
 /// Each scene, how many of its frames' batches draw untinted, and of how
-/// many, taken when untinted programs were added: everything white with no
-/// color transform, no layer color and no weighted blend that scales the
-/// source (`Batch::program`).
+/// many: everything white with no color transform and no layer color
+/// (`Batch::program`).
 const PINNED_UNTINTED: [(&str, usize, usize); 14] = [
     ("sprites", 20, 25),
-    // The three `AlphaSrcDst` weights scale the source.
-    ("blends", 30, 45),
+    ("blends", 45, 45),
     ("clips", 20, 20),
     // Every mesh has a gradient of vertex colors.
     ("meshes", 0, 30),
@@ -544,7 +542,7 @@ const PINNED_UNTINTED: [(&str, usize, usize); 14] = [
 ];
 
 #[test]
-fn every_scene_draws_untinted_what_it_did_when_untinted_programs_came() {
+fn every_scene_draws_untinted_what_has_no_tint() {
     let mut actual = Vec::new();
     for (scene, (pinned_name, ..)) in PINNED.iter().zip(PINNED_UNTINTED) {
         assert_eq!(scene.name, pinned_name);

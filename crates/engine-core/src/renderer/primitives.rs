@@ -291,6 +291,28 @@ pub struct PalettePageTexture {
     /// The rectangles written since earlier revisions, so hosts can upload
     /// only those (ADR 0045); empty for textures that never change.
     pub changes: TextureChanges,
+    /// The rows whose every color is opaque or draws nothing.
+    pub solid_rows: SolidPaletteRows,
+}
+
+/// Which rows of a palette page are solid: each of their colors is opaque, or
+/// has zero in every channel. Such a color is its own product with its alpha,
+/// so a GPU host needn't multiply it (ADR 0109).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct SolidPaletteRows([u64; 4]);
+
+impl SolidPaletteRows {
+    pub fn contains(&self, row: u32) -> bool {
+        self.0
+            .get(row as usize / 64)
+            .is_some_and(|word| word & (1 << (row % 64)) != 0)
+    }
+
+    pub(crate) fn set(&mut self, row: u32, solid: bool) {
+        let word = &mut self.0[row as usize / 64];
+        let bit = 1 << (row % 64);
+        *word = if solid { *word | bit } else { *word & !bit };
+    }
 }
 
 impl PalettePageTexture {

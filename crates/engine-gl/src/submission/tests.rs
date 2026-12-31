@@ -363,8 +363,9 @@ fn program_commands(plan: &SubmissionPlan<'_>) -> Vec<ShaderVariant> {
 }
 
 #[test]
-fn untinted_batches_take_the_untinted_program_only_with_a_source_scale_of_one() {
+fn untinted_batches_take_the_weighted_program_unless_their_source_scale_is_one() {
     let untinted = ShaderVariant::default().with_untinted(true);
+    let weighted = untinted.with_weighted(true);
     let cases = [
         (BlendMode::None, untinted),
         (BlendMode::Alpha, untinted),
@@ -377,25 +378,13 @@ fn untinted_batches_take_the_untinted_program_only_with_a_source_scale_of_one() 
             untinted,
         ),
         (BlendMode::alpha_src_dst_u8(255, 0), untinted),
-        (
-            BlendMode::alpha_src_dst_u8(255, 128),
-            ShaderVariant::default(),
-        ),
-        (
-            BlendMode::alpha_src_dst_u8(128, 0),
-            ShaderVariant::default(),
-        ),
-        (
-            BlendMode::alpha_src_dst_u8(128, 128),
-            ShaderVariant::default(),
-        ),
-        (
-            BlendMode::alpha_src_dst_u8(0, 255),
-            ShaderVariant::default(),
-        ),
+        (BlendMode::alpha_src_dst_u8(255, 128), weighted),
+        (BlendMode::alpha_src_dst_u8(128, 0), weighted),
+        (BlendMode::alpha_src_dst_u8(128, 128), weighted),
+        (BlendMode::alpha_src_dst_u8(0, 255), weighted),
         (
             BlendMode::alpha_src_dst(1.0, 1.0 / 256.0).expect("weights"),
-            ShaderVariant::default(),
+            weighted,
         ),
     ];
     for (blend, expected) in cases {

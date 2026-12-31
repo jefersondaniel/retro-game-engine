@@ -49,8 +49,9 @@ struct VariantProgram {
     resolution: glow::NativeUniformLocation,
     layer_x: glow::NativeUniformLocation,
     layer_y: glow::NativeUniformLocation,
-    /// Every program but the untinted ones declares these.
+    /// Every program but the untinted ones without weights declares it.
     source_scale: Option<glow::NativeUniformLocation>,
+    /// Every program but the untinted ones declares it.
     layer_multiply: Option<glow::NativeUniformLocation>,
     /// Only color effects programs declare these.
     layer_add: Option<glow::NativeUniformLocation>,
@@ -144,7 +145,7 @@ impl ShaderPrograms {
         let slot = &mut self.programs[variant.index()];
         match slot {
             ProgramSlot::Compiled(_) => variant,
-            ProgramSlot::Refused => variant.with_untinted(false),
+            ProgramSlot::Refused => variant.general_twin(),
             ProgramSlot::NotCompiled => match VariantProgram::new(gl, self.dialect, variant) {
                 Ok(program) => {
                     *slot = ProgramSlot::Compiled(program);
@@ -159,7 +160,7 @@ impl ShaderPrograms {
                     *slot = ProgramSlot::Refused;
                     self.current = None;
                     drain_errors(gl);
-                    variant.with_untinted(false)
+                    variant.general_twin()
                 }
             },
         }
@@ -358,13 +359,15 @@ impl VariantProgram {
             } else {
                 None
             };
-            let (source_scale, layer_multiply) = if variant.untinted {
-                (None, None)
+            let source_scale = if variant.scales_source() {
+                Some(uniform_location(gl, program, "u_source_scale")?)
             } else {
-                (
-                    Some(uniform_location(gl, program, "u_source_scale")?),
-                    Some(uniform_location(gl, program, "u_layer_multiply")?),
-                )
+                None
+            };
+            let layer_multiply = if variant.untinted {
+                None
+            } else {
+                Some(uniform_location(gl, program, "u_layer_multiply")?)
             };
             Ok((
                 uniform_location(gl, program, "u_resolution")?,

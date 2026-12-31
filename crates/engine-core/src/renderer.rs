@@ -67,7 +67,7 @@ pub(crate) use palette_text::PaletteTextSource;
 pub use primitives::{
     BitmapFontPageTexture, GlyphAtlasTexture, IndexTextureSnapshot, PalettePageTexture,
     PrimitiveSink, QuadDraw, RenderMesh, RenderPrimitive, RenderQuad, RenderSprite, RenderTexture,
-    RenderVertex, TextureFilter, UvRect, PALETTE_PAGE_SIZE,
+    RenderVertex, SolidPaletteRows, TextureFilter, UvRect, PALETTE_PAGE_SIZE,
 };
 pub use run_list::RunList;
 use sprite::Sprite;

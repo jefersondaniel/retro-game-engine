@@ -102,9 +102,11 @@ impl Batch {
     pub fn program(&self) -> ShaderVariant {
         let mut program = self.key.shader;
         program.color_effects |= self.color.needs_color_effects();
-        program.untinted &= !program.color_effects
-            && self.color.multiply_color() == Color::WHITE
-            && lower_blend(self.key.state.blend).source_scale == SourceScale::ONE;
+        program.untinted &= !program.color_effects && self.color.multiply_color() == Color::WHITE;
+        if !program.untinted {
+            return program.general_twin();
+        }
+        program.weighted = lower_blend(self.key.state.blend).source_scale != SourceScale::ONE;
         program
     }
 }

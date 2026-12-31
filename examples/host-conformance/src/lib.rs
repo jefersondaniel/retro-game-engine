@@ -34,6 +34,12 @@ const SEAM_ROW: f32 = 100.0;
 const SEAM_WIDTH: f32 = 32.0;
 const SEAM_HEIGHT: f32 = 8.0;
 const SEAM_TEXELS: f32 = 2.0;
+/// Where the untinted samples start, over a backdrop their blends read.
+const UNTINTED_LEFT: f32 = 150.0;
+const UNTINTED_ROW: f32 = 8.0;
+const UNTINTED_SIZE: f32 = 8.0;
+/// A backdrop the blends can both darken and brighten.
+const UNTINTED_BACKDROP: [u8; 4] = [64, 64, 64, 255];
 const ACTIONS: &[ActionBinding] = &[
     ActionBinding::player("graphics_reset", PlayerId::P1, PlayerButton::Start),
     ActionBinding::player("resize", PlayerId::P1, PlayerButton::Select),
@@ -101,6 +107,7 @@ impl Game for HostConformance {
             .create_mesh(MeshInit::new(layer, MeshSource::Image(image), geometry))?;
         create_alpha_samples(ctx.renderer, layer)?;
         create_repeat_samples(ctx.renderer, layer)?;
+        create_untinted_samples(ctx.renderer, layer)?;
         let reset_indicator = ctx.renderer.create_sprite(
             SpriteSource::Image(image),
             SpriteInit::new(layer)
@@ -222,6 +229,90 @@ fn create_alpha_samples(renderer: &mut engine::Renderer, layer: LayerId) -> anyh
                     .scale_uniform(4.0)
                     .color_mod(Color::rgba(1.0, 1.0, 1.0, alpha))
                     .color_transform(transform),
+            )?;
+        }
+    }
+    Ok(())
+}
+
+/// How a square of `create_untinted_samples` shows its texture.
+enum Sample {
+    Once(SpriteSource),
+    Repeated(PaletteVariant),
+}
+
+/// White squares of each kind of texture, plain above and with blend weights
+/// below: straight, premultiplied, through a palette of opaque and clear
+/// colors, and through one with a translucent color; then the palettes again
+/// on meshes that repeat. Each kind has a shader program of its own.
+fn create_untinted_samples(renderer: &mut engine::Renderer, layer: LayerId) -> anyhow::Result<()> {
+    let square = |texel: [u8; 4]| ImageData::rgba8(2, 2, texel.repeat(4));
+    let straight = SpriteSource::Image(renderer.create_image(square(QUARTER_RED)?)?);
+    let premultiplied = SpriteSource::Image(renderer.create_image(
+        ImageData::premultiplied_rgba8(2, 2, QUARTER_RED_PREMULTIPLIED.repeat(4))?,
+    )?);
+    let indexed = renderer.create_indexed_image(IndexedImageData::new(2, 2, vec![0, 1, 1, 2])?)?;
+    let [solid, translucent] = [1.0, 0.5].map(|alpha| {
+        let palette = Palette::from_colors(vec![
+            Color::WHITE,
+            Color::rgb(0.8, 0.4, 0.2),
+            Color::rgba(0.2, 0.6, 1.0, alpha),
+        ])?;
+        renderer.palette_variant(indexed, palette, MaskPolicy::Index0Transparent)
+    });
+    let (solid, translucent) = (solid?, translucent?);
+    let backdrop = renderer.create_image(square(UNTINTED_BACKDROP)?)?;
+    renderer.create_sprite(
+        SpriteSource::Image(backdrop),
+        SpriteInit::new(layer)
+            .position(vec2(UNTINTED_LEFT, UNTINTED_ROW))
+            .scale(vec2(UNTINTED_SIZE * 3.0, UNTINTED_SIZE)),
+    )?;
+    let blends = [BlendMode::Alpha, BlendMode::alpha_src_dst_u8(128, 128)];
+    for (row, blend) in blends.into_iter().enumerate() {
+        let top = UNTINTED_ROW + UNTINTED_SIZE * row as f32;
+        // Neighbors never share a texture and wrap, so each draws in a batch
+        // of its own.
+        let samples = [
+            Sample::Once(SpriteSource::PaletteVariant(solid)),
+            Sample::Once(straight.clone()),
+            Sample::Once(SpriteSource::PaletteVariant(translucent)),
+            Sample::Repeated(solid),
+            Sample::Once(premultiplied.clone()),
+            Sample::Repeated(translucent),
+        ];
+        for (column, sample) in samples.into_iter().enumerate() {
+            let left = UNTINTED_LEFT + UNTINTED_SIZE * column as f32;
+            let variant = match sample {
+                Sample::Repeated(variant) => variant,
+                Sample::Once(source) => {
+                    let square = SpriteInit::new(layer)
+                        .position(vec2(left, top))
+                        .scale_uniform(UNTINTED_SIZE / 2.0);
+                    renderer.create_sprite(source, square.blend(blend))?;
+                    continue;
+                }
+            };
+            let corner = |x: f32, y: f32| {
+                MeshVertex::new(
+                    vec2(left + x * UNTINTED_SIZE, top + y * UNTINTED_SIZE),
+                    vec2(x * REPEATS, y * REPEATS),
+                    Color::WHITE,
+                )
+            };
+            let geometry = MeshGeometry::indexed_triangles(
+                vec![
+                    corner(0.0, 0.0),
+                    corner(1.0, 0.0),
+                    corner(0.0, 1.0),
+                    corner(1.0, 1.0),
+                ],
+                vec![0, 1, 2, 2, 1, 3],
+            )?;
+            renderer.create_mesh(
+                MeshInit::new(layer, MeshSource::PaletteVariant(variant), geometry)
+                    .wrap(MeshWrap::REPEAT)
+                    .blend(blend),
             )?;
         }
     }

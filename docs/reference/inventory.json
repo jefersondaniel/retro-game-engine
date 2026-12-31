@@ -5550,7 +5550,7 @@
       "kind": "struct",
       "signature": "struct BitmapFontPageTexture",
       "docs": "",
-      "source": "crates/engine-core/src/renderer/primitives.rs#L323",
+      "source": "crates/engine-core/src/renderer/primitives.rs#L345",
       "dependency": false,
       "members": [
         {
@@ -5560,7 +5560,7 @@
           "kind": "field",
           "signature": "font_id: u64",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/primitives.rs#L324",
+          "source": "crates/engine-core/src/renderer/primitives.rs#L346",
           "links": {}
         },
         {
@@ -5570,7 +5570,7 @@
           "kind": "field",
           "signature": "height: u32",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/primitives.rs#L328",
+          "source": "crates/engine-core/src/renderer/primitives.rs#L350",
           "links": {}
         },
         {
@@ -5580,7 +5580,7 @@
           "kind": "field",
           "signature": "page_id: u32",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/primitives.rs#L325",
+          "source": "crates/engine-core/src/renderer/primitives.rs#L347",
           "links": {}
         },
         {
@@ -5590,7 +5590,7 @@
           "kind": "field",
           "signature": "pixels: alloc::sync::Arc<[u8]>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/primitives.rs#L329",
+          "source": "crates/engine-core/src/renderer/primitives.rs#L351",
           "links": {}
         },
         {
@@ -5600,7 +5600,7 @@
           "kind": "field",
           "signature": "revision: u64",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/primitives.rs#L326",
+          "source": "crates/engine-core/src/renderer/primitives.rs#L348",
           "links": {}
         },
         {
@@ -5610,7 +5610,7 @@
           "kind": "field",
           "signature": "width: u32",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/primitives.rs#L327",
+          "source": "crates/engine-core/src/renderer/primitives.rs#L349",
           "links": {}
         }
       ],
@@ -10376,7 +10376,7 @@
       "kind": "struct",
       "signature": "struct GlyphAtlasTexture",
       "docs": "",
-      "source": "crates/engine-core/src/renderer/primitives.rs#L311",
+      "source": "crates/engine-core/src/renderer/primitives.rs#L333",
       "dependency": false,
       "members": [
         {
@@ -10386,7 +10386,7 @@
           "kind": "field",
           "signature": "changes: engine::TextureChanges",
           "docs": "The rectangles written since earlier revisions, so hosts can upload\nonly those (ADR 0045); empty for textures that never change.",
-          "source": "crates/engine-core/src/renderer/primitives.rs#L319",
+          "source": "crates/engine-core/src/renderer/primitives.rs#L341",
           "links": {}
         },
         {
@@ -10396,7 +10396,7 @@
           "kind": "field",
           "signature": "height: u32",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/primitives.rs#L315",
+          "source": "crates/engine-core/src/renderer/primitives.rs#L337",
           "links": {}
         },
         {
@@ -10406,7 +10406,7 @@
           "kind": "field",
           "signature": "id: u64",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/primitives.rs#L312",
+          "source": "crates/engine-core/src/renderer/primitives.rs#L334",
           "links": {}
         },
         {
@@ -10416,7 +10416,7 @@
           "kind": "field",
           "signature": "pixels: alloc::sync::Arc<[u8]>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/primitives.rs#L316",
+          "source": "crates/engine-core/src/renderer/primitives.rs#L338",
           "links": {}
         },
         {
@@ -10426,7 +10426,7 @@
           "kind": "field",
           "signature": "version: u64",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/primitives.rs#L313",
+          "source": "crates/engine-core/src/renderer/primitives.rs#L335",
           "links": {}
         },
         {
@@ -10436,7 +10436,7 @@
           "kind": "field",
           "signature": "width: u32",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/primitives.rs#L314",
+          "source": "crates/engine-core/src/renderer/primitives.rs#L336",
           "links": {}
         }
       ],
@@ -18649,12 +18649,22 @@
         },
         {
           "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::PalettePageTexture::field::solid_rows",
+          "kind": "field",
+          "signature": "solid_rows: engine::SolidPaletteRows",
+          "docs": "The rows whose every color is opaque or draws nothing.",
+          "source": "crates/engine-core/src/renderer/primitives.rs#L295",
+          "links": {}
+        },
+        {
+          "hidden": false,
           "impl_context": "impl engine::PalettePageTexture",
           "symbol": "engine::PalettePageTexture::row_coordinate",
           "kind": "function",
           "signature": "fn row_coordinate(row: u32) -> f32",
           "docs": "The texture coordinate of the center of `row`, which every vertex of\na draw with that row carries.",
-          "source": "crates/engine-core/src/renderer/primitives.rs#L299",
+          "source": "crates/engine-core/src/renderer/primitives.rs#L321",
           "links": {}
         }
       ],
@@ -23271,7 +23281,7 @@
           "kind": "function",
           "signature": "fn palette_memory(&self) -> engine::PaletteMemory",
           "docs": "What the palette pages of every palette variant take now (ADR 0070).\nThey belong to the renderer, not to an atlas: every atlas's indexed\nimages draw through them.",
-          "source": "crates/engine-core/src/renderer/palette_rows.rs#L459",
+          "source": "crates/engine-core/src/renderer/palette_rows.rs#L470",
           "links": {}
         },
         {
@@ -24936,6 +24946,85 @@
       "aliases": [
         "engine::prelude::ShrinkFilter"
       ],
+      "availability": [
+        "libretro",
+        "native",
+        "wasm"
+      ]
+    },
+    "engine::SolidPaletteRows": {
+      "hidden": false,
+      "symbol": "engine::SolidPaletteRows",
+      "kind": "struct",
+      "signature": "struct SolidPaletteRows",
+      "docs": "Which rows of a palette page are solid: each of their colors is opaque, or\nhas zero in every channel. Such a color is its own product with its alpha,\nso a GPU host needn't multiply it (ADR 0109).",
+      "source": "crates/engine-core/src/renderer/primitives.rs#L302",
+      "dependency": false,
+      "members": [
+        {
+          "hidden": false,
+          "impl_context": "impl engine::SolidPaletteRows",
+          "symbol": "engine::SolidPaletteRows::contains",
+          "kind": "function",
+          "signature": "fn contains(&self, row: u32) -> bool",
+          "docs": "",
+          "source": "crates/engine-core/src/renderer/primitives.rs#L305",
+          "links": {}
+        }
+      ],
+      "trait_impls": [
+        "impl core::clone::Clone for engine::SolidPaletteRows",
+        "impl core::cmp::Eq for engine::SolidPaletteRows",
+        "impl core::cmp::PartialEq for engine::SolidPaletteRows",
+        "impl core::default::Default for engine::SolidPaletteRows",
+        "impl core::fmt::Debug for engine::SolidPaletteRows",
+        "impl core::marker::Copy for engine::SolidPaletteRows",
+        "impl core::marker::Send for engine::SolidPaletteRows",
+        "impl core::marker::Sync for engine::SolidPaletteRows",
+        "impl core::marker::Unpin for engine::SolidPaletteRows",
+        "impl core::panic::RefUnwindSafe for engine::SolidPaletteRows",
+        "impl core::panic::UnwindSafe for engine::SolidPaletteRows",
+        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>",
+        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>",
+        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>",
+        "impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone",
+        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized",
+        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized",
+        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized",
+        "impl<T> core::convert::From<T> for T"
+      ],
+      "trait_symbols": {
+        "impl core::clone::Clone for engine::SolidPaletteRows": "core::clone::Clone",
+        "impl core::cmp::Eq for engine::SolidPaletteRows": "core::cmp::Eq",
+        "impl core::cmp::PartialEq for engine::SolidPaletteRows": "core::cmp::PartialEq",
+        "impl core::default::Default for engine::SolidPaletteRows": "core::default::Default",
+        "impl core::fmt::Debug for engine::SolidPaletteRows": "core::fmt::Debug",
+        "impl core::marker::Copy for engine::SolidPaletteRows": "core::marker::Copy",
+        "impl core::marker::Send for engine::SolidPaletteRows": "core::marker::Send",
+        "impl core::marker::Sync for engine::SolidPaletteRows": "core::marker::Sync",
+        "impl core::marker::Unpin for engine::SolidPaletteRows": "core::marker::Unpin",
+        "impl core::panic::RefUnwindSafe for engine::SolidPaletteRows": "core::panic::RefUnwindSafe",
+        "impl core::panic::UnwindSafe for engine::SolidPaletteRows": "core::panic::UnwindSafe",
+        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>": "core::convert::Into",
+        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>": "core::convert::TryFrom",
+        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>": "core::convert::TryInto",
+        "impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone": "alloc::borrow::ToOwned",
+        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized": "core::any::Any",
+        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized": "core::borrow::Borrow",
+        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized": "core::borrow::BorrowMut",
+        "impl<T> core::convert::From<T> for T": "core::convert::From"
+      },
+      "compiler_trait_exclusions": {
+        "impl core::clone::TrivialClone for engine::SolidPaletteRows": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::Freeze for engine::SolidPaletteRows": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::StructuralPartialEq for engine::SolidPaletteRows": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::UnsafeUnpin for engine::SolidPaletteRows": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::asserting::Printable for T where T: core::marker::Copy + core::fmt::Debug": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::clone::CloneToUninit for T where T: core::clone::Clone": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::io::size_hint::SizeHint for T where T: ?core::marker::Sized": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::mem::SizedTypeProperties for T": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference."
+      },
+      "aliases": [],
       "availability": [
         "libretro",
         "native",
@@ -29143,7 +29232,7 @@
       "kind": "enum",
       "signature": "enum TextureFilter",
       "docs": "",
-      "source": "crates/engine-core/src/renderer/primitives.rs#L305",
+      "source": "crates/engine-core/src/renderer/primitives.rs#L327",
       "dependency": false,
       "members": [
         {
@@ -29153,7 +29242,7 @@
           "kind": "variant",
           "signature": "Linear",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/primitives.rs#L307",
+          "source": "crates/engine-core/src/renderer/primitives.rs#L329",
           "links": {}
         },
         {
@@ -29163,7 +29252,7 @@
           "kind": "variant",
           "signature": "Nearest",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/primitives.rs#L306",
+          "source": "crates/engine-core/src/renderer/primitives.rs#L328",
           "links": {}
         }
       ],
