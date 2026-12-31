@@ -48,6 +48,10 @@
         {
           "type": "generic",
           "path": "docs/content/quick-start/_index.md"
+        },
+        {
+          "type": "generic",
+          "path": "docs/content/advanced/playstation-vita.md"
         }
       ]
     }

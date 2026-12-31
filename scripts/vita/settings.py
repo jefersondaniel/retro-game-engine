@@ -3,6 +3,7 @@
 
     scripts/vita/settings.py icon examples/platform-scene/Cargo.toml
     scripts/vita/settings.py files examples/platform-scene/Cargo.toml
+    scripts/vita/settings.py program ../my-game [my-game-vita]
 
 `icon` prints the icon's path, or nothing when the game names none:
 
@@ -15,10 +16,25 @@ the end of the installation, with 0x8010113D, and an emulator accepts them all,
 so a wrong one is refused here (ADR 0106).
 
 `files` prints `<path on disk>=<path in the package>` for every file of the
-folders in the game's `assets` list, the one `cargo rge` packages from.
+folders in the game's `assets` list, the one `cargo rge` packages from: `assets`
+when it names none and that folder exists.
+
+`program` finds the Vita program of a game outside this repository, by its package's
+name or in the folder given. It prints, a line each: the package, its program, its
+manifest, the target folder, and what the system is told:
+
+    [package.metadata.rge.vita]
+    title-id = "MYGM00001"      # there is no default
+    label = "My Game"           # default: the package name
+
+with the package's version as the two numbers the system has room for: 1.4.2 is
+`01.04`.
 """
 
+import json
+import re
 import struct
+import subprocess
 import sys
 import tomllib
 from pathlib import Path
@@ -67,7 +83,8 @@ def print_icon(manifest: Path, settings: dict) -> None:
 
 def print_files(manifest: Path, settings: dict) -> None:
     root = (manifest.parent / settings.get("content-root", ".")).resolve()
-    for folder in settings.get("assets", []):
+    default = ["assets"] if (root / "assets").is_dir() else []
+    for folder in settings.get("assets", default):
         if not (root / folder).is_dir():
             sys.exit(f"{manifest}: no asset folder at {root / folder}")
         for path in sorted((root / folder).rglob("*")):
@@ -75,7 +92,47 @@ def print_files(manifest: Path, settings: dict) -> None:
                 print(f"{path}={path.relative_to(root).as_posix()}")
 
 
+def print_program(folder: Path, name: str | None) -> None:
+    command = ["cargo", "metadata", "--no-deps", "--format-version", "1"]
+    listed = subprocess.run(command, cwd=folder, stdout=subprocess.PIPE)
+    if listed.returncode:
+        sys.exit(f"{folder}: cargo metadata failed")
+    metadata = json.loads(listed.stdout)
+    own = (folder / "Cargo.toml").resolve()
+    package = next(
+        (
+            package
+            for package in metadata["packages"]
+            if (package["name"] == name if name else Path(package["manifest_path"]) == own)
+        ),
+        None,
+    )
+    if package is None:
+        sys.exit(f"{folder}: no package {name or 'there'}; name the Vita program's with -p")
+    manifest = package["manifest_path"]
+    programs = [target["name"] for target in package["targets"] if "bin" in target["kind"]]
+    if len(programs) != 1:
+        sys.exit(f"{manifest}: a Vita package holds one program, and this makes {len(programs)}")
+
+    vita = ((package["metadata"] or {}).get("rge") or {}).get("vita") or {}
+    title_id = vita.get("title-id", "")
+    if not re.fullmatch(r"[A-Z]{4}[0-9]{5}", title_id):
+        sys.exit(
+            f'{manifest}: `title-id` in [package.metadata.rge.vita] is "{title_id}". It must be '
+            'four capital letters and five digits, such as "MYGM00001". Choose one no other '
+            "program has, and keep it: the console takes another one for another program."
+        )
+    major, minor = (int(number) for number in package["version"].split(".")[:2])
+    if max(major, minor) > 99:
+        sys.exit(f"{manifest}: a Vita version has two digits for each number of {package['version']}")
+    print(package["name"], programs[0], manifest, metadata["target_directory"], sep="\n")
+    print(title_id, vita.get("label", package["name"]), f"{major:02}.{minor:02}", sep="\n")
+
+
 def main() -> None:
+    if sys.argv[1:2] == ["program"] and len(sys.argv) in (3, 4):
+        print_program(Path(sys.argv[2]), sys.argv[3] if len(sys.argv) == 4 else None)
+        return
     commands = {"icon": print_icon, "files": print_files}
     if len(sys.argv) != 3 or sys.argv[1] not in commands:
         sys.exit(__doc__)

@@ -82,12 +82,93 @@ with the model of your console, its system version, the name of the file, and:
 
 ## Build your own
 
-`cargo rge` cannot package for the Vita yet, and the host is not on crates.io.
-For now, a package can only be built inside a clone of the engine's
-repository, on x86_64 Linux: its
-[contributing guide](https://github.com/jefersondaniel/retro-game-engine/blob/main/CONTRIBUTING.md#running-the-examples)
-has the commands. The build uses [VitaSDK](https://vitasdk.org), the community's
-open development kit. Your game's code does not change.
+You need x86_64 Linux and Python 3.11. The build uses
+[VitaSDK](https://vitasdk.org), the community's open development kit. Your game's
+code does not change: the Vita gets a small program of its own beside it.
+
+### Make the program
+
+Put a package in your game's folder, for example in `vita/`:
+
+```toml
+[package]
+name = "my-game-vita"
+version = "0.1.0"
+edition = "2021"
+repository = "https://github.com/me/my-game"
+
+[package.metadata.rge]
+content-root = ".."      # the folder your asset paths start from
+
+[package.metadata.rge.vita]
+title-id = "MYGM00001"   # four capital letters and five digits
+label = "My Game"        # the name on the home screen
+
+[workspace]
+```
+
+It depends on your game and on `rge-vita`. That crate is not on crates.io, so it comes
+from the engine's repository, at the release your game uses. `rge-engine` has to come
+from there with it, for this program only: Cargo takes a crate from two places for two
+different crates.
+
+<!-- x-release-please-start-version -->
+```toml
+[dependencies]
+anyhow = "1"
+my-game = { path = ".." }
+rge-vita = { git = "https://github.com/jefersondaniel/retro-game-engine", tag = "v0.13.0" }
+
+[patch.crates-io]
+rge-engine = { git = "https://github.com/jefersondaniel/retro-game-engine", tag = "v0.13.0" }
+```
+<!-- x-release-please-end -->
+
+and in `vita/src/main.rs`:
+
+```rust
+#[cfg(target_os = "vita")]
+fn main() -> anyhow::Result<()> {
+    engine_vita::run::<my_game::MyGame>()
+}
+
+#[cfg(not(target_os = "vita"))]
+fn main() {
+    eprintln!("this program is for the PlayStation Vita");
+}
+```
+
+Choose a `title-id` no other program has, and keep it. The console takes a package with
+the same one for a new version of the same program, and replaces it. The version
+shown there is the first two numbers of the package's.
+
+The `assets` folder of the content root goes into the package. If your game uses other
+folders, list them as `cargo rge` has it:
+`assets = ["assets", "levels"]` in `[package.metadata.rge]`.
+
+### Build the package
+
+`cargo rge` does not package for the Vita yet. A script in the engine's repository
+does. Take it from the release with the same version:
+
+<!-- x-release-please-start-version -->
+```bash
+git clone --branch v0.13.0 https://github.com/jefersondaniel/retro-game-engine
+retro-game-engine/scripts/vita/install_sdk.sh ~/vitasdk
+export VITASDK=~/vitasdk
+rustup toolchain install nightly-2026-09-01 --component rust-src
+
+cargo generate-lockfile --manifest-path my-game/vita/Cargo.toml
+retro-game-engine/scripts/vita/build.sh --game my-game/vita
+```
+<!-- x-release-please-end -->
+
+It prints where the `.vpk` file is. If the program is a package of a larger workspace,
+give the workspace's folder and the package: `--game my-game -p my-game-vita`. What
+follows `--` goes to Cargo, such as `-- --features cheats`.
+
+The program asks for the memory every program gets, 256 MiB. Your release profile may strip
+symbols: the script keeps them until the console's format is made.
 
 ### Pick a size that fits the screen
 
@@ -106,7 +187,7 @@ the setting that keeps the scale whole.
 
 ### Give it an icon
 
-Name a picture in the game's `Cargo.toml`, relative to its folder:
+Name a picture in the Vita program's `Cargo.toml`, relative to its folder:
 
 ```toml
 [package.metadata.rge.vita]
@@ -160,7 +241,7 @@ A Vita program has two memories, and space in one is of no use to the other:
 
 The heap does not grow. When it is full the game ends, so a game that keeps much in
 memory should ask how much there is. `ctx.available_heap_bytes` is `Some` on the
-Vita, about 158 MiB, and the same for the whole run:
+Vita, almost all of those 160 MiB, and the same for the whole run:
 
 ```rust
 // Leave a quarter for what the plan does not count.
@@ -199,4 +280,8 @@ each one on its memory card. We have not measured it for this engine. To be safe
 A Vita program contains a thread library, pthread-embedded, under the GNU
 LGPL. If you give your game to others, you must meet that licence. The
 packages the build makes have a `THIRD-PARTY-NOTICES.txt` that names every
-library inside, with its licence.
+library inside, with its licence. For the LGPL it tells players how to build the program
+with another version of that library, so it needs the address of your source:
+`repository` in the program's `Cargo.toml`. If the source is not public, you must
+give players what they need for that in another way. Your game's own licence is not in
+the file.

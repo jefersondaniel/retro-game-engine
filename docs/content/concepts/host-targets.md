@@ -25,8 +25,8 @@ your game's folder; the `cargo rge` ones come from
 | RetroArch | `cargo build --features libretro --lib` | A libretro core | [Make a libretro core](@/tutorials/create-a-libretro-core.md), [Libretro](@/advanced/libretro.md) |
 
 The engine also has an **experimental** host for the PlayStation Vita. It has
-been tested in an emulator only, and `cargo rge` does not package for it yet:
-see [PlayStation Vita](@/advanced/playstation-vita.md).
+been tested in an emulator only, and a script in the engine's repository
+packages for it, not `cargo rge`: see [PlayStation Vita](@/advanced/playstation-vita.md).
 
 The browser, Android and iOS builds take your game's `assets` folder along,
 at the same paths, so a file loads by the same path everywhere.
