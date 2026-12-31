@@ -51,9 +51,13 @@ fragment stage), measured with the programs edited in place:
 
 - Up to 20 programs compile on demand instead of 8 (36 in all). A game only
   compiles those it draws with, each once per context.
+- A picture blended with weights used to draw with a program compiled at
+  start. The first one of its kind now compiles its program in the frame that
+  draws it, a one-time stall as for any untinted program (ADR 0086).
 - `PalettePageTexture` has a new public field. A host outside this repository
   that builds one itself gives it the default, no solid rows, which draws the
-  same.
+  same. One that sets `u_source_scale` itself asks
+  `ShaderVariant::scales_source` whether a program has it.
 - Hosts that don't use `engine-gl`'s programs, such as the CPU renderer and
   the PlayStation Vita, are unchanged.
 - The host conformance fixture draws each kind of texture with and without

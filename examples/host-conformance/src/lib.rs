@@ -34,6 +34,9 @@ const SEAM_ROW: f32 = 100.0;
 const SEAM_WIDTH: f32 = 32.0;
 const SEAM_HEIGHT: f32 = 8.0;
 const SEAM_TEXELS: f32 = 2.0;
+/// How far apart its copies lie: straight and premultiplied, plain and with
+/// blend weights.
+const SEAM_STEP: f32 = 10.0;
 /// Where the untinted samples start, over a backdrop their blends read.
 const UNTINTED_LEFT: f32 = 150.0;
 const UNTINTED_ROW: f32 = 8.0;
@@ -238,19 +241,21 @@ fn create_alpha_samples(renderer: &mut engine::Renderer, layer: LayerId) -> anyh
 /// How a square of `create_untinted_samples` shows its texture.
 enum Sample {
     Once(SpriteSource),
-    Repeated(PaletteVariant),
+    Repeated(MeshSource),
 }
 
 /// White squares of each kind of texture, plain above and with blend weights
 /// below: straight, premultiplied, through a palette of opaque and clear
-/// colors, and through one with a translucent color; then the palettes again
-/// on meshes that repeat. Each kind has a shader program of its own.
+/// colors, and through one with a translucent color; then each again on
+/// meshes that repeat. Each kind has a shader program of its own.
 fn create_untinted_samples(renderer: &mut engine::Renderer, layer: LayerId) -> anyhow::Result<()> {
     let square = |texel: [u8; 4]| ImageData::rgba8(2, 2, texel.repeat(4));
-    let straight = SpriteSource::Image(renderer.create_image(square(QUARTER_RED)?)?);
-    let premultiplied = SpriteSource::Image(renderer.create_image(
-        ImageData::premultiplied_rgba8(2, 2, QUARTER_RED_PREMULTIPLIED.repeat(4))?,
-    )?);
+    let straight = renderer.create_image(square(QUARTER_RED)?)?;
+    let premultiplied = renderer.create_image(ImageData::premultiplied_rgba8(
+        2,
+        2,
+        QUARTER_RED_PREMULTIPLIED.repeat(4),
+    )?)?;
     let indexed = renderer.create_indexed_image(IndexedImageData::new(2, 2, vec![0, 1, 1, 2])?)?;
     let [solid, translucent] = [1.0, 0.5].map(|alpha| {
         let palette = Palette::from_colors(vec![
@@ -275,16 +280,18 @@ fn create_untinted_samples(renderer: &mut engine::Renderer, layer: LayerId) -> a
         // of its own.
         let samples = [
             Sample::Once(SpriteSource::PaletteVariant(solid)),
-            Sample::Once(straight.clone()),
+            Sample::Once(SpriteSource::Image(straight)),
             Sample::Once(SpriteSource::PaletteVariant(translucent)),
-            Sample::Repeated(solid),
-            Sample::Once(premultiplied.clone()),
-            Sample::Repeated(translucent),
+            Sample::Repeated(MeshSource::PaletteVariant(solid)),
+            Sample::Once(SpriteSource::Image(premultiplied)),
+            Sample::Repeated(MeshSource::PaletteVariant(translucent)),
+            Sample::Repeated(MeshSource::Image(straight)),
+            Sample::Repeated(MeshSource::Image(premultiplied)),
         ];
         for (column, sample) in samples.into_iter().enumerate() {
             let left = UNTINTED_LEFT + UNTINTED_SIZE * column as f32;
-            let variant = match sample {
-                Sample::Repeated(variant) => variant,
+            let source = match sample {
+                Sample::Repeated(source) => source,
                 Sample::Once(source) => {
                     let square = SpriteInit::new(layer)
                         .position(vec2(left, top))
@@ -310,7 +317,7 @@ fn create_untinted_samples(renderer: &mut engine::Renderer, layer: LayerId) -> a
                 vec![0, 1, 2, 2, 1, 3],
             )?;
             renderer.create_mesh(
-                MeshInit::new(layer, MeshSource::PaletteVariant(variant), geometry)
+                MeshInit::new(layer, source, geometry)
                     .wrap(MeshWrap::REPEAT)
                     .blend(blend),
             )?;
@@ -386,7 +393,8 @@ fn create_repeat_samples(renderer: &mut engine::Renderer, layer: LayerId) -> any
 /// repeat has no room for a border: its first texel red, its last blue and
 /// the rest green. It repeats across and is clamped down, and shows the two
 /// texels either side of the repeat's edge, where the last texel must blend
-/// with the first.
+/// with the first. Below it the same premultiplied, then both with blend
+/// weights: each has a shader program of its own.
 fn create_seam_sample(renderer: &mut engine::Renderer, layer: LayerId) -> anyhow::Result<()> {
     const RED: [u8; 4] = [255, 0, 0, 255];
     const GREEN: [u8; 4] = [0, 255, 0, 255];
@@ -399,28 +407,44 @@ fn create_seam_sample(renderer: &mut engine::Renderer, layer: LayerId) -> anyhow
             _ => GREEN,
         })
         .collect::<Vec<_>>();
-    let image = renderer.create_image(
-        ImageData::rgba8(width, 1, texels.concat())?.with_filter(TextureFilter::Linear),
-    )?;
+    let straight = ImageData::rgba8(width, 1, texels.concat())?;
+    let premultiplied = ImageData::premultiplied_rgba8(width, 1, texels.concat())?;
+    let [straight, premultiplied] = [straight, premultiplied]
+        .map(|strip| renderer.create_image(strip.with_filter(TextureFilter::Linear)));
+    let (straight, premultiplied) = (straight?, premultiplied?);
     let reach = SEAM_TEXELS / width as f32;
-    let corner = |x: f32, y: f32| {
-        MeshVertex::new(
-            vec2(SEAM_LEFT + x * SEAM_WIDTH, SEAM_ROW + y * SEAM_HEIGHT),
-            vec2(1.0 - reach + x * 2.0 * reach, y),
-            Color::WHITE,
-        )
-    };
-    let geometry = MeshGeometry::indexed_triangles(
-        vec![
-            corner(0.0, 0.0),
-            corner(1.0, 0.0),
-            corner(0.0, 1.0),
-            corner(1.0, 1.0),
-        ],
-        vec![0, 1, 2, 2, 1, 3],
-    )?;
     let across = MeshWrap::new(TextureWrap::Repeat, TextureWrap::ClampToEdge);
-    renderer.create_mesh(MeshInit::new(layer, MeshSource::Image(image), geometry).wrap(across))?;
+    let weighted = BlendMode::alpha_src_dst_u8(128, 128);
+    let samples = [
+        (straight, BlendMode::Alpha),
+        (premultiplied, BlendMode::Alpha),
+        (straight, weighted),
+        (premultiplied, weighted),
+    ];
+    for (row, (image, blend)) in samples.into_iter().enumerate() {
+        let top = SEAM_ROW + SEAM_STEP * row as f32;
+        let corner = |x: f32, y: f32| {
+            MeshVertex::new(
+                vec2(SEAM_LEFT + x * SEAM_WIDTH, top + y * SEAM_HEIGHT),
+                vec2(1.0 - reach + x * 2.0 * reach, y),
+                Color::WHITE,
+            )
+        };
+        let geometry = MeshGeometry::indexed_triangles(
+            vec![
+                corner(0.0, 0.0),
+                corner(1.0, 0.0),
+                corner(0.0, 1.0),
+                corner(1.0, 1.0),
+            ],
+            vec![0, 1, 2, 2, 1, 3],
+        )?;
+        renderer.create_mesh(
+            MeshInit::new(layer, MeshSource::Image(image), geometry)
+                .wrap(across)
+                .blend(blend),
+        )?;
+    }
     Ok(())
 }
 

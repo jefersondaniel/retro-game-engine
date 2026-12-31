@@ -282,7 +282,8 @@ class Frontend:
             # Drivers reuse the names of deleted shaders.
             if b"#define UNTINTED" in text:
                 self.untinted_shaders[shader] = " ".join(
-                    kind for kind in ("PALETTE", "SOLID", "PREMULTIPLIED", "REPEAT", "SOURCE_SCALE")
+                    kind for kind in ("PALETTE", "SOLID", "PREMULTIPLIED", "REPEAT", "REPEAT_SEAMS",
+                                 "SOURCE_SCALE")
                     if f"#define {kind}\n".encode() in text)
             else:
                 self.untinted_shaders.pop(shader, None)

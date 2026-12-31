@@ -32,7 +32,9 @@ import json, sys
 untinted, general = (json.load(open(f"{folder}/report.json")) for folder in sys.argv[1:])
 drawn = set(untinted["untinted_program_kinds"])
 expected = {" ".join(filter(None, (kind, weights)))
-            for kind in ("", "PREMULTIPLIED", "PALETTE", "PALETTE SOLID", "PALETTE REPEAT", "PALETTE SOLID REPEAT")
+            for kind in ("", "PREMULTIPLIED", "PALETTE", "PALETTE SOLID", "PALETTE REPEAT", "PALETTE SOLID REPEAT",
+                         "REPEAT", "PREMULTIPLIED REPEAT",
+                         "REPEAT REPEAT_SEAMS", "PREMULTIPLIED REPEAT REPEAT_SEAMS")
             for weights in ("", "SOURCE_SCALE")}
 assert expected <= drawn, f"Untinted programs that never drew: {expected - drawn}"
 assert general["untinted_programs_refused"] > 0, "No untinted program was refused"
