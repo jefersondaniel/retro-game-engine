@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-30
+- Amended by: [0115](0115-new-crates-are-published-in-beta.md) (the crate is published)
 
 ## Context
 

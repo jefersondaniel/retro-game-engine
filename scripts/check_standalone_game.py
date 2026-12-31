@@ -14,7 +14,8 @@ This packages the publishable crates (`cargo package`, the files crates.io
 would receive), unpacks them, and builds the quick start's game
 (docs/snippets/minimal-game) as its own project. Each `rge-*` dependency is
 patched to its unpacked package, and there is no lockfile, so dependencies
-resolve fresh. It checks the desktop host, the browser (wasm32) and a
+resolve fresh. It depends on `rge-net` too, which no other published crate
+brings in. It checks the desktop host, the browser (wasm32) and a
 libretro core. Then it installs the packaged `rge-cli` the way
 `cargo install rge-cli --locked` would (a debug build, to keep CI short) and
 runs it once. Network access is needed to resolve dependencies.
@@ -143,6 +144,7 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 anyhow = "1"
 engine = {{ package = "{FACADE}", version = "={versions[FACADE]}" }}
+rge-net = "={versions["rge-net"]}"
 
 [patch.crates-io]
 {patches}

@@ -1,13 +1,14 @@
 [package]
 name = "rge-vita"
-description = "Experimental host of rge-engine for the PlayStation Vita (GXM renderer, sceCtrl, sceTouch, sceAudioOut)."
+description = "Beta: host of rge-engine for the PlayStation Vita (GXM renderer, sceCtrl, sceTouch, sceAudioOut)."
 edition.workspace = true
 license.workspace = true
 version.workspace = true
 repository.workspace = true
 homepage.workspace = true
-# An experiment for now: not among the published crates.
-publish = false
+readme = "README.md"
+keywords = ["gamedev", "game-engine", "2d", "vita", "homebrew"]
+categories = ["game-engines", "game-development"]
 
 # The library keeps its name: code says `engine_vita::`.
 [lib]

@@ -107,20 +107,14 @@ label = "My Game"        # the name on the home screen
 [workspace]
 ```
 
-It depends on your game and on `rge-vita`. That crate is not on crates.io, so it comes
-from the engine's repository, at the release your game uses. `rge-engine` has to come
-from there with it, for this program only: Cargo takes a crate from two places for two
-different crates.
+It depends on your game and on `rge-vita`, in the version of your `rge-engine`:
 
 <!-- x-release-please-start-version -->
 ```toml
 [dependencies]
 anyhow = "1"
 my-game = { path = ".." }
-rge-vita = { git = "https://github.com/jefersondaniel/retro-game-engine", tag = "v0.13.0" }
-
-[patch.crates-io]
-rge-engine = { git = "https://github.com/jefersondaniel/retro-game-engine", tag = "v0.13.0" }
+rge-vita = "0.13.0"
 ```
 <!-- x-release-please-end -->
 
