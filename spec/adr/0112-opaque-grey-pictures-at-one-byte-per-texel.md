@@ -68,4 +68,5 @@ to set.
   its own one-byte formats. Neither is done.
 - Breaking for hosts outside this repository: `RendererBackendCaps` gains a
   field, and in `rge-gl` `TextureUploadSource::pixels` became `texels`, which
-  gives the format to upload in too. Games change nothing.
+  also gives the size and format to upload in. A host must use both. Games
+  change nothing.
