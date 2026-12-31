@@ -92,8 +92,8 @@ const SAVE_ROOT: &str = "ux0:data/rge";
 
 /// Bytes of the C heap, which Rust allocates from too. The C library reads
 /// this symbol at start, takes it all then and never asks for more. A program
-/// has 256 MiB of main memory (its package asks for no more, ADR 0114) for
-/// this, thread stacks and the GPU's small textures.
+/// has 365 MiB of main memory, which its package asks for (ADR 0114), for this,
+/// thread stacks, the GPU's small textures and those video memory has no room for.
 #[cfg(target_os = "vita")]
 #[used]
 #[no_mangle]

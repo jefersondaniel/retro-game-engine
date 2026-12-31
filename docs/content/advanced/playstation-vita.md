@@ -161,8 +161,13 @@ It prints where the `.vpk` file is. If the program is a package of a larger work
 give the workspace's folder and the package: `--game my-game -p my-game-vita`. What
 follows `--` goes to Cargo, such as `-- --features cheats`.
 
-The program asks for the memory every program gets, 256 MiB. Your release profile may strip
-symbols: the script keeps them until the console's format is made.
+Your release profile may strip symbols: the script keeps them until the console's format is made. It may also say
+`panic = "abort"`, but the script builds with `unwind`, which the
+[error screen](#when-the-game-ends-with-an-error) needs.
+
+Two libraries under `rge-net`, `ring` and `rtc-shared`, need a change to build for the
+Vita, and the engine has it for one version of each. If your lock file has another, the
+script stops and prints the `cargo update` command that chooses the right one.
 
 ### Pick a size that fits the screen
 
@@ -208,6 +213,13 @@ It takes the place of the package: `assets/player.png` is then
 `ux0:data/my-game/assets/player.png`, and nothing is read from the package. The
 player copies the files with VitaShell, as they copied the package.
 
+That folder holds everything the game loads, so your own assets have to be in it too, beside
+the player's files: `user://`, which keeps the two apart on other hosts, is not available
+on the Vita yet.
+
+An `assets` folder in the content root still goes into the package. Set `assets = []` in
+`[package.metadata.rge]` to leave it out, above all when the files are not yours to give away.
+
 ### When the game ends with an error
 
 An error that `new` or `frame` returns, or a panic in them, is shown on the screen in
@@ -220,7 +232,9 @@ files are read from, and when that folder is missing it says so. The same text i
 
 A panic somewhere else does what it does on the other hosts: the engine logs it, and a
 [worker](@/concepts/background-work.md#limits-and-failure) that panics is reported to
-the game, which goes on. In both cases the changes to saved data are written.
+the game, which goes on.
+
+After an error or a panic, also while the game starts, the changes to saved data are written.
 
 The text of a panic names a source file. The build script keeps the folders of your
 computer out of the program, so it is a path such as `src/level.rs`.
@@ -234,8 +248,13 @@ A Vita program has two memories, and space in one is of no use to the other:
 
 | Memory | Size | Holds |
 |---|---|---|
-| Main | 256 MiB | The heap, 160 MiB, for all your game and the engine allocate: files, decoded images and sounds, game data. Beside it, small images on the GPU |
+| Main | 365 MiB | The heap, 160 MiB, for all your game and the engine allocate: files, decoded images and sounds, game data. Beside it, small images on the GPU, and large ones once video memory is full |
 | Video | 112 MiB | Large images on the GPU, and 6 MiB of screen |
+
+Programs usually get 256 MiB of main memory. The package asks for the larger amount, as many
+do. According to [Unity's documentation](https://docs.unity3d.com/es/550/ScriptReference/PlayerSettings.PSVita.PSVitaMemoryExpansionMode.ExpandBy109MB.html),
+no other application can then run beside the game, and the web browser and the store
+cannot open over it. We have not seen either amount on a console, only in the emulator.
 
 The heap does not grow. When it is full the game ends, so a game that keeps much in
 memory should ask how much there is. `ctx.available_heap_bytes` is `Some` on the
@@ -282,4 +301,5 @@ library inside, with its licence. For the LGPL it tells players how to build the
 with another version of that library, so it needs the address of your source:
 `repository` in the program's `Cargo.toml`. If the source is not public, you must
 give players what they need for that in another way. Your game's own licence is not in
-the file.
+the file, and neither is that of a crate you take from a folder of your own, such as a
+changed copy: add those yourself.

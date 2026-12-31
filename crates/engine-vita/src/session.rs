@@ -32,7 +32,27 @@ const STORAGE_LOAD_TIMEOUT: Duration = Duration::from_secs(10);
 const STORAGE_FLUSH_TIMEOUT: Duration = Duration::from_secs(5);
 const WORKER_SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(5);
 
+/// The game's saved data. What it changed is written when this is dropped, so also when
+/// the game fails or panics while it starts.
+struct SavedData {
+    storage: Storage,
+    driver: StorageDriver,
+}
+
+impl Drop for SavedData {
+    fn drop(&mut self) {
+        if !finish_storage_blocking(&mut self.driver, &mut self.storage, STORAGE_FLUSH_TIMEOUT) {
+            log::error!(
+                "saved game data may be incomplete: {:?}",
+                self.storage.status()
+            );
+        }
+    }
+}
+
 pub(crate) struct Session<G: Game> {
+    // First: written before anything else is taken down.
+    saved: SavedData,
     adapter: GameAdapter<G>,
     // Before the pool: dropping Assets releases workers waiting on
     // owner-thread dependency reservations, so the pool can join them.
@@ -40,8 +60,6 @@ pub(crate) struct Session<G: Game> {
     _loader: LoadWorkerPool,
     renderer: Renderer,
     audio: Audio,
-    storage: Storage,
-    storage_driver: StorageDriver,
     workers: Workers,
     output: Output,
     controls: Controls,
@@ -90,7 +108,7 @@ macro_rules! frame_context {
             assets: &mut $session.assets,
             renderer: &mut $session.renderer,
             audio: &mut $session.audio,
-            storage: &mut $session.storage,
+            storage: &mut $session.saved.storage,
             workers: &mut $session.workers,
             host_effects: &mut $session.effects,
         }
@@ -128,8 +146,9 @@ impl<G: Game> Session<G> {
         let mut audio = builder.take_audio_with_backend(mix_format, Box::new(audio_backend))?;
         let output = Output::start(mixer, mix_format);
         let backend = G::storage().unwrap_or_else(|| Box::new(FileStorage::new(save_root)));
-        let (mut storage_driver, mut storage) = StorageDriver::start(config.storage_id, backend)?;
-        load_storage_blocking(&mut storage_driver, &mut storage, STORAGE_LOAD_TIMEOUT)?;
+        let (mut driver, mut storage) = StorageDriver::start(config.storage_id, backend)?;
+        load_storage_blocking(&mut driver, &mut storage, STORAGE_LOAD_TIMEOUT)?;
+        let mut saved = SavedData { storage, driver };
         let gxm = GxmRenderer::new()?;
         let origin = Instant::now();
         // Read once before the game is built, so its constructor sees this
@@ -163,7 +182,7 @@ impl<G: Game> Session<G> {
             assets: &mut assets,
             renderer: &mut renderer,
             audio: &mut audio,
-            storage: &mut storage,
+            storage: &mut saved.storage,
             workers: &mut workers,
             host_effects: &mut effects,
         });
@@ -193,13 +212,12 @@ impl<G: Game> Session<G> {
             }
         };
         Ok(Self {
+            saved,
             adapter,
             assets,
             _loader: loader,
             renderer,
             audio,
-            storage,
-            storage_driver,
             workers,
             output,
             controls,
@@ -244,7 +262,7 @@ impl<G: Game> Session<G> {
         self.adapter.frame(frame_context!(self, self.dt))?;
         // The console has no motors: take the requests so they don't pile up.
         take_requests(&mut self.rumble).for_each(drop);
-        self.storage_driver.pump(&mut self.storage, self.dt);
+        self.saved.driver.pump(&mut self.saved.storage, self.dt);
         self.output.pump(&mut self.audio, self.dt);
 
         self.render_stats = self.gxm.render(&mut self.renderer)?;
@@ -292,16 +310,6 @@ impl<G: Game> Drop for Session<G> {
     fn drop(&mut self) {
         if !self.workers.shutdown(WORKER_SHUTDOWN_TIMEOUT) {
             log::warn!("a worker was still busy after {WORKER_SHUTDOWN_TIMEOUT:?}");
-        }
-        if !finish_storage_blocking(
-            &mut self.storage_driver,
-            &mut self.storage,
-            STORAGE_FLUSH_TIMEOUT,
-        ) {
-            log::error!(
-                "saved game data may be incomplete: {:?}",
-                self.storage.status()
-            );
         }
     }
 }

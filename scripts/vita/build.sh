@@ -33,13 +33,13 @@
 # A package also holds the notices of the libraries in the program.
 #
 # Two libraries under rge-net need a small change to build for the console:
-# patched_crates.py makes changed copies and a lock file for them, for a game that
-# links them.
+# patched_crates.py makes changed copies, for a game that links them.
 #
 # No other build of the workspace needs any of this.
 set -euo pipefail
 
-repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+# Without symbolic links, as the compiler writes them: see `private` below.
+repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)"
 toolchain="${RGE_VITA_TOOLCHAIN:-nightly-2026-09-01}"
 target=armv7-sony-vita-newlibeabihf
 
@@ -82,7 +82,7 @@ extra=()
 if [[ "${1:-}" == --game ]]; then
   [[ $# -ge 2 ]] || fail "--game needs the game's folder"
   [[ -f "$2/Cargo.toml" ]] || fail "no Cargo.toml in $2"
-  workspace="$(cd "$2" && pwd)"
+  workspace="$(cd "$2" && pwd -P)"
   shift 2
   package=()
   while [[ $# -gt 0 ]]; do
@@ -119,7 +119,7 @@ else
   done
 fi
 mkdir -p "$target_dir"
-target_dir="$(cd "$target_dir" && pwd)"
+target_dir="$(cd "$target_dir" && pwd -P)"
 out="$target_dir/vita"
 
 [[ -n "${VITASDK:-}" ]] || fail "set VITASDK to the VitaSDK folder"
@@ -136,9 +136,12 @@ for index in "${!names[@]}"; do
   python3 "$repo_root/scripts/vita/settings.py" files "${manifests[$index]}" >"$work/files-$index.txt"
 done
 
-# The Cargo of the build does everything, as it knows the lock file for changed crates.
+# As typed, for the notices: `extra` gets this script's own arguments too.
+given=""
+[[ ${#extra[@]} -eq 0 ]] || given="$(printf '%q ' "${extra[@]}")"
+# One Cargo for everything, so that all of it sees the same crates.
 export RUSTUP_TOOLCHAIN="$toolchain"
-patched="$("$repo_root/scripts/vita/patched_crates.py" "$target_dir/vita-crates" \
+patched="$("$repo_root/scripts/vita/patched_crates.py" --out "$target_dir/vita-crates" \
   --workspace "$workspace" "${packages[@]}" -- "${extra[@]}")"
 [[ -z "$patched" ]] || mapfile -t -O "${#extra[@]}" extra <<<"$patched"
 
@@ -155,8 +158,12 @@ flags+="$separator-Clink-arg=-Wl,-T,$repo_root/scripts/vita/sce-data-room.ld"
 # the game's. The last match counts, so the general ones are first.
 cargo_home="${CARGO_HOME:-$HOME/.cargo}"
 game_root="$(git -C "$workspace" rev-parse --show-toplevel 2>/dev/null || echo "$workspace")"
-flags+="$separator--remap-path-prefix=$HOME=~"
-for folder in "$repo_root" "$game_root" "$workspace" "$target_dir" "$target_dir/vita-crates" \
+home="$(cd "$HOME" && pwd -P)"
+listed="$(python3 "$repo_root/scripts/vita/settings.py" folders "$workspace" "${extra[@]}")"
+mapfile -t crates <<<"$listed"
+private=("$HOME" "$home" "$cargo_home" "$repo_root" "$game_root" "$workspace" "$target_dir" "${crates[@]}")
+flags+="$separator--remap-path-prefix=$HOME=~$separator--remap-path-prefix=$home=~"
+for folder in "${crates[@]}" "$repo_root" "$game_root" "$workspace" "$target_dir" "$target_dir/vita-crates" \
   "$(rustc --print sysroot)/lib/rustlib/src/rust" \
   "$cargo_home"/registry/src/* "$cargo_home"/git/checkouts/*/*; do
   flags+="$separator--remap-path-prefix=$folder="
@@ -167,6 +174,8 @@ done
   export CC_armv7_sony_vita_newlibeabihf=arm-vita-eabi-gcc AR_armv7_sony_vita_newlibeabihf=arm-vita-eabi-ar
   # Rust strips by asking the linker to, which refuses while it keeps relocations.
   export CARGO_PROFILE_RELEASE_STRIP=none
+  # The error screen, saving after a panic and a worker that may fail need unwinding.
+  export CARGO_PROFILE_RELEASE_PANIC=unwind
   CARGO_ENCODED_RUSTFLAGS="$flags" CARGO_TARGET_DIR="$target_dir" \
     cargo build --release --locked "${build[@]}" "${extra[@]}" --target "$target" -Z build-std=std,panic_abort
 )
@@ -180,16 +189,28 @@ for index in "${!names[@]}"; do
   linked=(-p "$name")
   [[ "$workspace" != "$repo_root" ]] || linked=(-p rge-vita -p "$name")
   python3 "$repo_root/scripts/third_party_notices.py" --workspace "$workspace" "${linked[@]}" \
-    --target "$target" --vitasdk "$VITASDK" -- "${extra[@]}" >"$work/THIRD-PARTY-NOTICES.txt"
+    --target "$target" --vitasdk "$VITASDK" --build-arguments="${given% }" -- "${extra[@]}" >"$work/THIRD-PARTY-NOTICES.txt"
   # Only the debug symbols: vita-elf-create needs the others.
   arm-vita-eabi-strip -g "$elf" -o "$work/game.elf"
+  for folder in "${private[@]}"; do
+    # One name after the root, such as /root, is also in a program by chance.
+    [[ "$folder" == /*/* ]] || continue
+    status=0
+    grep -qaF -- "$folder" "$work/game.elf" || status=$?
+    [[ $status -ne 1 ]] || continue
+    [[ $status -eq 0 ]] || fail "cannot search $elf for the folders of this computer"
+    found="$(LC_ALL=C grep -aoP -m 1 -- "\Q$folder\E[\w./~-]*" "$work/game.elf" || true)"
+    fail "$name holds a folder of this computer, which players could see: ${found%%$'\n'*}
+Look for a path that is taken at build time, such as env!(\"CARGO_MANIFEST_DIR\")."
+  done
   vita-elf-create "$work/game.elf" "$work/game.velf" >/dev/null
   # -s: the program asks for no extended permissions, so a player need not
   # allow "unsafe homebrew" to install it.
   vita-make-fself -s -c "$work/game.velf" "$work/eboot.bin" >/dev/null
-  # ATTRIBUTE2: 0 asks for the usual 256 MiB of main memory, which the engine is
-  # made for. Left out, the tool writes 12, which asks for 365.
-  vita-mksfoex -d ATTRIBUTE2=0 -s TITLE_ID="${title_ids[$index]}" -s APP_VER="${versions[$index]}" \
+  # ATTRIBUTE2: 12 asks for 365 MiB of main memory in place of the usual 256. Images
+  # go there when video memory is full. Written here so that the tool's own default
+  # does not decide it (ADR 0114).
+  vita-mksfoex -d ATTRIBUTE2=12 -s TITLE_ID="${title_ids[$index]}" -s APP_VER="${versions[$index]}" \
     "${labels[$index]}" "$work/param.sfo"
   contents=(-a "$work/THIRD-PARTY-NOTICES.txt=THIRD-PARTY-NOTICES.txt")
   # The licence of the engine and its examples. What a game's is, is not ours to say.

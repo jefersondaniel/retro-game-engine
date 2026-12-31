@@ -5,7 +5,7 @@
         --target x86_64-unknown-linux-gnu
     scripts/third_party_notices.py -p rge-vita -p platform-scene \
         --target armv7-sony-vita-newlibeabihf --vitasdk "$VITASDK" \
-        -- $(scripts/vita/patched_crates.py target/vita-crates -p rge-vita --dev)
+        -- $(scripts/vita/patched_crates.py --out target/vita-crates -p rge-vita --dev)
     scripts/third_party_notices.py --workspace ../my-game -p my-game \
         --target armv7-sony-vita-newlibeabihf --vitasdk "$VITASDK"
 
@@ -16,10 +16,11 @@ libraries VitaSDK links into every program (ADR 0106). What follows `--` goes to
 Cargo, so that a build with changed crates lists what it was built with.
 
 --workspace is the workspace of a game that is not in this repository. Its own
-packages, there or in a folder beside it, are left out: what their licence is, and that it goes with the program,
-is the game's to say. The LGPL text for VitaSDK's thread library must tell players
-where the program's source is. That is `repository` in the Cargo.toml of the first
-package named.
+packages, there or in a folder beside it, are left out: what their licence is, and
+that it goes with the program, is the game's to say. The LGPL text for VitaSDK's
+thread library must tell players where the program's source is, and how to build it
+again. The source is `repository` in the Cargo.toml of the first package named.
+--build-arguments is what the person who built it gave Cargo, such as its features.
 
 Standard library only.
 """
@@ -139,6 +140,15 @@ def relinking(args, metadata):
     inside = git(args.workspace, "rev-parse", "--show-prefix") or ""
     folder = f"<the program's source>/{inside}".rstrip("/")
     command = f"scripts/vita/build.sh --game {folder} -p {package['name']}"
+    if args.build_arguments:
+        # Players read this, and a home folder can hold a person's name.
+        command += f" -- {args.build_arguments.replace(str(Path.home()), '~')}"
+    if git(args.workspace, "status", "--porcelain"):
+        print(
+            "The game's repository has changes that are not committed. The notices of this program send "
+            "players to the last commit for its source: commit first if you give it to anyone.",
+            file=sys.stderr,
+        )
     if not package["repository"]:
         print(
             f"{package['name']} names no `repository` in its Cargo.toml. A Vita program contains a "
@@ -197,6 +207,7 @@ def main():
     parser.add_argument("--features")
     parser.add_argument("--target", required=True)
     parser.add_argument("--vitasdk", type=Path)
+    parser.add_argument("--build-arguments", default="")
     parser.add_argument("cargo", nargs="*")
     args = parser.parse_args()
     sys.stdout.reconfigure(encoding="utf-8", newline="\n")
