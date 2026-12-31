@@ -144,7 +144,7 @@ shown there is the first two numbers of the package's.
 
 The `assets` folder of the content root goes into the package. If your game uses other
 folders, list them as `cargo rge` has it:
-`assets = ["assets", "levels"]` in `[package.metadata.rge]`.
+`assets = ["assets", "levels"]` in `[package.metadata.rge]`. Hidden files stay out.
 
 ### Build the package
 
