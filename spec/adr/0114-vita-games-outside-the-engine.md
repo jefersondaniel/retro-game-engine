@@ -39,6 +39,8 @@ wrong either: a program that failed to start closed within a second.
   to main memory when the 112 MiB of video memory are full, and that is what the other
   109 MiB are for.
 - The changed copies of the network libraries are used only for a game that links them.
+  They replace the originals through Cargo's path overrides. A changed lock file also
+  changed the versions of the standard library's own crates, which then did not build.
 
 ## Consequences
 

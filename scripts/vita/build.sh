@@ -33,8 +33,7 @@
 # A package also holds the notices of the libraries in the program.
 #
 # Two libraries under rge-net need a small change to build for the console:
-# patched_crates.py makes changed copies and a lock file for them, for a game that
-# links them.
+# patched_crates.py makes changed copies, for a game that links them.
 #
 # No other build of the workspace needs any of this.
 set -euo pipefail
@@ -140,7 +139,7 @@ done
 # As typed, for the notices: `extra` gets this script's own arguments too.
 given=""
 [[ ${#extra[@]} -eq 0 ]] || given="$(printf '%q ' "${extra[@]}")"
-# The Cargo of the build does everything, as it knows the lock file for changed crates.
+# One Cargo for everything, so that all of it sees the same crates.
 export RUSTUP_TOOLCHAIN="$toolchain"
 patched="$("$repo_root/scripts/vita/patched_crates.py" --out "$target_dir/vita-crates" \
   --workspace "$workspace" "${packages[@]}" -- "${extra[@]}")"

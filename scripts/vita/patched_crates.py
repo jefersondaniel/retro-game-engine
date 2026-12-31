@@ -5,10 +5,16 @@
     scripts/vita/patched_crates.py --out out --workspace ../my-game -p my-game
 
 Copies each crate that has a patch in scripts/vita/patches/, and that the packages
-link, out of Cargo's sources, applies the patch, and writes a lock file that takes
-the copies. Both come from the workspace's Cargo.lock, so there are no versions to
-keep in step, and no other build sees any of it. Prints the arguments that make
-Cargo use them: nothing for a game that links none of these crates.
+link, out of Cargo's sources and applies the patch. The versions are those of the
+workspace's Cargo.lock, so there are none to keep in step, and no other build sees any
+of it. Prints the arguments that make Cargo use the copies: nothing for a game that
+links none of these crates.
+
+The arguments are Cargo's path overrides, which leave the lock file as it is. `[patch]`
+needs another lock file, and `-Z build-std` then takes the standard library's crates
+from that one too, in versions the library does not build with. Cargo warns that a
+changed copy has another list of dependencies: rtc-shared's leaves out one that does not
+exist for the Vita.
 
 A patch is named after the crate and the version it was made for. When the
 workspace has another version this stops and says how to choose that one, as the
@@ -18,7 +24,6 @@ What follows `--` goes to Cargo.
 
 import argparse
 import json
-import re
 import shutil
 import subprocess
 import sys
@@ -96,29 +101,16 @@ def main() -> None:
         return
 
     metadata = json.loads(cargo(args, "metadata", "--format-version", "1"))
-    sources = {
-        (package["name"], package["version"]): Path(package["manifest_path"]).parent
-        for package in metadata["packages"]
-    }
-    lock = (Path(metadata["workspace_root"]) / "Cargo.lock").read_text()
+    packages = {(package["name"], package["version"]): package for package in metadata["packages"]}
     out = args.out.resolve()
     out.mkdir(parents=True, exist_ok=True)
-    arguments = []
+    folders = []
     for name, version, patch in patches:
-        # A crate from a folder has no source and no checksum in a lock file.
-        entry = f'name = "{name}"\nversion = "{version}"\n'
-        lock, found = re.subn(
-            re.escape(entry) + r'source = "registry[^\n]*\nchecksum = [^\n]*\n', entry, lock
-        )
-        if found != 1:
+        package = packages[name, version]
+        if not (package["source"] or "").startswith("registry"):
             sys.exit(f"{patch}: {name} {version} is not from crates.io")
-        folder = prepare(patch.stem, patch, sources[name, version], out)
-        arguments += ["--config", f"patch.crates-io.{name}.path={json.dumps(str(folder))}"]
-    lock_file = out / "Cargo.lock"
-    if not lock_file.is_file() or lock_file.read_text() != lock:
-        lock_file.write_text(lock)
-    arguments += ["--config", f"resolver.lockfile-path={json.dumps(str(lock_file))}"]
-    print("\n".join(arguments))
+        folders.append(str(prepare(patch.stem, patch, Path(package["manifest_path"]).parent, out)))
+    print(f"--config\npaths={json.dumps(folders)}")
 
 
 main()
