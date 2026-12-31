@@ -136,9 +136,6 @@ for index in "${!names[@]}"; do
   python3 "$repo_root/scripts/vita/settings.py" files "${manifests[$index]}" >"$work/files-$index.txt"
 done
 
-# As typed, for the notices: `extra` gets this script's own arguments too.
-given=""
-[[ ${#extra[@]} -eq 0 ]] || given="$(printf '%q ' "${extra[@]}")"
 # One Cargo for everything, so that all of it sees the same crates.
 export RUSTUP_TOOLCHAIN="$toolchain"
 patched="$("$repo_root/scripts/vita/patched_crates.py" --out "$target_dir/vita-crates" \
@@ -192,7 +189,7 @@ for index in "${!names[@]}"; do
   linked=(-p "$name")
   [[ "$workspace" != "$repo_root" ]] || linked=(-p rge-vita -p "$name")
   python3 "$repo_root/scripts/third_party_notices.py" --workspace "$workspace" "${linked[@]}" \
-    --target "$target" --vitasdk "$VITASDK" --build-arguments="${given% }" -- "${extra[@]}" >"$work/THIRD-PARTY-NOTICES.txt"
+    --target "$target" --vitasdk "$VITASDK" -- "${extra[@]}" >"$work/THIRD-PARTY-NOTICES.txt"
   # Only the debug symbols: vita-elf-create needs the others.
   arm-vita-eabi-strip -g "$elf" -o "$work/game.elf"
   for folder in "${private[@]}"; do

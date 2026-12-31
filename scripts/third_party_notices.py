@@ -19,8 +19,9 @@ Cargo, so that a build with changed crates lists what it was built with.
 packages, there or in a folder beside it, are left out: what their licence is, and
 that it goes with the program, is the game's to say. The LGPL text for VitaSDK's
 thread library must tell players where the program's source is, and how to build it
-again. The source is `repository` in the Cargo.toml of the first package named.
---build-arguments is what the person who built it gave Cargo, such as its features.
+again. The source is `repository` in the Cargo.toml of the first package named. Of
+what Cargo was given, only the choice of features is written there: players read it, and
+the rest can hold a path or a password.
 
 Standard library only.
 """
@@ -28,6 +29,7 @@ Standard library only.
 import argparse
 import json
 import re
+import shlex
 import subprocess
 import sys
 from pathlib import Path
@@ -131,6 +133,21 @@ def source(repository, folder):
     return f"{repository.removesuffix('.git')}/tree/{commit}"
 
 
+def features(options):
+    """Those of Cargo's options that choose features."""
+    parser = argparse.ArgumentParser(add_help=False, allow_abbrev=False)
+    parser.add_argument("-F", "--features", action="append", default=[])
+    parser.add_argument("--all-features", action="store_true")
+    parser.add_argument("--no-default-features", action="store_true")
+    chosen, _ = parser.parse_known_args(options)
+    listed = ["--features", " ".join(chosen.features)] if chosen.features else []
+    return [
+        *(["--all-features"] if chosen.all_features else []),
+        *(["--no-default-features"] if chosen.no_default_features else []),
+        *listed,
+    ]
+
+
 def relinking(args, metadata):
     """The program's source, and the command there that builds it again."""
     if args.workspace.resolve() == ROOT:
@@ -140,9 +157,8 @@ def relinking(args, metadata):
     inside = git(args.workspace, "rev-parse", "--show-prefix") or ""
     folder = f"<the program's source>/{inside}".rstrip("/")
     command = f"scripts/vita/build.sh --game {folder} -p {package['name']}"
-    if args.build_arguments:
-        # Players read this, and a home folder can hold a person's name.
-        command += f" -- {args.build_arguments.replace(str(Path.home()), '~')}"
+    if chosen := features(args.cargo):
+        command += f" -- {shlex.join(chosen)}"
     if git(args.workspace, "status", "--porcelain"):
         print(
             "The game's repository has changes that are not committed. The notices of this program send "
@@ -207,7 +223,6 @@ def main():
     parser.add_argument("--features")
     parser.add_argument("--target", required=True)
     parser.add_argument("--vitasdk", type=Path)
-    parser.add_argument("--build-arguments", default="")
     parser.add_argument("cargo", nargs="*")
     args = parser.parse_args()
     sys.stdout.reconfigure(encoding="utf-8", newline="\n")
