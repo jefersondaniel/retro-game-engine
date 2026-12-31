@@ -73,7 +73,7 @@ with the model of your console, its system version, the name of the file, and:
 
 - **It does not install:** the code VitaShell shows, such as `0x8010113D`.
 - **It shows an error text:** the file `ux0:data/rge/last-error.txt`, which has
-  the same text.
+  the same text if the screen names it, or else a photo.
 - **It closes with an error, such as C2-12828-1:** what you were doing. The
   console leaves a file in `ux0:data/` whose name starts with `psp2core-`.
   It can contain information from your console, so say that you have it rather
@@ -235,8 +235,9 @@ place of the game, until the player presses a button. For the first two seconds 
 do nothing, as someone who is playing presses them all the time. The text begins with the game's
 title, says whether it could not start or stopped, and gives your error with its
 causes, so write errors the player can act on. With `run_from` it names the folder the
-files are read from, and when that folder is missing it says so. The same text is in
-`ux0:data/rge/last-error.txt`, which the next error replaces.
+files are read from, and when that folder is missing it says so. The same text goes to
+`ux0:data/rge/last-error.txt`, which the next error replaces. The screen names that file
+only when it could be written.
 
 A panic somewhere else does what it does on the other hosts: the engine logs it, and a
 [worker](@/concepts/background-work.md#limits-and-failure) that panics is reported to
