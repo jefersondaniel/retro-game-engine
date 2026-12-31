@@ -53,13 +53,16 @@
 //!   color stops growing. Palette pages hold straight colors, so no variant
 //!   is both.
 //! - With `untinted`, the batch's tint is the identity: every vertex color is
-//!   exactly white and every vertex flat, no color effects, a source scale of exactly one, and an
-//!   identity layer color (`Batch::program`). The program has no color
+//!   exactly white and every vertex flat, no color effects, and an identity
+//!   layer color (`Batch::program`). The program has no color
 //!   varying, and the fragment stage writes the sampled color premultiplied
 //!   and nothing else: what the tinted math gives there, since multiplying
 //!   by 1.0 and clamping a sampled color to 0..1 are exact (ADR 0086). On
 //!   Utgard-class GPUs that math is a third of a frame's GPU time, however
 //!   the tint is supplied, so it is saved only where it can be skipped.
+//! - With `weighted`, an untinted program also multiplies by the blend's
+//!   source scale. With `solid`, it leaves out multiplying by alpha, for
+//!   palettes whose colors are all opaque or all zero (ADR 0109).
 //!
 //! Attribute locations are fixed by the contract order (`a_position` is 0, and
 //! so on), so every program shares one vertex attribute setup.

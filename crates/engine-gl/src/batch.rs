@@ -91,14 +91,13 @@ impl Batch {
     /// identity transforms give the same result there.
     ///
     /// A batch whose primitives are all untinted (white, flat vertices, no
-    /// color transform) and that draws (not prewarm) draws with the untinted
-    /// program while nothing else tints
-    /// it: a source scale of exactly one, so any blend mode but `AlphaSrcDst`
-    /// with weights other than (1, 0), and a layer color that leaves colors
-    /// unchanged. A kept run gets its layer's color every frame, so a layer
+    /// color transform) and that draws (not prewarm) draws with an untinted
+    /// program while its layer color leaves colors unchanged: the weighted one
+    /// where its blend scales the source, as `AlphaSrcDst` does with weights
+    /// other than (1, 0). A kept run gets its layer's color every frame, so a layer
     /// fading takes its batches to the general program for as long as it
-    /// fades, without rebuilding them. Both programs draw the same pixels
-    /// there (ADR 0086).
+    /// fades, without rebuilding them. They draw the same pixels
+    /// there (ADR 0086, ADR 0109).
     pub fn program(&self) -> ShaderVariant {
         let mut program = self.key.shader;
         program.color_effects |= self.color.needs_color_effects();
