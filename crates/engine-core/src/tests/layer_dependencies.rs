@@ -244,6 +244,50 @@ fn text_that_is_off_screen_waits_for_what_shows_after_a_font_is_unloaded() -> Re
 }
 
 #[test]
+fn text_that_lost_its_letters_off_screen_has_them_when_it_scrolls_in() -> Result<()> {
+    let mut renderer = test_renderer(RendererConfig::default())?;
+    let dot = white(&mut renderer, 2)?;
+    let sign_font = renderer.create_ttf_font(kenney_ttf())?;
+    let title_font = renderer.create_ttf_font(kenney_ttf())?;
+    let level = layer(&mut renderer, 0)?;
+    let bullets = layer(&mut renderer, 0)?;
+    let title = layer(&mut renderer, 1)?;
+    let away = Vec2::new(100_000.0, 0.0);
+    renderer.set_layer_transform(level, Transform2D::translation(-away))?;
+    let unsnapped = TextOptions::default().snap(TextSnap::Never);
+    let sign = TextInit::new(sign_font, level).options(unsnapped);
+    renderer.create_text(sign.text("AB"))?;
+    let ground = SpriteInit::new(level).position(away).z(2);
+    renderer.create_sprite(SpriteSource::Image(dot), ground)?;
+    renderer.create_text(TextInit::new(title_font, title).text("C"))?;
+    for _ in 0..2 {
+        extract_all(&mut renderer);
+    }
+
+    renderer.unload_font(title_font)?;
+    extract_all(&mut renderer);
+    // Splits the level in two, which has it extracted again.
+    let bullet = SpriteInit::new(bullets).z(1);
+    renderer.create_sprite(SpriteSource::Image(dot), bullet)?;
+    for _ in 0..2 {
+        extract_all(&mut renderer);
+    }
+
+    renderer.set_layer_transform(level, Transform2D::identity())?;
+    let context = context(&renderer);
+    let mut drawn = Vec::new();
+    for index in 0..begin_frame_runs(&mut renderer, context).len() {
+        extract_run_into(&mut renderer, index, context, &mut drawn);
+    }
+    let letters = drawn.iter().filter(|primitive| {
+        matches!(primitive, RenderPrimitive::Quad(quad)
+            if matches!(quad.texture, RenderTexture::GlyphAtlas { .. }))
+    });
+    assert_eq!(letters.count(), 2);
+    Ok(())
+}
+
+#[test]
 fn a_finished_load_leaves_layers_that_were_not_waiting_alone() -> Result<()> {
     let mut runtime = host::RuntimeBuilder::new()?;
     let mut assets = runtime.take_assets()?;

@@ -551,8 +551,8 @@ impl Renderer {
             layer.order.return_items(items);
             layer.changes.uses = uses;
         }
-        let incomplete = self.pending.waiting_on_loads
-            || self.ttf_glyph_cache.incomplete_items() != glyph_gaps_before;
+        let letters_missing = self.ttf_glyph_cache.incomplete_items() != glyph_gaps_before;
+        let incomplete = self.pending.waiting_on_loads || letters_missing;
         self.pending.waiting_on_loads |= waiting_before;
         if let Some(layer) = self.layers.get_mut(&span.layer) {
             let changes = &mut layer.changes;
@@ -564,6 +564,11 @@ impl Renderer {
             }
             changes.baked = baked;
             changes.volatile |= incomplete;
+            // Text that was off screen when an unloaded font took its letters is not
+            // known to need them until it is extracted.
+            if letters_missing {
+                changes.glyphs_incomplete(&mut self.runs.changed_layers);
+            }
             // An item partly kept counts as no culled item, but its dropped
             // tiles or glyphs need the layer extracted again when it moves
             // towards them, as much as a culled item does.
