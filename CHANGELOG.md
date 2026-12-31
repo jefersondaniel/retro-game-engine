@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.13.0](https://github.com/jefersondaniel/retro-game-engine/compare/v0.12.1...v0.13.0) (2026-12-31)
+
+
+### ⚠ BREAKING CHANGES
+
+* `ImageSnapshot::pixels` and `IndexTextureSnapshot::indices` are now `TexturePixels`, read with `read()`, and a host outside this repository sets `RendererBackendCaps::uploads_textures`. `ImageData::Rgba8` has a new field, `source`, for a game that builds or matches it by its fields; one that uses `ImageData::rgba8` and the other functions needs no change.
+* `PalettePageTexture` has a new public field, `solid_rows`. A host outside this repository that builds one gives it `SolidPaletteRows::default()`. One with its own program table sets `u_source_scale` wherever `ShaderVariant::scales_source` says, or weighted pictures draw nothing. Games need no change.
+
+### Features
+
+* draw blended and solid-palette pictures with shorter shader programs ([#152](https://github.com/jefersondaniel/retro-game-engine/issues/152)) ([423b7a1](https://github.com/jefersondaniel/retro-game-engine/commit/423b7a13e58a7f1bdf8e98841cf3004bf92e0a39))
+* let a game make an image's pixels again instead of keeping them ([#153](https://github.com/jefersondaniel/retro-game-engine/issues/153)) ([1d76558](https://github.com/jefersondaniel/retro-game-engine/commit/1d765582dc0c04b53eaf33998abe349abf57635f))
+* run games on PlayStation Vita and link two players over the network ([#149](https://github.com/jefersondaniel/retro-game-engine/issues/149)) ([be797ff](https://github.com/jefersondaniel/retro-game-engine/commit/be797ff9dbc9d7be2d47880849d980e5ec929c96))
+
+
+### Bug Fixes
+
+* **libretro:** repeat a frame's edges for frontends that smooth it ([#155](https://github.com/jefersondaniel/retro-game-engine/issues/155)) ([13d2ca3](https://github.com/jefersondaniel/retro-game-engine/commit/13d2ca37d5fbc683c9a1d404007de6f7d259069b))
+
 ## [0.12.1](https://github.com/jefersondaniel/retro-game-engine/compare/v0.12.0...v0.12.1) (2026-12-23)
 
 
