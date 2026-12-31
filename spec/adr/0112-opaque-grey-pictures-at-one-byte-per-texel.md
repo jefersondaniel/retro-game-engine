@@ -54,6 +54,9 @@ to set.
   engine keeps its pixels, with no change in what is drawn. The upload and
   resident budgets, `RenderStats` and `AtlasMemory::standalone_bytes` count what
   it takes, so a game that manages its memory by them keeps more pictures.
+- A driver may store the format wider than the engine counts it, as WebGL over
+  Direct3D may do (not checked). The pixels are the same and the engine's own
+  copy is still a quarter, but the GPU then saves nothing.
 - Creating a large image reads its texels up to the first that isn't opaque
   grey. A grey one is read whole, once when it is created and once each time it
   is made again. A picture that is grey but for its last rows costs that too,

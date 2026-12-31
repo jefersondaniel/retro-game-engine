@@ -285,8 +285,9 @@ full-color picture, width x height for an indexed (palette) one. A 2048 x
 
 A large picture that is only greys, with no transparency, also takes width x
 height on most devices, and looks the same. The engine notices by itself. It
-must be at least about 128 x 128 pixels and outside an atlas. In a macOS app
-and on the PlayStation Vita it takes four times that, like any other picture.
+must be at least about 128 x 128 pixels and not packed on an atlas page. In a
+macOS app and on the PlayStation Vita it takes four times that, like any other
+picture.
 
 **When to change them.** The defaults suit a 2D game on a phone with 1 GB
 of memory. Change them when the numbers from
