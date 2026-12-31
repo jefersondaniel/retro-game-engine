@@ -214,6 +214,7 @@ impl GlowRenderer {
                 [color.r, color.g, color.b, color.a],
                 filter,
                 renderer.present_color(),
+                self.driver.is_shared(),
             );
         // The present pass changed bindings these caches track.
         self.state.invalidate();

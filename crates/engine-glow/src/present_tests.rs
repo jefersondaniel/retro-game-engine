@@ -185,7 +185,15 @@ fn present(
     fit: ProjectionFit,
     filter: PresentFilter,
 ) -> engine_gl::PresentPass {
-    presenter.present(gl, None, fit, [0.0; 4], filter, PresentColor::identity())
+    presenter.present(
+        gl,
+        None,
+        fit,
+        [0.0; 4],
+        filter,
+        PresentColor::identity(),
+        false,
+    )
 }
 
 #[test]

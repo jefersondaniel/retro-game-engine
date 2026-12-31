@@ -44,6 +44,12 @@ const UNTINTED_SIZE: f32 = 8.0;
 const UNTINTED_COLUMNS: f32 = 8.0;
 /// A backdrop the blends can both darken and brighten.
 const UNTINTED_BACKDROP: [u8; 4] = [64, 64, 64, 255];
+/// The bars along the frame's top and right edges: how thick, and how much of
+/// the edge each covers, up to the corner they share.
+const EDGE_BAR_THICKNESS: f32 = 4.0;
+const TOP_BAR_LENGTH: f32 = 80.0;
+const RIGHT_BAR_LENGTH: f32 = 90.0;
+const FRAME_WIDTH: f32 = 320.0;
 const ACTIONS: &[ActionBinding] = &[
     ActionBinding::player("graphics_reset", PlayerId::P1, PlayerButton::Start),
     ActionBinding::player("resize", PlayerId::P1, PlayerButton::Select),
@@ -112,6 +118,7 @@ impl Game for HostConformance {
         create_alpha_samples(ctx.renderer, layer)?;
         create_repeat_samples(ctx.renderer, layer)?;
         create_untinted_samples(ctx.renderer, layer)?;
+        create_edge_bars(ctx.renderer, layer, image)?;
         let reset_indicator = ctx.renderer.create_sprite(
             SpriteSource::Image(image),
             SpriteInit::new(layer)
@@ -203,6 +210,37 @@ impl Game for HostConformance {
 
 fn vertex(position: Vec2, uv: Vec2) -> MeshVertex {
     MeshVertex::new(position, uv, Color::rgb(0.0, 1.0, 0.0))
+}
+
+/// Bars that touch the frame's top and right edges. A frontend that smooths a
+/// frame reads the pixels past those edges, which the core has to fill with
+/// what is drawn at them; over the clear color alone, a core that doesn't would
+/// pass (`libretro_frontend.py` compares them).
+fn create_edge_bars(
+    renderer: &mut engine::Renderer,
+    layer: LayerId,
+    white: Image,
+) -> anyhow::Result<()> {
+    let top = (
+        vec2(FRAME_WIDTH - TOP_BAR_LENGTH, 0.0),
+        vec2(TOP_BAR_LENGTH, EDGE_BAR_THICKNESS),
+        Color::rgb(1.0, 1.0, 0.0),
+    );
+    let right = (
+        vec2(FRAME_WIDTH - EDGE_BAR_THICKNESS, 0.0),
+        vec2(EDGE_BAR_THICKNESS, RIGHT_BAR_LENGTH),
+        Color::rgb(0.0, 1.0, 1.0),
+    );
+    for (position, size, color) in [top, right] {
+        renderer.create_sprite(
+            SpriteSource::Image(white),
+            SpriteInit::new(layer)
+                .position(position)
+                .scale(size / vec2(3.0, 5.0))
+                .color_mod(color),
+        )?;
+    }
+    Ok(())
 }
 
 /// Pairs of straight and premultiplied quarter-red squares that must draw

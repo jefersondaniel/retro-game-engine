@@ -8,8 +8,10 @@ ordinary animated examples cannot establish causality from frame differences.
 
 The EGL pbuffer stands for the frontend's screen (--screen): the core reads its
 size as the screen's under the output size Auto (ADR 0100). The framebuffers the
-core draws into are sized from the largest frame it announces, as a frontend's
-are, and a SET_SYSTEM_AV_INFO is applied as RetroArch 1.7.4 does: the context is
+core draws into are sized from the largest frame it announces, as RetroArch's "gl"
+driver sizes them: square, a power of two on a side. Most frames are smaller, and a
+frontend that smooths the picture mixes what lies just past a frame's right and top
+edges into it, so every capture checks that the core repeated its edges there. A SET_SYSTEM_AV_INFO is applied as RetroArch 1.7.4 does: the context is
 destroyed and made again before the call returns (--system-av-info accept), or
 refused (reject); --set-geometry reject refuses SET_GEOMETRY. --output-scenario
 runs one output-size check instead of the default run.
@@ -161,6 +163,7 @@ class Frontend:
         self.video_count = self.audio_frames = self.nonzero_samples = 0
         self.poll_count = self.input_queries = self.framebuffer_queries = 0
         self.deletions = self.input_mask = self.current_fbo = 0
+        self.zero_offered = False
         self.submitted = None
         self.geometry_updates = []
         self.av_requests = []
@@ -484,8 +487,9 @@ class Frontend:
     def prepare_targets(self):
         # Framebuffers of the announced maximum, as a frontend allocates. The
         # pbuffer itself (framebuffer zero) is one only when it is that large.
-        width, height = self.max_size()
+        width = height = 1 << (max(self.max_size()) - 1).bit_length()
         self.targets = [0] if self.egl.width >= width and self.egl.height >= height else []
+        self.zero_offered |= bool(self.targets)
         self.current_fbo = self.targets[0] if self.targets else None
         self.junk_buffer = U()
         self.gl("glGenBuffers", None, [I, C.POINTER(U)], 1, C.byref(self.junk_buffer))
@@ -572,16 +576,33 @@ class Frontend:
 
     def pixels(self):
         assert self.submitted
-        width, height = self.submitted
+        return self.read(0, 0, *self.submitted)
+
+    def read(self, x, y, width, height):
+        """Pixels of the framebuffer drawn last, counted from its bottom left."""
         self.gl("glBindFramebuffer", None, [U, U], 0x8D40, self.current_fbo)
         self.gl("glPixelStorei", None, [U, I], 0x0D05, 1)
         data = (C.c_ubyte * (width * height * 4))()
-        self.gl("glReadPixels", None, [I, I, I, I, U, U, P], 0, 0, width, height, 0x1908, 0x1401, data)
+        self.gl("glReadPixels", None, [I, I, I, I, U, U, P], x, y, width, height, 0x1908, 0x1401, data)
         self.check()
         return bytes(data)
 
+    def assert_edges_repeated(self):
+        """The column past the frame's right edge and the row past its top repeat the edges."""
+        width, height = self.submitted
+        side = 1 << (max(self.max_size()) - 1).bit_length()
+        for edge, inside, outside in (("right", (width - 1, 0, 1, height), (width, 0, 1, height)),
+                                      ("top", (0, height - 1, width, 1), (0, height, width, 1))):
+            if (width if edge == "right" else height) == side:
+                continue  # The framebuffer ends here too: nothing can be drawn past it.
+            kept, past = self.read(*inside), self.read(*outside)
+            different = sum(kept[i:i+4] != past[i:i+4] for i in range(0, len(kept), 4))
+            assert not different, \
+                f"{different} of {len(kept) // 4} pixels past the {edge} edge of a {width}x{height} frame differ from it"
+
     def capture(self, name):
         pixels = self.pixels()
+        self.assert_edges_repeated()
         width, height = self.submitted
         rows = [pixels[y*width*4:(y+1)*width*4] for y in reversed(range(height))]
         rgb = bytes(channel for row in rows for i, channel in enumerate(row) if i % 4 != 3)
@@ -607,6 +628,9 @@ class Frontend:
         assert sample(105, 45) == (0, 255, 0), "Indexed mesh is missing"
         assert sample(17 + 16 * resets, 121) == (0, 0, 255), "Graphics reset callback/state was not preserved"
         assert sample(250, 100) == (0, 0, 0), "Unexpected background/clear output"
+        # Without them, a core that repeats neither edge would pass `assert_edges_repeated`.
+        assert sample(250, 0) == (255, 255, 0), "Nothing is drawn at the top edge"
+        assert sample(319, 45) == (0, 255, 255), "Nothing is drawn at the right edge"
 
     def assert_sampling(self, pixels):
         """Premultiplied texels draw as straight ones do, and linear repeats blend across their edges.
@@ -1132,7 +1156,8 @@ class Frontend:
         assert abs(self.audio_frames - expected_audio) <= 1, (self.audio_frames, expected_audio)
         assert self.poll_count == self.video_count, "Input was not polled once per frame"
         assert self.input_queries > 0 and self.framebuffer_queries >= self.video_count
-        assert 0 in self.framebuffers and len(set(self.framebuffers)) >= 3
+        assert 0 in self.framebuffers or not self.zero_offered, "Framebuffer zero was offered and never drawn"
+        assert len(set(self.framebuffers)) >= (3 if self.zero_offered else 2)
         if self.args.require_audio:
             assert self.nonzero_samples > 0, "No nonzero audio samples received"
         self.hw_destroy()

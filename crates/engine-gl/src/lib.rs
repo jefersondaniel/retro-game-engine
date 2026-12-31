@@ -10,6 +10,7 @@
 mod batch;
 mod buffer;
 mod capabilities;
+mod edge_repeat;
 mod frame_target;
 mod layer_cache;
 mod layout;
@@ -47,6 +48,7 @@ pub use capabilities::{
     BufferUpdatePath, DesktopGlProfile, GlCapabilities, GlLimits, GlPlanError, IndexCaps,
     LibretroGlContext, ShaderSupport, SubmissionCaps, SubmissionPath, TextureCaps,
 };
+pub use edge_repeat::EdgeRepeat;
 pub use frame_target::{
     FramebufferIntent, GlContentRect, GlFrameTarget, GlLogicalResolution, PhysicalTargetSize,
     ScissorOrigin,
