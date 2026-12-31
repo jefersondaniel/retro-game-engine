@@ -42,6 +42,9 @@ const FOOTER: [&str; 2] = [
     "This text is also in ux0:data/rge/last-error.txt",
     "Press any button to close the game.",
 ];
+/// How long buttons do nothing: two seconds of a 60 Hz screen.
+#[cfg(target_os = "vita")]
+const UNREAD_FRAMES: u32 = 120;
 
 /// A message in memory of its own. What does not fit is left out.
 struct Text {
@@ -169,7 +172,7 @@ mod device {
     use std::fmt::Write;
     use std::sync::{Mutex, OnceLock, PoisonError};
 
-    use super::{draw, message, Game, Text, ERROR_FILE, HEIGHT, WIDTH};
+    use super::{draw, message, Game, Text, ERROR_FILE, HEIGHT, UNREAD_FRAMES, WIDTH};
     use crate::{logging, sys, SAVE_ROOT};
 
     static GAME: OnceLock<(&'static str, Option<String>)> = OnceLock::new();
@@ -232,7 +235,10 @@ mod device {
         if !kinds.into_iter().any(|kind| show_in(kind, text)) {
             return;
         }
-        // A button may be down from playing.
+        // Someone who is playing presses buttons, and has not read this yet.
+        for _ in 0..UNREAD_FRAMES {
+            wait_for_the_screen();
+        }
         while button_is_down() {
             wait_for_the_screen();
         }

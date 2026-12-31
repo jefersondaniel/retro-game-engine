@@ -217,7 +217,8 @@ player copies the files with VitaShell, as they copied the package.
 ### When the game ends with an error
 
 An error that `new` or `frame` returns, or a panic in them, is shown on the screen in
-place of the game, until the player presses a button. The text begins with the game's
+place of the game, until the player presses a button. For the first two seconds buttons
+do nothing, as someone who is playing presses them all the time. The text begins with the game's
 title, says whether it could not start or stopped, and gives your error with its
 causes, so write errors the player can act on. With `run_from` it names the folder the
 files are read from, and when that folder is missing it says so. The same text is in
@@ -226,6 +227,9 @@ files are read from, and when that folder is missing it says so. The same text i
 A panic somewhere else does what it does on the other hosts: the engine logs it, and a
 [worker](@/concepts/background-work.md#limits-and-failure) that panics is reported to
 the game, which goes on. In both cases the changes to saved data are written.
+
+The text of a panic names a source file. The build script keeps the folders of your
+computer out of the program, so it is a path such as `src/level.rs`.
 
 A program that runs out of memory can still close without a word: Rust ends it at an
 allocation that does not fit.

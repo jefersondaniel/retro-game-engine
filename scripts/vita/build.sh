@@ -150,6 +150,17 @@ separator=$'\x1f'
 flags="${RUSTFLAGS:+${RUSTFLAGS// /$separator}$separator}"
 flags+="-Zcrate-attr=feature(stdarch_arm_neon_intrinsics)"
 flags+="$separator-Clink-arg=-Wl,-T,$repo_root/scripts/vita/sce-data-room.ld"
+# A panic names its source file on the player's screen. Leave out the folders of this
+# computer, which can hold a person's name: what stays starts at a crate's own folder or at
+# the game's. The last match counts, so the general ones are first.
+cargo_home="${CARGO_HOME:-$HOME/.cargo}"
+game_root="$(git -C "$workspace" rev-parse --show-toplevel 2>/dev/null || echo "$workspace")"
+flags+="$separator--remap-path-prefix=$HOME=~"
+for folder in "$repo_root" "$game_root" "$workspace" "$target_dir" "$target_dir/vita-crates" \
+  "$(rustc --print sysroot)/lib/rustlib/src/rust" \
+  "$cargo_home"/registry/src/* "$cargo_home"/git/checkouts/*/*; do
+  flags+="$separator--remap-path-prefix=$folder="
+done
 (
   cd "$workspace"
   # For the C and assembly in ring, under rge-net.
