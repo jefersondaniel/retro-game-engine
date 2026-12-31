@@ -55,9 +55,10 @@ back during play. That is why this engine asks how.
   from, larger than the GPU's largest texture or smoothly filtered and
   repeated by a mesh, still takes memory for the tiles, which the engine
   holds; the image itself is no longer held beside them.
-- Cutting the tiles takes the first pixels. A repeated image that is also
-  drawn or prewarmed without repeating is made again for that upload; an
-  oversized one is never uploaded itself.
+- Cutting the tiles takes the first pixels. A repeated image is made again for
+  each other form it is drawn or prewarmed in, plain or repeated along other
+  axes, and each repeated form has tiles of its own. An oversized one is never
+  uploaded itself.
 - An image that left the GPU and shows again costs what `make` does, in that
   frame. Games give `make` for pictures that are large and stay on screen
   while they are needed, not for those that come and go during play.

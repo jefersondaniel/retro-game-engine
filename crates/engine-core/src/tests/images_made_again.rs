@@ -80,11 +80,11 @@ fn drawn(renderer: &mut Renderer) -> Vec<ImageSnapshot> {
 }
 
 #[test]
-fn a_repeated_images_copy_takes_its_pixels_and_only_drawing_it_plainly_makes_them() -> Result<()> {
+fn a_repeated_images_copy_takes_its_pixels_and_each_other_form_makes_them() -> Result<()> {
     let mut renderer = renderer(true, uvec2(64, 64))?;
     let (image, made) = red_image(&mut renderer, TextureFilter::Linear)?;
     let layer = renderer.create_layer(LayerConfig::default())?;
-    renderer.create_mesh(
+    let mesh = renderer.create_mesh(
         MeshInit::new(layer, MeshSource::Image(image), unit_quad_geometry()?)
             .wrap(MeshWrap::REPEAT),
     )?;
@@ -99,9 +99,16 @@ fn a_repeated_images_copy_takes_its_pixels_and_only_drawing_it_plainly_makes_the
     }
     assert_eq!(made.load(Ordering::Relaxed), 0);
 
-    // The copy took the first pixels, so uploading the image itself makes them.
+    // The copy took the first pixels: repeating along another axis alone makes them, once.
+    let across = MeshWrap::new(TextureWrap::Repeat, TextureWrap::ClampToEdge);
+    renderer.update_mesh(mesh, MeshMutation::new().wrap(across))?;
+    for _ in 0..3 {
+        drawn(&mut renderer);
+        assert_eq!(made.load(Ordering::Relaxed), 1);
+    }
+    // So does uploading the image itself.
     assert_eq!(&*snapshot(&renderer, image).pixels.read(), RED.repeat(4));
-    assert_eq!(made.load(Ordering::Relaxed), 1);
+    assert_eq!(made.load(Ordering::Relaxed), 2);
     Ok(())
 }
 

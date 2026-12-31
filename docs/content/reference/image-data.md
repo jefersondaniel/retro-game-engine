@@ -161,7 +161,7 @@ impl engine::ImageData
 Whether the pixels' colors are straight or already multiplied by
 their alpha. Every sprite and mesh of the image reads them so.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/image.rs#L206)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/image.rs#L207)
 
 <a id="api-engine-3a-3aImageData-3a-3adimensions"></a>
 
@@ -179,7 +179,7 @@ impl engine::ImageData
 
 Returns CPU width and height in source pixels. This is independent of a sprite's scale or projected output size.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/image.rs#L225)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/image.rs#L226)
 
 <a id="api-engine-3a-3aImageData-3a-3afilter"></a>
 
@@ -198,7 +198,7 @@ impl engine::ImageData
 How sprites and meshes of the image sample it between texels:
 `TextureFilter::Nearest` unless `with_filter` chose otherwise.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/image.rs#L214)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/image.rs#L215)
 
 <a id="api-engine-3a-3aImageData-3a-3amade-5fagain-5fby"></a>
 
@@ -230,15 +230,16 @@ the pixels, as does an image packed in an `Atlas` page.
 An image larger than the GPU's largest texture, or a linearly filtered
 one that a mesh repeats, draws from tiles the engine cuts from it and
 holds in memory. With `make` memory has the tiles alone, not the image
-too. Cutting them takes the first pixels, so drawing or prewarming the
-repeated image without repeating it calls `make`.
+too. Cutting them takes the first pixels. Each other form a repeated
+image is drawn or prewarmed in, plain or repeated along other axes, calls
+`make` once, and each repeated form has tiles of its own.
 
 A PlayStation Vita greys pictures on the CPU, and raises their alpha for
 a tint whose alpha is above 1. Drawing the image so there calls `make`
 once more, and keeps the pixels until a second after the last such
 frame.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/image.rs#L195)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/image.rs#L196)
 
 <a id="api-engine-3a-3aImageData-3a-3apixels"></a>
 
@@ -256,7 +257,7 @@ impl engine::ImageData
 
 Borrows tightly packed RGBA8 bytes from the retained CPU payload without allocating a new image.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/image.rs#L231)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/image.rs#L232)
 
 <a id="api-engine-3a-3aImageData-3a-3apremultiplied-5frgba8"></a>
 
@@ -322,7 +323,7 @@ a large image takes a moment; do it on a loading screen. A copy that
 was shrunk loses its [`made_again_by`](@/reference/image-data.md#api-engine-3a-3aImageData-3a-3amade-5fagain-5fby), which makes
 pixels of the old size: call that after shrinking.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/image.rs#L263)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/image.rs#L264)
 
 <a id="api-engine-3a-3aImageData-3a-3awith-5ffilter"></a>
 

@@ -185,8 +185,9 @@ impl ImageData {
     /// An image larger than the GPU's largest texture, or a linearly filtered
     /// one that a mesh repeats, draws from tiles the engine cuts from it and
     /// holds in memory. With `make` memory has the tiles alone, not the image
-    /// too. Cutting them takes the first pixels, so drawing or prewarming the
-    /// repeated image without repeating it calls `make`.
+    /// too. Cutting them takes the first pixels. Each other form a repeated
+    /// image is drawn or prewarmed in, plain or repeated along other axes, calls
+    /// `make` once, and each repeated form has tiles of its own.
     ///
     /// A PlayStation Vita greys pictures on the CPU, and raises their alpha for
     /// a tint whose alpha is above 1. Drawing the image so there calls `make`
