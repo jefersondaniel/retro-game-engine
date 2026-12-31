@@ -11,15 +11,16 @@ So far it was tested on one computer: Linux programs, Chrome, Firefox and the Vi
 emulator. It was **not yet tried** between two computers, over the Internet, on
 phones, in Safari or on a console.
 
-The crate is in **beta**. It gives you the connection and nothing else: how your game keeps both players in step, and how players find each other,
+The crate is in **beta**: its API can still change. It gives you the connection and
+nothing else: how your game keeps both players in step, and how players find each other,
 is up to you.
 
-Add it in the version of the engine:
+Add it beside the engine, in the same version:
 
 <!-- x-release-please-start-version -->
 ```toml
 [dependencies]
-rge-engine = "0.13.0"
+engine = { package = "rge-engine", version = "0.13.0" }
 rge-net = "0.13.0"
 ```
 <!-- x-release-please-end -->

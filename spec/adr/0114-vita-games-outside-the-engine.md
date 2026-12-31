@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-31
+- Amended by: [0115](0115-new-crates-are-published-in-beta.md) (`rge-vita` is published)
 
 ## Context
 

@@ -2,7 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-30
-- Amended by: [0115](0115-new-crates-are-published-in-beta.md) (the crate is published)
+- Amended by: [0114](0114-vita-games-outside-the-engine.md) (path overrides in place of a derived lock file) and [0115](0115-new-crates-are-published-in-beta.md) (the crate is published)
 
 ## Context
 

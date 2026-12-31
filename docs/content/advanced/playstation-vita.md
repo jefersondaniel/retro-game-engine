@@ -107,7 +107,8 @@ label = "My Game"        # the name on the home screen
 [workspace]
 ```
 
-It depends on your game and on `rge-vita`, in the version of your `rge-engine`:
+It depends on your game and on `rge-vita`, in the version of your `rge-engine`. The
+crate is in **beta**: its API can still change.
 
 <!-- x-release-please-start-version -->
 ```toml
