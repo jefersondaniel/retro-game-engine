@@ -17,6 +17,7 @@ values and IDs in its struct, never `ctx` itself.
 | `time` | Time since the game started, the current date and time, and how the platform paces frames. |
 | `frame` | The frame number: 0, 1, 2, … Handy for debugging. |
 | `focused` | Whether the game's window or page is in front and visible. |
+| `available_heap_bytes` | How much memory the game could allocate when it started, where that is fixed: only the experimental [PlayStation Vita](@/advanced/playstation-vita.md#plan-with-the-memory-there-is) host says it, and it is `None` elsewhere. |
 | `input` | The keyboard, gamepads, mouse, and touch this frame ([Input](@/concepts/input.md)). |
 | `input_bindings` | The key bindings, which a controls screen can change ([Input](@/concepts/input.md#change-bindings-while-running)). |
 | `rumble` | Shake a controller ([Input](@/concepts/input.md#rumble)). |

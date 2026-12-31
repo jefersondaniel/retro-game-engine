@@ -492,7 +492,25 @@ extern "C" {
     pub(crate) fn scePowerGetGpuClockFrequency() -> c_int;
 }
 
+/// newlib's `struct mallinfo`, in bytes.
+#[repr(C)]
+struct HeapUse {
+    taken_from_the_heap: usize,
+    unused: [usize; 6],
+    allocated: usize,
+    free: usize,
+    releasable: usize,
+}
+
+/// What can still be allocated from the C heap.
+pub(crate) fn available_heap_bytes() -> u64 {
+    // SAFETY: takes nothing; the C library locks its heap for it.
+    let allocated = unsafe { mallinfo() }.allocated as u64;
+    u64::from(crate::_newlib_heap_size_user).saturating_sub(allocated)
+}
+
 extern "C" {
+    fn mallinfo() -> HeapUse;
     pub(crate) fn malloc(size: usize) -> *mut c_void;
     pub(crate) fn free(memory: *mut c_void);
 }

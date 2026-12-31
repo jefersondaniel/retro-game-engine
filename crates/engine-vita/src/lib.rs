@@ -91,8 +91,9 @@ const CONTENT_ROOT: &str = "app0:";
 const SAVE_ROOT: &str = "ux0:data/rge";
 
 /// Bytes of the C heap, which Rust allocates from too. The C library reads
-/// this symbol at start. A game has 256 MiB of main memory for this, thread
-/// stacks and the GPU's small textures.
+/// this symbol at start, takes it all then and never asks for more. A program
+/// has 256 MiB of main memory (its package asks for no more, ADR 0114) for
+/// this, thread stacks and the GPU's small textures.
 #[cfg(target_os = "vita")]
 #[used]
 #[no_mangle]

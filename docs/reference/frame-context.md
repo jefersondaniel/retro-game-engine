@@ -6,6 +6,8 @@ title = "FrameContext"
 
 The input snapshot was captured before the callback. `render_stats` describes the previous render attempt; it is not a prediction for this callback's mutations. Emit host effects during frames or reset callbacks, and use `GameConfig` for initial configuration.
 
+`available_heap_bytes` is what the game could allocate when it was built, on a host whose heap has a fixed size, and `None` on every other. It does not change during a run and says nothing about GPU memory: use it to size caches, not to watch them.
+
 ## Use it
 
 The same context is available during construction, frame callbacks and reset handling; only frame/reset callbacks support host effects.

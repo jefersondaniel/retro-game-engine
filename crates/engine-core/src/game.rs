@@ -114,6 +114,12 @@ pub struct FrameContext<'a> {
     /// Libretro is always focused. The engine never pauses on focus loss;
     /// the game decides.
     pub focused: bool,
+    /// How many bytes of memory the game could allocate when it was built, on a
+    /// host whose memory for that has a fixed size; `None` elsewhere. It is
+    /// the same in every call, for planning caches and what to load, and leaves
+    /// nothing aside: keep some for what the plan does not count. Images on the
+    /// GPU are not part of it.
+    pub available_heap_bytes: Option<u64>,
     pub input: &'a SampledInputs,
     /// Keyboard bindings and controller assignment; changes apply from the
     /// next frame's input.

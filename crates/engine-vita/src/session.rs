@@ -58,6 +58,7 @@ pub(crate) struct Session<G: Game> {
     /// When the last frame was handed to the screen.
     last_shown: Option<Instant>,
     render_stats: RenderStats,
+    available_heap_bytes: Option<u64>,
     keep_screen_on: bool,
     quit: bool,
 }
@@ -81,6 +82,7 @@ macro_rules! frame_context {
             dt: $dt,
             time: frame_time($session.origin.elapsed()),
             focused: true,
+            available_heap_bytes: $session.available_heap_bytes,
             input: &$session.input,
             input_bindings: &mut $session.input_bindings,
             rumble: &mut $session.rumble,
@@ -146,11 +148,14 @@ impl<G: Game> Session<G> {
         let mut rumble = Rumble::default();
         let mut effects = Vec::new();
         let mut workers = thread_workers::<G>()?;
+        // Last, so that what the engine took is not counted.
+        let available_heap_bytes = Some(sys::available_heap_bytes());
         let adapter = GameAdapter::<G>::new(&mut FrameContext {
             frame: 0,
             dt: Duration::ZERO,
             time: frame_time(Duration::ZERO),
             focused: true,
+            available_heap_bytes,
             input: &input,
             input_bindings: &mut input_bindings,
             rumble: &mut rumble,
@@ -209,6 +214,7 @@ impl<G: Game> Session<G> {
             dt: Duration::ZERO,
             last_shown: None,
             render_stats: RenderStats::default(),
+            available_heap_bytes,
             keep_screen_on: false,
             quit: false,
         })

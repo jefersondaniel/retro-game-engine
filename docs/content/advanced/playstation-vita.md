@@ -149,6 +149,27 @@ the game, which goes on. In both cases the changes to saved data are written.
 A program that runs out of memory can still close without a word: Rust ends it at an
 allocation that does not fit.
 
+### Plan with the memory there is
+
+A Vita program has two memories, and space in one is of no use to the other:
+
+| Memory | Size | Holds |
+|---|---|---|
+| Main | 256 MiB | The heap, 160 MiB, for all your game and the engine allocate: files, decoded images and sounds, game data. Beside it, small images on the GPU |
+| Video | 112 MiB | Large images on the GPU, and 6 MiB of screen |
+
+The heap does not grow. When it is full the game ends, so a game that keeps much in
+memory should ask how much there is. `ctx.available_heap_bytes` is `Some` on the
+Vita, about 158 MiB, and the same for the whole run:
+
+```rust
+// Leave a quarter for what the plan does not count.
+let cache = ctx.available_heap_bytes.map_or(DEFAULT_CACHE, |bytes| bytes / 4 * 3);
+```
+
+Reading a big file whole takes its size on top of what it is decoded into.
+[Read a part of it](@/concepts/assets-loading.md#reading-part-of-a-big-file) instead.
+
 ### Keep loading short
 
 Opening a file can be slow on the console: the author of a

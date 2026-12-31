@@ -170,6 +170,7 @@ pub struct FrameContext<'a> {
     pub dt:           std::time::Duration,   // elapsed time since previous frame
     pub time:         FrameTime,             // elapsed, unix_time, pacing
     pub focused:      bool,                  // window/page focused and visible
+    pub available_heap_bytes: Option<u64>,   // to plan with; None where the heap has no fixed size
     pub input:        &'a SampledInputs,
     pub input_bindings: &'a mut InputBindings, // keyboard bindings, pad assignment
     pub rumble:       &'a mut Rumble,        // controller rumble, applied after the frame
