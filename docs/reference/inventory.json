@@ -11611,7 +11611,7 @@
           "symbol": "engine::ImageData::made_again_by",
           "kind": "function",
           "signature": "fn made_again_by(self, make: impl core::ops::Fn() -> core::option::Option<alloc::vec::Vec<u8>> + core::marker::Send + core::marker::Sync + 'static) -> Self",
-          "docs": "The same image, whose pixels `make` can make again: the same bytes, by\ndecoding a file once more for example, or `None` when it can't. The\nimage then draws nothing until the GPU needs its pixels again, or for as\nlong as it lives where it draws from tiles, below.\n\nThe engine holds an image's pixels in memory because the GPU's copy\ncan go: to stay in the texture budget, or with a lost graphics\ncontext. An image with a texture of its own that has `make` holds them\nonly until they are uploaded, and calls `make` in those cases, during\nthe frame that draws the image. So it takes half the memory, and `make`\nshould be quick enough for a frame. A host that draws on the CPU keeps\nthe pixels, as does an image packed in an `Atlas` page.\n\nAn image larger than the GPU's largest texture, or a linearly filtered\none that a mesh repeats, draws from tiles the engine cuts from it and\nholds in memory. With `make` memory has the tiles alone, not the image\ntoo. Cutting them takes the first pixels. Each other form a repeated\nimage is drawn or prewarmed in, plain or repeated along other axes, calls\n`make` once, and each repeated form has tiles of its own.\n\nA PlayStation Vita greys pictures on the CPU, and raises their alpha for\na tint whose alpha is above 1. Drawing the image so there calls `make`\nonce more, and keeps the pixels until a second after the last such\nframe.",
+          "docs": "The same image, whose pixels `make` can make again: the same bytes, by\ndecoding a file once more for example, or `None` when it can't. The\nimage is then transparent, which under `BlendMode::None` clears what is\nbehind it, until the engine needs its pixels again.\n\nThe engine holds an image's pixels in memory because the GPU's copy\ncan go: to stay in the texture budget, or with a lost graphics\ncontext. An image with a texture of its own that has `make` holds them\nonly until the engine first uses them, to upload them as a rule. Every\ntime it needs them after that it calls `make`, during that frame, so\n`make` should be quick enough for one. The image then takes half the\nmemory. A host that draws on the CPU keeps the pixels, as does an image\npacked in an `Atlas` page.\n\nTwo kinds of image draw from copies the engine makes and holds in\nmemory, in the image's place: one larger than the GPU's largest texture\ndraws from tiles, and a linearly filtered one that a mesh repeats draws\nfrom a copy for the axes it repeats along. Making a copy uses the pixels\ntoo, whether or not the mesh is on screen, so an image used both plainly\nand repeated calls `make` even when the GPU lost nothing.\n\nA PlayStation Vita greys pictures on the CPU, and raises their alpha for\na tint whose alpha is above 1. Drawing the image so there is a use\ntoo, and keeps the pixels until a second after the last such frame.",
           "source": "crates/engine-core/src/image.rs#L196",
           "links": {}
         },
@@ -19184,7 +19184,7 @@
       "kind": "struct",
       "signature": "struct PixelSource",
       "docs": "Makes a texture's texels again: the same bytes each time, or `None` when\nit can't.",
-      "source": "crates/engine-core/src/texture_pixels.rs#L21",
+      "source": "crates/engine-core/src/texture_pixels.rs#L22",
       "dependency": false,
       "members": [
         {
@@ -19194,7 +19194,7 @@
           "kind": "trait_function",
           "signature": "fn eq(&self, other: &Self) -> bool",
           "docs": "",
-          "source": "crates/engine-core/src/texture_pixels.rs#L37",
+          "source": "crates/engine-core/src/texture_pixels.rs#L38",
           "links": {}
         },
         {
@@ -19204,7 +19204,7 @@
           "kind": "trait_function",
           "signature": "fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result",
           "docs": "",
-          "source": "crates/engine-core/src/texture_pixels.rs#L30",
+          "source": "crates/engine-core/src/texture_pixels.rs#L31",
           "links": {}
         },
         {
@@ -19214,7 +19214,7 @@
           "kind": "function",
           "signature": "fn new(make: impl core::ops::Fn() -> core::option::Option<alloc::vec::Vec<u8>> + core::marker::Send + core::marker::Sync + 'static) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/texture_pixels.rs#L24",
+          "source": "crates/engine-core/src/texture_pixels.rs#L25",
           "links": {}
         }
       ],
@@ -21384,7 +21384,7 @@
       "kind": "struct",
       "signature": "struct ReadPixels",
       "docs": "Texels read from `TexturePixels`, freed with it unless they stay in\nmemory anyway.",
-      "source": "crates/engine-core/src/texture_pixels.rs#L160",
+      "source": "crates/engine-core/src/texture_pixels.rs#L161",
       "dependency": false,
       "members": [
         {
@@ -21394,7 +21394,7 @@
           "kind": "trait_assoc_type",
           "signature": "type Target = [u8]",
           "docs": "",
-          "source": "crates/engine-core/src/texture_pixels.rs#L178",
+          "source": "crates/engine-core/src/texture_pixels.rs#L179",
           "links": {}
         },
         {
@@ -21404,7 +21404,7 @@
           "kind": "trait_function",
           "signature": "fn deref(&self) -> &[u8]",
           "docs": "",
-          "source": "crates/engine-core/src/texture_pixels.rs#L180",
+          "source": "crates/engine-core/src/texture_pixels.rs#L181",
           "links": {}
         }
       ],
@@ -29528,7 +29528,7 @@
       "kind": "struct",
       "signature": "struct TexturePixels",
       "docs": "A texture's texels, which cloning shares.",
-      "source": "crates/engine-core/src/texture_pixels.rs#L46",
+      "source": "crates/engine-core/src/texture_pixels.rs#L47",
       "dependency": false,
       "members": [
         {
@@ -29538,7 +29538,7 @@
           "kind": "trait_function",
           "signature": "fn eq(&self, other: &Self) -> bool",
           "docs": "",
-          "source": "crates/engine-core/src/texture_pixels.rs#L146",
+          "source": "crates/engine-core/src/texture_pixels.rs#L147",
           "links": {}
         },
         {
@@ -29548,7 +29548,7 @@
           "kind": "trait_function",
           "signature": "fn from(pixels: alloc::sync::Arc<[u8]>) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/texture_pixels.rs#L132",
+          "source": "crates/engine-core/src/texture_pixels.rs#L133",
           "links": {}
         },
         {
@@ -29558,7 +29558,7 @@
           "kind": "trait_function",
           "signature": "fn from(pixels: alloc::vec::Vec<u8>) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/texture_pixels.rs#L138",
+          "source": "crates/engine-core/src/texture_pixels.rs#L139",
           "links": {}
         },
         {
@@ -29568,7 +29568,7 @@
           "kind": "function",
           "signature": "fn in_memory(&self) -> core::option::Option<&[u8]>",
           "docs": "The texels when they are in memory; `None` when reading them takes\nmaking them. Always there on a host that draws on the CPU.",
-          "source": "crates/engine-core/src/texture_pixels.rs#L86",
+          "source": "crates/engine-core/src/texture_pixels.rs#L87",
           "links": {}
         },
         {
@@ -29578,7 +29578,7 @@
           "kind": "function",
           "signature": "fn is_empty(&self) -> bool",
           "docs": "",
-          "source": "crates/engine-core/src/texture_pixels.rs#L80",
+          "source": "crates/engine-core/src/texture_pixels.rs#L81",
           "links": {}
         },
         {
@@ -29588,7 +29588,7 @@
           "kind": "function",
           "signature": "fn kept_in_memory(&self) -> Self",
           "docs": "The same texels, in memory from now on: made now if they aren't. For a\nhost that needs them many times over, such as for one step of a fade\nafter another, to hold for that long.",
-          "source": "crates/engine-core/src/texture_pixels.rs#L96",
+          "source": "crates/engine-core/src/texture_pixels.rs#L97",
           "links": {}
         },
         {
@@ -29598,7 +29598,7 @@
           "kind": "function",
           "signature": "fn len(&self) -> usize",
           "docs": "How many bytes they are, without making them.",
-          "source": "crates/engine-core/src/texture_pixels.rs#L73",
+          "source": "crates/engine-core/src/texture_pixels.rs#L74",
           "links": {}
         },
         {
@@ -29608,7 +29608,7 @@
           "kind": "function",
           "signature": "fn read(&self) -> engine::ReadPixels",
           "docs": "The texels, made if they aren't in memory, which can take as long as\ndecoding a picture: read them only to upload or copy them, and let\nthem go after. A source that makes none, or the wrong number of\nbytes, gives transparent ones and a warning.",
-          "source": "crates/engine-core/src/texture_pixels.rs#L107",
+          "source": "crates/engine-core/src/texture_pixels.rs#L108",
           "links": {}
         }
       ],

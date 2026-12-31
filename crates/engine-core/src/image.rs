@@ -171,28 +171,28 @@ impl ImageData {
 
     /// The same image, whose pixels `make` can make again: the same bytes, by
     /// decoding a file once more for example, or `None` when it can't. The
-    /// image then draws nothing until the GPU needs its pixels again, or for as
-    /// long as it lives where it draws from tiles, below.
+    /// image is then transparent, which under `BlendMode::None` clears what is
+    /// behind it, until the engine needs its pixels again.
     ///
     /// The engine holds an image's pixels in memory because the GPU's copy
     /// can go: to stay in the texture budget, or with a lost graphics
     /// context. An image with a texture of its own that has `make` holds them
-    /// only until they are uploaded, and calls `make` in those cases, during
-    /// the frame that draws the image. So it takes half the memory, and `make`
-    /// should be quick enough for a frame. A host that draws on the CPU keeps
-    /// the pixels, as does an image packed in an `Atlas` page.
+    /// only until the engine first uses them, to upload them as a rule. Every
+    /// time it needs them after that it calls `make`, during that frame, so
+    /// `make` should be quick enough for one. The image then takes half the
+    /// memory. A host that draws on the CPU keeps the pixels, as does an image
+    /// packed in an `Atlas` page.
     ///
-    /// An image larger than the GPU's largest texture, or a linearly filtered
-    /// one that a mesh repeats, draws from tiles the engine cuts from it and
-    /// holds in memory. With `make` memory has the tiles alone, not the image
-    /// too. Cutting them takes the first pixels. Each other form a repeated
-    /// image is drawn or prewarmed in, plain or repeated along other axes, calls
-    /// `make` once, and each repeated form has tiles of its own.
+    /// Two kinds of image draw from copies the engine makes and holds in
+    /// memory, in the image's place: one larger than the GPU's largest texture
+    /// draws from tiles, and a linearly filtered one that a mesh repeats draws
+    /// from a copy for the axes it repeats along. Making a copy uses the pixels
+    /// too, whether or not the mesh is on screen, so an image used both plainly
+    /// and repeated calls `make` even when the GPU lost nothing.
     ///
     /// A PlayStation Vita greys pictures on the CPU, and raises their alpha for
-    /// a tint whose alpha is above 1. Drawing the image so there calls `make`
-    /// once more, and keeps the pixels until a second after the last such
-    /// frame.
+    /// a tint whose alpha is above 1. Drawing the image so there is a use
+    /// too, and keeps the pixels until a second after the last such frame.
     pub fn made_again_by(
         mut self,
         make: impl Fn() -> Option<Vec<u8>> + Send + Sync + 'static,

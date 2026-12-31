@@ -80,7 +80,7 @@ fn drawn(renderer: &mut Renderer) -> Vec<ImageSnapshot> {
 }
 
 #[test]
-fn a_repeated_images_copy_takes_its_pixels_and_each_other_form_makes_them() -> Result<()> {
+fn a_repeated_images_copy_uses_its_pixels_so_every_other_copy_makes_them() -> Result<()> {
     let mut renderer = renderer(true, uvec2(64, 64))?;
     let (image, made) = red_image(&mut renderer, TextureFilter::Linear)?;
     let layer = renderer.create_layer(LayerConfig::default())?;
@@ -99,7 +99,7 @@ fn a_repeated_images_copy_takes_its_pixels_and_each_other_form_makes_them() -> R
     }
     assert_eq!(made.load(Ordering::Relaxed), 0);
 
-    // The copy took the first pixels: repeating along another axis alone makes them, once.
+    // The copy used the first pixels: one that repeats along another axis alone makes them.
     let across = MeshWrap::new(TextureWrap::Repeat, TextureWrap::ClampToEdge);
     renderer.update_mesh(mesh, MeshMutation::new().wrap(across))?;
     for _ in 0..3 {

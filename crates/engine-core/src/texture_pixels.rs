@@ -1,12 +1,13 @@
 //! The texels of a texture, held in memory or made when a host asks for them.
 //!
-//! A host that draws on the GPU reads a texture's texels once, to upload
-//! them, and again only when the GPU's copy is gone: the texture budget took
-//! it, or the graphics context was lost. Keeping them in memory in between
-//! holds every picture twice. A game that can make a picture's texels again,
-//! by decoding its file once more, says how with `ImageData::made_again_by`,
-//! and the renderer then holds only that (`PixelSource`): the texels the image
-//! was created with go to the first upload, and later ones ask for them.
+//! A host that draws on the GPU needs a texture's texels to upload them, and
+//! again when the GPU's copy is gone: the texture budget took it, or the
+//! graphics context was lost. The renderer also cuts tiles and repeating copies
+//! from them. Keeping them in memory in between holds every picture twice. A
+//! game that can make a picture's texels again, by decoding its file once more,
+//! says how with `ImageData::made_again_by`, and the renderer then holds only
+//! that (`PixelSource`): the first use takes the texels the image was created
+//! with, and later ones ask for them.
 //!
 //! A host that draws on the CPU reads texels every frame, so its images keep
 //! them whatever the game gives (`RendererBackendCaps::uploads_textures`).
@@ -120,7 +121,7 @@ impl TexturePixels {
         let again = (made.source.0)().filter(|pixels| pixels.len() == made.len);
         ReadPixels(Read::Made(again.unwrap_or_else(|| {
             log::warn!(
-                "an image's {} bytes could not be made again; it draws nothing",
+                "an image's {} bytes could not be made again; it is transparent",
                 made.len
             );
             vec![0; made.len]

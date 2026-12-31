@@ -36,29 +36,31 @@ back during play. That is why this engine asks how.
   The CPU renderer reads them every frame, so there `make` is never called
   and the pixels stay.
 - On a host that uploads, an image with a texture of its own holds its pixels
-  until their first upload, then only `make`. It is called on the game thread
-  during the frame that uploads the image again.
+  until their first use, then only `make`. Every later need calls it, on the
+  game thread, during that frame: to upload a texture the GPU lost, or to make
+  another copy of the image.
 - The PlayStation Vita host greys a picture on the CPU, from its pixels. While
   greyed copies of an image are drawn, and for a second after, it holds the
-  pixels, so a fade calls `make` once.
+  pixels, so a fade calls `make` at most once.
 - Images packed in an `Atlas` keep their pixels: a page is written in place as
   images join it, from the page's own copy.
 - `ImageSnapshot::pixels` and `IndexTextureSnapshot::indices` are
   `TexturePixels`, which a host reads with `read()` once an upload and lets go
   of after. `in_memory()` gives them only when nothing has to be made.
-- A `make` that fails or gives the wrong number of bytes draws nothing
-  until the GPU needs the pixels again, with a warning. The frame goes on.
+- A `make` that fails or gives the wrong number of bytes makes the image
+  transparent until the engine needs the pixels again, with a warning. The
+  frame goes on.
 
 ## Consequences
 
-- An image drawn on the GPU takes its memory once. One the engine cuts tiles
-  from, larger than the GPU's largest texture or smoothly filtered and
-  repeated by a mesh, still takes memory for the tiles, which the engine
-  holds; the image itself is no longer held beside them.
-- Cutting the tiles takes the first pixels. A repeated image is made again for
-  each other form it is drawn or prewarmed in, plain or repeated along other
-  axes, and each repeated form has tiles of its own. An oversized one is never
-  uploaded itself.
+- An image drawn on the GPU takes its memory once. One the engine draws from
+  copies it holds, tiles of an image larger than the GPU's largest texture or
+  the copy a smoothly filtered one repeats from, still takes memory for those;
+  the image itself is no longer held beside them.
+- Making a copy is a use of the pixels like an upload, and it is made with the
+  mesh, on screen or not, so that nothing is made when the mesh scrolls in. An
+  image used both plainly and repeated is therefore made again even when the
+  GPU lost nothing.
 - An image that left the GPU and shows again costs what `make` does, in that
   frame. Games give `make` for pictures that are large and stay on screen
   while they are needed, not for those that come and go during play.

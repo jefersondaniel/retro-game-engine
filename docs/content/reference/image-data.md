@@ -53,7 +53,7 @@ Available in the checked configurations: libretro, native, wasm.
 | [engine::ImageData::alpha_mode](#api-engine-3a-3aImageData-3a-3aalpha-5fmode) | <code>fn alpha_mode(&amp;self) -&gt; engine::AlphaMode</code> | Whether the pixels' colors are straight or already multiplied by their alpha. Every sprite and mesh of the image reads them so. |
 | [engine::ImageData::dimensions](#api-engine-3a-3aImageData-3a-3adimensions) | <code>fn dimensions(&amp;self) -&gt; (u32, u32)</code> | Returns CPU width and height in source pixels. This is independent of a sprite's scale or projected output size. |
 | [engine::ImageData::filter](#api-engine-3a-3aImageData-3a-3afilter) | <code>fn filter(&amp;self) -&gt; engine::TextureFilter</code> | How sprites and meshes of the image sample it between texels: `TextureFilter::Nearest` unless `with_filter` chose otherwise. |
-| [engine::ImageData::made_again_by](#api-engine-3a-3aImageData-3a-3amade-5fagain-5fby) | <code>fn made_again_by(self, make: impl core::ops::Fn() -&gt; core::option::Option&lt;alloc::vec::Vec&lt;u8&gt;&gt; + core::marker::Send + core::marker::Sync + 'static) -&gt; Self</code> | The same image, whose pixels `make` can make again: the same bytes, by decoding a file once more for example, or `None` when it can't. The image then draws nothing until the GPU needs its pixels again, or for as long as it lives where it draws from tiles, below. |
+| [engine::ImageData::made_again_by](#api-engine-3a-3aImageData-3a-3amade-5fagain-5fby) | <code>fn made_again_by(self, make: impl core::ops::Fn() -&gt; core::option::Option&lt;alloc::vec::Vec&lt;u8&gt;&gt; + core::marker::Send + core::marker::Sync + 'static) -&gt; Self</code> | The same image, whose pixels `make` can make again: the same bytes, by decoding a file once more for example, or `None` when it can't. The image is then transparent, which under `BlendMode::None` clears what is behind it, until the engine needs its pixels again. |
 | [engine::ImageData::pixels](#api-engine-3a-3aImageData-3a-3apixels) | <code>fn pixels(&amp;self) -&gt; &amp;[u8]</code> | Borrows tightly packed RGBA8 bytes from the retained CPU payload without allocating a new image. |
 | [engine::ImageData::premultiplied_rgba8](#api-engine-3a-3aImageData-3a-3apremultiplied-5frgba8) | <code>fn premultiplied_rgba8(width: u32, height: u32, pixels: alloc::vec::Vec&lt;u8&gt;) -&gt; engine::Result&lt;Self&gt;</code> | RGBA8 pixels whose colors are already multiplied by their alpha (`AlphaMode::Premultiplied`), sampled nearest. The engine doesn't convert them: the game multiplies, rounding as it needs. |
 | [engine::ImageData::rgba8](#api-engine-3a-3aImageData-3a-3argba8) | <code>fn rgba8(width: u32, height: u32, pixels: alloc::vec::Vec&lt;u8&gt;) -&gt; engine::Result&lt;Self&gt;</code> | Straight-alpha RGBA8 pixels, sampled nearest: what a decoded PNG is. |
@@ -216,28 +216,28 @@ impl engine::ImageData
 
 The same image, whose pixels `make` can make again: the same bytes, by
 decoding a file once more for example, or `None` when it can't. The
-image then draws nothing until the GPU needs its pixels again, or for as
-long as it lives where it draws from tiles, below.
+image is then transparent, which under `BlendMode::None` clears what is
+behind it, until the engine needs its pixels again.
 
 The engine holds an image's pixels in memory because the GPU's copy
 can go: to stay in the texture budget, or with a lost graphics
 context. An image with a texture of its own that has `make` holds them
-only until they are uploaded, and calls `make` in those cases, during
-the frame that draws the image. So it takes half the memory, and `make`
-should be quick enough for a frame. A host that draws on the CPU keeps
-the pixels, as does an image packed in an `Atlas` page.
+only until the engine first uses them, to upload them as a rule. Every
+time it needs them after that it calls `make`, during that frame, so
+`make` should be quick enough for one. The image then takes half the
+memory. A host that draws on the CPU keeps the pixels, as does an image
+packed in an `Atlas` page.
 
-An image larger than the GPU's largest texture, or a linearly filtered
-one that a mesh repeats, draws from tiles the engine cuts from it and
-holds in memory. With `make` memory has the tiles alone, not the image
-too. Cutting them takes the first pixels. Each other form a repeated
-image is drawn or prewarmed in, plain or repeated along other axes, calls
-`make` once, and each repeated form has tiles of its own.
+Two kinds of image draw from copies the engine makes and holds in
+memory, in the image's place: one larger than the GPU's largest texture
+draws from tiles, and a linearly filtered one that a mesh repeats draws
+from a copy for the axes it repeats along. Making a copy uses the pixels
+too, whether or not the mesh is on screen, so an image used both plainly
+and repeated calls `make` even when the GPU lost nothing.
 
 A PlayStation Vita greys pictures on the CPU, and raises their alpha for
-a tint whose alpha is above 1. Drawing the image so there calls `make`
-once more, and keeps the pixels until a second after the last such
-frame.
+a tint whose alpha is above 1. Drawing the image so there is a use
+too, and keeps the pixels until a second after the last such frame.
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/image.rs#L196)
 
