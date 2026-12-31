@@ -41,6 +41,7 @@ const SEAM_STEP: f32 = 10.0;
 const UNTINTED_LEFT: f32 = 150.0;
 const UNTINTED_ROW: f32 = 8.0;
 const UNTINTED_SIZE: f32 = 8.0;
+const UNTINTED_COLUMNS: f32 = 8.0;
 /// A backdrop the blends can both darken and brighten.
 const UNTINTED_BACKDROP: [u8; 4] = [64, 64, 64, 255];
 const ACTIONS: &[ActionBinding] = &[
@@ -238,6 +239,22 @@ fn create_alpha_samples(renderer: &mut engine::Renderer, layer: LayerId) -> anyh
     Ok(())
 }
 
+/// A gray rectangle under samples whose blends keep some of what is there:
+/// over black, a wrong share of it would not show.
+fn create_backdrop(
+    renderer: &mut engine::Renderer,
+    layer: LayerId,
+    position: Vec2,
+    size: Vec2,
+) -> anyhow::Result<()> {
+    let texel = renderer.create_image(ImageData::rgba8(1, 1, UNTINTED_BACKDROP.to_vec())?)?;
+    renderer.create_sprite(
+        SpriteSource::Image(texel),
+        SpriteInit::new(layer).position(position).scale(size),
+    )?;
+    Ok(())
+}
+
 /// How a square of `create_untinted_samples` shows its texture.
 enum Sample {
     Once(SpriteSource),
@@ -266,12 +283,11 @@ fn create_untinted_samples(renderer: &mut engine::Renderer, layer: LayerId) -> a
         renderer.palette_variant(indexed, palette, MaskPolicy::Index0Transparent)
     });
     let (solid, translucent) = (solid?, translucent?);
-    let backdrop = renderer.create_image(square(UNTINTED_BACKDROP)?)?;
-    renderer.create_sprite(
-        SpriteSource::Image(backdrop),
-        SpriteInit::new(layer)
-            .position(vec2(UNTINTED_LEFT, UNTINTED_ROW))
-            .scale(vec2(UNTINTED_SIZE * 3.0, UNTINTED_SIZE)),
+    create_backdrop(
+        renderer,
+        layer,
+        vec2(UNTINTED_LEFT, UNTINTED_ROW),
+        vec2(UNTINTED_SIZE * UNTINTED_COLUMNS, UNTINTED_SIZE * 2.0),
     )?;
     let blends = [BlendMode::Alpha, BlendMode::alpha_src_dst_u8(128, 128)];
     for (row, blend) in blends.into_iter().enumerate() {
@@ -421,6 +437,12 @@ fn create_seam_sample(renderer: &mut engine::Renderer, layer: LayerId) -> anyhow
         (straight, weighted),
         (premultiplied, weighted),
     ];
+    create_backdrop(
+        renderer,
+        layer,
+        vec2(SEAM_LEFT, SEAM_ROW),
+        vec2(SEAM_WIDTH, SEAM_STEP * samples.len() as f32),
+    )?;
     for (row, (image, blend)) in samples.into_iter().enumerate() {
         let top = SEAM_ROW + SEAM_STEP * row as f32;
         let corner = |x: f32, y: f32| {
