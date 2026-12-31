@@ -167,8 +167,7 @@ It prints where the `.vpk` file is. If the program is a package of a larger work
 give the workspace's folder and the package: `--game my-game -p my-game-vita`. What
 follows `--` goes to Cargo, such as `-- --features cheats`.
 
-The program asks for the memory every program gets, 256 MiB. Your release profile may strip
-symbols: the script keeps them until the console's format is made. It may also say
+Your release profile may strip symbols: the script keeps them until the console's format is made. It may also say
 `panic = "abort"`, but the script builds with `unwind`, which the
 [error screen](#when-the-game-ends-with-an-error) needs.
 
@@ -220,6 +219,10 @@ It takes the place of the package: `assets/player.png` is then
 `ux0:data/my-game/assets/player.png`, and nothing is read from the package. The
 player copies the files with VitaShell, as they copied the package.
 
+That folder holds everything the game loads, so your own assets have to be in it too, beside
+the player's files: `user://`, which keeps the two apart on other hosts, is not available
+on the Vita yet.
+
 An `assets` folder in the content root still goes into the package. Set `assets = []` in
 `[package.metadata.rge]` to leave it out, above all when the files are not yours to give away.
 
@@ -251,8 +254,13 @@ A Vita program has two memories, and space in one is of no use to the other:
 
 | Memory | Size | Holds |
 |---|---|---|
-| Main | 256 MiB | The heap, 160 MiB, for all your game and the engine allocate: files, decoded images and sounds, game data. Beside it, small images on the GPU |
+| Main | 365 MiB | The heap, 160 MiB, for all your game and the engine allocate: files, decoded images and sounds, game data. Beside it, small images on the GPU, and large ones once video memory is full |
 | Video | 112 MiB | Large images on the GPU, and 6 MiB of screen |
+
+Programs usually get 256 MiB of main memory. The package asks for the larger amount, as many
+do. According to [Unity's documentation](https://docs.unity3d.com/es/550/ScriptReference/PlayerSettings.PSVita.PSVitaMemoryExpansionMode.ExpandBy109MB.html),
+no other application can then run beside the game, and the web browser and the store
+cannot open over it. We have not seen either amount on a console, only in the emulator.
 
 The heap does not grow. When it is full the game ends, so a game that keeps much in
 memory should ask how much there is. `ctx.available_heap_bytes` is `Some` on the

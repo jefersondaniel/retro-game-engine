@@ -192,9 +192,10 @@ for index in "${!names[@]}"; do
   # -s: the program asks for no extended permissions, so a player need not
   # allow "unsafe homebrew" to install it.
   vita-make-fself -s -c "$work/game.velf" "$work/eboot.bin" >/dev/null
-  # ATTRIBUTE2: 0 asks for the usual 256 MiB of main memory, which the engine is
-  # made for. Left out, the tool writes 12, which asks for 365.
-  vita-mksfoex -d ATTRIBUTE2=0 -s TITLE_ID="${title_ids[$index]}" -s APP_VER="${versions[$index]}" \
+  # ATTRIBUTE2: 12 asks for 365 MiB of main memory in place of the usual 256. Images
+  # go there when video memory is full. Written here so that the tool's own default
+  # does not decide it (ADR 0114).
+  vita-mksfoex -d ATTRIBUTE2=12 -s TITLE_ID="${title_ids[$index]}" -s APP_VER="${versions[$index]}" \
     "${labels[$index]}" "$work/param.sfo"
   contents=(-a "$work/THIRD-PARTY-NOTICES.txt=THIRD-PARTY-NOTICES.txt")
   # The licence of the engine and its examples. What a game's is, is not ours to say.

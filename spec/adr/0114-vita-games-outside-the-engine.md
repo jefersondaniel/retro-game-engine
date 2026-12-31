@@ -18,7 +18,8 @@ wrong either: a program that failed to start closed within a second.
 - `engine_vita::run_from::<G>(content_root)` reads the game's files from a folder
   on the memory card in place of the package, for files the player brings. "Content
   root" is the name `cargo rge` and the libretro host use. The game names the folder in
-  its code: a Vita program gets no arguments. A missing folder is an error.
+  its code: a Vita program gets no arguments. A missing folder is an error. Everything
+  the game loads comes from there, its own assets too, as the host has no `user://` yet.
 - An error that ends the game, or a panic on its thread, stays on the screen until a
   button is pressed, as LÖVE does (`love.errorhandler`, love2d/love@ef388d4). The text is
   also written to `ux0:data/rge/last-error.txt`. The session has ended by then and has
@@ -32,8 +33,11 @@ wrong either: a program that failed to start closed within a second.
   `[package.metadata.rge.vita]`; `assets` and `content-root` in
   `[package.metadata.rge]`. There is no `cargo rge vita` while the host is
   experimental.
-- A package asks for the usual 256 MiB of main memory: `ATTRIBUTE2` is written as 0.
-  VitaSDK's `vita-mksfoex` otherwise writes 12, for 365 MiB.
+- A package asks for 365 MiB of main memory in place of the usual 256: `ATTRIBUTE2` is
+  written as 12, whatever VitaSDK's `vita-mksfoex` writes by itself. cargo-vita and the
+  [Godot port](https://github.com/WolffsRoom/godot4-psvita) ask for the same. Images go
+  to main memory when the 112 MiB of video memory are full, and that is what the other
+  109 MiB are for.
 - The changed copies of the network libraries are used only for a game that links them.
 
 ## Consequences
@@ -45,5 +49,8 @@ wrong either: a program that failed to start closed within a second.
   tell. That is why there is no default.
 - A failed allocation still closes the program without a word. Rust's hook for it is not
   stable.
-- A game that needs more than the 160 MiB heap, or the larger memory, cannot ask for
-  it. Nothing has shown a need, and the 365 MiB have not been tried here.
+- With the larger memory no other application runs beside the game, and the web browser
+  and the store cannot open over it, as Unity documents for the same setting. Nobody here
+  has seen either amount on a console.
+- A game that needs more than the 160 MiB heap cannot ask for it. Nothing has shown a
+  need.
