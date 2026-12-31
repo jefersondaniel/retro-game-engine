@@ -23062,7 +23062,7 @@
           "kind": "function",
           "signature": "fn atlas_memory(&self, atlas: engine::Atlas) -> engine::Result<engine::AtlasMemory>",
           "docs": "What `atlas` takes in memory now, a few sums over its pages. The same\nbytes go to the GPU once its images are drawn.",
-          "source": "crates/engine-core/src/renderer/atlas.rs#L423",
+          "source": "crates/engine-core/src/renderer/atlas.rs#L429",
           "links": {}
         },
         {
@@ -29240,8 +29240,8 @@
       "symbol": "engine::TextureBudget",
       "kind": "struct",
       "signature": "struct TextureBudget",
-      "docs": "How much texture data the host uploads to the GPU per frame and keeps\nthere. Both count real bytes per format: an RGBA pixel is 4 bytes, an\nindexed pixel 1.",
-      "source": "crates/engine-core/src/renderer/texture_budget.rs#L14",
+      "docs": "How much texture data the host uploads to the GPU per frame and keeps\nthere. Both count real bytes per format: an RGBA pixel is 4 bytes, an\nindexed pixel 1. A large picture that is opaque and grey throughout also\ntakes 1 on most hosts.",
+      "source": "crates/engine-core/src/renderer/texture_budget.rs#L15",
       "dependency": false,
       "members": [
         {
@@ -29251,7 +29251,7 @@
           "kind": "assoc_const",
           "signature": "const DEFAULT_RESIDENT_BYTES: u64",
           "docs": "Default resident budget: a busy 2D scene with room to spare on\nphones with 1 GB of memory.",
-          "source": "crates/engine-core/src/renderer/texture_budget.rs#L38",
+          "source": "crates/engine-core/src/renderer/texture_budget.rs#L39",
           "links": {}
         },
         {
@@ -29261,7 +29261,7 @@
           "kind": "assoc_const",
           "signature": "const DEFAULT_UPLOAD_BYTES_PER_FRAME: u64",
           "docs": "Default upload budget: two 1024 x 1024 RGBA pictures per frame.",
-          "source": "crates/engine-core/src/renderer/texture_budget.rs#L35",
+          "source": "crates/engine-core/src/renderer/texture_budget.rs#L36",
           "links": {}
         },
         {
@@ -29271,7 +29271,7 @@
           "kind": "field",
           "signature": "resident_bytes: u64",
           "docs": "Most texture bytes kept on the GPU. Beyond it, the textures drawn\nleast recently are freed and upload again the next time they are\ndrawn; textures drawn this frame are never freed. Higher values avoid\nre-uploads but use more GPU memory, which phones have little of.\nDefault 64 MiB.",
-          "source": "crates/engine-core/src/renderer/texture_budget.rs#L30",
+          "source": "crates/engine-core/src/renderer/texture_budget.rs#L31",
           "links": {}
         },
         {
@@ -29281,7 +29281,7 @@
           "kind": "field",
           "signature": "upload_bytes_per_frame: u64",
           "docs": "Texture bytes uploaded in one frame for prewarm requests, after what\nthe frame draws. What a frame draws always uploads that frame, over\nthis if it must, so nothing drawn is ever missing; the frame takes\nlonger instead, and `RenderStats::texture_bytes_over_upload_budget`\ncounts the excess (ADR 0069). Prewarm uploads that don't fit wait for\na later frame, but the first upload of a frame always goes through, so\na prewarmed picture larger than the budget still uploads. Higher values\nload scenes in fewer frames but make the frames that upload slower.\nDefault 8 MiB.",
-          "source": "crates/engine-core/src/renderer/texture_budget.rs#L24",
+          "source": "crates/engine-core/src/renderer/texture_budget.rs#L25",
           "links": {}
         },
         {
@@ -29291,7 +29291,7 @@
           "kind": "trait_function",
           "signature": "fn default() -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/texture_budget.rs#L42",
+          "source": "crates/engine-core/src/renderer/texture_budget.rs#L43",
           "links": {}
         }
       ],

@@ -159,7 +159,7 @@ impl engine::Renderer
 What `atlas` takes in memory now, a few sums over its pages. The same
 bytes go to the GPU once its images are drawn.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/atlas.rs#L423)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/atlas.rs#L429)
 
 <a id="api-engine-3a-3aRenderer-3a-3aatlas-5fpages"></a>
 

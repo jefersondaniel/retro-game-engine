@@ -370,6 +370,12 @@ impl Renderer {
                     )));
                 };
                 if !state.color.accepts(width, height) {
+                    // One byte per texel is the least it can take: without
+                    // room for that, it is refused before its texels are read.
+                    let least = u64::from(width) * u64::from(height);
+                    if most_new_bytes.is_some_and(|most| least > most) {
+                        return Ok(AtlasAdmission::Full(data));
+                    }
                     // Made first, as only that tells whether the image is grey
                     // and takes one byte per texel. The clone shares the pixels.
                     let payload = ImagePayload::own(texture_id, data.clone(), caps);
