@@ -163,6 +163,7 @@ class Frontend:
         self.video_count = self.audio_frames = self.nonzero_samples = 0
         self.poll_count = self.input_queries = self.framebuffer_queries = 0
         self.deletions = self.input_mask = self.current_fbo = 0
+        self.zero_offered = False
         self.submitted = None
         self.geometry_updates = []
         self.av_requests = []
@@ -488,6 +489,7 @@ class Frontend:
         # pbuffer itself (framebuffer zero) is one only when it is that large.
         width = height = 1 << (max(self.max_size()) - 1).bit_length()
         self.targets = [0] if self.egl.width >= width and self.egl.height >= height else []
+        self.zero_offered |= bool(self.targets)
         self.current_fbo = self.targets[0] if self.targets else None
         self.junk_buffer = U()
         self.gl("glGenBuffers", None, [I, C.POINTER(U)], 1, C.byref(self.junk_buffer))
@@ -1154,7 +1156,8 @@ class Frontend:
         assert abs(self.audio_frames - expected_audio) <= 1, (self.audio_frames, expected_audio)
         assert self.poll_count == self.video_count, "Input was not polled once per frame"
         assert self.input_queries > 0 and self.framebuffer_queries >= self.video_count
-        assert 0 in self.framebuffers and len(set(self.framebuffers)) >= 3
+        assert 0 in self.framebuffers or not self.zero_offered, "Framebuffer zero was offered and never drawn"
+        assert len(set(self.framebuffers)) >= (3 if self.zero_offered else 2)
         if self.args.require_audio:
             assert self.nonzero_samples > 0, "No nonzero audio samples received"
         self.hw_destroy()

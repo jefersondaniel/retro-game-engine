@@ -26,7 +26,11 @@ seen on a TV stick (Mali-450), and is there in RetroArch 1.22.2 on a desktop.
 - A frame presented from the scene image (ADR 0101, and `ClearMode::Never`)
   repeats its last draw: two more quads. A frame drawn straight to the
   framebuffer repeats its draws, but for those whose clip stays off the edge.
-- Always, as libretro doesn't tell a core whether the frontend smooths.
+- Always, as libretro doesn't tell a core whether the frontend smooths, nor how
+  large it shows the frame. A frame shown at its own size has no line to remove,
+  and a core that can read the screen's size (ADR 0100) could guess that. But the
+  frontend's own viewport and aspect settings resize such a frame too, and the
+  line would come back with them.
 - `scripts/tests/libretro_frontend.py` hands out framebuffers sized as
   RetroArch's, and checks both edges on every capture.
 
@@ -38,6 +42,8 @@ seen on a TV stick (Mali-450), and is there in RetroArch 1.22.2 on a desktop.
   of part of a framebuffer can make a tile-based GPU load the rest.
 - **Copying the edge out of the frame.** Reading a frame being drawn makes a
   tile-based GPU finish it first.
+- **Always drawing to an offscreen image first.** Two quads would do for every
+  frame, but each would cost an image of its size and a copy.
 - **Handing over a frame one pixel smaller.** It loses a column, and scales a
   frame of the screen's own size.
 
@@ -47,13 +53,16 @@ seen on a TV stick (Mali-450), and is there in RetroArch 1.22.2 on a desktop.
   calls, and a column and a row of pixels.
   In a heavy scene at 1280x720 on a TV stick (four Cortex-A53 at 1.2 GHz,
   Mali-450) that took 0.65 ms of CPU time and under 1% of the frame rate.
-- `RenderStats::draw_calls` counts the repeated draws.
+- `RenderStats::draw_calls` counts the repeated draws of a frame drawn straight
+  to the framebuffer. As before, it leaves out what presenting a scene image
+  draws.
 - The repeated draws use each texture's last filter of the frame. Where one frame
   draws the same page with two filters, what is past an edge can be sampled with
-  the other one; the clear color still stays out.
+  the other one. Beside a transparent texel that can let some of the clear color
+  in.
 - The pixel past the corner keeps the clear color. It has less than a quarter of
-  the weight in the pixel or two of the screen at that corner; repeating it too
-  would cost another round of draws.
+  the weight, over half a pixel of the frame each way, however large the frontend
+  shows that; repeating it too would cost another round of draws.
 - **What a frontend mixes in where its framebuffer ends is out of reach.** RetroArch
   built for desktop OpenGL takes black there, for every core: with smoothing on,
   the left and bottom edges are darker, and so are the right and top ones of a

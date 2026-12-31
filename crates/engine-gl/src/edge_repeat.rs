@@ -12,9 +12,9 @@
 //! What a pass drew is therefore drawn again one pixel further out, once to
 //! the right and once upwards, and only there ([`EdgeRepeat`]). The strips
 //! repeat the edges exactly whatever was drawn, a backdrop that ends with the
-//! frame included. The pixel past the corner keeps the clear color: it shows
-//! faintly in the pixel or two of the screen at that corner. In a framebuffer
-//! that ends with the frame the strips fall outside it and draw nothing.
+//! frame included. The pixel past the corner keeps the clear color, which shows
+//! faintly where the frontend smooths that corner. In a framebuffer that ends
+//! with the frame the strips fall outside it and draw nothing.
 
 use engine_core::UVec2;
 
