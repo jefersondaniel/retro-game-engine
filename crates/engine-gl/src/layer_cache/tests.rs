@@ -74,7 +74,7 @@ pub(super) fn assert_uploads_carry_their_pixels(actions: &[TextureAction]) {
             _ => continue,
         };
         assert_eq!(
-            upload.texels().1.len() as u64,
+            upload.texels().bytes().len() as u64,
             upload.bytes(),
             "upload of {:?} at {:?}",
             upload.identity(),

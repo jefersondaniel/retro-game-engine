@@ -138,7 +138,7 @@ fn a_grey_image_made_again_is_one_byte_per_texel_each_time() -> Result<()> {
     coloured[0] ^= 1;
     let gives = Arc::new(AtomicU8::new(NONE));
     let make = {
-        let (gives, grey, coloured) = (gives.clone(), grey.clone(), coloured.clone());
+        let (gives, grey) = (gives.clone(), grey.clone());
         move || match gives.load(Ordering::Relaxed) {
             SAME => Some(grey.clone()),
             COLOURED => Some(coloured.clone()),
@@ -160,13 +160,13 @@ fn a_grey_image_made_again_is_one_byte_per_texel_each_time() -> Result<()> {
         assert_eq!(*again, levels[..]);
         assert_eq!(*pixels.read(), grey[..]);
     }
-    // A picture that isn't grey any more shows as it is now.
-    for (what, texels) in [(COLOURED, coloured), (NONE, vec![0; TEXELS * 4])] {
-        gives.store(what, Ordering::Relaxed);
+    // One that isn't the grey picture any more counts as not made again.
+    for wrong in [COLOURED, NONE] {
+        gives.store(wrong, Ordering::Relaxed);
         let again = pixels.read_for_upload();
         assert!(!again.is_grey());
-        assert_eq!(*again, texels[..]);
-        assert_eq!(*pixels.read(), texels[..]);
+        assert_eq!(*again, [0; TEXELS * 4]);
+        assert_eq!(*pixels.read(), [0; TEXELS * 4]);
     }
     Ok(())
 }

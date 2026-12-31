@@ -314,9 +314,9 @@ fn upload_texture(
     upload: &TextureUploadSource,
     index_format: IndexUploadFormat,
 ) -> anyhow::Result<()> {
-    let size = upload.size();
-    let (format, texels) = upload.texels();
-    let (internal, format) = match format {
+    let texels = upload.texels();
+    let size = texels.size();
+    let (internal, format) = match texels.format() {
         TextureFormat::Rgba8 => (glow::RGBA, glow::RGBA),
         TextureFormat::Index8 => (index_format.internal, index_format.format),
     };
@@ -331,7 +331,7 @@ fn upload_texture(
             0,
             format,
             glow::UNSIGNED_BYTE,
-            glow::PixelUnpackData::Slice(Some(&texels)),
+            glow::PixelUnpackData::Slice(Some(texels.bytes())),
         );
     }
     super::upload::check_error(unsafe { gl.get_error() }, "texture upload")
@@ -347,8 +347,8 @@ fn upload_regions(
     index_format: IndexUploadFormat,
     scratch: &mut Vec<u8>,
 ) -> anyhow::Result<u64> {
-    let (texel_format, pixels) = upload.texels();
-    let format = match texel_format {
+    let whole = upload.texels();
+    let format = match whole.format() {
         TextureFormat::Rgba8 => glow::RGBA,
         TextureFormat::Index8 => index_format.format,
     };
@@ -356,7 +356,7 @@ fn upload_regions(
     let mut bytes = 0;
     unsafe { gl.bind_texture(glow::TEXTURE_2D, Some(texture)) };
     for rect in upload.regions_since(since) {
-        let texels = region_texels(&pixels, width, texel_format, rect, scratch);
+        let texels = region_texels(whole.bytes(), width, whole.format(), rect, scratch);
         bytes += texels.len() as u64;
         unsafe {
             gl.tex_sub_image_2d(

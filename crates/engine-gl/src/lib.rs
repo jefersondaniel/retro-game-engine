@@ -84,7 +84,7 @@ pub use submission::{
 };
 pub use texture::{
     region_texels, BatchTexture, BatchTextureKey, TextureFormat, TextureIdentity, TextureRevision,
-    TextureSize, TextureUploadSource,
+    TextureSize, TextureUploadSource, UploadTexels,
 };
 #[allow(deprecated)]
 pub use vertex::DEFAULT_MAX_UPLOAD_BYTES_PER_BATCH;

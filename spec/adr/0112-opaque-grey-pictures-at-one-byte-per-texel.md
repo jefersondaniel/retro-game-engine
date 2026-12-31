@@ -44,9 +44,10 @@ to set.
   which gives one byte per texel for these pictures.
 - Pixels made again ([ADR 0110](0110-images-whose-pixels-can-be-made-again.md))
   arrive as RGBA8 and are reduced within their own buffer. They are checked
-  first: if the game made another picture, or none, that upload is RGBA8, and
-  shows what the game made, or transparent. The texture is still counted at one
-  byte per texel then.
+  first: a picture that isn't opaque grey any more breaks the game's promise and
+  counts as not made again, like one of the wrong size. One byte per texel can't
+  be transparent, so the texture is then a single transparent RGBA8 texel, which
+  never takes more than the picture is counted at.
 
 ## Consequences
 

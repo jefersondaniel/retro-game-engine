@@ -119,6 +119,28 @@ impl TextureSize {
     }
 }
 
+/// What one upload sends (`TextureUploadSource::texels`).
+#[derive(Debug, Clone)]
+pub struct UploadTexels {
+    size: TextureSize,
+    format: TextureFormat,
+    pixels: ReadPixels,
+}
+
+impl UploadTexels {
+    pub const fn size(&self) -> TextureSize {
+        self.size
+    }
+
+    pub const fn format(&self) -> TextureFormat {
+        self.format
+    }
+
+    pub fn bytes(&self) -> &[u8] {
+        &self.pixels[..self.size.bytes(self.format) as usize]
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct TextureUploadSource {
     identity: TextureIdentity,
@@ -167,20 +189,25 @@ impl TextureUploadSource {
     }
 
     /// The texels to send, made now if the game's image doesn't hold them
-    /// (`TexturePixels::read_for_upload`), and the format to send them in.
-    /// Read them once an upload, and let them go after it.
+    /// (`TexturePixels::read_for_upload`), with the size and format to send
+    /// them in. Read them once an upload, and let them go after it.
     ///
-    /// The format is `format()`, but for a grey picture whose game made
-    /// something else this time: that is RGBA8. The plan still counts it at
-    /// one byte per texel, which a game that keeps its promise never sees.
-    pub fn texels(&self) -> (TextureFormat, ReadPixels) {
-        let texels = self.pixels.read_for_upload();
-        let format = if self.pixels.is_grey() && !texels.is_grey() {
-            TextureFormat::Rgba8
+    /// Those are `size()` and `format()`, but for a grey picture that couldn't
+    /// be made again. One byte per texel can't be transparent, so its texture
+    /// is a single transparent RGBA8 texel, which takes no more than the
+    /// picture is counted at.
+    pub fn texels(&self) -> UploadTexels {
+        let pixels = self.pixels.read_for_upload();
+        let (size, format) = if self.pixels.is_grey() && !pixels.is_grey() {
+            (TextureSize::new(1, 1), TextureFormat::Rgba8)
         } else {
-            self.format
+            (self.size, self.format)
         };
-        (format, texels)
+        UploadTexels {
+            size,
+            format,
+            pixels,
+        }
     }
 
     /// Bytes to upload to bring a resident copy at `since` up to date by
@@ -344,12 +371,11 @@ impl BatchTexture {
     /// Drop the CPU pixel snapshot, keeping identity, revision and size.
     /// Cached batches (`layer_cache.rs`) do this between frames so atlas and
     /// palette pages are not kept shared, which would make writes copy them;
-    /// such a batch is drawn only while its texture is resident, so nothing
-    /// asks for its format, which an image has with its pixels.
+    /// such a batch is drawn only while its texture is resident.
     pub fn drop_pixels(&mut self) {
         match self {
             Self::Image(snapshot) => {
-                snapshot.pixels = no_pixels().into();
+                snapshot.pixels = snapshot.pixels.let_go(no_pixels());
                 snapshot.changes = TextureChanges::none();
             }
             Self::Indexed { indices, palette } => {

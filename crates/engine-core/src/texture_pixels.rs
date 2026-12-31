@@ -115,6 +115,15 @@ impl TexturePixels {
         self.len() == 0
     }
 
+    /// `none` in place of the texels, for a texture that stays on the GPU and
+    /// still says what it takes there (`is_grey`).
+    pub fn let_go(&self, none: Arc<[u8]>) -> Self {
+        Self {
+            kept: Kept::InMemory(none),
+            grey: self.grey,
+        }
+    }
+
     /// The texels as `read` gives them, when they are in memory so; `None`
     /// when reading them takes making them. Always there on a host that draws
     /// on the CPU.
@@ -153,8 +162,8 @@ impl TexturePixels {
 
     /// The texels as the host uploads them, which is as `read` gives them
     /// but for an opaque grey picture's (`is_grey`): those are one byte each,
-    /// unless its source made something else this time. Upload what
-    /// `ReadPixels::is_grey` says came.
+    /// unless its source didn't make them again. They are transparent then,
+    /// which one byte can't say, and `ReadPixels::is_grey` is false.
     pub fn read_for_upload(&self) -> ReadPixels {
         let made = match &self.kept {
             Kept::InMemory(pixels) => {
@@ -176,23 +185,27 @@ impl TexturePixels {
                 grey: self.grey,
             };
         }
-        let again = (made.source.0)().filter(|pixels| pixels.len() == made.len);
-        let mut again = again.unwrap_or_else(|| {
+        // A grey picture is looked at again: a texture of one byte per texel
+        // can't hold what a source makes that breaks its promise.
+        let again = (made.source.0)()
+            .filter(|pixels| pixels.len() == made.len)
+            .filter(|pixels| !self.grey || is_opaque_grey(pixels));
+        let Some(mut again) = again else {
             log::warn!(
                 "an image's {} bytes could not be made again; it is transparent",
                 made.len
             );
-            vec![0; made.len]
-        });
-        // Looked at again: a source may fail, or break its promise of the
-        // same picture, and one byte per texel can't hold what it made then.
-        let grey = self.grey && is_opaque_grey(&again);
-        if grey {
+            return ReadPixels {
+                texels: Read::Made(vec![0; made.len]),
+                grey: false,
+            };
+        };
+        if self.grey {
             reduce_to_one_byte_each(&mut again);
         }
         ReadPixels {
             texels: Read::Made(again),
-            grey,
+            grey: self.grey,
         }
     }
 }

@@ -21384,7 +21384,7 @@
       "kind": "struct",
       "signature": "struct ReadPixels",
       "docs": "Texels read from `TexturePixels`, freed with it unless they stay in\nmemory anyway.",
-      "source": "crates/engine-core/src/texture_pixels.rs#L230",
+      "source": "crates/engine-core/src/texture_pixels.rs#L243",
       "dependency": false,
       "members": [
         {
@@ -21394,7 +21394,7 @@
           "kind": "trait_assoc_type",
           "signature": "type Target = [u8]",
           "docs": "",
-          "source": "crates/engine-core/src/texture_pixels.rs#L257",
+          "source": "crates/engine-core/src/texture_pixels.rs#L270",
           "links": {}
         },
         {
@@ -21404,7 +21404,7 @@
           "kind": "trait_function",
           "signature": "fn deref(&self) -> &[u8]",
           "docs": "",
-          "source": "crates/engine-core/src/texture_pixels.rs#L259",
+          "source": "crates/engine-core/src/texture_pixels.rs#L272",
           "links": {}
         },
         {
@@ -21414,7 +21414,7 @@
           "kind": "function",
           "signature": "fn is_grey(&self) -> bool",
           "docs": "Whether they are an opaque grey picture's at one byte per texel, which\nonly `TexturePixels::read_for_upload` gives.",
-          "source": "crates/engine-core/src/texture_pixels.rs#L244",
+          "source": "crates/engine-core/src/texture_pixels.rs#L257",
           "links": {}
         }
       ],
@@ -29558,7 +29558,7 @@
           "kind": "trait_function",
           "signature": "fn eq(&self, other: &Self) -> bool",
           "docs": "",
-          "source": "crates/engine-core/src/texture_pixels.rs#L215",
+          "source": "crates/engine-core/src/texture_pixels.rs#L228",
           "links": {}
         },
         {
@@ -29568,7 +29568,7 @@
           "kind": "trait_function",
           "signature": "fn from(pixels: alloc::sync::Arc<[u8]>) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/texture_pixels.rs#L201",
+          "source": "crates/engine-core/src/texture_pixels.rs#L214",
           "links": {}
         },
         {
@@ -29578,7 +29578,7 @@
           "kind": "trait_function",
           "signature": "fn from(pixels: alloc::vec::Vec<u8>) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/texture_pixels.rs#L207",
+          "source": "crates/engine-core/src/texture_pixels.rs#L220",
           "links": {}
         },
         {
@@ -29588,7 +29588,7 @@
           "kind": "function",
           "signature": "fn in_memory(&self) -> core::option::Option<&[u8]>",
           "docs": "The texels as `read` gives them, when they are in memory so; `None`\nwhen reading them takes making them. Always there on a host that draws\non the CPU.",
-          "source": "crates/engine-core/src/texture_pixels.rs#L121",
+          "source": "crates/engine-core/src/texture_pixels.rs#L130",
           "links": {}
         },
         {
@@ -29618,7 +29618,7 @@
           "kind": "function",
           "signature": "fn kept_in_memory(&self) -> Self",
           "docs": "The same texels, in memory from now on: made now if they aren't. For a\nhost that needs them many times over, such as for one step of a fade\nafter another, to hold for that long.",
-          "source": "crates/engine-core/src/texture_pixels.rs#L131",
+          "source": "crates/engine-core/src/texture_pixels.rs#L140",
           "links": {}
         },
         {
@@ -29634,11 +29634,21 @@
         {
           "hidden": false,
           "impl_context": "impl engine::TexturePixels",
+          "symbol": "engine::TexturePixels::let_go",
+          "kind": "function",
+          "signature": "fn let_go(&self, none: alloc::sync::Arc<[u8]>) -> Self",
+          "docs": "`none` in place of the texels, for a texture that stays on the GPU and\nstill says what it takes there (`is_grey`).",
+          "source": "crates/engine-core/src/texture_pixels.rs#L120",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::TexturePixels",
           "symbol": "engine::TexturePixels::read",
           "kind": "function",
           "signature": "fn read(&self) -> engine::ReadPixels",
           "docs": "The texels, made if they aren't in memory, which can take as long as\ndecoding a picture: read them only to upload or copy them, and let\nthem go after. A source that makes none, or the wrong number of\nbytes, gives transparent ones and a warning. An image's are RGBA8,\nhowever its texture holds them.",
-          "source": "crates/engine-core/src/texture_pixels.rs#L143",
+          "source": "crates/engine-core/src/texture_pixels.rs#L152",
           "links": {}
         },
         {
@@ -29647,8 +29657,8 @@
           "symbol": "engine::TexturePixels::read_for_upload",
           "kind": "function",
           "signature": "fn read_for_upload(&self) -> engine::ReadPixels",
-          "docs": "The texels as the host uploads them, which is as `read` gives them\nbut for an opaque grey picture's (`is_grey`): those are one byte each,\nunless its source made something else this time. Upload what\n`ReadPixels::is_grey` says came.",
-          "source": "crates/engine-core/src/texture_pixels.rs#L158",
+          "docs": "The texels as the host uploads them, which is as `read` gives them\nbut for an opaque grey picture's (`is_grey`): those are one byte each,\nunless its source didn't make them again. They are transparent then,\nwhich one byte can't say, and `ReadPixels::is_grey` is false.",
+          "source": "crates/engine-core/src/texture_pixels.rs#L167",
           "links": {}
         }
       ],

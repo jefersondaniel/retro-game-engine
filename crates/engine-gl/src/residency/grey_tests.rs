@@ -13,7 +13,7 @@ use engine_core::{
     SpriteSource, ViewportConfig,
 };
 
-use crate::{Batch, BatchPlanner, BatchScratch, TextureFormat};
+use crate::{Batch, BatchPlanner, BatchScratch, TextureFormat, TextureSize};
 
 const SIDE: u32 = 256;
 const TEXELS: usize = (SIDE * SIDE) as usize;
@@ -92,39 +92,55 @@ fn grey_pictures_upload_and_count_one_byte_per_texel_where_the_host_draws_them()
         let uploads = batches.iter().map(|batch| batch.texture.upload_source());
         for (upload, level) in uploads.zip([10, 20]) {
             assert_eq!((upload.format(), upload.bytes()), (format, bytes as u64));
-            let (sent, texels) = upload.texels();
-            assert_eq!((sent, texels.len()), (format, bytes));
-            assert_eq!(texels[0], level);
+            let sent = upload.texels();
+            assert_eq!((sent.format(), sent.bytes().len()), (format, bytes));
+            assert_eq!(sent.bytes()[0], level);
         }
     }
 }
 
 #[test]
-fn a_picture_made_again_in_another_color_uploads_as_rgba8() {
-    let changed = Arc::new(AtomicBool::new(false));
-    let red = [255, 0, 0, 255].repeat(TEXELS);
-    let make = {
-        let (changed, red) = (changed.clone(), red.clone());
-        move || {
-            Some(if changed.load(Ordering::Relaxed) {
-                red.clone()
-            } else {
-                grey(10)
-            })
+fn a_grey_picture_that_cannot_be_made_again_is_transparent_and_takes_no_more_than_counted() {
+    for wrong in [None, Some([255, 0, 0, 255].repeat(TEXELS))] {
+        let broken = Arc::new(AtomicBool::new(false));
+        let make = {
+            let broken = broken.clone();
+            move || {
+                if broken.load(Ordering::Relaxed) {
+                    wrong.clone()
+                } else {
+                    Some(grey(10))
+                }
+            }
+        };
+        let batches = batches(
+            &mut renderer(true),
+            vec![image(grey(10)).made_again_by(make)],
+        );
+        let upload = batches[0].texture.upload_source();
+        for _ in 0..2 {
+            let sent = upload.texels();
+            assert_eq!(
+                (sent.size(), sent.format()),
+                (upload.size(), TextureFormat::Index8)
+            );
+            assert_eq!(sent.bytes(), vec![10; TEXELS]);
         }
-    };
-    let batches = batches(
-        &mut renderer(true),
-        vec![image(grey(10)).made_again_by(make)],
-    );
-    let upload = batches[0].texture.upload_source();
-    for _ in 0..2 {
-        let (format, texels) = upload.texels();
-        assert_eq!(format, TextureFormat::Index8);
-        assert_eq!(*texels, vec![10; TEXELS][..]);
+        broken.store(true, Ordering::Relaxed);
+        let sent = upload.texels();
+        assert_eq!(
+            (sent.size(), sent.format()),
+            (TextureSize::new(1, 1), TextureFormat::Rgba8)
+        );
+        assert_eq!(sent.bytes(), [0; 4]);
+        assert!(sent.bytes().len() as u64 <= upload.bytes());
     }
-    changed.store(true, Ordering::Relaxed);
-    let (format, texels) = upload.texels();
-    assert_eq!(format, TextureFormat::Rgba8);
-    assert_eq!(*texels, red[..]);
+}
+
+#[test]
+fn a_grey_picture_keeps_its_format_without_its_pixels() {
+    let mut batches = batches(&mut renderer(true), vec![image(grey(10))]);
+    let texture = &mut batches[0].texture;
+    texture.drop_pixels();
+    assert_eq!(texture.format(), TextureFormat::Index8);
 }
