@@ -17,7 +17,7 @@ use crate::renderer::indexed::{
 };
 use crate::{
     AlphaMode, Atlas, Font, FontPayload, Image, ImageData, ImageSnapshot, Sound, SoundData,
-    SpriteRegion, SpriteRegionRect, SpriteSheet, TextureFilter,
+    SpriteRegion, SpriteRegionRect, SpriteSheet, TextureFilter, TexturePixels,
 };
 
 mod handle;
@@ -124,14 +124,14 @@ impl ResourceStores {
             return None;
         };
         match &payload.storage {
-            ImageStorage::Own(data) => Some((
+            ImageStorage::Own(pixels) => Some((
                 ImageSnapshot {
                     changes: Default::default(),
                     id: payload.texture_id,
                     revision: 0,
                     width: payload.width,
                     height: payload.height,
-                    pixels: data.pixels_arc(),
+                    pixels: pixels.clone(),
                 },
                 SpriteRegionRect {
                     x: 0,
@@ -149,7 +149,7 @@ impl ResourceStores {
                         revision: page.revision,
                         width: page.width,
                         height: page.height,
-                        pixels: page.pixels,
+                        pixels: page.pixels.into(),
                     },
                     slot.rect,
                 ))
@@ -193,7 +193,14 @@ impl ResourceStores {
             return None;
         };
         match &payload.storage {
-            ImageStorage::Own(data) => Some(data.clone()),
+            ImageStorage::Own(pixels) => Some(ImageData::Rgba8 {
+                width: payload.width,
+                height: payload.height,
+                pixels: pixels.read().into_arc(),
+                alpha: payload.sampling.alpha,
+                filter: payload.sampling.filter,
+                source: None,
+            }),
             ImageStorage::Packed { atlas, slot } => {
                 let pixels = self.atlas(*atlas)?.color.copy_out(*slot)?;
                 let data = match payload.sampling.alpha {
@@ -509,7 +516,7 @@ impl ResourceStores {
                     revision: 0,
                     width: state.width,
                     height: state.height,
-                    indices: indices.clone(),
+                    indices: indices.clone().into(),
                 },
                 SpriteRegionRect {
                     x: 0,
@@ -528,7 +535,7 @@ impl ResourceStores {
                         revision: page.revision,
                         width: page.width,
                         height: page.height,
-                        indices: page.pixels,
+                        indices: page.pixels.into(),
                     },
                     slot.rect,
                 ))
@@ -692,20 +699,21 @@ impl ImageSampling {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum ImageStorage {
     /// A texture of its own.
-    Own(ImageData),
+    Own(TexturePixels),
     /// A region of one of its atlas's pages (`atlas_pages.rs`).
     Packed { atlas: Atlas, slot: AtlasSlot },
 }
 
 impl ImagePayload {
-    pub(crate) fn own(texture_id: u64, data: ImageData) -> Self {
+    /// `uploads_textures` is the host's `RendererBackendCaps::uploads_textures`.
+    pub(crate) fn own(texture_id: u64, data: ImageData, uploads_textures: bool) -> Self {
         let (width, height) = data.dimensions();
         Self {
             texture_id,
             width,
             height,
             sampling: ImageSampling::of(&data),
-            storage: ImageStorage::Own(data),
+            storage: ImageStorage::Own(data.into_texture_pixels(uploads_textures)),
         }
     }
 

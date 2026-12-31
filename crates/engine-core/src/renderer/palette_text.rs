@@ -105,7 +105,7 @@ impl PaletteFonts {
                         revision: 0,
                         width: dimensions.x,
                         height: dimensions.y,
-                        indices: lookup.indices.clone(),
+                        indices: lookup.indices.clone().into(),
                         changes: TextureChanges::none(),
                     },
                     row,

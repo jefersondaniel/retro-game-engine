@@ -46,9 +46,11 @@ impl<'a> Texels<'a> {
             })
         };
         match texture {
-            RenderTexture::Image { snapshot, .. } => {
-                rgba(&snapshot.pixels, snapshot.width, snapshot.height)
-            }
+            RenderTexture::Image { snapshot, .. } => rgba(
+                snapshot.pixels.in_memory()?,
+                snapshot.width,
+                snapshot.height,
+            ),
             RenderTexture::GlyphAtlas { page, .. } => rgba(&page.pixels, page.width, page.height),
             RenderTexture::BitmapFontPage { page, .. } => {
                 rgba(&page.pixels, page.width, page.height)
@@ -61,13 +63,15 @@ impl<'a> Texels<'a> {
                 let row = *palette_row as usize * 1024;
                 let (entries, _) = palette.pixels.get(row..row + 1024)?.as_chunks::<4>();
                 let palette: &[[u8; 4]; 256] = entries.try_into().ok()?;
-                (indices.indices.len() >= indices.width as usize * indices.height as usize)
-                    .then_some(Self::Indexed {
-                        indices: &indices.indices,
+                let texels = indices.indices.in_memory()?;
+                (texels.len() >= indices.width as usize * indices.height as usize).then_some(
+                    Self::Indexed {
+                        indices: texels,
                         width: indices.width,
                         height: indices.height,
                         palette,
-                    })
+                    },
+                )
             }
         }
     }

@@ -17,7 +17,8 @@ use std::sync::Arc;
 
 use engine_core::{
     BitmapFontPageTexture, GlyphAtlasTexture, ImageSnapshot, IndexTextureSnapshot,
-    PalettePageTexture, RenderTexture, SpriteRegionRect, TextureChanges, PALETTE_PAGE_SIZE,
+    PalettePageTexture, ReadPixels, RenderTexture, SpriteRegionRect, TextureChanges, TexturePixels,
+    PALETTE_PAGE_SIZE,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -118,7 +119,7 @@ pub struct TextureUploadSource {
     revision: TextureRevision,
     size: TextureSize,
     format: TextureFormat,
-    pixels: Arc<[u8]>,
+    pixels: TexturePixels,
     changes: TextureChanges,
 }
 
@@ -133,7 +134,7 @@ impl TextureUploadSource {
             revision: view.revision,
             size: view.size,
             format: view.format,
-            pixels: view.pixels.clone(),
+            pixels: view.pixels.to_texture_pixels(),
             changes: view.changes.clone(),
         }
     }
@@ -159,12 +160,11 @@ impl TextureUploadSource {
         self.size.bytes(self.format)
     }
 
-    pub fn pixels(&self) -> &[u8] {
-        &self.pixels
-    }
-
-    pub fn pixels_arc(&self) -> &Arc<[u8]> {
-        &self.pixels
+    /// The texels to send, made now if the game's image doesn't hold them
+    /// (`TexturePixels::read`). Read them once an upload, and let them go
+    /// after it.
+    pub fn pixels(&self) -> ReadPixels {
+        self.pixels.read()
     }
 
     /// Bytes to upload to bring a resident copy at `since` up to date by
@@ -261,8 +261,25 @@ struct TextureView<'a> {
     revision: TextureRevision,
     size: TextureSize,
     format: TextureFormat,
-    pixels: &'a Arc<[u8]>,
+    pixels: ViewPixels<'a>,
     changes: &'a TextureChanges,
+}
+
+/// A texture's texels as its snapshot has them. Only an image's may be made
+/// again; the pages the renderer writes are always in memory.
+#[derive(Clone, Copy)]
+enum ViewPixels<'a> {
+    Image(&'a TexturePixels),
+    Page(&'a Arc<[u8]>),
+}
+
+impl ViewPixels<'_> {
+    fn to_texture_pixels(self) -> TexturePixels {
+        match self {
+            Self::Image(pixels) => pixels.clone(),
+            Self::Page(pixels) => pixels.clone().into(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -315,11 +332,11 @@ impl BatchTexture {
     pub fn drop_pixels(&mut self) {
         match self {
             Self::Image(snapshot) => {
-                snapshot.pixels = no_pixels();
+                snapshot.pixels = no_pixels().into();
                 snapshot.changes = TextureChanges::none();
             }
             Self::Indexed { indices, palette } => {
-                indices.indices = no_pixels();
+                indices.indices = no_pixels().into();
                 indices.changes = TextureChanges::none();
                 palette.pixels = no_pixels();
                 palette.changes = TextureChanges::none();
@@ -407,7 +424,7 @@ impl BatchTexture {
             revision: TextureRevision::Version(palette.revision),
             size: TextureSize::new(PALETTE_PAGE_SIZE, PALETTE_PAGE_SIZE),
             format: TextureFormat::Rgba8,
-            pixels: &palette.pixels,
+            pixels: ViewPixels::Page(&palette.pixels),
             changes: &palette.changes,
         })
     }
@@ -419,7 +436,7 @@ impl BatchTexture {
                 revision: TextureRevision::Version(snapshot.revision),
                 size: TextureSize::new(snapshot.width, snapshot.height),
                 format: TextureFormat::Rgba8,
-                pixels: &snapshot.pixels,
+                pixels: ViewPixels::Image(&snapshot.pixels),
                 changes: &snapshot.changes,
             },
             Self::Indexed { indices, .. } => TextureView {
@@ -427,7 +444,7 @@ impl BatchTexture {
                 revision: TextureRevision::Version(indices.revision),
                 size: TextureSize::new(indices.width, indices.height),
                 format: TextureFormat::Index8,
-                pixels: &indices.indices,
+                pixels: ViewPixels::Image(&indices.indices),
                 changes: &indices.changes,
             },
             Self::GlyphAtlas(page) => TextureView {
@@ -435,7 +452,7 @@ impl BatchTexture {
                 revision: TextureRevision::Version(page.version),
                 size: TextureSize::new(page.width, page.height),
                 format: TextureFormat::Rgba8,
-                pixels: &page.pixels,
+                pixels: ViewPixels::Page(&page.pixels),
                 changes: &page.changes,
             },
             Self::BitmapFontPage(page) => TextureView {
@@ -446,7 +463,7 @@ impl BatchTexture {
                 revision: TextureRevision::Version(page.revision),
                 size: TextureSize::new(page.width, page.height),
                 format: TextureFormat::Rgba8,
-                pixels: &page.pixels,
+                pixels: ViewPixels::Page(&page.pixels),
                 changes: no_changes(),
             },
         }

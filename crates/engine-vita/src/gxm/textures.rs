@@ -15,8 +15,8 @@ use std::collections::HashMap;
 
 use anyhow::{ensure, Result};
 use engine_core::{
-    AlphaMode, MeshWrap, RenderTexture, TextureBudget, TextureChanges, TextureFilter, TextureWrap,
-    UVec2, UvRect,
+    AlphaMode, MeshWrap, RenderTexture, TextureBudget, TextureChanges, TextureFilter,
+    TexturePixels, TextureWrap, UVec2, UvRect,
 };
 
 use super::context::{Gxm, Target, FRAMES_IN_FLIGHT};
@@ -84,7 +84,7 @@ struct Picture<'a> {
     source: Source,
     revision: u64,
     size: UVec2,
-    pixels: &'a [u8],
+    pixels: TexturePixels,
     texel_bytes: usize,
     alpha: AlphaMode,
     changes: Option<&'a TextureChanges>,
@@ -98,7 +98,7 @@ impl<'a> Picture<'a> {
                 source: Source::Texture(snapshot.id),
                 revision: snapshot.revision,
                 size: UVec2::new(snapshot.width, snapshot.height),
-                pixels: &snapshot.pixels,
+                pixels: snapshot.pixels.clone(),
                 texel_bytes: BYTES_PER_TEXEL,
                 alpha,
                 changes: Some(&snapshot.changes),
@@ -107,7 +107,7 @@ impl<'a> Picture<'a> {
                 source: Source::Texture(indices.id),
                 revision: indices.revision,
                 size: UVec2::new(indices.width, indices.height),
-                pixels: &indices.indices,
+                pixels: indices.indices.clone(),
                 texel_bytes: 1,
                 alpha,
                 changes: Some(&indices.changes),
@@ -116,7 +116,7 @@ impl<'a> Picture<'a> {
                 source: Source::Texture(page.id),
                 revision: page.version,
                 size: UVec2::new(page.width, page.height),
-                pixels: &page.pixels,
+                pixels: page.pixels.clone().into(),
                 texel_bytes: BYTES_PER_TEXEL,
                 alpha,
                 changes: Some(&page.changes),
@@ -128,7 +128,7 @@ impl<'a> Picture<'a> {
                 },
                 revision: page.revision,
                 size: UVec2::new(page.width, page.height),
-                pixels: &page.pixels,
+                pixels: page.pixels.clone().into(),
                 texel_bytes: BYTES_PER_TEXEL,
                 alpha,
                 changes: None,
@@ -179,9 +179,20 @@ impl Uploads {
     }
 }
 
+/// The texels of a picture that edited copies are made from, held while any
+/// is drawn and for [`EDIT_SOURCE_FRAMES`] after: a fade makes one at every step, and the game may have to decode
+/// a file for the texels (`ImageData::made_again_by`).
+struct EditSource {
+    pixels: TexturePixels,
+    /// The last frame that drew an edited copy.
+    used: u32,
+}
+
 #[derive(Default)]
 pub(crate) struct Textures {
     entries: HashMap<Key, Entry>,
+    /// Only of pictures whose texels aren't in memory anyway.
+    edit_sources: HashMap<Source, EditSource>,
     /// Freed by the game, waiting for the GPU to be done with them.
     retired: Vec<Entry>,
     resident_bytes: u64,
@@ -207,9 +218,23 @@ impl Textures {
         edit: Option<Edit>,
         sampling: Sampling,
     ) -> Result<sys::Texture> {
-        let picture = Picture::of(texture);
+        let mut picture = Picture::of(texture);
         // Indexed pictures are edited in their palette.
         let edit = edit.filter(|_| picture.texel_bytes == BYTES_PER_TEXEL);
+        if edit.is_some() && picture.pixels.in_memory().is_none() {
+            let source = self
+                .edit_sources
+                .entry(picture.source)
+                .or_insert_with(|| EditSource {
+                    pixels: picture.pixels.kept_in_memory(),
+                    used: frame,
+                });
+            source.used = frame;
+            picture.pixels = source.pixels.clone();
+        } else if let Some(source) = self.edit_sources.get(&picture.source) {
+            // The fade just ended: its pixels are still here for the plain copy.
+            picture.pixels = source.pixels.clone();
+        }
         let region = part.filter(|part| *part != picture.whole());
         let key = Key {
             source: picture.source,
@@ -350,6 +375,8 @@ impl Textures {
             return;
         }
         let released = |key: &Key| matches!(key.source, Source::Texture(id) if ids.contains(&id));
+        self.edit_sources
+            .retain(|source, _| !matches!(source, Source::Texture(id) if ids.contains(id)));
         for (_, entry) in self.entries.extract_if(|key, _| released(key)) {
             self.resident_bytes -= entry.memory.size() as u64;
             self.retired.push(entry);
@@ -364,6 +391,8 @@ impl Textures {
         self.edited_uploads = Uploads::default();
         self.retired.retain(|entry| in_flight(entry.used, frame));
         self.evict_unless(|key, entry| key.edit.is_none() || in_flight(entry.used, frame));
+        self.edit_sources
+            .retain(|_, source| source.used + EDIT_SOURCE_FRAMES > frame);
         while self.resident_bytes > budget.resident_bytes {
             let oldest = self
                 .entries
@@ -378,6 +407,11 @@ impl Textures {
         }
     }
 }
+
+/// How long the texels of a picture stay held after its last edited copy was
+/// drawn: a second, so that a picture that flashes doesn't have them made at
+/// every flash.
+const EDIT_SOURCE_FRAMES: u32 = 60;
 
 /// The revision of a texture nothing was copied to yet.
 const NEVER_WRITTEN: u64 = u64::MAX;
@@ -428,11 +462,12 @@ impl Entry {
         let row = from.width as usize * texel;
         let source_stride = picture.size.x as usize * texel;
         let stride = self.stride;
+        let pixels = picture.pixels.read();
         let target = self.memory.bytes_mut();
         for line in 0..from.height as usize {
             let source = (from.y as usize + line) * source_stride + from.x as usize * texel;
             let at = (to.y as usize + line) * stride + to.x as usize * texel;
-            let source = &picture.pixels[source..source + row];
+            let source = &pixels[source..source + row];
             let target = &mut target[at..at + row];
             if texel == 1 {
                 target.copy_from_slice(source);

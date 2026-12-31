@@ -60,7 +60,7 @@ fn bilinear(
     let value = |x: i64, y: i64| {
         let start =
             ((row(y, texture.height) * texture.width + column(x, texture.width)) * 4) as usize;
-        let channels = &texture.pixels[start..start + 4];
+        let channels = &texture.pixels.read()[start..start + 4];
         Vec4::new(
             channels[0] as f32,
             channels[1] as f32,
@@ -324,7 +324,7 @@ fn original(width: u32, height: u32) -> Result<ImageSnapshot> {
         revision: 0,
         width,
         height,
-        pixels: distinct_image(width, height)?.pixels().into(),
+        pixels: distinct_image(width, height)?.pixels().to_vec().into(),
     })
 }
 

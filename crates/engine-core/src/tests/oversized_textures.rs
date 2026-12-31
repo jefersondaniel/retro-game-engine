@@ -89,8 +89,8 @@ fn oversized_image_sprite_draws_one_quad_per_tile() -> Result<()> {
     assert_eq!(last.positions[3], vec2(10.0, 6.0));
     // Tile (4..8, 0..4) starts at texel (4, 0) and wraps at its own width.
     let second = image_snapshot(&quads[1]);
-    assert_eq!(second.pixels[0], 4);
-    assert_eq!(second.pixels[4 * 4], 14);
+    assert_eq!(second.pixels.read()[0], 4);
+    assert_eq!(second.pixels.read()[4 * 4], 14);
     // Tiles keep their texture ids from frame to frame.
     let ids = quads
         .iter()
@@ -149,7 +149,7 @@ fn oversized_indexed_variants_tile_indices_and_keep_their_palette_row() -> Resul
                 indices,
                 palette_row,
                 ..
-            } => (indices.indices.to_vec(), *palette_row),
+            } => (indices.indices.read().to_vec(), *palette_row),
             _ => panic!("expected an indexed texture"),
         })
         .collect::<Vec<_>>();

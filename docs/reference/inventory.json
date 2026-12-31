@@ -210,7 +210,7 @@
       "kind": "enum",
       "signature": "enum AlphaMode",
       "docs": "How a full-color texture's red, green and blue relate to its alpha (ADR\n0062).\n\nThe renderer blends premultiplied color whatever the texture holds (ADR\n0032): a straight texel is multiplied by its alpha as it is drawn, and a\npremultiplied one is drawn as it is. Every blend mode, tint and color\ntransform gives the same result for either, where the colors agree.\n\nWhat differs is sampling between texels. A linear sample of\npremultiplied texels weighs each texel's color by its alpha, so a\ntransparent texel adds nothing; a sample of straight texels mixes in the\ncolor a transparent texel happens to hold, and a fringe of it shows\naround a smoothly scaled sprite. Godot's premultiplied-alpha import and\nblend mode, Bevy's `AlphaMode::Premultiplied` and SDL's\n`SDL_BLENDMODE_BLEND_PREMULTIPLIED` are the same idea.",
-      "source": "crates/engine-core/src/image.rs#L97",
+      "source": "crates/engine-core/src/image.rs#L99",
       "dependency": false,
       "members": [
         {
@@ -220,7 +220,7 @@
           "kind": "variant",
           "signature": "Premultiplied",
           "docs": "Colors already multiplied by their alpha, so no channel exceeds its\nalpha and a fully transparent texel is all zero.",
-          "source": "crates/engine-core/src/image.rs#L104",
+          "source": "crates/engine-core/src/image.rs#L106",
           "links": {}
         },
         {
@@ -230,7 +230,7 @@
           "kind": "variant",
           "signature": "Straight",
           "docs": "Colors as they are seen, independent of alpha: what PNG and most\nimage files hold.",
-          "source": "crates/engine-core/src/image.rs#L101",
+          "source": "crates/engine-core/src/image.rs#L103",
           "links": {}
         }
       ],
@@ -5550,7 +5550,7 @@
       "kind": "struct",
       "signature": "struct BitmapFontPageTexture",
       "docs": "",
-      "source": "crates/engine-core/src/renderer/primitives.rs#L345",
+      "source": "crates/engine-core/src/renderer/primitives.rs#L346",
       "dependency": false,
       "members": [
         {
@@ -5560,7 +5560,7 @@
           "kind": "field",
           "signature": "font_id: u64",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/primitives.rs#L346",
+          "source": "crates/engine-core/src/renderer/primitives.rs#L347",
           "links": {}
         },
         {
@@ -5570,7 +5570,7 @@
           "kind": "field",
           "signature": "height: u32",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/primitives.rs#L350",
+          "source": "crates/engine-core/src/renderer/primitives.rs#L351",
           "links": {}
         },
         {
@@ -5580,7 +5580,7 @@
           "kind": "field",
           "signature": "page_id: u32",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/primitives.rs#L347",
+          "source": "crates/engine-core/src/renderer/primitives.rs#L348",
           "links": {}
         },
         {
@@ -5590,7 +5590,7 @@
           "kind": "field",
           "signature": "pixels: alloc::sync::Arc<[u8]>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/primitives.rs#L351",
+          "source": "crates/engine-core/src/renderer/primitives.rs#L352",
           "links": {}
         },
         {
@@ -5600,7 +5600,7 @@
           "kind": "field",
           "signature": "revision: u64",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/primitives.rs#L348",
+          "source": "crates/engine-core/src/renderer/primitives.rs#L349",
           "links": {}
         },
         {
@@ -5610,7 +5610,7 @@
           "kind": "field",
           "signature": "width: u32",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/primitives.rs#L349",
+          "source": "crates/engine-core/src/renderer/primitives.rs#L350",
           "links": {}
         }
       ],
@@ -10376,7 +10376,7 @@
       "kind": "struct",
       "signature": "struct GlyphAtlasTexture",
       "docs": "",
-      "source": "crates/engine-core/src/renderer/primitives.rs#L333",
+      "source": "crates/engine-core/src/renderer/primitives.rs#L334",
       "dependency": false,
       "members": [
         {
@@ -10386,7 +10386,7 @@
           "kind": "field",
           "signature": "changes: engine::TextureChanges",
           "docs": "The rectangles written since earlier revisions, so hosts can upload\nonly those (ADR 0045); empty for textures that never change.",
-          "source": "crates/engine-core/src/renderer/primitives.rs#L341",
+          "source": "crates/engine-core/src/renderer/primitives.rs#L342",
           "links": {}
         },
         {
@@ -10396,7 +10396,7 @@
           "kind": "field",
           "signature": "height: u32",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/primitives.rs#L337",
+          "source": "crates/engine-core/src/renderer/primitives.rs#L338",
           "links": {}
         },
         {
@@ -10406,7 +10406,7 @@
           "kind": "field",
           "signature": "id: u64",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/primitives.rs#L334",
+          "source": "crates/engine-core/src/renderer/primitives.rs#L335",
           "links": {}
         },
         {
@@ -10416,7 +10416,7 @@
           "kind": "field",
           "signature": "pixels: alloc::sync::Arc<[u8]>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/primitives.rs#L338",
+          "source": "crates/engine-core/src/renderer/primitives.rs#L339",
           "links": {}
         },
         {
@@ -10426,7 +10426,7 @@
           "kind": "field",
           "signature": "version: u64",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/primitives.rs#L335",
+          "source": "crates/engine-core/src/renderer/primitives.rs#L336",
           "links": {}
         },
         {
@@ -10436,7 +10436,7 @@
           "kind": "field",
           "signature": "width: u32",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/primitives.rs#L336",
+          "source": "crates/engine-core/src/renderer/primitives.rs#L337",
           "links": {}
         }
       ],
@@ -11502,7 +11502,7 @@
       "kind": "enum",
       "signature": "enum ImageData",
       "docs": "",
-      "source": "crates/engine-core/src/image.rs#L108",
+      "source": "crates/engine-core/src/image.rs#L110",
       "dependency": false,
       "members": [
         {
@@ -11510,9 +11510,9 @@
           "impl_context": null,
           "symbol": "engine::ImageData::Rgba8",
           "kind": "variant",
-          "signature": "Rgba8 { width: u32, height: u32, pixels: alloc::sync::Arc<[u8]>, alpha: engine::AlphaMode, filter: engine::TextureFilter }",
+          "signature": "Rgba8 { width: u32, height: u32, pixels: alloc::sync::Arc<[u8]>, alpha: engine::AlphaMode, filter: engine::TextureFilter, source: core::option::Option<engine::PixelSource> }",
           "docs": "",
-          "source": "crates/engine-core/src/image.rs#L109",
+          "source": "crates/engine-core/src/image.rs#L111",
           "links": {}
         },
         {
@@ -11522,7 +11522,7 @@
           "kind": "field",
           "signature": "alpha: engine::AlphaMode",
           "docs": "Whether `pixels` are straight or premultiplied.",
-          "source": "crates/engine-core/src/image.rs#L114",
+          "source": "crates/engine-core/src/image.rs#L116",
           "links": {}
         },
         {
@@ -11532,7 +11532,7 @@
           "kind": "field",
           "signature": "filter: engine::TextureFilter",
           "docs": "How sprites and meshes of the image sample it.",
-          "source": "crates/engine-core/src/image.rs#L116",
+          "source": "crates/engine-core/src/image.rs#L118",
           "links": {}
         },
         {
@@ -11542,7 +11542,7 @@
           "kind": "field",
           "signature": "height: u32",
           "docs": "",
-          "source": "crates/engine-core/src/image.rs#L111",
+          "source": "crates/engine-core/src/image.rs#L113",
           "links": {}
         },
         {
@@ -11552,7 +11552,17 @@
           "kind": "field",
           "signature": "pixels: alloc::sync::Arc<[u8]>",
           "docs": "",
-          "source": "crates/engine-core/src/image.rs#L112",
+          "source": "crates/engine-core/src/image.rs#L114",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::ImageData::Rgba8::field::source",
+          "kind": "field",
+          "signature": "source: core::option::Option<engine::PixelSource>",
+          "docs": "How to make `pixels` again, for an image that needn't keep them.",
+          "source": "crates/engine-core/src/image.rs#L120",
           "links": {}
         },
         {
@@ -11562,7 +11572,7 @@
           "kind": "field",
           "signature": "width: u32",
           "docs": "",
-          "source": "crates/engine-core/src/image.rs#L110",
+          "source": "crates/engine-core/src/image.rs#L112",
           "links": {}
         },
         {
@@ -11572,7 +11582,7 @@
           "kind": "function",
           "signature": "fn alpha_mode(&self) -> engine::AlphaMode",
           "docs": "Whether the pixels' colors are straight or already multiplied by\ntheir alpha. Every sprite and mesh of the image reads them so.",
-          "source": "crates/engine-core/src/image.rs#L167",
+          "source": "crates/engine-core/src/image.rs#L207",
           "links": {}
         },
         {
@@ -11582,7 +11592,7 @@
           "kind": "function",
           "signature": "fn dimensions(&self) -> (u32, u32)",
           "docs": "",
-          "source": "crates/engine-core/src/image.rs#L186",
+          "source": "crates/engine-core/src/image.rs#L226",
           "links": {}
         },
         {
@@ -11592,7 +11602,17 @@
           "kind": "function",
           "signature": "fn filter(&self) -> engine::TextureFilter",
           "docs": "How sprites and meshes of the image sample it between texels:\n`TextureFilter::Nearest` unless `with_filter` chose otherwise.",
-          "source": "crates/engine-core/src/image.rs#L175",
+          "source": "crates/engine-core/src/image.rs#L215",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::ImageData",
+          "symbol": "engine::ImageData::made_again_by",
+          "kind": "function",
+          "signature": "fn made_again_by(self, make: impl core::ops::Fn() -> core::option::Option<alloc::vec::Vec<u8>> + core::marker::Send + core::marker::Sync + 'static) -> Self",
+          "docs": "The same image, whose pixels `make` can make again: the same bytes, by\ndecoding a file once more for example, or `None` when it can't. The\nimage is then transparent, which under `BlendMode::None` clears what is\nbehind it, until the engine needs its pixels again.\n\nThe engine holds an image's pixels in memory because the GPU's copy\ncan go: to stay in the texture budget, or with a lost graphics\ncontext. An image with a texture of its own that has `make` holds them\nonly until the engine first uses them, to upload them as a rule. Every\ntime it needs them after that it calls `make`, during that frame, so\n`make` should be quick enough for one. The image then takes half the\nmemory. A host that draws on the CPU keeps the pixels, as does an image\npacked in an `Atlas` page.\n\nTwo kinds of image draw from copies the engine makes and holds in\nmemory, in the image's place: one larger than the GPU's largest texture\ndraws from tiles, and a linearly filtered one that a mesh repeats draws\nfrom a copy for the axes it repeats along. Making a copy uses the pixels\ntoo, whether or not the mesh is on screen, so an image used both plainly\nand repeated calls `make` even when the GPU lost nothing.\n\nA PlayStation Vita greys pictures on the CPU, and raises their alpha for\na tint whose alpha is above 1. Drawing the image so there is a use\ntoo, and keeps the pixels until a second after the last such frame.",
+          "source": "crates/engine-core/src/image.rs#L196",
           "links": {}
         },
         {
@@ -11602,7 +11622,7 @@
           "kind": "function",
           "signature": "fn pixels(&self) -> &[u8]",
           "docs": "",
-          "source": "crates/engine-core/src/image.rs#L192",
+          "source": "crates/engine-core/src/image.rs#L232",
           "links": {}
         },
         {
@@ -11612,7 +11632,7 @@
           "kind": "function",
           "signature": "fn premultiplied_rgba8(width: u32, height: u32, pixels: alloc::vec::Vec<u8>) -> engine::Result<Self>",
           "docs": "RGBA8 pixels whose colors are already multiplied by their alpha\n(`AlphaMode::Premultiplied`), sampled nearest. The engine doesn't\nconvert them: the game multiplies, rounding as it needs.",
-          "source": "crates/engine-core/src/image.rs#L129",
+          "source": "crates/engine-core/src/image.rs#L133",
           "links": {}
         },
         {
@@ -11622,7 +11642,7 @@
           "kind": "function",
           "signature": "fn rgba8(width: u32, height: u32, pixels: alloc::vec::Vec<u8>) -> engine::Result<Self>",
           "docs": "Straight-alpha RGBA8 pixels, sampled nearest: what a decoded PNG is.",
-          "source": "crates/engine-core/src/image.rs#L122",
+          "source": "crates/engine-core/src/image.rs#L126",
           "links": {}
         },
         {
@@ -11631,9 +11651,11 @@
           "symbol": "engine::ImageData::shrunk_to_fit",
           "kind": "function",
           "signature": "fn shrunk_to_fit(&self, max_side: u32, filter: engine::ShrinkFilter) -> engine::Result<Self>",
-          "docs": "A copy no wider or taller than `max_side`, keeping the aspect ratio.\n\nAn image that already fits is returned as is, without copying pixels.\nThe engine never shrinks images by itself; call this when an image\nmust fit a size, such as `ctx.renderer.max_texture_size()` for an\nimage a mesh draws, then pass the result to `create_image`. Shrinking\na large image takes a moment; do it on a loading screen.",
-          "source": "crates/engine-core/src/image.rs#L211",
-          "links": {}
+          "docs": "A copy no wider or taller than `max_side`, keeping the aspect ratio.\n\nAn image that already fits is returned as is, without copying pixels.\nThe engine never shrinks images by itself; call this when an image\nmust fit a size, such as `ctx.renderer.max_texture_size()` for an\nimage a mesh draws, then pass the result to `create_image`. Shrinking\na large image takes a moment; do it on a loading screen. A copy that\nwas shrunk loses its [`made_again_by`](Self::made_again_by), which makes\npixels of the old size: call that after shrinking.",
+          "source": "crates/engine-core/src/image.rs#L264",
+          "links": {
+            "Self::made_again_by": "engine::ImageData::made_again_by"
+          }
         },
         {
           "hidden": false,
@@ -11642,11 +11664,13 @@
           "kind": "function",
           "signature": "fn with_filter(self, filter: engine::TextureFilter) -> Self",
           "docs": "The same pixels, sampled with `filter` wherever the image is drawn.\n`TextureFilter::Linear` smooths a scaled or fractionally placed\nsprite; images in one atlas may use different filters.",
-          "source": "crates/engine-core/src/image.rs#L147",
+          "source": "crates/engine-core/src/image.rs#L152",
           "links": {}
         }
       ],
       "trait_impls": [
+        "impl !core::panic::RefUnwindSafe for engine::ImageData",
+        "impl !core::panic::UnwindSafe for engine::ImageData",
         "impl core::clone::Clone for engine::ImageData",
         "impl core::cmp::Eq for engine::ImageData",
         "impl core::cmp::PartialEq for engine::ImageData",
@@ -11654,8 +11678,6 @@
         "impl core::marker::Send for engine::ImageData",
         "impl core::marker::Sync for engine::ImageData",
         "impl core::marker::Unpin for engine::ImageData",
-        "impl core::panic::RefUnwindSafe for engine::ImageData",
-        "impl core::panic::UnwindSafe for engine::ImageData",
         "impl engine::Asset for engine::ImageData",
         "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>",
         "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>",
@@ -11667,6 +11689,8 @@
         "impl<T> core::convert::From<T> for T"
       ],
       "trait_symbols": {
+        "impl !core::panic::RefUnwindSafe for engine::ImageData": "core::panic::RefUnwindSafe",
+        "impl !core::panic::UnwindSafe for engine::ImageData": "core::panic::UnwindSafe",
         "impl core::clone::Clone for engine::ImageData": "core::clone::Clone",
         "impl core::cmp::Eq for engine::ImageData": "core::cmp::Eq",
         "impl core::cmp::PartialEq for engine::ImageData": "core::cmp::PartialEq",
@@ -11674,8 +11698,6 @@
         "impl core::marker::Send for engine::ImageData": "core::marker::Send",
         "impl core::marker::Sync for engine::ImageData": "core::marker::Sync",
         "impl core::marker::Unpin for engine::ImageData": "core::marker::Unpin",
-        "impl core::panic::RefUnwindSafe for engine::ImageData": "core::panic::RefUnwindSafe",
-        "impl core::panic::UnwindSafe for engine::ImageData": "core::panic::UnwindSafe",
         "impl engine::Asset for engine::ImageData": "engine::Asset",
         "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>": "core::convert::Into",
         "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>": "core::convert::TryFrom",
@@ -11776,7 +11798,7 @@
           "kind": "field",
           "signature": "changes: engine::TextureChanges",
           "docs": "The rectangles written since earlier revisions, so hosts can upload\nonly those (ADR 0045); empty for textures that never change.",
-          "source": "crates/engine-core/src/image.rs#L78",
+          "source": "crates/engine-core/src/image.rs#L80",
           "links": {}
         },
         {
@@ -11804,9 +11826,9 @@
           "impl_context": null,
           "symbol": "engine::ImageSnapshot::field::pixels",
           "kind": "field",
-          "signature": "pixels: alloc::sync::Arc<[u8]>",
-          "docs": "",
-          "source": "crates/engine-core/src/image.rs#L75",
+          "signature": "pixels: engine::TexturePixels",
+          "docs": "Read them only to upload or copy them: they may have to be made\n(`TexturePixels::read`).",
+          "source": "crates/engine-core/src/image.rs#L77",
           "links": {}
         },
         {
@@ -11831,6 +11853,8 @@
         }
       ],
       "trait_impls": [
+        "impl !core::panic::RefUnwindSafe for engine::ImageSnapshot",
+        "impl !core::panic::UnwindSafe for engine::ImageSnapshot",
         "impl core::clone::Clone for engine::ImageSnapshot",
         "impl core::cmp::Eq for engine::ImageSnapshot",
         "impl core::cmp::PartialEq for engine::ImageSnapshot",
@@ -11838,8 +11862,6 @@
         "impl core::marker::Send for engine::ImageSnapshot",
         "impl core::marker::Sync for engine::ImageSnapshot",
         "impl core::marker::Unpin for engine::ImageSnapshot",
-        "impl core::panic::RefUnwindSafe for engine::ImageSnapshot",
-        "impl core::panic::UnwindSafe for engine::ImageSnapshot",
         "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>",
         "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>",
         "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>",
@@ -11850,6 +11872,8 @@
         "impl<T> core::convert::From<T> for T"
       ],
       "trait_symbols": {
+        "impl !core::panic::RefUnwindSafe for engine::ImageSnapshot": "core::panic::RefUnwindSafe",
+        "impl !core::panic::UnwindSafe for engine::ImageSnapshot": "core::panic::UnwindSafe",
         "impl core::clone::Clone for engine::ImageSnapshot": "core::clone::Clone",
         "impl core::cmp::Eq for engine::ImageSnapshot": "core::cmp::Eq",
         "impl core::cmp::PartialEq for engine::ImageSnapshot": "core::cmp::PartialEq",
@@ -11857,8 +11881,6 @@
         "impl core::marker::Send for engine::ImageSnapshot": "core::marker::Send",
         "impl core::marker::Sync for engine::ImageSnapshot": "core::marker::Sync",
         "impl core::marker::Unpin for engine::ImageSnapshot": "core::marker::Unpin",
-        "impl core::panic::RefUnwindSafe for engine::ImageSnapshot": "core::panic::RefUnwindSafe",
-        "impl core::panic::UnwindSafe for engine::ImageSnapshot": "core::panic::UnwindSafe",
         "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>": "core::convert::Into",
         "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>": "core::convert::TryFrom",
         "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>": "core::convert::TryInto",
@@ -11899,7 +11921,7 @@
           "kind": "field",
           "signature": "changes: engine::TextureChanges",
           "docs": "The rectangles written since earlier revisions, so hosts can upload\nonly those (ADR 0045); empty for textures that never change.",
-          "source": "crates/engine-core/src/renderer/primitives.rs#L282",
+          "source": "crates/engine-core/src/renderer/primitives.rs#L283",
           "links": {}
         },
         {
@@ -11927,9 +11949,9 @@
           "impl_context": null,
           "symbol": "engine::IndexTextureSnapshot::field::indices",
           "kind": "field",
-          "signature": "indices: alloc::sync::Arc<[u8]>",
-          "docs": "",
-          "source": "crates/engine-core/src/renderer/primitives.rs#L279",
+          "signature": "indices: engine::TexturePixels",
+          "docs": "Read them only to upload or copy them (`TexturePixels::read`).",
+          "source": "crates/engine-core/src/renderer/primitives.rs#L280",
           "links": {}
         },
         {
@@ -11954,13 +11976,13 @@
         }
       ],
       "trait_impls": [
+        "impl !core::panic::RefUnwindSafe for engine::IndexTextureSnapshot",
+        "impl !core::panic::UnwindSafe for engine::IndexTextureSnapshot",
         "impl core::clone::Clone for engine::IndexTextureSnapshot",
         "impl core::fmt::Debug for engine::IndexTextureSnapshot",
         "impl core::marker::Send for engine::IndexTextureSnapshot",
         "impl core::marker::Sync for engine::IndexTextureSnapshot",
         "impl core::marker::Unpin for engine::IndexTextureSnapshot",
-        "impl core::panic::RefUnwindSafe for engine::IndexTextureSnapshot",
-        "impl core::panic::UnwindSafe for engine::IndexTextureSnapshot",
         "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>",
         "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>",
         "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>",
@@ -11971,13 +11993,13 @@
         "impl<T> core::convert::From<T> for T"
       ],
       "trait_symbols": {
+        "impl !core::panic::RefUnwindSafe for engine::IndexTextureSnapshot": "core::panic::RefUnwindSafe",
+        "impl !core::panic::UnwindSafe for engine::IndexTextureSnapshot": "core::panic::UnwindSafe",
         "impl core::clone::Clone for engine::IndexTextureSnapshot": "core::clone::Clone",
         "impl core::fmt::Debug for engine::IndexTextureSnapshot": "core::fmt::Debug",
         "impl core::marker::Send for engine::IndexTextureSnapshot": "core::marker::Send",
         "impl core::marker::Sync for engine::IndexTextureSnapshot": "core::marker::Sync",
         "impl core::marker::Unpin for engine::IndexTextureSnapshot": "core::marker::Unpin",
-        "impl core::panic::RefUnwindSafe for engine::IndexTextureSnapshot": "core::panic::RefUnwindSafe",
-        "impl core::panic::UnwindSafe for engine::IndexTextureSnapshot": "core::panic::UnwindSafe",
         "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>": "core::convert::Into",
         "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>": "core::convert::TryFrom",
         "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>": "core::convert::TryInto",
@@ -18604,7 +18626,7 @@
       "kind": "struct",
       "signature": "struct PalettePageTexture",
       "docs": "A `PALETTE_PAGE_SIZE` square RGBA8 texture whose rows are palettes.",
-      "source": "crates/engine-core/src/renderer/primitives.rs#L287",
+      "source": "crates/engine-core/src/renderer/primitives.rs#L288",
       "dependency": false,
       "members": [
         {
@@ -18614,7 +18636,7 @@
           "kind": "field",
           "signature": "changes: engine::TextureChanges",
           "docs": "The rectangles written since earlier revisions, so hosts can upload\nonly those (ADR 0045); empty for textures that never change.",
-          "source": "crates/engine-core/src/renderer/primitives.rs#L293",
+          "source": "crates/engine-core/src/renderer/primitives.rs#L294",
           "links": {}
         },
         {
@@ -18624,7 +18646,7 @@
           "kind": "field",
           "signature": "id: u64",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/primitives.rs#L288",
+          "source": "crates/engine-core/src/renderer/primitives.rs#L289",
           "links": {}
         },
         {
@@ -18634,7 +18656,7 @@
           "kind": "field",
           "signature": "pixels: alloc::sync::Arc<[u8]>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/primitives.rs#L290",
+          "source": "crates/engine-core/src/renderer/primitives.rs#L291",
           "links": {}
         },
         {
@@ -18644,7 +18666,7 @@
           "kind": "field",
           "signature": "revision: u64",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/primitives.rs#L289",
+          "source": "crates/engine-core/src/renderer/primitives.rs#L290",
           "links": {}
         },
         {
@@ -18654,7 +18676,7 @@
           "kind": "field",
           "signature": "solid_rows: engine::SolidPaletteRows",
           "docs": "The rows whose every color is opaque or draws nothing.",
-          "source": "crates/engine-core/src/renderer/primitives.rs#L295",
+          "source": "crates/engine-core/src/renderer/primitives.rs#L296",
           "links": {}
         },
         {
@@ -18664,7 +18686,7 @@
           "kind": "function",
           "signature": "fn row_coordinate(row: u32) -> f32",
           "docs": "The texture coordinate of the center of `row`, which every vertex of\na draw with that row carries.",
-          "source": "crates/engine-core/src/renderer/primitives.rs#L321",
+          "source": "crates/engine-core/src/renderer/primitives.rs#L322",
           "links": {}
         }
       ],
@@ -19145,6 +19167,98 @@
         "impl core::marker::StructuralPartialEq for engine::PhysicalScissorRect": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
         "impl core::marker::UnsafeUnpin for engine::PhysicalScissorRect": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
         "impl<T> core::asserting::Printable for T where T: core::marker::Copy + core::fmt::Debug": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::clone::CloneToUninit for T where T: core::clone::Clone": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::io::size_hint::SizeHint for T where T: ?core::marker::Sized": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::mem::SizedTypeProperties for T": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference."
+      },
+      "aliases": [],
+      "availability": [
+        "libretro",
+        "native",
+        "wasm"
+      ]
+    },
+    "engine::PixelSource": {
+      "hidden": false,
+      "symbol": "engine::PixelSource",
+      "kind": "struct",
+      "signature": "struct PixelSource",
+      "docs": "Makes a texture's texels again: the same bytes each time, or `None` when\nit can't.",
+      "source": "crates/engine-core/src/texture_pixels.rs#L22",
+      "dependency": false,
+      "members": [
+        {
+          "hidden": false,
+          "impl_context": "impl core::cmp::PartialEq for engine::PixelSource",
+          "symbol": "engine::PixelSource::impl::core::cmp::PartialEq::eq",
+          "kind": "trait_function",
+          "signature": "fn eq(&self, other: &Self) -> bool",
+          "docs": "",
+          "source": "crates/engine-core/src/texture_pixels.rs#L38",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl core::fmt::Debug for engine::PixelSource",
+          "symbol": "engine::PixelSource::impl::core::fmt::Debug::fmt",
+          "kind": "trait_function",
+          "signature": "fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result",
+          "docs": "",
+          "source": "crates/engine-core/src/texture_pixels.rs#L31",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::PixelSource",
+          "symbol": "engine::PixelSource::new",
+          "kind": "function",
+          "signature": "fn new(make: impl core::ops::Fn() -> core::option::Option<alloc::vec::Vec<u8>> + core::marker::Send + core::marker::Sync + 'static) -> Self",
+          "docs": "",
+          "source": "crates/engine-core/src/texture_pixels.rs#L25",
+          "links": {}
+        }
+      ],
+      "trait_impls": [
+        "impl !core::panic::RefUnwindSafe for engine::PixelSource",
+        "impl !core::panic::UnwindSafe for engine::PixelSource",
+        "impl core::clone::Clone for engine::PixelSource",
+        "impl core::cmp::Eq for engine::PixelSource",
+        "impl core::cmp::PartialEq for engine::PixelSource",
+        "impl core::fmt::Debug for engine::PixelSource",
+        "impl core::marker::Send for engine::PixelSource",
+        "impl core::marker::Sync for engine::PixelSource",
+        "impl core::marker::Unpin for engine::PixelSource",
+        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>",
+        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>",
+        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>",
+        "impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone",
+        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized",
+        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized",
+        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized",
+        "impl<T> core::convert::From<T> for T"
+      ],
+      "trait_symbols": {
+        "impl !core::panic::RefUnwindSafe for engine::PixelSource": "core::panic::RefUnwindSafe",
+        "impl !core::panic::UnwindSafe for engine::PixelSource": "core::panic::UnwindSafe",
+        "impl core::clone::Clone for engine::PixelSource": "core::clone::Clone",
+        "impl core::cmp::Eq for engine::PixelSource": "core::cmp::Eq",
+        "impl core::cmp::PartialEq for engine::PixelSource": "core::cmp::PartialEq",
+        "impl core::fmt::Debug for engine::PixelSource": "core::fmt::Debug",
+        "impl core::marker::Send for engine::PixelSource": "core::marker::Send",
+        "impl core::marker::Sync for engine::PixelSource": "core::marker::Sync",
+        "impl core::marker::Unpin for engine::PixelSource": "core::marker::Unpin",
+        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>": "core::convert::Into",
+        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>": "core::convert::TryFrom",
+        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>": "core::convert::TryInto",
+        "impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone": "alloc::borrow::ToOwned",
+        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized": "core::any::Any",
+        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized": "core::borrow::Borrow",
+        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized": "core::borrow::BorrowMut",
+        "impl<T> core::convert::From<T> for T": "core::convert::From"
+      },
+      "compiler_trait_exclusions": {
+        "impl core::marker::Freeze for engine::PixelSource": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::UnsafeUnpin for engine::PixelSource": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
         "impl<T> core::clone::CloneToUninit for T where T: core::clone::Clone": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
         "impl<T> core::io::size_hint::SizeHint for T where T: ?core::marker::Sized": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
         "impl<T> core::mem::SizedTypeProperties for T": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference."
@@ -21264,6 +21378,87 @@
         "wasm"
       ]
     },
+    "engine::ReadPixels": {
+      "hidden": false,
+      "symbol": "engine::ReadPixels",
+      "kind": "struct",
+      "signature": "struct ReadPixels",
+      "docs": "Texels read from `TexturePixels`, freed with it unless they stay in\nmemory anyway.",
+      "source": "crates/engine-core/src/texture_pixels.rs#L161",
+      "dependency": false,
+      "members": [
+        {
+          "hidden": false,
+          "impl_context": "impl core::ops::Deref for engine::ReadPixels",
+          "symbol": "engine::ReadPixels::impl::core::ops::Deref::Target",
+          "kind": "trait_assoc_type",
+          "signature": "type Target = [u8]",
+          "docs": "",
+          "source": "crates/engine-core/src/texture_pixels.rs#L179",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl core::ops::Deref for engine::ReadPixels",
+          "symbol": "engine::ReadPixels::impl::core::ops::Deref::deref",
+          "kind": "trait_function",
+          "signature": "fn deref(&self) -> &[u8]",
+          "docs": "",
+          "source": "crates/engine-core/src/texture_pixels.rs#L181",
+          "links": {}
+        }
+      ],
+      "trait_impls": [
+        "impl core::clone::Clone for engine::ReadPixels",
+        "impl core::fmt::Debug for engine::ReadPixels",
+        "impl core::marker::Send for engine::ReadPixels",
+        "impl core::marker::Sync for engine::ReadPixels",
+        "impl core::marker::Unpin for engine::ReadPixels",
+        "impl core::ops::Deref for engine::ReadPixels",
+        "impl core::panic::RefUnwindSafe for engine::ReadPixels",
+        "impl core::panic::UnwindSafe for engine::ReadPixels",
+        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>",
+        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>",
+        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>",
+        "impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone",
+        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized",
+        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized",
+        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized",
+        "impl<T> core::convert::From<T> for T"
+      ],
+      "trait_symbols": {
+        "impl core::clone::Clone for engine::ReadPixels": "core::clone::Clone",
+        "impl core::fmt::Debug for engine::ReadPixels": "core::fmt::Debug",
+        "impl core::marker::Send for engine::ReadPixels": "core::marker::Send",
+        "impl core::marker::Sync for engine::ReadPixels": "core::marker::Sync",
+        "impl core::marker::Unpin for engine::ReadPixels": "core::marker::Unpin",
+        "impl core::ops::Deref for engine::ReadPixels": "core::ops::Deref",
+        "impl core::panic::RefUnwindSafe for engine::ReadPixels": "core::panic::RefUnwindSafe",
+        "impl core::panic::UnwindSafe for engine::ReadPixels": "core::panic::UnwindSafe",
+        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>": "core::convert::Into",
+        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>": "core::convert::TryFrom",
+        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>": "core::convert::TryInto",
+        "impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone": "alloc::borrow::ToOwned",
+        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized": "core::any::Any",
+        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized": "core::borrow::Borrow",
+        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized": "core::borrow::BorrowMut",
+        "impl<T> core::convert::From<T> for T": "core::convert::From"
+      },
+      "compiler_trait_exclusions": {
+        "impl core::marker::Freeze for engine::ReadPixels": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::UnsafeUnpin for engine::ReadPixels": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<P, T> core::ops::Receiver for P where P: core::ops::Deref<Target = T> + ?core::marker::Sized, T: ?core::marker::Sized": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::clone::CloneToUninit for T where T: core::clone::Clone": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::io::size_hint::SizeHint for T where T: ?core::marker::Sized": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::mem::SizedTypeProperties for T": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference."
+      },
+      "aliases": [],
+      "availability": [
+        "libretro",
+        "native",
+        "wasm"
+      ]
+    },
     "engine::ReadSeek": {
       "hidden": false,
       "symbol": "engine::ReadSeek",
@@ -21583,13 +21778,13 @@
         }
       ],
       "trait_impls": [
+        "impl !core::panic::RefUnwindSafe for engine::RenderMesh",
+        "impl !core::panic::UnwindSafe for engine::RenderMesh",
         "impl core::clone::Clone for engine::RenderMesh",
         "impl core::fmt::Debug for engine::RenderMesh",
         "impl core::marker::Send for engine::RenderMesh",
         "impl core::marker::Sync for engine::RenderMesh",
         "impl core::marker::Unpin for engine::RenderMesh",
-        "impl core::panic::RefUnwindSafe for engine::RenderMesh",
-        "impl core::panic::UnwindSafe for engine::RenderMesh",
         "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>",
         "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>",
         "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>",
@@ -21600,13 +21795,13 @@
         "impl<T> core::convert::From<T> for T"
       ],
       "trait_symbols": {
+        "impl !core::panic::RefUnwindSafe for engine::RenderMesh": "core::panic::RefUnwindSafe",
+        "impl !core::panic::UnwindSafe for engine::RenderMesh": "core::panic::UnwindSafe",
         "impl core::clone::Clone for engine::RenderMesh": "core::clone::Clone",
         "impl core::fmt::Debug for engine::RenderMesh": "core::fmt::Debug",
         "impl core::marker::Send for engine::RenderMesh": "core::marker::Send",
         "impl core::marker::Sync for engine::RenderMesh": "core::marker::Sync",
         "impl core::marker::Unpin for engine::RenderMesh": "core::marker::Unpin",
-        "impl core::panic::RefUnwindSafe for engine::RenderMesh": "core::panic::RefUnwindSafe",
-        "impl core::panic::UnwindSafe for engine::RenderMesh": "core::panic::UnwindSafe",
         "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>": "core::convert::Into",
         "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>": "core::convert::TryFrom",
         "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>": "core::convert::TryInto",
@@ -21681,13 +21876,13 @@
         }
       ],
       "trait_impls": [
+        "impl !core::panic::RefUnwindSafe for engine::RenderPrimitive",
+        "impl !core::panic::UnwindSafe for engine::RenderPrimitive",
         "impl core::clone::Clone for engine::RenderPrimitive",
         "impl core::fmt::Debug for engine::RenderPrimitive",
         "impl core::marker::Send for engine::RenderPrimitive",
         "impl core::marker::Sync for engine::RenderPrimitive",
         "impl core::marker::Unpin for engine::RenderPrimitive",
-        "impl core::panic::RefUnwindSafe for engine::RenderPrimitive",
-        "impl core::panic::UnwindSafe for engine::RenderPrimitive",
         "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>",
         "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>",
         "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>",
@@ -21698,13 +21893,13 @@
         "impl<T> core::convert::From<T> for T"
       ],
       "trait_symbols": {
+        "impl !core::panic::RefUnwindSafe for engine::RenderPrimitive": "core::panic::RefUnwindSafe",
+        "impl !core::panic::UnwindSafe for engine::RenderPrimitive": "core::panic::UnwindSafe",
         "impl core::clone::Clone for engine::RenderPrimitive": "core::clone::Clone",
         "impl core::fmt::Debug for engine::RenderPrimitive": "core::fmt::Debug",
         "impl core::marker::Send for engine::RenderPrimitive": "core::marker::Send",
         "impl core::marker::Sync for engine::RenderPrimitive": "core::marker::Sync",
         "impl core::marker::Unpin for engine::RenderPrimitive": "core::marker::Unpin",
-        "impl core::panic::RefUnwindSafe for engine::RenderPrimitive": "core::panic::RefUnwindSafe",
-        "impl core::panic::UnwindSafe for engine::RenderPrimitive": "core::panic::UnwindSafe",
         "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>": "core::convert::Into",
         "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>": "core::convert::TryFrom",
         "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>": "core::convert::TryInto",
@@ -22019,13 +22214,13 @@
         }
       ],
       "trait_impls": [
+        "impl !core::panic::RefUnwindSafe for engine::RenderQuad",
+        "impl !core::panic::UnwindSafe for engine::RenderQuad",
         "impl core::clone::Clone for engine::RenderQuad",
         "impl core::fmt::Debug for engine::RenderQuad",
         "impl core::marker::Send for engine::RenderQuad",
         "impl core::marker::Sync for engine::RenderQuad",
         "impl core::marker::Unpin for engine::RenderQuad",
-        "impl core::panic::RefUnwindSafe for engine::RenderQuad",
-        "impl core::panic::UnwindSafe for engine::RenderQuad",
         "impl<'a> core::convert::From<&'a engine::RenderQuad> for engine::host::QuadDraw<'a>",
         "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>",
         "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>",
@@ -22037,13 +22232,13 @@
         "impl<T> core::convert::From<T> for T"
       ],
       "trait_symbols": {
+        "impl !core::panic::RefUnwindSafe for engine::RenderQuad": "core::panic::RefUnwindSafe",
+        "impl !core::panic::UnwindSafe for engine::RenderQuad": "core::panic::UnwindSafe",
         "impl core::clone::Clone for engine::RenderQuad": "core::clone::Clone",
         "impl core::fmt::Debug for engine::RenderQuad": "core::fmt::Debug",
         "impl core::marker::Send for engine::RenderQuad": "core::marker::Send",
         "impl core::marker::Sync for engine::RenderQuad": "core::marker::Sync",
         "impl core::marker::Unpin for engine::RenderQuad": "core::marker::Unpin",
-        "impl core::panic::RefUnwindSafe for engine::RenderQuad": "core::panic::RefUnwindSafe",
-        "impl core::panic::UnwindSafe for engine::RenderQuad": "core::panic::UnwindSafe",
         "impl<'a> core::convert::From<&'a engine::RenderQuad> for engine::host::QuadDraw<'a>": "core::convert::From",
         "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>": "core::convert::Into",
         "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>": "core::convert::TryFrom",
@@ -22262,13 +22457,13 @@
         }
       ],
       "trait_impls": [
+        "impl !core::panic::RefUnwindSafe for engine::RenderSprite",
+        "impl !core::panic::UnwindSafe for engine::RenderSprite",
         "impl core::clone::Clone for engine::RenderSprite",
         "impl core::fmt::Debug for engine::RenderSprite",
         "impl core::marker::Send for engine::RenderSprite",
         "impl core::marker::Sync for engine::RenderSprite",
         "impl core::marker::Unpin for engine::RenderSprite",
-        "impl core::panic::RefUnwindSafe for engine::RenderSprite",
-        "impl core::panic::UnwindSafe for engine::RenderSprite",
         "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>",
         "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>",
         "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>",
@@ -22279,13 +22474,13 @@
         "impl<T> core::convert::From<T> for T"
       ],
       "trait_symbols": {
+        "impl !core::panic::RefUnwindSafe for engine::RenderSprite": "core::panic::RefUnwindSafe",
+        "impl !core::panic::UnwindSafe for engine::RenderSprite": "core::panic::UnwindSafe",
         "impl core::clone::Clone for engine::RenderSprite": "core::clone::Clone",
         "impl core::fmt::Debug for engine::RenderSprite": "core::fmt::Debug",
         "impl core::marker::Send for engine::RenderSprite": "core::marker::Send",
         "impl core::marker::Sync for engine::RenderSprite": "core::marker::Sync",
         "impl core::marker::Unpin for engine::RenderSprite": "core::marker::Unpin",
-        "impl core::panic::RefUnwindSafe for engine::RenderSprite": "core::panic::RefUnwindSafe",
-        "impl core::panic::UnwindSafe for engine::RenderSprite": "core::panic::UnwindSafe",
         "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>": "core::convert::Into",
         "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>": "core::convert::TryFrom",
         "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>": "core::convert::TryInto",
@@ -22679,13 +22874,13 @@
         }
       ],
       "trait_impls": [
+        "impl !core::panic::RefUnwindSafe for engine::RenderTexture",
+        "impl !core::panic::UnwindSafe for engine::RenderTexture",
         "impl core::clone::Clone for engine::RenderTexture",
         "impl core::fmt::Debug for engine::RenderTexture",
         "impl core::marker::Send for engine::RenderTexture",
         "impl core::marker::Sync for engine::RenderTexture",
         "impl core::marker::Unpin for engine::RenderTexture",
-        "impl core::panic::RefUnwindSafe for engine::RenderTexture",
-        "impl core::panic::UnwindSafe for engine::RenderTexture",
         "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>",
         "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>",
         "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>",
@@ -22696,13 +22891,13 @@
         "impl<T> core::convert::From<T> for T"
       ],
       "trait_symbols": {
+        "impl !core::panic::RefUnwindSafe for engine::RenderTexture": "core::panic::RefUnwindSafe",
+        "impl !core::panic::UnwindSafe for engine::RenderTexture": "core::panic::UnwindSafe",
         "impl core::clone::Clone for engine::RenderTexture": "core::clone::Clone",
         "impl core::fmt::Debug for engine::RenderTexture": "core::fmt::Debug",
         "impl core::marker::Send for engine::RenderTexture": "core::marker::Send",
         "impl core::marker::Sync for engine::RenderTexture": "core::marker::Sync",
         "impl core::marker::Unpin for engine::RenderTexture": "core::marker::Unpin",
-        "impl core::panic::RefUnwindSafe for engine::RenderTexture": "core::panic::RefUnwindSafe",
-        "impl core::panic::UnwindSafe for engine::RenderTexture": "core::panic::UnwindSafe",
         "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>": "core::convert::Into",
         "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>": "core::convert::TryFrom",
         "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>": "core::convert::TryInto",
@@ -22857,7 +23052,7 @@
           "kind": "function",
           "signature": "fn atlas_memory(&self, atlas: engine::Atlas) -> engine::Result<engine::AtlasMemory>",
           "docs": "What `atlas` takes in memory now, a few sums over its pages. The same\nbytes go to the GPU once its images are drawn.",
-          "source": "crates/engine-core/src/renderer/atlas.rs#L417",
+          "source": "crates/engine-core/src/renderer/atlas.rs#L426",
           "links": {}
         },
         {
@@ -22877,7 +23072,7 @@
           "kind": "function",
           "signature": "fn busy_texture_writes(&self) -> u64",
           "docs": "Writes so far that had to go into a texture a submitted frame may\nstill be reading, so the GPU may have copied it (ADR 0071): atlas,\npalette and glyph pages all count.",
-          "source": "crates/engine-core/src/renderer/resources.rs#L544",
+          "source": "crates/engine-core/src/renderer/resources.rs#L545",
           "links": {}
         },
         {
@@ -22937,7 +23132,7 @@
           "kind": "function",
           "signature": "fn create_bitmap_font(&mut self, data: engine::BitmapFontData) -> engine::Result<engine::Font>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/resources.rs#L199",
+          "source": "crates/engine-core/src/renderer/resources.rs#L200",
           "links": {}
         },
         {
@@ -22967,7 +23162,7 @@
           "kind": "function",
           "signature": "fn create_indexed_image(&mut self, data: engine::IndexedImageData) -> engine::Result<engine::IndexedImage>",
           "docs": "An indexed image with a texture of its own, whatever its size; one\nlarger than the maximum texture size draws as tiles. To batch many\nsmall indexed images, create them in an `Atlas` instead\n(`create_indexed_image_in`, ADR 0043).",
-          "source": "crates/engine-core/src/renderer/resources.rs#L61",
+          "source": "crates/engine-core/src/renderer/resources.rs#L62",
           "links": {}
         },
         {
@@ -22977,7 +23172,7 @@
           "kind": "function",
           "signature": "fn create_indexed_image_from_view(&mut self, image: engine::IndexedImageView<'_>) -> engine::Result<engine::IndexedImage>",
           "docs": "`create_indexed_image` from indices the caller keeps: they are copied\nbefore this returns, so one buffer can be decoded into and lent again\nfor each image of a long run (ADR 0091). The image is the same as the\none `IndexedImageData` with those indices makes.",
-          "source": "crates/engine-core/src/renderer/resources.rs#L69",
+          "source": "crates/engine-core/src/renderer/resources.rs#L70",
           "links": {}
         },
         {
@@ -23057,7 +23252,7 @@
           "kind": "function",
           "signature": "fn create_ttf_font(&mut self, data: engine::TtfFontData) -> engine::Result<engine::Font>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/resources.rs#L193",
+          "source": "crates/engine-core/src/renderer/resources.rs#L194",
           "links": {}
         },
         {
@@ -23097,7 +23292,7 @@
           "kind": "function",
           "signature": "fn destroy_palette_variant(&mut self, variant: engine::PaletteVariant) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/resources.rs#L438",
+          "source": "crates/engine-core/src/renderer/resources.rs#L439",
           "links": {}
         },
         {
@@ -23107,7 +23302,7 @@
           "kind": "function",
           "signature": "fn destroy_palette_variant_if_unused(&mut self, variant: engine::PaletteVariant) -> engine::Result<bool>",
           "docs": "Destroy `variant` as [`destroy_palette_variant`](Self::destroy_palette_variant)\ndoes, unless a sprite or mesh still draws it. True when it is gone (or\nwas already), false when something draws it, and then nothing changes.",
-          "source": "crates/engine-core/src/renderer/resources.rs#L414",
+          "source": "crates/engine-core/src/renderer/resources.rs#L415",
           "links": {
             "Self::destroy_palette_variant": "engine::Renderer::destroy_palette_variant"
           }
@@ -23139,7 +23334,7 @@
           "kind": "function",
           "signature": "fn font_error(&self, font: engine::Font) -> engine::Result<core::option::Option<alloc::string::String>>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/resources.rs#L262",
+          "source": "crates/engine-core/src/renderer/resources.rs#L263",
           "links": {}
         },
         {
@@ -23159,7 +23354,7 @@
           "kind": "function",
           "signature": "fn font_status(&self, font: engine::Font) -> engine::Result<engine::ResourceStatus>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/resources.rs#L251",
+          "source": "crates/engine-core/src/renderer/resources.rs#L252",
           "links": {}
         },
         {
@@ -23201,7 +23396,7 @@
           "kind": "function",
           "signature": "fn image_dimensions(&self, image: engine::Image) -> engine::Result<core::option::Option<(u32, u32)>>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/resources.rs#L230",
+          "source": "crates/engine-core/src/renderer/resources.rs#L231",
           "links": {}
         },
         {
@@ -23211,7 +23406,7 @@
           "kind": "function",
           "signature": "fn image_error(&self, image: engine::Image) -> engine::Result<core::option::Option<alloc::string::String>>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/resources.rs#L240",
+          "source": "crates/engine-core/src/renderer/resources.rs#L241",
           "links": {}
         },
         {
@@ -23231,7 +23426,7 @@
           "kind": "function",
           "signature": "fn image_status(&self, image: engine::Image) -> engine::Result<engine::ResourceStatus>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/resources.rs#L219",
+          "source": "crates/engine-core/src/renderer/resources.rs#L220",
           "links": {}
         },
         {
@@ -23291,7 +23486,7 @@
           "kind": "function",
           "signature": "fn palette_variant(&mut self, source: engine::IndexedImage, palette: engine::Palette, policy: engine::MaskPolicy) -> engine::Result<engine::PaletteVariant>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/resources.rs#L90",
+          "source": "crates/engine-core/src/renderer/resources.rs#L91",
           "links": {}
         },
         {
@@ -23605,7 +23800,7 @@
           "kind": "function",
           "signature": "fn sprite_region_error(&self, region: engine::SpriteRegion) -> engine::Result<core::option::Option<alloc::string::String>>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/resources.rs#L292",
+          "source": "crates/engine-core/src/renderer/resources.rs#L293",
           "links": {}
         },
         {
@@ -23615,7 +23810,7 @@
           "kind": "function",
           "signature": "fn sprite_region_rect(&self, region: engine::SpriteRegion) -> engine::Result<engine::SpriteRegionRect>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/resources.rs#L305",
+          "source": "crates/engine-core/src/renderer/resources.rs#L306",
           "links": {}
         },
         {
@@ -23625,7 +23820,7 @@
           "kind": "function",
           "signature": "fn sprite_region_status(&self, region: engine::SpriteRegion) -> engine::Result<engine::ResourceStatus>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/resources.rs#L278",
+          "source": "crates/engine-core/src/renderer/resources.rs#L279",
           "links": {}
         },
         {
@@ -23647,7 +23842,7 @@
           "kind": "function",
           "signature": "fn sprite_sheet_image(&self, sheet: engine::SpriteSheet) -> engine::Result<engine::Image>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/resources.rs#L271",
+          "source": "crates/engine-core/src/renderer/resources.rs#L272",
           "links": {}
         },
         {
@@ -23707,7 +23902,7 @@
           "kind": "function",
           "signature": "fn unload_font(&mut self, font: engine::Font) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/resources.rs#L461",
+          "source": "crates/engine-core/src/renderer/resources.rs#L462",
           "links": {}
         },
         {
@@ -23717,7 +23912,7 @@
           "kind": "function",
           "signature": "fn unload_image(&mut self, image: engine::Image) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/resources.rs#L312",
+          "source": "crates/engine-core/src/renderer/resources.rs#L313",
           "links": {}
         },
         {
@@ -23727,7 +23922,7 @@
           "kind": "function",
           "signature": "fn unload_image_if_unused(&mut self, image: engine::Image) -> engine::Result<bool>",
           "docs": "Unload `image` as [`unload_image`](Self::unload_image) does, unless a\nsprite or mesh still draws it, itself or through one of its sprite\nregions; hidden ones count, as showing them draws it again. True when\nit is gone (or was already), false when something draws it, and then\nnothing changes.\n\nA game that frees images during play, such as a cache of animation\nframes under a memory budget, points the items that showed one at\nanother source first. Asking this way, a mistake keeps the image\ninstead of removing what draws it. Nothing is walked to answer, so\nfreeing many images in one frame costs little.",
-          "source": "crates/engine-core/src/renderer/resources.rs#L390",
+          "source": "crates/engine-core/src/renderer/resources.rs#L391",
           "links": {
             "Self::unload_image": "engine::Renderer::unload_image"
           }
@@ -23739,7 +23934,7 @@
           "kind": "function",
           "signature": "fn unload_indexed_image(&mut self, image: engine::IndexedImage) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/resources.rs#L347",
+          "source": "crates/engine-core/src/renderer/resources.rs#L348",
           "links": {}
         },
         {
@@ -23749,7 +23944,7 @@
           "kind": "function",
           "signature": "fn unload_indexed_image_if_unused(&mut self, image: engine::IndexedImage) -> engine::Result<bool>",
           "docs": "Unload `image` as [`unload_indexed_image`](Self::unload_indexed_image)\ndoes, with its palette variants, unless a sprite or mesh still draws\none of them. True when it is gone (or was already), false when\nsomething draws one, and then nothing changes. As\n[`unload_image_if_unused`](Self::unload_image_if_unused).",
-          "source": "crates/engine-core/src/renderer/resources.rs#L403",
+          "source": "crates/engine-core/src/renderer/resources.rs#L404",
           "links": {
             "Self::unload_image_if_unused": "engine::Renderer::unload_image_if_unused",
             "Self::unload_indexed_image": "engine::Renderer::unload_indexed_image"
@@ -23782,7 +23977,7 @@
           "kind": "function",
           "signature": "fn update_palette_variant(&mut self, variant: engine::PaletteVariant, palette: engine::Palette) -> engine::Result<()>",
           "docs": "Give `variant` (and every copy of its handle) a new palette. The\nvariant moves to the new palette's row; other variants that shared\nits old palette keep it.",
-          "source": "crates/engine-core/src/renderer/resources.rs#L147",
+          "source": "crates/engine-core/src/renderer/resources.rs#L148",
           "links": {}
         },
         {
@@ -23890,12 +24085,22 @@
         },
         {
           "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::RendererBackendCaps::field::uploads_textures",
+          "kind": "field",
+          "signature": "uploads_textures: bool",
+          "docs": "Whether the host copies textures to the GPU and draws from there, so\nthat it reads an image's pixels only to upload them. The engine then\nlets go of pixels a game can make again (`ImageData::made_again_by`).\nFalse for a host that draws on the CPU, from the pixels themselves.",
+          "source": "crates/engine-core/src/renderer.rs#L772",
+          "links": {}
+        },
+        {
+          "hidden": false,
           "impl_context": "impl core::default::Default for engine::RendererBackendCaps",
           "symbol": "engine::RendererBackendCaps::impl::core::default::Default::default",
           "kind": "trait_function",
           "signature": "fn default() -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L771",
+          "source": "crates/engine-core/src/renderer.rs#L776",
           "links": {}
         }
       ],
@@ -24869,7 +25074,7 @@
       "kind": "enum",
       "signature": "enum ShrinkFilter",
       "docs": "How `ImageData::shrunk_to_fit` turns several pixels into one.",
-      "source": "crates/engine-core/src/image.rs#L235",
+      "source": "crates/engine-core/src/image.rs#L288",
       "dependency": false,
       "members": [
         {
@@ -24879,7 +25084,7 @@
           "kind": "variant",
           "signature": "Average",
           "docs": "Each new pixel is the average of the pixels it covers. Smooth, and\nbest for painted or photographic pictures.",
-          "source": "crates/engine-core/src/image.rs#L238",
+          "source": "crates/engine-core/src/image.rs#L291",
           "links": {}
         },
         {
@@ -24889,7 +25094,7 @@
           "kind": "variant",
           "signature": "Nearest",
           "docs": "Each new pixel copies the original pixel at its center. Keeps hard\npixel-art edges and exact colors, but drops whole rows and columns.",
-          "source": "crates/engine-core/src/image.rs#L241",
+          "source": "crates/engine-core/src/image.rs#L294",
           "links": {}
         }
       ],
@@ -24958,7 +25163,7 @@
       "kind": "struct",
       "signature": "struct SolidPaletteRows",
       "docs": "Which rows of a palette page are solid: each of their colors is opaque, or\nhas zero in every channel. Such a color is its own product with its alpha,\nso a GPU host needn't multiply it (ADR 0109).",
-      "source": "crates/engine-core/src/renderer/primitives.rs#L302",
+      "source": "crates/engine-core/src/renderer/primitives.rs#L303",
       "dependency": false,
       "members": [
         {
@@ -24968,7 +25173,7 @@
           "kind": "function",
           "signature": "fn contains(&self, row: u32) -> bool",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/primitives.rs#L305",
+          "source": "crates/engine-core/src/renderer/primitives.rs#L306",
           "links": {}
         }
       ],
@@ -29232,7 +29437,7 @@
       "kind": "enum",
       "signature": "enum TextureFilter",
       "docs": "",
-      "source": "crates/engine-core/src/renderer/primitives.rs#L327",
+      "source": "crates/engine-core/src/renderer/primitives.rs#L328",
       "dependency": false,
       "members": [
         {
@@ -29242,7 +29447,7 @@
           "kind": "variant",
           "signature": "Linear",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/primitives.rs#L329",
+          "source": "crates/engine-core/src/renderer/primitives.rs#L330",
           "links": {}
         },
         {
@@ -29252,7 +29457,7 @@
           "kind": "variant",
           "signature": "Nearest",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/primitives.rs#L328",
+          "source": "crates/engine-core/src/renderer/primitives.rs#L329",
           "links": {}
         }
       ],
@@ -29311,6 +29516,152 @@
       "aliases": [
         "engine::prelude::TextureFilter"
       ],
+      "availability": [
+        "libretro",
+        "native",
+        "wasm"
+      ]
+    },
+    "engine::TexturePixels": {
+      "hidden": false,
+      "symbol": "engine::TexturePixels",
+      "kind": "struct",
+      "signature": "struct TexturePixels",
+      "docs": "A texture's texels, which cloning shares.",
+      "source": "crates/engine-core/src/texture_pixels.rs#L47",
+      "dependency": false,
+      "members": [
+        {
+          "hidden": false,
+          "impl_context": "impl core::cmp::PartialEq for engine::TexturePixels",
+          "symbol": "engine::TexturePixels::impl::core::cmp::PartialEq::eq",
+          "kind": "trait_function",
+          "signature": "fn eq(&self, other: &Self) -> bool",
+          "docs": "",
+          "source": "crates/engine-core/src/texture_pixels.rs#L147",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl core::convert::From<alloc::sync::Arc<[u8]>> for engine::TexturePixels",
+          "symbol": "engine::TexturePixels::impl::core::convert::From<alloc::sync::Arc<[u8]>>::from",
+          "kind": "trait_function",
+          "signature": "fn from(pixels: alloc::sync::Arc<[u8]>) -> Self",
+          "docs": "",
+          "source": "crates/engine-core/src/texture_pixels.rs#L133",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl core::convert::From<alloc::vec::Vec<u8>> for engine::TexturePixels",
+          "symbol": "engine::TexturePixels::impl::core::convert::From<alloc::vec::Vec<u8>>::from",
+          "kind": "trait_function",
+          "signature": "fn from(pixels: alloc::vec::Vec<u8>) -> Self",
+          "docs": "",
+          "source": "crates/engine-core/src/texture_pixels.rs#L139",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::TexturePixels",
+          "symbol": "engine::TexturePixels::in_memory",
+          "kind": "function",
+          "signature": "fn in_memory(&self) -> core::option::Option<&[u8]>",
+          "docs": "The texels when they are in memory; `None` when reading them takes\nmaking them. Always there on a host that draws on the CPU.",
+          "source": "crates/engine-core/src/texture_pixels.rs#L87",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::TexturePixels",
+          "symbol": "engine::TexturePixels::is_empty",
+          "kind": "function",
+          "signature": "fn is_empty(&self) -> bool",
+          "docs": "",
+          "source": "crates/engine-core/src/texture_pixels.rs#L81",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::TexturePixels",
+          "symbol": "engine::TexturePixels::kept_in_memory",
+          "kind": "function",
+          "signature": "fn kept_in_memory(&self) -> Self",
+          "docs": "The same texels, in memory from now on: made now if they aren't. For a\nhost that needs them many times over, such as for one step of a fade\nafter another, to hold for that long.",
+          "source": "crates/engine-core/src/texture_pixels.rs#L97",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::TexturePixels",
+          "symbol": "engine::TexturePixels::len",
+          "kind": "function",
+          "signature": "fn len(&self) -> usize",
+          "docs": "How many bytes they are, without making them.",
+          "source": "crates/engine-core/src/texture_pixels.rs#L74",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::TexturePixels",
+          "symbol": "engine::TexturePixels::read",
+          "kind": "function",
+          "signature": "fn read(&self) -> engine::ReadPixels",
+          "docs": "The texels, made if they aren't in memory, which can take as long as\ndecoding a picture: read them only to upload or copy them, and let\nthem go after. A source that makes none, or the wrong number of\nbytes, gives transparent ones and a warning.",
+          "source": "crates/engine-core/src/texture_pixels.rs#L108",
+          "links": {}
+        }
+      ],
+      "trait_impls": [
+        "impl !core::panic::RefUnwindSafe for engine::TexturePixels",
+        "impl !core::panic::UnwindSafe for engine::TexturePixels",
+        "impl core::clone::Clone for engine::TexturePixels",
+        "impl core::cmp::Eq for engine::TexturePixels",
+        "impl core::cmp::PartialEq for engine::TexturePixels",
+        "impl core::convert::From<alloc::sync::Arc<[u8]>> for engine::TexturePixels",
+        "impl core::convert::From<alloc::vec::Vec<u8>> for engine::TexturePixels",
+        "impl core::fmt::Debug for engine::TexturePixels",
+        "impl core::marker::Send for engine::TexturePixels",
+        "impl core::marker::Sync for engine::TexturePixels",
+        "impl core::marker::Unpin for engine::TexturePixels",
+        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>",
+        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>",
+        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>",
+        "impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone",
+        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized",
+        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized",
+        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized",
+        "impl<T> core::convert::From<T> for T"
+      ],
+      "trait_symbols": {
+        "impl !core::panic::RefUnwindSafe for engine::TexturePixels": "core::panic::RefUnwindSafe",
+        "impl !core::panic::UnwindSafe for engine::TexturePixels": "core::panic::UnwindSafe",
+        "impl core::clone::Clone for engine::TexturePixels": "core::clone::Clone",
+        "impl core::cmp::Eq for engine::TexturePixels": "core::cmp::Eq",
+        "impl core::cmp::PartialEq for engine::TexturePixels": "core::cmp::PartialEq",
+        "impl core::convert::From<alloc::sync::Arc<[u8]>> for engine::TexturePixels": "core::convert::From",
+        "impl core::convert::From<alloc::vec::Vec<u8>> for engine::TexturePixels": "core::convert::From",
+        "impl core::fmt::Debug for engine::TexturePixels": "core::fmt::Debug",
+        "impl core::marker::Send for engine::TexturePixels": "core::marker::Send",
+        "impl core::marker::Sync for engine::TexturePixels": "core::marker::Sync",
+        "impl core::marker::Unpin for engine::TexturePixels": "core::marker::Unpin",
+        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>": "core::convert::Into",
+        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>": "core::convert::TryFrom",
+        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>": "core::convert::TryInto",
+        "impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone": "alloc::borrow::ToOwned",
+        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized": "core::any::Any",
+        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized": "core::borrow::Borrow",
+        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized": "core::borrow::BorrowMut",
+        "impl<T> core::convert::From<T> for T": "core::convert::From"
+      },
+      "compiler_trait_exclusions": {
+        "impl core::marker::Freeze for engine::TexturePixels": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::UnsafeUnpin for engine::TexturePixels": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::clone::CloneToUninit for T where T: core::clone::Clone": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::io::size_hint::SizeHint for T where T: ?core::marker::Sized": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::mem::SizedTypeProperties for T": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference."
+      },
+      "aliases": [],
       "availability": [
         "libretro",
         "native",
@@ -32291,6 +32642,8 @@
         }
       ],
       "trait_impls": [
+        "impl<'a> !core::panic::RefUnwindSafe for engine::host::QuadDraw<'a>",
+        "impl<'a> !core::panic::UnwindSafe for engine::host::QuadDraw<'a>",
         "impl<'a> core::clone::Clone for engine::host::QuadDraw<'a>",
         "impl<'a> core::convert::From<&'a engine::RenderQuad> for engine::host::QuadDraw<'a>",
         "impl<'a> core::fmt::Debug for engine::host::QuadDraw<'a>",
@@ -32298,8 +32651,6 @@
         "impl<'a> core::marker::Send for engine::host::QuadDraw<'a>",
         "impl<'a> core::marker::Sync for engine::host::QuadDraw<'a>",
         "impl<'a> core::marker::Unpin for engine::host::QuadDraw<'a>",
-        "impl<'a> core::panic::RefUnwindSafe for engine::host::QuadDraw<'a>",
-        "impl<'a> core::panic::UnwindSafe for engine::host::QuadDraw<'a>",
         "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>",
         "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>",
         "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>",
@@ -32310,6 +32661,8 @@
         "impl<T> core::convert::From<T> for T"
       ],
       "trait_symbols": {
+        "impl<'a> !core::panic::RefUnwindSafe for engine::host::QuadDraw<'a>": "core::panic::RefUnwindSafe",
+        "impl<'a> !core::panic::UnwindSafe for engine::host::QuadDraw<'a>": "core::panic::UnwindSafe",
         "impl<'a> core::clone::Clone for engine::host::QuadDraw<'a>": "core::clone::Clone",
         "impl<'a> core::convert::From<&'a engine::RenderQuad> for engine::host::QuadDraw<'a>": "core::convert::From",
         "impl<'a> core::fmt::Debug for engine::host::QuadDraw<'a>": "core::fmt::Debug",
@@ -32317,8 +32670,6 @@
         "impl<'a> core::marker::Send for engine::host::QuadDraw<'a>": "core::marker::Send",
         "impl<'a> core::marker::Sync for engine::host::QuadDraw<'a>": "core::marker::Sync",
         "impl<'a> core::marker::Unpin for engine::host::QuadDraw<'a>": "core::marker::Unpin",
-        "impl<'a> core::panic::RefUnwindSafe for engine::host::QuadDraw<'a>": "core::panic::RefUnwindSafe",
-        "impl<'a> core::panic::UnwindSafe for engine::host::QuadDraw<'a>": "core::panic::UnwindSafe",
         "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>": "core::convert::Into",
         "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>": "core::convert::TryFrom",
         "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>": "core::convert::TryInto",

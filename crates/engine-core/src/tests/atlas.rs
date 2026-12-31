@@ -94,14 +94,17 @@ fn images_in_one_atlas_share_a_page_per_kind() -> Result<()> {
     assert_ne!(quads[0].source_rect, quads[1].source_rect);
     let rect = quads[1].source_rect;
     let start = ((rect.y * PAGE + rect.x) * 4) as usize;
-    assert_eq!(&blue.pixels[start..start + 12], [0, 0, 255, 255].repeat(3));
+    assert_eq!(
+        &blue.pixels.read()[start..start + 12],
+        [0, 0, 255, 255].repeat(3)
+    );
 
     let (a, b) = (indices(&quads[2].texture), indices(&quads[3].texture));
     assert_eq!(a.id, b.id);
     assert_ne!(a.id, red.id);
     let rect = quads[3].source_rect;
     let start = (rect.y * PAGE + rect.x) as usize;
-    assert_eq!(&b.indices[start..start + 3], &[2, 2, 2]);
+    assert_eq!(&b.indices.read()[start..start + 3], &[2, 2, 2]);
     Ok(())
 }
 
@@ -436,10 +439,10 @@ fn repeating_or_overreaching_meshes_sample_a_standalone_copy() -> Result<()> {
         .collect::<Vec<_>>();
     let copy = indices(&meshes[0].texture);
     assert_eq!((copy.width, copy.height), (4, 2));
-    assert_eq!(copy.indices.as_ref(), &[3; 8]);
+    assert_eq!(copy.indices.read().as_ref(), &[3; 8]);
     let color_copy = snapshot(&meshes[2].texture);
     assert_eq!((color_copy.width, color_copy.height), (4, 2));
-    assert_eq!(color_copy.pixels.as_ref(), [6; 32].as_slice());
+    assert_eq!(color_copy.pixels.read().as_ref(), [6; 32].as_slice());
     // Meshes of one image share its one copy, frame after frame.
     assert_eq!(copy.id, indices(&meshes[1].texture).id);
     assert_eq!(color_copy.id, snapshot(&meshes[3].texture).id);

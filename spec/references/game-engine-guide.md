@@ -1152,13 +1152,15 @@ let image: Image = ctx.renderer.create_image(ImageData::rgba8(64, 64, pixels)?)?
 
 ```rust
 pub enum ImageData {
-    Rgba8 { width: u32, height: u32, pixels: Arc<[u8]>, alpha: AlphaMode, filter: TextureFilter },
+    Rgba8 { width: u32, height: u32, pixels: Arc<[u8]>, alpha: AlphaMode, filter: TextureFilter, source: Option<PixelSource> },
     A8    { width: u32, height: u32, pixels: Arc<[u8]> },
     // future: more variants
 }
 ```
 
 `ImageData::rgba8(width, height, pixels: Vec<u8>)?` is the usual constructor; the stored pixel backing is shared with render snapshots so readiness install does not clone full image buffers.
+
+The engine keeps an image's pixels after the upload, because the GPU's copy can go. `ImageData::rgba8(…)?.made_again_by(make)` lets it drop them instead: it holds the first pixels until it first uses them, as a rule to upload them, and calls `make` when it needs them after that, as when the texture budget or a lost context took the GPU's copy ([ADR 0110](../adr/0110-images-whose-pixels-can-be-made-again.md)). It applies to images with a texture of their own on hosts whose `RendererBackendCaps::uploads_textures` is set. The PlayStation Vita host also calls it to draw the image desaturated or with a tint alpha above 1, and keeps the pixels until a second after.
 
 Pixels carry how they are drawn ([ADR 0062](../adr/0062-premultiplied-alpha-textures-and-image-filters.md)). `ImageData::premultiplied_rgba8` takes colors already multiplied by their alpha (`AlphaMode::Premultiplied`); `rgba8` takes straight ones. The renderer blends premultiplied color either way (ADR 0032), so blend modes, tints and color transforms give the same result for both; what differs is linear sampling, where premultiplied pixels keep a transparent pixel's color out of its neighbours. The engine never converts between the two: the game multiplies once, rounding as its pictures expect. `.with_filter(TextureFilter::Linear)` makes every sprite and mesh of the image sample it linearly (the default is `Nearest`); images of both modes and filters share atlas pages. `BitmapFontPageData::premultiplied_rgba` is the same for a bitmap font page.
 
@@ -3259,6 +3261,7 @@ pub struct RendererConfig {
 pub struct RendererBackendCaps {
     pub max_texture_size: UVec2,
     pub max_logical_viewport_size: UVec2,
+    pub uploads_textures: bool,
 }
 
 pub struct Renderer { /* ... */ }

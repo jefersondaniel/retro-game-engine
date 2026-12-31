@@ -157,7 +157,7 @@ impl Pool {
                 revision: texture.revision,
                 width: texture.side,
                 height: texture.side,
-                pixels: texture.pixels.clone(),
+                pixels: texture.pixels.clone().into(),
             }),
             SourceKind::GlyphPage => BatchTexture::GlyphAtlas(GlyphAtlasTexture {
                 changes: texture.changes.clone(),
@@ -175,7 +175,7 @@ impl Pool {
                         revision: texture.revision,
                         width: texture.side,
                         height: texture.side,
-                        indices: texture.pixels.clone(),
+                        indices: texture.pixels.clone().into(),
                         changes: texture.changes.clone(),
                     },
                     palette: PalettePageTexture {

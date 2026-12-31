@@ -358,13 +358,18 @@ impl Renderer {
     ) -> Result<AtlasAdmission<ImagePayload, ImageData>> {
         let texture_id = allocate_texture_id()?;
         let (width, height) = data.dimensions();
+        let uploads_textures = self.backend_caps.uploads_textures;
         let uses = &self.gpu_uses;
         self.owner
             .with_store_mut(|stores| {
                 let Some(state) = stores.atlas_mut(atlas) else {
                     // The atlas was destroyed while the image loaded; an image
                     // never outlives its atlas, so this only guards the race.
-                    return Ok(AtlasAdmission::Created(ImagePayload::own(texture_id, data)));
+                    return Ok(AtlasAdmission::Created(ImagePayload::own(
+                        texture_id,
+                        data,
+                        uploads_textures,
+                    )));
                 };
                 if !state.color.accepts(width, height) {
                     let bytes = data.pixels().len() as u64;
@@ -372,7 +377,11 @@ impl Renderer {
                         return Ok(AtlasAdmission::Full(data));
                     }
                     state.standalone_bytes += bytes;
-                    return Ok(AtlasAdmission::Created(ImagePayload::own(texture_id, data)));
+                    return Ok(AtlasAdmission::Created(ImagePayload::own(
+                        texture_id,
+                        data,
+                        uploads_textures,
+                    )));
                 }
                 let Some(slot) = state.color.insert_within(
                     width,

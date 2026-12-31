@@ -17,7 +17,7 @@
 use std::fmt;
 use std::sync::Arc;
 
-use crate::{TextureChanges, TextureFilter};
+use crate::{PixelSource, TextureChanges, TextureFilter, TexturePixels};
 
 use crate::resources::{OwnedIndex, ResourceOwnerId, StoreHandle};
 use crate::Result;
@@ -72,7 +72,9 @@ pub struct ImageSnapshot {
     pub revision: u64,
     pub width: u32,
     pub height: u32,
-    pub pixels: Arc<[u8]>,
+    /// Read them only to upload or copy them: they may have to be made
+    /// (`TexturePixels::read`).
+    pub pixels: TexturePixels,
     /// The rectangles written since earlier revisions, so hosts can upload
     /// only those (ADR 0045); empty for textures that never change.
     pub changes: TextureChanges,
@@ -114,6 +116,8 @@ pub enum ImageData {
         alpha: AlphaMode,
         /// How sprites and meshes of the image sample it.
         filter: TextureFilter,
+        /// How to make `pixels` again, for an image that needn't keep them.
+        source: Option<PixelSource>,
     },
 }
 
@@ -138,6 +142,7 @@ impl ImageData {
             pixels: Arc::from(pixels.into_boxed_slice()),
             alpha,
             filter: TextureFilter::Nearest,
+            source: None,
         })
     }
 
@@ -151,6 +156,7 @@ impl ImageData {
                 height,
                 pixels,
                 alpha,
+                source,
                 ..
             } => Self::Rgba8 {
                 width,
@@ -158,8 +164,42 @@ impl ImageData {
                 pixels,
                 alpha,
                 filter,
+                source,
             },
         }
+    }
+
+    /// The same image, whose pixels `make` can make again: the same bytes, by
+    /// decoding a file once more for example, or `None` when it can't. The
+    /// image is then transparent, which under `BlendMode::None` clears what is
+    /// behind it, until the engine needs its pixels again.
+    ///
+    /// The engine holds an image's pixels in memory because the GPU's copy
+    /// can go: to stay in the texture budget, or with a lost graphics
+    /// context. An image with a texture of its own that has `make` holds them
+    /// only until the engine first uses them, to upload them as a rule. Every
+    /// time it needs them after that it calls `make`, during that frame, so
+    /// `make` should be quick enough for one. The image then takes half the
+    /// memory. A host that draws on the CPU keeps the pixels, as does an image
+    /// packed in an `Atlas` page.
+    ///
+    /// Two kinds of image draw from copies the engine makes and holds in
+    /// memory, in the image's place: one larger than the GPU's largest texture
+    /// draws from tiles, and a linearly filtered one that a mesh repeats draws
+    /// from a copy for the axes it repeats along. Making a copy uses the pixels
+    /// too, whether or not the mesh is on screen, so an image used both plainly
+    /// and repeated calls `make` even when the GPU lost nothing.
+    ///
+    /// A PlayStation Vita greys pictures on the CPU, and raises their alpha for
+    /// a tint whose alpha is above 1. Drawing the image so there is a use
+    /// too, and keeps the pixels until a second after the last such frame.
+    pub fn made_again_by(
+        mut self,
+        make: impl Fn() -> Option<Vec<u8>> + Send + Sync + 'static,
+    ) -> Self {
+        let Self::Rgba8 { source, .. } = &mut self;
+        *source = Some(PixelSource::new(make));
+        self
     }
 
     /// Whether the pixels' colors are straight or already multiplied by
@@ -195,9 +235,20 @@ impl ImageData {
         }
     }
 
+    #[cfg(test)]
     pub(crate) fn pixels_arc(&self) -> Arc<[u8]> {
         match self {
             Self::Rgba8 { pixels, .. } => pixels.clone(),
+        }
+    }
+
+    /// The pixels as the image's own texture holds them: only how to make
+    /// them again where the host uploads textures and the game gave it.
+    pub(crate) fn into_texture_pixels(self, uploads_textures: bool) -> TexturePixels {
+        let Self::Rgba8 { pixels, source, .. } = self;
+        match source {
+            Some(source) if uploads_textures => TexturePixels::made_again(pixels, source),
+            _ => pixels.into(),
         }
     }
 
@@ -207,7 +258,9 @@ impl ImageData {
     /// The engine never shrinks images by itself; call this when an image
     /// must fit a size, such as `ctx.renderer.max_texture_size()` for an
     /// image a mesh draws, then pass the result to `create_image`. Shrinking
-    /// a large image takes a moment; do it on a loading screen.
+    /// a large image takes a moment; do it on a loading screen. A copy that
+    /// was shrunk loses its [`made_again_by`](Self::made_again_by), which makes
+    /// pixels of the old size: call that after shrinking.
     pub fn shrunk_to_fit(&self, max_side: u32, filter: ShrinkFilter) -> Result<Self> {
         if max_side == 0 {
             anyhow::bail!("cannot shrink an image to fit a maximum side of 0");

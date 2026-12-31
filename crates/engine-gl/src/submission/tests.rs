@@ -2,8 +2,6 @@
 
 #![allow(deprecated)]
 
-use std::sync::Arc;
-
 use engine_core::host::{
     extract_render_primitives_into, RenderPrimitiveScratch, RendererOutputContext, RuntimeBuilder,
 };
@@ -53,7 +51,7 @@ fn quad(id: u64, x: f32, state: RenderPrimitiveState, _wrap: TextureWrap) -> Ren
                 revision: 0,
                 width: 2,
                 height: 2,
-                pixels: Arc::from(vec![255; 16].into_boxed_slice()),
+                pixels: vec![255; 16].into(),
             },
             filter: TextureFilter::Nearest,
             alpha: AlphaMode::Straight,
@@ -92,7 +90,7 @@ fn mesh(id: u64, x: f32, state: RenderPrimitiveState, wrap: TextureWrap) -> Rend
             revision: 0,
             width: 2,
             height: 2,
-            pixels: Arc::from(vec![255; 16].into_boxed_slice()),
+            pixels: vec![255; 16].into(),
         },
         filter: TextureFilter::Nearest,
         alpha: AlphaMode::Straight,

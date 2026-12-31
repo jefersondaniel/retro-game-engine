@@ -34,7 +34,7 @@ fn page(id: u64, side: u32, revision: u64, changes: TextureChanges) -> Batch {
         revision,
         width: side,
         height: side,
-        pixels: Arc::from(vec![revision as u8; (side * side * 4) as usize].into_boxed_slice()),
+        pixels: vec![revision as u8; (side * side * 4) as usize].into(),
     }))
 }
 
@@ -150,7 +150,7 @@ fn an_image_added_to_a_resident_index_page_uploads_only_its_cell() {
                 revision,
                 width: 2048,
                 height: 2048,
-                indices: Arc::from(vec![0; 2048 * 2048].into_boxed_slice()),
+                indices: vec![0; 2048 * 2048].into(),
             },
             palette: palette.clone(),
         })

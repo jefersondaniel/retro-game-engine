@@ -4,8 +4,6 @@
 
 #![allow(deprecated)]
 
-use std::sync::Arc;
-
 use engine_core::host::RuntimeBuilder;
 use engine_core::{
     vec2, AlphaMode, BlendMode, Color, ColorTransform, ImageSnapshot, IndexedImageData, ItemId,
@@ -25,7 +23,7 @@ fn texture() -> RenderTexture {
             revision: 0,
             width: 2,
             height: 2,
-            pixels: Arc::from(vec![255; 16].into_boxed_slice()),
+            pixels: vec![255; 16].into(),
         },
         filter: TextureFilter::Nearest,
         alpha: AlphaMode::Straight,

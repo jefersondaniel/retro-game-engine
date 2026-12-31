@@ -241,7 +241,7 @@ fn text_draws_a_palette_lookup_font_with_its_own_or_its_chosen_palette() -> Resu
     let (_, _, second_row) = indexed(&quads[1]);
     let (chosen_indices, chosen_page, chosen_row) = indexed(&quads[2]);
     assert_eq!((own_indices.width, own_indices.height), (4, 2));
-    assert_eq!(&own_indices.indices[..], &[1, 1, 0, 0, 0, 2, 2, 0]);
+    assert_eq!(&own_indices.indices.read()[..], &[1, 1, 0, 0, 0, 2, 2, 0]);
     assert_eq!(own_indices.revision, 0, "a font page never changes");
     assert_eq!(
         own_row, second_row,

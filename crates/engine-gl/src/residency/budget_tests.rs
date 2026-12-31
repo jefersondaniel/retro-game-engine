@@ -25,7 +25,7 @@ fn image(id: u64, side: u32) -> Batch {
         revision: 0,
         width: side,
         height: side,
-        pixels: Arc::from(vec![255; (side * side * 4) as usize].into_boxed_slice()),
+        pixels: vec![255; (side * side * 4) as usize].into(),
     }))
 }
 

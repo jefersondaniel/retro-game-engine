@@ -328,7 +328,7 @@ fn upload_texture(
             0,
             format,
             glow::UNSIGNED_BYTE,
-            glow::PixelUnpackData::Slice(Some(upload.pixels())),
+            glow::PixelUnpackData::Slice(Some(&upload.pixels())),
         );
     }
     super::upload::check_error(unsafe { gl.get_error() }, "texture upload")
@@ -351,8 +351,9 @@ fn upload_regions(
     let width = upload.size().width_px();
     let mut bytes = 0;
     unsafe { gl.bind_texture(glow::TEXTURE_2D, Some(texture)) };
+    let pixels = upload.pixels();
     for rect in upload.regions_since(since) {
-        let texels = region_texels(upload.pixels(), width, upload.format(), rect, scratch);
+        let texels = region_texels(&pixels, width, upload.format(), rect, scratch);
         bytes += texels.len() as u64;
         unsafe {
             gl.tex_sub_image_2d(

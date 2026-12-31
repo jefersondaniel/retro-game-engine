@@ -17,6 +17,7 @@ mod bitmap_font_rendering;
 mod culling;
 mod draw_order;
 mod glyph_preparation;
+mod images_made_again;
 mod indexed_image_views;
 mod item_visibility;
 mod layer_dependencies;
@@ -625,7 +626,10 @@ fn render_quads_share_image_snapshots_without_pixel_clones() -> Result<()> {
         panic!("sprite should render from an image snapshot");
     };
     assert_eq!(a.id, b.id);
-    assert!(Arc::ptr_eq(&a.pixels, &b.pixels));
+    assert!(std::ptr::eq(
+        a.pixels.in_memory().expect("kept in memory"),
+        b.pixels.in_memory().expect("kept in memory")
+    ));
     Ok(())
 }
 
@@ -661,7 +665,7 @@ fn palette_variant_draws_indices_through_a_palette_row() -> Result<()> {
     let rect = quads[0].source_rect;
     assert_eq!((rect.width, rect.height), (2, 1));
     let start = (rect.y * indices.width + rect.x) as usize;
-    assert_eq!(&indices.indices[start..start + 2], &[0, 1]);
+    assert_eq!(&indices.indices.read()[start..start + 2], &[0, 1]);
     assert_eq!(palette_texel(palette, *palette_row, 0), &[0, 0, 0, 0]);
     assert_eq!(palette_texel(palette, *palette_row, 1), &[0, 0, 255, 255]);
     Ok(())

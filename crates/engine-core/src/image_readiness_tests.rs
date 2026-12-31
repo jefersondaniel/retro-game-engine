@@ -99,7 +99,10 @@ fn installed_image_snapshot_shares_decoded_pixel_backing() -> Result<()> {
         .image_ready_snapshot(image)
         .expect("image should be installed");
 
-    assert!(Arc::ptr_eq(&decoded_pixels, &snapshot.pixels));
+    assert!(std::ptr::eq(
+        &*decoded_pixels,
+        snapshot.pixels.in_memory().expect("kept in memory")
+    ));
     Ok(())
 }
 
@@ -170,6 +173,7 @@ fn public_rgba_variant_is_validated_at_direct_and_async_acceptance() -> Result<(
             pixels: Arc::from(vec![0; bytes]),
             alpha: AlphaMode::Straight,
             filter: TextureFilter::Nearest,
+            source: None,
         };
         let mut runtime = host::RuntimeBuilder::new()?;
         let mut assets = runtime.take_assets()?;

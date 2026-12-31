@@ -238,6 +238,7 @@ impl GxmRenderer {
         RendererBackendCaps {
             max_texture_size: UVec2::splat(MAX_TEXTURE_SIZE),
             max_logical_viewport_size: UVec2::splat(MAX_TEXTURE_SIZE),
+            uploads_textures: true,
         }
     }
 
