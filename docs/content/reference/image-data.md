@@ -161,7 +161,7 @@ impl engine::ImageData
 Whether the pixels' colors are straight or already multiplied by
 their alpha. Every sprite and mesh of the image reads them so.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/image.rs#L196)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/image.rs#L200)
 
 <a id="api-engine-3a-3aImageData-3a-3adimensions"></a>
 
@@ -179,7 +179,7 @@ impl engine::ImageData
 
 Returns CPU width and height in source pixels. This is independent of a sprite's scale or projected output size.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/image.rs#L215)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/image.rs#L219)
 
 <a id="api-engine-3a-3aImageData-3a-3afilter"></a>
 
@@ -198,7 +198,7 @@ impl engine::ImageData
 How sprites and meshes of the image sample it between texels:
 `TextureFilter::Nearest` unless `with_filter` chose otherwise.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/image.rs#L204)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/image.rs#L208)
 
 <a id="api-engine-3a-3aImageData-3a-3amade-5fagain-5fby"></a>
 
@@ -228,7 +228,11 @@ the pixels, as does an image packed in an `Atlas` page. An image larger
 than the GPU's largest texture, or a linearly filtered one that a mesh
 repeats, still takes both: the engine holds the tiles it cuts from it.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/image.rs#L185)
+A PlayStation Vita greys pictures on the CPU. Drawing the image
+desaturated there calls `make` once more, and keeps the pixels until a
+second after the last greyed frame.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/image.rs#L189)
 
 <a id="api-engine-3a-3aImageData-3a-3apixels"></a>
 
@@ -246,7 +250,7 @@ impl engine::ImageData
 
 Borrows tightly packed RGBA8 bytes from the retained CPU payload without allocating a new image.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/image.rs#L221)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/image.rs#L225)
 
 <a id="api-engine-3a-3aImageData-3a-3apremultiplied-5frgba8"></a>
 
@@ -310,7 +314,7 @@ must fit a size, such as `ctx.renderer.max_texture_size()` for an
 image a mesh draws, then pass the result to `create_image`. Shrinking
 a large image takes a moment; do it on a loading screen.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/image.rs#L251)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/image.rs#L255)
 
 <a id="api-engine-3a-3aImageData-3a-3awith-5ffilter"></a>
 

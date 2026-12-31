@@ -11582,7 +11582,7 @@
           "kind": "function",
           "signature": "fn alpha_mode(&self) -> engine::AlphaMode",
           "docs": "Whether the pixels' colors are straight or already multiplied by\ntheir alpha. Every sprite and mesh of the image reads them so.",
-          "source": "crates/engine-core/src/image.rs#L196",
+          "source": "crates/engine-core/src/image.rs#L200",
           "links": {}
         },
         {
@@ -11592,7 +11592,7 @@
           "kind": "function",
           "signature": "fn dimensions(&self) -> (u32, u32)",
           "docs": "",
-          "source": "crates/engine-core/src/image.rs#L215",
+          "source": "crates/engine-core/src/image.rs#L219",
           "links": {}
         },
         {
@@ -11602,7 +11602,7 @@
           "kind": "function",
           "signature": "fn filter(&self) -> engine::TextureFilter",
           "docs": "How sprites and meshes of the image sample it between texels:\n`TextureFilter::Nearest` unless `with_filter` chose otherwise.",
-          "source": "crates/engine-core/src/image.rs#L204",
+          "source": "crates/engine-core/src/image.rs#L208",
           "links": {}
         },
         {
@@ -11611,8 +11611,8 @@
           "symbol": "engine::ImageData::made_again_by",
           "kind": "function",
           "signature": "fn made_again_by(self, make: impl core::ops::Fn() -> core::option::Option<alloc::vec::Vec<u8>> + core::marker::Send + core::marker::Sync + 'static) -> Self",
-          "docs": "The same image, whose pixels `make` can make again: the same bytes, by\ndecoding a file once more for example, or `None` when it can't. The\nimage then draws nothing until the GPU needs its pixels again.\n\nThe engine holds an image's pixels in memory because the GPU's copy\ncan go: to stay in the texture budget, or with a lost graphics\ncontext. An image with a texture of its own that has `make` holds them\nonly until they are uploaded, and calls `make` in those cases, during\nthe frame that draws the image. So it takes half the memory, and `make`\nshould be quick enough for a frame. A host that draws on the CPU keeps\nthe pixels, as does an image packed in an `Atlas` page. An image larger\nthan the GPU's largest texture, or a linearly filtered one that a mesh\nrepeats, still takes both: the engine holds the tiles it cuts from it.",
-          "source": "crates/engine-core/src/image.rs#L185",
+          "docs": "The same image, whose pixels `make` can make again: the same bytes, by\ndecoding a file once more for example, or `None` when it can't. The\nimage then draws nothing until the GPU needs its pixels again.\n\nThe engine holds an image's pixels in memory because the GPU's copy\ncan go: to stay in the texture budget, or with a lost graphics\ncontext. An image with a texture of its own that has `make` holds them\nonly until they are uploaded, and calls `make` in those cases, during\nthe frame that draws the image. So it takes half the memory, and `make`\nshould be quick enough for a frame. A host that draws on the CPU keeps\nthe pixels, as does an image packed in an `Atlas` page. An image larger\nthan the GPU's largest texture, or a linearly filtered one that a mesh\nrepeats, still takes both: the engine holds the tiles it cuts from it.\n\nA PlayStation Vita greys pictures on the CPU. Drawing the image\ndesaturated there calls `make` once more, and keeps the pixels until a\nsecond after the last greyed frame.",
+          "source": "crates/engine-core/src/image.rs#L189",
           "links": {}
         },
         {
@@ -11622,7 +11622,7 @@
           "kind": "function",
           "signature": "fn pixels(&self) -> &[u8]",
           "docs": "",
-          "source": "crates/engine-core/src/image.rs#L221",
+          "source": "crates/engine-core/src/image.rs#L225",
           "links": {}
         },
         {
@@ -11652,7 +11652,7 @@
           "kind": "function",
           "signature": "fn shrunk_to_fit(&self, max_side: u32, filter: engine::ShrinkFilter) -> engine::Result<Self>",
           "docs": "A copy no wider or taller than `max_side`, keeping the aspect ratio.\n\nAn image that already fits is returned as is, without copying pixels.\nThe engine never shrinks images by itself; call this when an image\nmust fit a size, such as `ctx.renderer.max_texture_size()` for an\nimage a mesh draws, then pass the result to `create_image`. Shrinking\na large image takes a moment; do it on a loading screen.",
-          "source": "crates/engine-core/src/image.rs#L251",
+          "source": "crates/engine-core/src/image.rs#L255",
           "links": {}
         },
         {
@@ -25062,7 +25062,7 @@
       "kind": "enum",
       "signature": "enum ShrinkFilter",
       "docs": "How `ImageData::shrunk_to_fit` turns several pixels into one.",
-      "source": "crates/engine-core/src/image.rs#L275",
+      "source": "crates/engine-core/src/image.rs#L279",
       "dependency": false,
       "members": [
         {
@@ -25072,7 +25072,7 @@
           "kind": "variant",
           "signature": "Average",
           "docs": "Each new pixel is the average of the pixels it covers. Smooth, and\nbest for painted or photographic pictures.",
-          "source": "crates/engine-core/src/image.rs#L278",
+          "source": "crates/engine-core/src/image.rs#L282",
           "links": {}
         },
         {
@@ -25082,7 +25082,7 @@
           "kind": "variant",
           "signature": "Nearest",
           "docs": "Each new pixel copies the original pixel at its center. Keeps hard\npixel-art edges and exact colors, but drops whole rows and columns.",
-          "source": "crates/engine-core/src/image.rs#L281",
+          "source": "crates/engine-core/src/image.rs#L285",
           "links": {}
         }
       ],

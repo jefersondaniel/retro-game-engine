@@ -182,6 +182,10 @@ impl ImageData {
     /// the pixels, as does an image packed in an `Atlas` page. An image larger
     /// than the GPU's largest texture, or a linearly filtered one that a mesh
     /// repeats, still takes both: the engine holds the tiles it cuts from it.
+    ///
+    /// A PlayStation Vita greys pictures on the CPU. Drawing the image
+    /// desaturated there calls `make` once more, and keeps the pixels until a
+    /// second after the last greyed frame.
     pub fn made_again_by(
         mut self,
         make: impl Fn() -> Option<Vec<u8>> + Send + Sync + 'static,
