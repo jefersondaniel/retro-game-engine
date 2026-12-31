@@ -39,15 +39,15 @@ back during play. That is why this engine asks how.
   until their first upload, then only `make`. It is called on the game thread
   during the frame that uploads the image again.
 - The PlayStation Vita host greys a picture on the CPU, from its pixels. While
-  greyed copies of an image are drawn it holds the pixels, so a fade calls
-  `make` once.
+  greyed copies of an image are drawn, and for a second after, it holds the
+  pixels, so a fade calls `make` once.
 - Images packed in an `Atlas` keep their pixels: a page is written in place as
   images join it, from the page's own copy.
 - `ImageSnapshot::pixels` and `IndexTextureSnapshot::indices` are
   `TexturePixels`, which a host reads with `read()` once an upload and lets go
   of after. `in_memory()` gives them only when nothing has to be made.
-- A `make` that fails or gives the wrong number of bytes draws nothing, with a
-  warning. The frame goes on.
+- A `make` that fails or gives the wrong number of bytes draws nothing
+  until the GPU needs the pixels again, with a warning. The frame goes on.
 
 ## Consequences
 

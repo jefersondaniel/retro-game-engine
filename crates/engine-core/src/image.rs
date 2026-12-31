@@ -170,8 +170,8 @@ impl ImageData {
     }
 
     /// The same image, whose pixels `make` can make again: the same bytes, by
-    /// decoding a file once more for example, or `None` when it can't, which
-    /// draws nothing.
+    /// decoding a file once more for example, or `None` when it can't. The
+    /// image then draws nothing until the GPU needs its pixels again.
     ///
     /// The engine holds an image's pixels in memory because the GPU's copy
     /// can go: to stay in the texture budget, or with a lost graphics

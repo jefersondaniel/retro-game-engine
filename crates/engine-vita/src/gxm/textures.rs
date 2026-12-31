@@ -180,7 +180,7 @@ impl Uploads {
 }
 
 /// The texels of a picture that edited copies are made from, held while any
-/// is drawn: a fade makes one at every step, and the game may have to decode
+/// is drawn and for [`EDIT_SOURCE_FRAMES`] after: a fade makes one at every step, and the game may have to decode
 /// a file for the texels (`ImageData::made_again_by`).
 struct EditSource {
     pixels: TexturePixels,
@@ -392,7 +392,7 @@ impl Textures {
         self.retired.retain(|entry| in_flight(entry.used, frame));
         self.evict_unless(|key, entry| key.edit.is_none() || in_flight(entry.used, frame));
         self.edit_sources
-            .retain(|_, source| in_flight(source.used, frame));
+            .retain(|_, source| source.used + EDIT_SOURCE_FRAMES > frame);
         while self.resident_bytes > budget.resident_bytes {
             let oldest = self
                 .entries
@@ -407,6 +407,11 @@ impl Textures {
         }
     }
 }
+
+/// How long the texels of a picture stay held after its last edited copy was
+/// drawn: a second, so that a picture that flashes doesn't have them made at
+/// every flash.
+const EDIT_SOURCE_FRAMES: u32 = 60;
 
 /// The revision of a texture nothing was copied to yet.
 const NEVER_WRITTEN: u64 = u64::MAX;
