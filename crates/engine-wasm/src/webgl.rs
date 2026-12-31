@@ -196,6 +196,7 @@ impl BrowserGl {
                 MAX_LOGICAL_VIEWPORT_SIDE,
             ),
             uploads_textures: true,
+            grey_textures: true,
         }
     }
 

@@ -8,6 +8,10 @@
 //! samples an 8-bit index texture on unit 0 and a palette page on unit 1. Both
 //! are residency uses of the same draw.
 //!
+//! An image's texture is RGBA8, or one byte per texel for an opaque grey
+//! picture on a host with `RendererBackendCaps::grey_textures`; the shaders and
+//! the batches are the same for both.
+//!
 //! Upload sources carry the texture's `TextureChanges`, from which
 //! `region_upload_bytes` decides whether a resident can catch up by uploading
 //! only changed rectangles, and `region_texels` packs a rectangle's rows for
@@ -70,8 +74,10 @@ impl TextureRevision {
 pub enum TextureFormat {
     /// Four bytes per texel.
     Rgba8,
-    /// One byte per texel, read as `.r` in shaders: `LUMINANCE` on GLES2,
-    /// WebGL1, and compatibility GL; `R8` on core-profile GL.
+    /// One byte per texel: an indexed image's, read as `.r` in shaders, or an
+    /// opaque grey picture's, read as a color. `LUMINANCE` on GLES, WebGL and
+    /// compatibility GL, which gives both; `R8` on core-profile GL, where
+    /// pictures are RGBA8 (`RendererBackendCaps::grey_textures`).
     Index8,
 }
 
@@ -110,6 +116,28 @@ impl TextureSize {
         (self.width_px as u64)
             .saturating_mul(self.height_px as u64)
             .saturating_mul(format.bytes_per_texel())
+    }
+}
+
+/// What one upload sends (`TextureUploadSource::texels`).
+#[derive(Debug, Clone)]
+pub struct UploadTexels {
+    size: TextureSize,
+    format: TextureFormat,
+    pixels: ReadPixels,
+}
+
+impl UploadTexels {
+    pub const fn size(&self) -> TextureSize {
+        self.size
+    }
+
+    pub const fn format(&self) -> TextureFormat {
+        self.format
+    }
+
+    pub fn bytes(&self) -> &[u8] {
+        &self.pixels[..self.size.bytes(self.format) as usize]
     }
 }
 
@@ -161,10 +189,25 @@ impl TextureUploadSource {
     }
 
     /// The texels to send, made now if the game's image doesn't hold them
-    /// (`TexturePixels::read`). Read them once an upload, and let them go
-    /// after it.
-    pub fn pixels(&self) -> ReadPixels {
-        self.pixels.read()
+    /// (`TexturePixels::read_for_upload`), with the size and format to send
+    /// them in. Read them once an upload, and let them go after it.
+    ///
+    /// Those are `size()` and `format()`, but for a grey picture that couldn't
+    /// be made again. One byte per texel can't be transparent, so its texture
+    /// is a single transparent RGBA8 texel, which takes no more than the
+    /// picture is counted at.
+    pub fn texels(&self) -> UploadTexels {
+        let pixels = self.pixels.read_for_upload();
+        let (size, format) = if self.pixels.is_grey() && !pixels.is_grey() {
+            (TextureSize::new(1, 1), TextureFormat::Rgba8)
+        } else {
+            (self.size, self.format)
+        };
+        UploadTexels {
+            size,
+            format,
+            pixels,
+        }
     }
 
     /// Bytes to upload to bring a resident copy at `since` up to date by
@@ -332,7 +375,7 @@ impl BatchTexture {
     pub fn drop_pixels(&mut self) {
         match self {
             Self::Image(snapshot) => {
-                snapshot.pixels = no_pixels().into();
+                snapshot.pixels = snapshot.pixels.let_go(no_pixels());
                 snapshot.changes = TextureChanges::none();
             }
             Self::Indexed { indices, palette } => {
@@ -435,7 +478,11 @@ impl BatchTexture {
                 identity: TextureIdentity::Image { id: snapshot.id },
                 revision: TextureRevision::Version(snapshot.revision),
                 size: TextureSize::new(snapshot.width, snapshot.height),
-                format: TextureFormat::Rgba8,
+                format: if snapshot.pixels.is_grey() {
+                    TextureFormat::Index8
+                } else {
+                    TextureFormat::Rgba8
+                },
                 pixels: ViewPixels::Image(&snapshot.pixels),
                 changes: &snapshot.changes,
             },

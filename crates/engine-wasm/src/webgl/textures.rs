@@ -323,8 +323,9 @@ fn upload_texture(
     texture: &WebGlTexture,
     upload: &TextureUploadSource,
 ) -> anyhow::Result<Option<GlErrorCode>> {
-    let size = upload.size();
-    let format = match upload.format() {
+    let texels = upload.texels();
+    let size = texels.size();
+    let format = match texels.format() {
         TextureFormat::Rgba8 => WebGlRenderingContext::RGBA,
         TextureFormat::Index8 => WebGlRenderingContext::LUMINANCE,
     };
@@ -338,7 +339,7 @@ fn upload_texture(
         0,
         format,
         WebGlRenderingContext::UNSIGNED_BYTE,
-        Some(&upload.pixels()),
+        Some(texels.bytes()),
     )
     .map_err(|error| js_error("failed to upload texture", error))?;
     // The one check the web host makes: storage is allocated here.
@@ -361,16 +362,16 @@ fn upload_regions(
     since: TextureRevision,
     scratch: &mut Vec<u8>,
 ) -> anyhow::Result<u64> {
-    let format = match upload.format() {
+    let whole = upload.texels();
+    let format = match whole.format() {
         TextureFormat::Rgba8 => WebGlRenderingContext::RGBA,
         TextureFormat::Index8 => WebGlRenderingContext::LUMINANCE,
     };
     let width = upload.size().width_px();
     let mut bytes = 0;
     gl.bind_texture(WebGlRenderingContext::TEXTURE_2D, Some(texture));
-    let pixels = upload.pixels();
     for rect in upload.regions_since(since) {
-        let texels = region_texels(&pixels, width, upload.format(), rect, scratch);
+        let texels = region_texels(whole.bytes(), width, whole.format(), rect, scratch);
         bytes += texels.len() as u64;
         gl.tex_sub_image_2d_with_i32_and_i32_and_u32_and_type_and_opt_u8_array(
             WebGlRenderingContext::TEXTURE_2D,

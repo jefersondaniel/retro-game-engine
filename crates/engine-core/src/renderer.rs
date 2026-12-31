@@ -770,6 +770,13 @@ pub struct RendererBackendCaps {
     /// lets go of pixels a game can make again (`ImageData::made_again_by`).
     /// False for a host that draws on the CPU, from the pixels themselves.
     pub uploads_textures: bool,
+    /// Whether the host uploads what `TexturePixels::read_for_upload` gives of
+    /// an image, and its GPU reads a texture of one byte per texel as that
+    /// grey, opaque, in every shader: `LUMINANCE` on GLES, WebGL and
+    /// compatibility GL, but not `R8`, which reads as red. The engine then
+    /// keeps opaque grey images so, in a quarter of the memory. It is the same
+    /// for as long as the renderer lives, through graphics resets.
+    pub grey_textures: bool,
 }
 
 impl Default for RendererBackendCaps {
@@ -778,6 +785,7 @@ impl Default for RendererBackendCaps {
             max_texture_size: UVec2::splat(4096),
             max_logical_viewport_size: UVec2::splat(16_384),
             uploads_textures: false,
+            grey_textures: false,
         }
     }
 }

@@ -16,8 +16,8 @@ use crate::renderer::indexed::{
     PaletteVariantState,
 };
 use crate::{
-    AlphaMode, Atlas, Font, FontPayload, Image, ImageData, ImageSnapshot, Sound, SoundData,
-    SpriteRegion, SpriteRegionRect, SpriteSheet, TextureFilter, TexturePixels,
+    AlphaMode, Atlas, Font, FontPayload, Image, ImageData, ImageSnapshot, RendererBackendCaps,
+    Sound, SoundData, SpriteRegion, SpriteRegionRect, SpriteSheet, TextureFilter, TexturePixels,
 };
 
 mod handle;
@@ -705,20 +705,28 @@ pub(crate) enum ImageStorage {
 }
 
 impl ImagePayload {
-    /// `uploads_textures` is the host's `RendererBackendCaps::uploads_textures`.
-    pub(crate) fn own(texture_id: u64, data: ImageData, uploads_textures: bool) -> Self {
+    /// An image with a texture of its own, held as the host with `caps` needs.
+    pub(crate) fn own(texture_id: u64, data: ImageData, caps: RendererBackendCaps) -> Self {
         let (width, height) = data.dimensions();
         Self {
             texture_id,
             width,
             height,
             sampling: ImageSampling::of(&data),
-            storage: ImageStorage::Own(data.into_texture_pixels(uploads_textures)),
+            storage: ImageStorage::Own(data.into_texture_pixels(caps)),
         }
     }
 
     pub(crate) fn dimensions(&self) -> (u32, u32) {
         (self.width, self.height)
+    }
+
+    /// Bytes of the image's own texture; 0 when it is packed in a page.
+    pub(crate) fn own_texture_bytes(&self) -> u64 {
+        match &self.storage {
+            ImageStorage::Own(pixels) => pixels.len() as u64,
+            ImageStorage::Packed { .. } => 0,
+        }
     }
 }
 

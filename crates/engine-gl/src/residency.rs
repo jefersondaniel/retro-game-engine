@@ -1373,6 +1373,8 @@ fn additional_to_reach(len: usize, capacity: usize, desired: usize) -> usize {
 #[cfg(test)]
 mod budget_tests;
 #[cfg(test)]
+mod grey_tests;
+#[cfg(test)]
 mod region_tests;
 #[cfg(test)]
 mod steady_tests;

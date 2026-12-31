@@ -210,7 +210,7 @@
       "kind": "enum",
       "signature": "enum AlphaMode",
       "docs": "How a full-color texture's red, green and blue relate to its alpha (ADR\n0062).\n\nThe renderer blends premultiplied color whatever the texture holds (ADR\n0032): a straight texel is multiplied by its alpha as it is drawn, and a\npremultiplied one is drawn as it is. Every blend mode, tint and color\ntransform gives the same result for either, where the colors agree.\n\nWhat differs is sampling between texels. A linear sample of\npremultiplied texels weighs each texel's color by its alpha, so a\ntransparent texel adds nothing; a sample of straight texels mixes in the\ncolor a transparent texel happens to hold, and a fringe of it shows\naround a smoothly scaled sprite. Godot's premultiplied-alpha import and\nblend mode, Bevy's `AlphaMode::Premultiplied` and SDL's\n`SDL_BLENDMODE_BLEND_PREMULTIPLIED` are the same idea.",
-      "source": "crates/engine-core/src/image.rs#L99",
+      "source": "crates/engine-core/src/image.rs#L102",
       "dependency": false,
       "members": [
         {
@@ -220,7 +220,7 @@
           "kind": "variant",
           "signature": "Premultiplied",
           "docs": "Colors already multiplied by their alpha, so no channel exceeds its\nalpha and a fully transparent texel is all zero.",
-          "source": "crates/engine-core/src/image.rs#L106",
+          "source": "crates/engine-core/src/image.rs#L109",
           "links": {}
         },
         {
@@ -230,7 +230,7 @@
           "kind": "variant",
           "signature": "Straight",
           "docs": "Colors as they are seen, independent of alpha: what PNG and most\nimage files hold.",
-          "source": "crates/engine-core/src/image.rs#L103",
+          "source": "crates/engine-core/src/image.rs#L106",
           "links": {}
         }
       ],
@@ -11401,7 +11401,7 @@
       "kind": "struct",
       "signature": "struct Image",
       "docs": "",
-      "source": "crates/engine-core/src/image.rs#L28",
+      "source": "crates/engine-core/src/image.rs#L31",
       "dependency": false,
       "members": [
         {
@@ -11411,7 +11411,7 @@
           "kind": "function",
           "signature": "fn debug_id(self) -> u64",
           "docs": "",
-          "source": "crates/engine-core/src/image.rs#L38",
+          "source": "crates/engine-core/src/image.rs#L41",
           "links": {}
         },
         {
@@ -11421,7 +11421,7 @@
           "kind": "function",
           "signature": "fn id(&self) -> u64",
           "docs": "",
-          "source": "crates/engine-core/src/image.rs#L34",
+          "source": "crates/engine-core/src/image.rs#L37",
           "links": {}
         },
         {
@@ -11431,7 +11431,7 @@
           "kind": "trait_function",
           "signature": "fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result",
           "docs": "",
-          "source": "crates/engine-core/src/image.rs#L48",
+          "source": "crates/engine-core/src/image.rs#L51",
           "links": {}
         }
       ],
@@ -11502,7 +11502,7 @@
       "kind": "enum",
       "signature": "enum ImageData",
       "docs": "",
-      "source": "crates/engine-core/src/image.rs#L110",
+      "source": "crates/engine-core/src/image.rs#L113",
       "dependency": false,
       "members": [
         {
@@ -11512,7 +11512,7 @@
           "kind": "variant",
           "signature": "Rgba8 { width: u32, height: u32, pixels: alloc::sync::Arc<[u8]>, alpha: engine::AlphaMode, filter: engine::TextureFilter, source: core::option::Option<engine::PixelSource> }",
           "docs": "",
-          "source": "crates/engine-core/src/image.rs#L111",
+          "source": "crates/engine-core/src/image.rs#L114",
           "links": {}
         },
         {
@@ -11522,7 +11522,7 @@
           "kind": "field",
           "signature": "alpha: engine::AlphaMode",
           "docs": "Whether `pixels` are straight or premultiplied.",
-          "source": "crates/engine-core/src/image.rs#L116",
+          "source": "crates/engine-core/src/image.rs#L119",
           "links": {}
         },
         {
@@ -11532,7 +11532,7 @@
           "kind": "field",
           "signature": "filter: engine::TextureFilter",
           "docs": "How sprites and meshes of the image sample it.",
-          "source": "crates/engine-core/src/image.rs#L118",
+          "source": "crates/engine-core/src/image.rs#L121",
           "links": {}
         },
         {
@@ -11542,7 +11542,7 @@
           "kind": "field",
           "signature": "height: u32",
           "docs": "",
-          "source": "crates/engine-core/src/image.rs#L113",
+          "source": "crates/engine-core/src/image.rs#L116",
           "links": {}
         },
         {
@@ -11552,7 +11552,7 @@
           "kind": "field",
           "signature": "pixels: alloc::sync::Arc<[u8]>",
           "docs": "",
-          "source": "crates/engine-core/src/image.rs#L114",
+          "source": "crates/engine-core/src/image.rs#L117",
           "links": {}
         },
         {
@@ -11562,7 +11562,7 @@
           "kind": "field",
           "signature": "source: core::option::Option<engine::PixelSource>",
           "docs": "How to make `pixels` again, for an image that needn't keep them.",
-          "source": "crates/engine-core/src/image.rs#L120",
+          "source": "crates/engine-core/src/image.rs#L123",
           "links": {}
         },
         {
@@ -11572,7 +11572,7 @@
           "kind": "field",
           "signature": "width: u32",
           "docs": "",
-          "source": "crates/engine-core/src/image.rs#L112",
+          "source": "crates/engine-core/src/image.rs#L115",
           "links": {}
         },
         {
@@ -11582,7 +11582,7 @@
           "kind": "function",
           "signature": "fn alpha_mode(&self) -> engine::AlphaMode",
           "docs": "Whether the pixels' colors are straight or already multiplied by\ntheir alpha. Every sprite and mesh of the image reads them so.",
-          "source": "crates/engine-core/src/image.rs#L207",
+          "source": "crates/engine-core/src/image.rs#L210",
           "links": {}
         },
         {
@@ -11592,7 +11592,7 @@
           "kind": "function",
           "signature": "fn dimensions(&self) -> (u32, u32)",
           "docs": "",
-          "source": "crates/engine-core/src/image.rs#L226",
+          "source": "crates/engine-core/src/image.rs#L229",
           "links": {}
         },
         {
@@ -11602,7 +11602,7 @@
           "kind": "function",
           "signature": "fn filter(&self) -> engine::TextureFilter",
           "docs": "How sprites and meshes of the image sample it between texels:\n`TextureFilter::Nearest` unless `with_filter` chose otherwise.",
-          "source": "crates/engine-core/src/image.rs#L215",
+          "source": "crates/engine-core/src/image.rs#L218",
           "links": {}
         },
         {
@@ -11612,7 +11612,7 @@
           "kind": "function",
           "signature": "fn made_again_by(self, make: impl core::ops::Fn() -> core::option::Option<alloc::vec::Vec<u8>> + core::marker::Send + core::marker::Sync + 'static) -> Self",
           "docs": "The same image, whose pixels `make` can make again: the same bytes, by\ndecoding a file once more for example, or `None` when it can't. The\nimage is then transparent, which under `BlendMode::None` clears what is\nbehind it, until the engine needs its pixels again.\n\nThe engine holds an image's pixels in memory because the GPU's copy\ncan go: to stay in the texture budget, or with a lost graphics\ncontext. An image with a texture of its own that has `make` holds them\nonly until the engine first uses them, to upload them as a rule. Every\ntime it needs them after that it calls `make`, during that frame, so\n`make` should be quick enough for one. The image then takes half the\nmemory. A host that draws on the CPU keeps the pixels, as does an image\npacked in an `Atlas` page.\n\nTwo kinds of image draw from copies the engine makes and holds in\nmemory, in the image's place: one larger than the GPU's largest texture\ndraws from tiles, and a linearly filtered one that a mesh repeats draws\nfrom a copy for the axes it repeats along. Making a copy uses the pixels\ntoo, whether or not the mesh is on screen, so an image used both plainly\nand repeated calls `make` even when the GPU lost nothing.\n\nA PlayStation Vita greys pictures on the CPU, and raises their alpha for\na tint whose alpha is above 1. Drawing the image so there is a use\ntoo, and keeps the pixels until a second after the last such frame.",
-          "source": "crates/engine-core/src/image.rs#L196",
+          "source": "crates/engine-core/src/image.rs#L199",
           "links": {}
         },
         {
@@ -11622,7 +11622,7 @@
           "kind": "function",
           "signature": "fn pixels(&self) -> &[u8]",
           "docs": "",
-          "source": "crates/engine-core/src/image.rs#L232",
+          "source": "crates/engine-core/src/image.rs#L235",
           "links": {}
         },
         {
@@ -11632,7 +11632,7 @@
           "kind": "function",
           "signature": "fn premultiplied_rgba8(width: u32, height: u32, pixels: alloc::vec::Vec<u8>) -> engine::Result<Self>",
           "docs": "RGBA8 pixels whose colors are already multiplied by their alpha\n(`AlphaMode::Premultiplied`), sampled nearest. The engine doesn't\nconvert them: the game multiplies, rounding as it needs.",
-          "source": "crates/engine-core/src/image.rs#L133",
+          "source": "crates/engine-core/src/image.rs#L136",
           "links": {}
         },
         {
@@ -11642,7 +11642,7 @@
           "kind": "function",
           "signature": "fn rgba8(width: u32, height: u32, pixels: alloc::vec::Vec<u8>) -> engine::Result<Self>",
           "docs": "Straight-alpha RGBA8 pixels, sampled nearest: what a decoded PNG is.",
-          "source": "crates/engine-core/src/image.rs#L126",
+          "source": "crates/engine-core/src/image.rs#L129",
           "links": {}
         },
         {
@@ -11652,7 +11652,7 @@
           "kind": "function",
           "signature": "fn shrunk_to_fit(&self, max_side: u32, filter: engine::ShrinkFilter) -> engine::Result<Self>",
           "docs": "A copy no wider or taller than `max_side`, keeping the aspect ratio.\n\nAn image that already fits is returned as is, without copying pixels.\nThe engine never shrinks images by itself; call this when an image\nmust fit a size, such as `ctx.renderer.max_texture_size()` for an\nimage a mesh draws, then pass the result to `create_image`. Shrinking\na large image takes a moment; do it on a loading screen. A copy that\nwas shrunk loses its [`made_again_by`](Self::made_again_by), which makes\npixels of the old size: call that after shrinking.",
-          "source": "crates/engine-core/src/image.rs#L264",
+          "source": "crates/engine-core/src/image.rs#L282",
           "links": {
             "Self::made_again_by": "engine::ImageData::made_again_by"
           }
@@ -11664,7 +11664,7 @@
           "kind": "function",
           "signature": "fn with_filter(self, filter: engine::TextureFilter) -> Self",
           "docs": "The same pixels, sampled with `filter` wherever the image is drawn.\n`TextureFilter::Linear` smooths a scaled or fractionally placed\nsprite; images in one atlas may use different filters.",
-          "source": "crates/engine-core/src/image.rs#L152",
+          "source": "crates/engine-core/src/image.rs#L155",
           "links": {}
         }
       ],
@@ -11787,8 +11787,8 @@
       "symbol": "engine::ImageSnapshot",
       "kind": "struct",
       "signature": "struct ImageSnapshot",
-      "docs": "The RGBA8 texels of one texture, for hosts to upload: an image's own\ntexture or a page of an `Atlas`. `revision` changes when an atlas page\ngains an image; a texture of one image keeps revision 0.",
-      "source": "crates/engine-core/src/image.rs#L70",
+      "docs": "The full-color texels of one texture, for hosts to upload: an image's own\ntexture or a page of an `Atlas`. `revision` changes when an atlas page\ngains an image; a texture of one image keeps revision 0.",
+      "source": "crates/engine-core/src/image.rs#L73",
       "dependency": false,
       "members": [
         {
@@ -11798,7 +11798,7 @@
           "kind": "field",
           "signature": "changes: engine::TextureChanges",
           "docs": "The rectangles written since earlier revisions, so hosts can upload\nonly those (ADR 0045); empty for textures that never change.",
-          "source": "crates/engine-core/src/image.rs#L80",
+          "source": "crates/engine-core/src/image.rs#L83",
           "links": {}
         },
         {
@@ -11808,7 +11808,7 @@
           "kind": "field",
           "signature": "height: u32",
           "docs": "",
-          "source": "crates/engine-core/src/image.rs#L74",
+          "source": "crates/engine-core/src/image.rs#L77",
           "links": {}
         },
         {
@@ -11818,7 +11818,7 @@
           "kind": "field",
           "signature": "id: u64",
           "docs": "",
-          "source": "crates/engine-core/src/image.rs#L71",
+          "source": "crates/engine-core/src/image.rs#L74",
           "links": {}
         },
         {
@@ -11828,7 +11828,7 @@
           "kind": "field",
           "signature": "pixels: engine::TexturePixels",
           "docs": "Read them only to upload or copy them: they may have to be made\n(`TexturePixels::read`).",
-          "source": "crates/engine-core/src/image.rs#L77",
+          "source": "crates/engine-core/src/image.rs#L80",
           "links": {}
         },
         {
@@ -11838,7 +11838,7 @@
           "kind": "field",
           "signature": "revision: u64",
           "docs": "",
-          "source": "crates/engine-core/src/image.rs#L72",
+          "source": "crates/engine-core/src/image.rs#L75",
           "links": {}
         },
         {
@@ -11848,7 +11848,7 @@
           "kind": "field",
           "signature": "width: u32",
           "docs": "",
-          "source": "crates/engine-core/src/image.rs#L73",
+          "source": "crates/engine-core/src/image.rs#L76",
           "links": {}
         }
       ],
@@ -19184,7 +19184,7 @@
       "kind": "struct",
       "signature": "struct PixelSource",
       "docs": "Makes a texture's texels again: the same bytes each time, or `None` when\nit can't.",
-      "source": "crates/engine-core/src/texture_pixels.rs#L22",
+      "source": "crates/engine-core/src/texture_pixels.rs#L28",
       "dependency": false,
       "members": [
         {
@@ -19194,7 +19194,7 @@
           "kind": "trait_function",
           "signature": "fn eq(&self, other: &Self) -> bool",
           "docs": "",
-          "source": "crates/engine-core/src/texture_pixels.rs#L38",
+          "source": "crates/engine-core/src/texture_pixels.rs#L44",
           "links": {}
         },
         {
@@ -19204,7 +19204,7 @@
           "kind": "trait_function",
           "signature": "fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result",
           "docs": "",
-          "source": "crates/engine-core/src/texture_pixels.rs#L31",
+          "source": "crates/engine-core/src/texture_pixels.rs#L37",
           "links": {}
         },
         {
@@ -19214,7 +19214,7 @@
           "kind": "function",
           "signature": "fn new(make: impl core::ops::Fn() -> core::option::Option<alloc::vec::Vec<u8>> + core::marker::Send + core::marker::Sync + 'static) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/texture_pixels.rs#L25",
+          "source": "crates/engine-core/src/texture_pixels.rs#L31",
           "links": {}
         }
       ],
@@ -21384,7 +21384,7 @@
       "kind": "struct",
       "signature": "struct ReadPixels",
       "docs": "Texels read from `TexturePixels`, freed with it unless they stay in\nmemory anyway.",
-      "source": "crates/engine-core/src/texture_pixels.rs#L161",
+      "source": "crates/engine-core/src/texture_pixels.rs#L243",
       "dependency": false,
       "members": [
         {
@@ -21394,7 +21394,7 @@
           "kind": "trait_assoc_type",
           "signature": "type Target = [u8]",
           "docs": "",
-          "source": "crates/engine-core/src/texture_pixels.rs#L179",
+          "source": "crates/engine-core/src/texture_pixels.rs#L270",
           "links": {}
         },
         {
@@ -21404,7 +21404,17 @@
           "kind": "trait_function",
           "signature": "fn deref(&self) -> &[u8]",
           "docs": "",
-          "source": "crates/engine-core/src/texture_pixels.rs#L181",
+          "source": "crates/engine-core/src/texture_pixels.rs#L272",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::ReadPixels",
+          "symbol": "engine::ReadPixels::is_grey",
+          "kind": "function",
+          "signature": "fn is_grey(&self) -> bool",
+          "docs": "Whether they are an opaque grey picture's at one byte per texel, which\nonly `TexturePixels::read_for_upload` gives.",
+          "source": "crates/engine-core/src/texture_pixels.rs#L257",
           "links": {}
         }
       ],
@@ -23052,7 +23062,7 @@
           "kind": "function",
           "signature": "fn atlas_memory(&self, atlas: engine::Atlas) -> engine::Result<engine::AtlasMemory>",
           "docs": "What `atlas` takes in memory now, a few sums over its pages. The same\nbytes go to the GPU once its images are drawn.",
-          "source": "crates/engine-core/src/renderer/atlas.rs#L426",
+          "source": "crates/engine-core/src/renderer/atlas.rs#L429",
           "links": {}
         },
         {
@@ -24066,6 +24076,16 @@
         {
           "hidden": false,
           "impl_context": null,
+          "symbol": "engine::RendererBackendCaps::field::grey_textures",
+          "kind": "field",
+          "signature": "grey_textures: bool",
+          "docs": "Whether the host uploads what `TexturePixels::read_for_upload` gives of\nan image, and its GPU reads a texture of one byte per texel as that\ngrey, opaque, in every shader: `LUMINANCE` on GLES, WebGL and\ncompatibility GL, but not `R8`, which reads as red. The engine then\nkeeps opaque grey images so, in a quarter of the memory. It is the same\nfor as long as the renderer lives, through graphics resets.",
+          "source": "crates/engine-core/src/renderer.rs#L779",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
           "symbol": "engine::RendererBackendCaps::field::max_logical_viewport_size",
           "kind": "field",
           "signature": "max_logical_viewport_size: engine::UVec2",
@@ -24100,7 +24120,7 @@
           "kind": "trait_function",
           "signature": "fn default() -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L776",
+          "source": "crates/engine-core/src/renderer.rs#L783",
           "links": {}
         }
       ],
@@ -25074,7 +25094,7 @@
       "kind": "enum",
       "signature": "enum ShrinkFilter",
       "docs": "How `ImageData::shrunk_to_fit` turns several pixels into one.",
-      "source": "crates/engine-core/src/image.rs#L288",
+      "source": "crates/engine-core/src/image.rs#L306",
       "dependency": false,
       "members": [
         {
@@ -25084,7 +25104,7 @@
           "kind": "variant",
           "signature": "Average",
           "docs": "Each new pixel is the average of the pixels it covers. Smooth, and\nbest for painted or photographic pictures.",
-          "source": "crates/engine-core/src/image.rs#L291",
+          "source": "crates/engine-core/src/image.rs#L309",
           "links": {}
         },
         {
@@ -25094,7 +25114,7 @@
           "kind": "variant",
           "signature": "Nearest",
           "docs": "Each new pixel copies the original pixel at its center. Keeps hard\npixel-art edges and exact colors, but drops whole rows and columns.",
-          "source": "crates/engine-core/src/image.rs#L294",
+          "source": "crates/engine-core/src/image.rs#L312",
           "links": {}
         }
       ],
@@ -29220,8 +29240,8 @@
       "symbol": "engine::TextureBudget",
       "kind": "struct",
       "signature": "struct TextureBudget",
-      "docs": "How much texture data the host uploads to the GPU per frame and keeps\nthere. Both count real bytes per format: an RGBA pixel is 4 bytes, an\nindexed pixel 1.",
-      "source": "crates/engine-core/src/renderer/texture_budget.rs#L14",
+      "docs": "How much texture data the host uploads to the GPU per frame and keeps\nthere. Both count real bytes per format: an RGBA pixel is 4 bytes, an\nindexed pixel 1. A large picture that is opaque and grey throughout also\ntakes 1 on most hosts.",
+      "source": "crates/engine-core/src/renderer/texture_budget.rs#L15",
       "dependency": false,
       "members": [
         {
@@ -29231,7 +29251,7 @@
           "kind": "assoc_const",
           "signature": "const DEFAULT_RESIDENT_BYTES: u64",
           "docs": "Default resident budget: a busy 2D scene with room to spare on\nphones with 1 GB of memory.",
-          "source": "crates/engine-core/src/renderer/texture_budget.rs#L38",
+          "source": "crates/engine-core/src/renderer/texture_budget.rs#L39",
           "links": {}
         },
         {
@@ -29241,7 +29261,7 @@
           "kind": "assoc_const",
           "signature": "const DEFAULT_UPLOAD_BYTES_PER_FRAME: u64",
           "docs": "Default upload budget: two 1024 x 1024 RGBA pictures per frame.",
-          "source": "crates/engine-core/src/renderer/texture_budget.rs#L35",
+          "source": "crates/engine-core/src/renderer/texture_budget.rs#L36",
           "links": {}
         },
         {
@@ -29251,7 +29271,7 @@
           "kind": "field",
           "signature": "resident_bytes: u64",
           "docs": "Most texture bytes kept on the GPU. Beyond it, the textures drawn\nleast recently are freed and upload again the next time they are\ndrawn; textures drawn this frame are never freed. Higher values avoid\nre-uploads but use more GPU memory, which phones have little of.\nDefault 64 MiB.",
-          "source": "crates/engine-core/src/renderer/texture_budget.rs#L30",
+          "source": "crates/engine-core/src/renderer/texture_budget.rs#L31",
           "links": {}
         },
         {
@@ -29261,7 +29281,7 @@
           "kind": "field",
           "signature": "upload_bytes_per_frame: u64",
           "docs": "Texture bytes uploaded in one frame for prewarm requests, after what\nthe frame draws. What a frame draws always uploads that frame, over\nthis if it must, so nothing drawn is ever missing; the frame takes\nlonger instead, and `RenderStats::texture_bytes_over_upload_budget`\ncounts the excess (ADR 0069). Prewarm uploads that don't fit wait for\na later frame, but the first upload of a frame always goes through, so\na prewarmed picture larger than the budget still uploads. Higher values\nload scenes in fewer frames but make the frames that upload slower.\nDefault 8 MiB.",
-          "source": "crates/engine-core/src/renderer/texture_budget.rs#L24",
+          "source": "crates/engine-core/src/renderer/texture_budget.rs#L25",
           "links": {}
         },
         {
@@ -29271,7 +29291,7 @@
           "kind": "trait_function",
           "signature": "fn default() -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/texture_budget.rs#L42",
+          "source": "crates/engine-core/src/renderer/texture_budget.rs#L43",
           "links": {}
         }
       ],
@@ -29528,7 +29548,7 @@
       "kind": "struct",
       "signature": "struct TexturePixels",
       "docs": "A texture's texels, which cloning shares.",
-      "source": "crates/engine-core/src/texture_pixels.rs#L47",
+      "source": "crates/engine-core/src/texture_pixels.rs#L53",
       "dependency": false,
       "members": [
         {
@@ -29538,7 +29558,7 @@
           "kind": "trait_function",
           "signature": "fn eq(&self, other: &Self) -> bool",
           "docs": "",
-          "source": "crates/engine-core/src/texture_pixels.rs#L147",
+          "source": "crates/engine-core/src/texture_pixels.rs#L228",
           "links": {}
         },
         {
@@ -29548,7 +29568,7 @@
           "kind": "trait_function",
           "signature": "fn from(pixels: alloc::sync::Arc<[u8]>) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/texture_pixels.rs#L133",
+          "source": "crates/engine-core/src/texture_pixels.rs#L214",
           "links": {}
         },
         {
@@ -29558,7 +29578,7 @@
           "kind": "trait_function",
           "signature": "fn from(pixels: alloc::vec::Vec<u8>) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/texture_pixels.rs#L139",
+          "source": "crates/engine-core/src/texture_pixels.rs#L220",
           "links": {}
         },
         {
@@ -29567,8 +29587,8 @@
           "symbol": "engine::TexturePixels::in_memory",
           "kind": "function",
           "signature": "fn in_memory(&self) -> core::option::Option<&[u8]>",
-          "docs": "The texels when they are in memory; `None` when reading them takes\nmaking them. Always there on a host that draws on the CPU.",
-          "source": "crates/engine-core/src/texture_pixels.rs#L87",
+          "docs": "The texels as `read` gives them, when they are in memory so; `None`\nwhen reading them takes making them. Always there on a host that draws\non the CPU.",
+          "source": "crates/engine-core/src/texture_pixels.rs#L130",
           "links": {}
         },
         {
@@ -29578,7 +29598,17 @@
           "kind": "function",
           "signature": "fn is_empty(&self) -> bool",
           "docs": "",
-          "source": "crates/engine-core/src/texture_pixels.rs#L81",
+          "source": "crates/engine-core/src/texture_pixels.rs#L114",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::TexturePixels",
+          "symbol": "engine::TexturePixels::is_grey",
+          "kind": "function",
+          "signature": "fn is_grey(&self) -> bool",
+          "docs": "Whether a texture of them takes one byte per texel, being an opaque\ngrey picture's (`RendererBackendCaps::grey_textures`).",
+          "source": "crates/engine-core/src/texture_pixels.rs#L101",
           "links": {}
         },
         {
@@ -29588,7 +29618,7 @@
           "kind": "function",
           "signature": "fn kept_in_memory(&self) -> Self",
           "docs": "The same texels, in memory from now on: made now if they aren't. For a\nhost that needs them many times over, such as for one step of a fade\nafter another, to hold for that long.",
-          "source": "crates/engine-core/src/texture_pixels.rs#L97",
+          "source": "crates/engine-core/src/texture_pixels.rs#L140",
           "links": {}
         },
         {
@@ -29597,8 +29627,18 @@
           "symbol": "engine::TexturePixels::len",
           "kind": "function",
           "signature": "fn len(&self) -> usize",
-          "docs": "How many bytes they are, without making them.",
-          "source": "crates/engine-core/src/texture_pixels.rs#L74",
+          "docs": "How many bytes a texture of them takes, without making them.",
+          "source": "crates/engine-core/src/texture_pixels.rs#L106",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::TexturePixels",
+          "symbol": "engine::TexturePixels::let_go",
+          "kind": "function",
+          "signature": "fn let_go(&self, none: alloc::sync::Arc<[u8]>) -> Self",
+          "docs": "`none` in place of the texels, for a texture that stays on the GPU and\nstill says what it takes there (`is_grey`).",
+          "source": "crates/engine-core/src/texture_pixels.rs#L120",
           "links": {}
         },
         {
@@ -29607,8 +29647,18 @@
           "symbol": "engine::TexturePixels::read",
           "kind": "function",
           "signature": "fn read(&self) -> engine::ReadPixels",
-          "docs": "The texels, made if they aren't in memory, which can take as long as\ndecoding a picture: read them only to upload or copy them, and let\nthem go after. A source that makes none, or the wrong number of\nbytes, gives transparent ones and a warning.",
-          "source": "crates/engine-core/src/texture_pixels.rs#L108",
+          "docs": "The texels, made if they aren't in memory, which can take as long as\ndecoding a picture: read them only to upload or copy them, and let\nthem go after. A source that makes none, or the wrong number of\nbytes, gives transparent ones and a warning. An image's are RGBA8,\nhowever its texture holds them.",
+          "source": "crates/engine-core/src/texture_pixels.rs#L152",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::TexturePixels",
+          "symbol": "engine::TexturePixels::read_for_upload",
+          "kind": "function",
+          "signature": "fn read_for_upload(&self) -> engine::ReadPixels",
+          "docs": "The texels as the host uploads them, which is as `read` gives them\nbut for an opaque grey picture's (`is_grey`): those are one byte each,\nunless its source didn't make them again. They are transparent then,\nwhich one byte can't say, and `ReadPixels::is_grey` is false.",
+          "source": "crates/engine-core/src/texture_pixels.rs#L167",
           "links": {}
         }
       ],

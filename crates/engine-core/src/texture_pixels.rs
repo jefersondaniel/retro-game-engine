@@ -11,10 +11,16 @@
 //!
 //! A host that draws on the CPU reads texels every frame, so its images keep
 //! them whatever the game gives (`RendererBackendCaps::uploads_textures`).
+//!
+//! An opaque grey picture is held, and uploaded, at one byte per texel where
+//! the GPU can draw it so (`grey_texels.rs`). Only the host's upload sees that
+//! (`TexturePixels::read_for_upload`): `read` gives RGBA8 to everyone else.
 
 use std::fmt;
 use std::ops::Deref;
 use std::sync::{Arc, Mutex, PoisonError};
+
+use crate::grey_texels::{is_opaque_grey, one_byte_each, reduce_to_one_byte_each, rgba8};
 
 /// Makes a texture's texels again: the same bytes each time, or `None` when
 /// it can't.
@@ -44,7 +50,12 @@ impl Eq for PixelSource {}
 
 /// A texture's texels, which cloning shares.
 #[derive(Debug, Clone)]
-pub struct TexturePixels(Kept);
+pub struct TexturePixels {
+    kept: Kept,
+    /// They are an opaque grey picture's, whose texture takes one byte per
+    /// texel. What is in memory is so too; what a source makes is RGBA8.
+    grey: bool,
+}
 
 #[derive(Debug, Clone)]
 enum Kept {
@@ -54,6 +65,7 @@ enum Kept {
 
 #[derive(Debug)]
 struct MadeAgain {
+    /// How many bytes the source makes.
     len: usize,
     /// The texels the image was created with, until something reads them.
     first: Mutex<Option<Arc<[u8]>>>,
@@ -63,17 +75,38 @@ struct MadeAgain {
 impl TexturePixels {
     /// `pixels` for the first read, and what `source` makes for later ones.
     pub(crate) fn made_again(pixels: Arc<[u8]>, source: PixelSource) -> Self {
-        Self(Kept::MadeAgain(Arc::new(MadeAgain {
-            len: pixels.len(),
-            first: Mutex::new(Some(pixels)),
-            source,
-        })))
+        Self::new(pixels, Some(source), false)
     }
 
-    /// How many bytes they are, without making them.
+    /// An opaque grey picture's, from its RGBA8 `pixels` and what makes those
+    /// again if the game said.
+    pub(crate) fn opaque_grey(pixels: &[u8], source: Option<PixelSource>) -> Self {
+        Self::new(one_byte_each(pixels), source, true)
+    }
+
+    fn new(first: Arc<[u8]>, source: Option<PixelSource>, grey: bool) -> Self {
+        let kept = match source {
+            Some(source) => Kept::MadeAgain(Arc::new(MadeAgain {
+                len: first.len() * if grey { 4 } else { 1 },
+                first: Mutex::new(Some(first)),
+                source,
+            })),
+            None => Kept::InMemory(first),
+        };
+        Self { kept, grey }
+    }
+
+    /// Whether a texture of them takes one byte per texel, being an opaque
+    /// grey picture's (`RendererBackendCaps::grey_textures`).
+    pub fn is_grey(&self) -> bool {
+        self.grey
+    }
+
+    /// How many bytes a texture of them takes, without making them.
     pub fn len(&self) -> usize {
-        match &self.0 {
+        match &self.kept {
             Kept::InMemory(pixels) => pixels.len(),
+            Kept::MadeAgain(made) if self.grey => made.len / 4,
             Kept::MadeAgain(made) => made.len,
         }
     }
@@ -82,12 +115,22 @@ impl TexturePixels {
         self.len() == 0
     }
 
-    /// The texels when they are in memory; `None` when reading them takes
-    /// making them. Always there on a host that draws on the CPU.
+    /// `none` in place of the texels, for a texture that stays on the GPU and
+    /// still says what it takes there (`is_grey`).
+    pub fn let_go(&self, none: Arc<[u8]>) -> Self {
+        Self {
+            kept: Kept::InMemory(none),
+            grey: self.grey,
+        }
+    }
+
+    /// The texels as `read` gives them, when they are in memory so; `None`
+    /// when reading them takes making them. Always there on a host that draws
+    /// on the CPU.
     pub fn in_memory(&self) -> Option<&[u8]> {
-        match &self.0 {
-            Kept::InMemory(pixels) => Some(pixels),
-            Kept::MadeAgain(_) => None,
+        match &self.kept {
+            Kept::InMemory(pixels) if !self.grey => Some(pixels),
+            Kept::InMemory(_) | Kept::MadeAgain(_) => None,
         }
     }
 
@@ -95,19 +138,40 @@ impl TexturePixels {
     /// host that needs them many times over, such as for one step of a fade
     /// after another, to hold for that long.
     pub fn kept_in_memory(&self) -> Self {
-        match &self.0 {
-            Kept::InMemory(_) => self.clone(),
-            Kept::MadeAgain(_) => self.read().into_arc().into(),
+        match self.in_memory() {
+            Some(_) => self.clone(),
+            None => self.read().into_arc().into(),
         }
     }
 
     /// The texels, made if they aren't in memory, which can take as long as
     /// decoding a picture: read them only to upload or copy them, and let
     /// them go after. A source that makes none, or the wrong number of
-    /// bytes, gives transparent ones and a warning.
+    /// bytes, gives transparent ones and a warning. An image's are RGBA8,
+    /// however its texture holds them.
     pub fn read(&self) -> ReadPixels {
-        let made = match &self.0 {
-            Kept::InMemory(pixels) => return ReadPixels(Read::Shared(pixels.clone())),
+        let texels = self.read_for_upload();
+        if texels.is_grey() {
+            return ReadPixels {
+                texels: Read::Made(rgba8(&texels)),
+                grey: false,
+            };
+        }
+        texels
+    }
+
+    /// The texels as the host uploads them, which is as `read` gives them
+    /// but for an opaque grey picture's (`is_grey`): those are one byte each,
+    /// unless its source didn't make them again. They are transparent then,
+    /// which one byte can't say, and `ReadPixels::is_grey` is false.
+    pub fn read_for_upload(&self) -> ReadPixels {
+        let made = match &self.kept {
+            Kept::InMemory(pixels) => {
+                return ReadPixels {
+                    texels: Read::Shared(pixels.clone()),
+                    grey: self.grey,
+                }
+            }
             Kept::MadeAgain(made) => made,
         };
         let first = made
@@ -116,22 +180,39 @@ impl TexturePixels {
             .unwrap_or_else(PoisonError::into_inner)
             .take();
         if let Some(first) = first {
-            return ReadPixels(Read::Shared(first));
+            return ReadPixels {
+                texels: Read::Shared(first),
+                grey: self.grey,
+            };
         }
-        let again = (made.source.0)().filter(|pixels| pixels.len() == made.len);
-        ReadPixels(Read::Made(again.unwrap_or_else(|| {
+        // A grey picture is looked at again: a texture of one byte per texel
+        // can't hold what a source makes that breaks its promise.
+        let again = (made.source.0)()
+            .filter(|pixels| pixels.len() == made.len)
+            .filter(|pixels| !self.grey || is_opaque_grey(pixels));
+        let Some(mut again) = again else {
             log::warn!(
                 "an image's {} bytes could not be made again; it is transparent",
                 made.len
             );
-            vec![0; made.len]
-        })))
+            return ReadPixels {
+                texels: Read::Made(vec![0; made.len]),
+                grey: false,
+            };
+        };
+        if self.grey {
+            reduce_to_one_byte_each(&mut again);
+        }
+        ReadPixels {
+            texels: Read::Made(again),
+            grey: self.grey,
+        }
     }
 }
 
 impl From<Arc<[u8]>> for TexturePixels {
     fn from(pixels: Arc<[u8]>) -> Self {
-        Self(Kept::InMemory(pixels))
+        Self::new(pixels, None, false)
     }
 }
 
@@ -145,11 +226,12 @@ impl From<Vec<u8>> for TexturePixels {
 /// again; comparing makes none.
 impl PartialEq for TexturePixels {
     fn eq(&self, other: &Self) -> bool {
-        match (&self.0, &other.0) {
-            (Kept::InMemory(a), Kept::InMemory(b)) => a == b,
-            (Kept::MadeAgain(a), Kept::MadeAgain(b)) => Arc::ptr_eq(a, b),
-            _ => false,
-        }
+        self.grey == other.grey
+            && match (&self.kept, &other.kept) {
+                (Kept::InMemory(a), Kept::InMemory(b)) => a == b,
+                (Kept::MadeAgain(a), Kept::MadeAgain(b)) => Arc::ptr_eq(a, b),
+                _ => false,
+            }
     }
 }
 
@@ -158,7 +240,10 @@ impl Eq for TexturePixels {}
 /// Texels read from `TexturePixels`, freed with it unless they stay in
 /// memory anyway.
 #[derive(Debug, Clone)]
-pub struct ReadPixels(Read);
+pub struct ReadPixels {
+    texels: Read,
+    grey: bool,
+}
 
 #[derive(Debug, Clone)]
 enum Read {
@@ -167,8 +252,14 @@ enum Read {
 }
 
 impl ReadPixels {
+    /// Whether they are an opaque grey picture's at one byte per texel, which
+    /// only `TexturePixels::read_for_upload` gives.
+    pub fn is_grey(&self) -> bool {
+        self.grey
+    }
+
     pub(crate) fn into_arc(self) -> Arc<[u8]> {
-        match self.0 {
+        match self.texels {
             Read::Shared(pixels) => pixels,
             Read::Made(pixels) => pixels.into(),
         }
@@ -179,7 +270,7 @@ impl Deref for ReadPixels {
     type Target = [u8];
 
     fn deref(&self) -> &[u8] {
-        match &self.0 {
+        match &self.texels {
             Read::Shared(pixels) => pixels,
             Read::Made(pixels) => pixels,
         }

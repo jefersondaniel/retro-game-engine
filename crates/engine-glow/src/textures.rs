@@ -6,7 +6,9 @@
 //! active unit between calls. Index textures are one byte per texel:
 //! `LUMINANCE` on GLES2, WebGL1-equivalent, and compatibility GL, and `R8`
 //! on core profiles, which removed `LUMINANCE`. The shader reads `.r`, which
-//! both formats fill with the index.
+//! both formats fill with the index. An opaque grey picture takes the same one
+//! byte per texel where that is `LUMINANCE`, which its shader reads as the
+//! color (`RendererBackendCaps::grey_textures`).
 //!
 //! `UploadRegions` updates rectangles of an existing texture with
 //! `tex_sub_image_2d` in the format it was created with, packing rows into a
@@ -29,7 +31,7 @@ pub(super) struct GlTextures {
     diagnostics: TextureDiagnostics,
 }
 
-/// Internal format, format, for one-byte index textures.
+/// Internal format, format, for one-byte textures.
 #[derive(Debug, Clone, Copy)]
 struct IndexUploadFormat {
     internal: u32,
@@ -312,8 +314,9 @@ fn upload_texture(
     upload: &TextureUploadSource,
     index_format: IndexUploadFormat,
 ) -> anyhow::Result<()> {
-    let size = upload.size();
-    let (internal, format) = match upload.format() {
+    let texels = upload.texels();
+    let size = texels.size();
+    let (internal, format) = match texels.format() {
         TextureFormat::Rgba8 => (glow::RGBA, glow::RGBA),
         TextureFormat::Index8 => (index_format.internal, index_format.format),
     };
@@ -328,7 +331,7 @@ fn upload_texture(
             0,
             format,
             glow::UNSIGNED_BYTE,
-            glow::PixelUnpackData::Slice(Some(&upload.pixels())),
+            glow::PixelUnpackData::Slice(Some(texels.bytes())),
         );
     }
     super::upload::check_error(unsafe { gl.get_error() }, "texture upload")
@@ -344,16 +347,16 @@ fn upload_regions(
     index_format: IndexUploadFormat,
     scratch: &mut Vec<u8>,
 ) -> anyhow::Result<u64> {
-    let format = match upload.format() {
+    let whole = upload.texels();
+    let format = match whole.format() {
         TextureFormat::Rgba8 => glow::RGBA,
         TextureFormat::Index8 => index_format.format,
     };
     let width = upload.size().width_px();
     let mut bytes = 0;
     unsafe { gl.bind_texture(glow::TEXTURE_2D, Some(texture)) };
-    let pixels = upload.pixels();
     for rect in upload.regions_since(since) {
-        let texels = region_texels(&pixels, width, upload.format(), rect, scratch);
+        let texels = region_texels(whole.bytes(), width, whole.format(), rect, scratch);
         bytes += texels.len() as u64;
         unsafe {
             gl.tex_sub_image_2d(

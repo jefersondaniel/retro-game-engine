@@ -86,13 +86,14 @@ pub fn loading_screen_frame(
 struct TextureBudget
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/texture_budget.rs#L14)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/texture_budget.rs#L15)
 
 Available in the checked configurations: libretro, native, wasm.
 
 How much texture data the host uploads to the GPU per frame and keeps
 there. Both count real bytes per format: an RGBA pixel is 4 bytes, an
-indexed pixel 1.
+indexed pixel 1. A large picture that is opaque and grey throughout also
+takes 1 on most hosts.
 
 ### Members
 
@@ -120,7 +121,7 @@ impl engine::TextureBudget
 Default resident budget: a busy 2D scene with room to spare on
 phones with 1 GB of memory.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/texture_budget.rs#L38)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/texture_budget.rs#L39)
 
 <a id="api-engine-3a-3aTextureBudget-3a-3aDEFAULT-5fUPLOAD-5fBYTES-5fPER-5fFRAME"></a>
 
@@ -138,7 +139,7 @@ impl engine::TextureBudget
 
 Default upload budget: two 1024 x 1024 RGBA pictures per frame.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/texture_budget.rs#L35)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/texture_budget.rs#L36)
 
 <a id="api-engine-3a-3aTextureBudget-3a-3afield-3a-3aresident-5fbytes"></a>
 
@@ -154,7 +155,7 @@ drawn; textures drawn this frame are never freed. Higher values avoid
 re-uploads but use more GPU memory, which phones have little of.
 Default 64 MiB.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/texture_budget.rs#L30)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/texture_budget.rs#L31)
 
 <a id="api-engine-3a-3aTextureBudget-3a-3afield-3a-3aupload-5fbytes-5fper-5fframe"></a>
 
@@ -174,7 +175,7 @@ a prewarmed picture larger than the budget still uploads. Higher values
 load scenes in fewer frames but make the frames that upload slower.
 Default 8 MiB.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/texture_budget.rs#L24)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/texture_budget.rs#L25)
 
 ### Engine trait implementations
 
@@ -200,7 +201,7 @@ impl core::default::Default for engine::TextureBudget
 
 [Trait documentation: `core::default::Default`](https://doc.rust-lang.org/stable/core/default/trait.Default.html)
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/texture_budget.rs#L42)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/texture_budget.rs#L43)
 
 ### Trait implementation inventory
 

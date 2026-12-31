@@ -17,6 +17,7 @@ mod effects;
 mod font;
 mod game;
 mod generic_assets;
+mod grey_texels;
 mod image;
 mod input;
 mod loading;

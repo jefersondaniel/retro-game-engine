@@ -17,7 +17,10 @@
 use std::fmt;
 use std::sync::Arc;
 
-use crate::{PixelSource, TextureChanges, TextureFilter, TexturePixels};
+use glam::UVec2;
+
+use crate::grey_texels::{is_opaque_grey, FEWEST_GREY_TEXELS};
+use crate::{PixelSource, RendererBackendCaps, TextureChanges, TextureFilter, TexturePixels};
 
 use crate::resources::{OwnedIndex, ResourceOwnerId, StoreHandle};
 use crate::Result;
@@ -63,7 +66,7 @@ impl StoreHandle for Image {
     }
 }
 
-/// The RGBA8 texels of one texture, for hosts to upload: an image's own
+/// The full-color texels of one texture, for hosts to upload: an image's own
 /// texture or a page of an `Atlas`. `revision` changes when an atlas page
 /// gains an image; a texture of one image keeps revision 0.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -243,13 +246,28 @@ impl ImageData {
     }
 
     /// The pixels as the image's own texture holds them: only how to make
-    /// them again where the host uploads textures and the game gave it.
-    pub(crate) fn into_texture_pixels(self, uploads_textures: bool) -> TexturePixels {
+    /// them again where the host uploads textures and the game gave it, and at
+    /// one byte each where the host can draw an opaque grey picture so.
+    pub(crate) fn into_texture_pixels(self, caps: RendererBackendCaps) -> TexturePixels {
+        let one_byte = caps.grey_textures && self.is_worth_one_byte(caps.max_texture_size);
         let Self::Rgba8 { pixels, source, .. } = self;
+        let source = source.filter(|_| caps.uploads_textures);
         match source {
-            Some(source) if uploads_textures => TexturePixels::made_again(pixels, source),
-            _ => pixels.into(),
+            source if one_byte => TexturePixels::opaque_grey(&pixels, source),
+            Some(source) => TexturePixels::made_again(pixels, source),
+            None => pixels.into(),
         }
+    }
+
+    /// Whether a texture of its own at one byte per texel shows the image
+    /// exactly and saves something. One larger than the GPU's largest texture
+    /// has none: it draws from RGBA8 tiles.
+    fn is_worth_one_byte(&self, max_texture_size: UVec2) -> bool {
+        let (width, height) = self.dimensions();
+        width <= max_texture_size.x
+            && height <= max_texture_size.y
+            && width as usize * height as usize >= FEWEST_GREY_TEXELS
+            && is_opaque_grey(self.pixels())
     }
 
     /// A copy no wider or taller than `max_side`, keeping the aspect ratio.

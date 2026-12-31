@@ -9,7 +9,8 @@
 
 /// How much texture data the host uploads to the GPU per frame and keeps
 /// there. Both count real bytes per format: an RGBA pixel is 4 bytes, an
-/// indexed pixel 1.
+/// indexed pixel 1. A large picture that is opaque and grey throughout also
+/// takes 1 on most hosts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TextureBudget {
     /// Texture bytes uploaded in one frame for prewarm requests, after what
