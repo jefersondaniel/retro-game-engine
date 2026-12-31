@@ -231,6 +231,9 @@ impl Textures {
                 });
             source.used = frame;
             picture.pixels = source.pixels.clone();
+        } else if let Some(source) = self.edit_sources.get(&picture.source) {
+            // The fade just ended: its pixels are still here for the plain copy.
+            picture.pixels = source.pixels.clone();
         }
         let region = part.filter(|part| *part != picture.whole());
         let key = Key {
