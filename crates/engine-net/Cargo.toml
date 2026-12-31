@@ -1,13 +1,14 @@
 [package]
 name = "rge-net"
-description = "A WebRTC link between two players of an rge-engine game."
+description = "Beta: a WebRTC link between two players of an rge-engine game."
 edition.workspace = true
 license.workspace = true
 version.workspace = true
 repository.workspace = true
 homepage.workspace = true
-# Not published before it works on every host (ADR 0107).
-publish = false
+readme = "README.md"
+keywords = ["gamedev", "webrtc", "multiplayer", "networking", "p2p"]
+categories = ["game-development", "network-programming"]
 
 [lib]
 name = "engine_net"
