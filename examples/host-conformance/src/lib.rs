@@ -34,8 +34,8 @@ const SEAM_ROW: f32 = 100.0;
 const SEAM_WIDTH: f32 = 32.0;
 const SEAM_HEIGHT: f32 = 8.0;
 const SEAM_TEXELS: f32 = 2.0;
-/// How far apart its copies lie: straight and premultiplied, plain and with
-/// blend weights.
+/// How far above one another its copies lie: straight and premultiplied, plain
+/// and with blend weights.
 const SEAM_STEP: f32 = 10.0;
 /// Where the untinted samples start, over a backdrop their blends read.
 const UNTINTED_LEFT: f32 = 150.0;
@@ -239,6 +239,12 @@ fn create_alpha_samples(renderer: &mut engine::Renderer, layer: LayerId) -> anyh
     Ok(())
 }
 
+/// A blend with two weights that scale a color and its alpha by different
+/// amounts, so that a program mixing them up draws something else.
+fn weighted_blend() -> BlendMode {
+    BlendMode::alpha_src_dst_u8(96, 192)
+}
+
 /// A gray rectangle under samples whose blends keep some of what is there:
 /// over black, a wrong share of it would not show.
 fn create_backdrop(
@@ -289,7 +295,7 @@ fn create_untinted_samples(renderer: &mut engine::Renderer, layer: LayerId) -> a
         vec2(UNTINTED_LEFT, UNTINTED_ROW),
         vec2(UNTINTED_SIZE * UNTINTED_COLUMNS, UNTINTED_SIZE * 2.0),
     )?;
-    let blends = [BlendMode::Alpha, BlendMode::alpha_src_dst_u8(128, 128)];
+    let blends = [BlendMode::Alpha, weighted_blend()];
     for (row, blend) in blends.into_iter().enumerate() {
         let top = UNTINTED_ROW + UNTINTED_SIZE * row as f32;
         // Neighbors never share a texture and wrap, so each draws in a batch
@@ -409,7 +415,7 @@ fn create_repeat_samples(renderer: &mut engine::Renderer, layer: LayerId) -> any
 /// repeat has no room for a border: its first texel red, its last blue and
 /// the rest green. It repeats across and is clamped down, and shows the two
 /// texels either side of the repeat's edge, where the last texel must blend
-/// with the first. Below it the same premultiplied, then both with blend
+/// with the first. Above it the same premultiplied, then both with blend
 /// weights: each has a shader program of its own.
 fn create_seam_sample(renderer: &mut engine::Renderer, layer: LayerId) -> anyhow::Result<()> {
     const RED: [u8; 4] = [255, 0, 0, 255];
@@ -430,7 +436,7 @@ fn create_seam_sample(renderer: &mut engine::Renderer, layer: LayerId) -> anyhow
     let (straight, premultiplied) = (straight?, premultiplied?);
     let reach = SEAM_TEXELS / width as f32;
     let across = MeshWrap::new(TextureWrap::Repeat, TextureWrap::ClampToEdge);
-    let weighted = BlendMode::alpha_src_dst_u8(128, 128);
+    let weighted = weighted_blend();
     let samples = [
         (straight, BlendMode::Alpha),
         (premultiplied, BlendMode::Alpha),
@@ -440,11 +446,14 @@ fn create_seam_sample(renderer: &mut engine::Renderer, layer: LayerId) -> anyhow
     create_backdrop(
         renderer,
         layer,
-        vec2(SEAM_LEFT, SEAM_ROW),
+        vec2(
+            SEAM_LEFT,
+            SEAM_ROW + SEAM_HEIGHT - SEAM_STEP * samples.len() as f32,
+        ),
         vec2(SEAM_WIDTH, SEAM_STEP * samples.len() as f32),
     )?;
     for (row, (image, blend)) in samples.into_iter().enumerate() {
-        let top = SEAM_ROW + SEAM_STEP * row as f32;
+        let top = SEAM_ROW - SEAM_STEP * row as f32;
         let corner = |x: f32, y: f32| {
             MeshVertex::new(
                 vec2(SEAM_LEFT + x * SEAM_WIDTH, top + y * SEAM_HEIGHT),

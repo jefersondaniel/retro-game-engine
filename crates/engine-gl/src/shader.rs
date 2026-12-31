@@ -482,10 +482,10 @@ void main() {
 
 // Without COLOR_EFFECTS the result equals the full math with an identity
 // transform: mix(x, y, 0.0) and + 0.0 are exact. With UNTINTED it equals the
-// math without COLOR_EFFECTS for a tint and a source scale of exactly one
-// (ADR 0086). The output is premultiplied (ADR 0032): `lower_blend` relies on
-// it so transparent texels never change the destination, whatever the blend
-// mode.
+// math without COLOR_EFFECTS for a tint of exactly one (ADR 0086), and for a
+// source scale of one too unless SOURCE_SCALE is defined (ADR 0109). The
+// output is premultiplied (ADR 0032): `lower_blend` relies on it so
+// transparent texels never change the destination, whatever the blend mode.
 const FRAGMENT_BODY: &str = "
 uniform sampler2D u_texture;
 VARYING UV_PRECISION vec2 v_tex_coord;
