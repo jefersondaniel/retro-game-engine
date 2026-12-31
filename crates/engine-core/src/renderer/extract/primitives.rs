@@ -124,6 +124,9 @@ pub(in crate::renderer) fn render_primitives_into_for_context(
     primitives.clear();
     renderer.pending.begin_extraction();
     renderer.rebuild_draw_order_if_dirty();
+    // Nothing here records which layers draw from which glyph pages, so after a
+    // font took them all along, every layer's text is prepared again.
+    renderer.runs.unrecorded_flushes = renderer.ttf_glyph_cache.flushes();
     prepare_text_for_rendering(renderer, output_context);
     renderer.apply_dropped_glyph_pages();
     let cull = Cull::screen(renderer.viewport.size);

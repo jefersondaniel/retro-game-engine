@@ -198,7 +198,7 @@ Writes so far that had to go into a texture a submitted frame may
 still be reading, so the GPU may have copied it (ADR 0071): atlas,
 palette and glyph pages all count.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/resources.rs#L551)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/resources.rs#L552)
 
 <a id="api-engine-3a-3aRenderer-3a-3aclear-5fcolor"></a>
 

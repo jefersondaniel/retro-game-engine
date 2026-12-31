@@ -215,9 +215,10 @@ impl FindingsKey {
 
 /// What decides which glyphs a layer's text needs and whether they are cached:
 /// the layer's contents, its transform where that decides what is clipped away,
-/// the output, the raster scale, and fonts unloaded, which empty the cache for
-/// every font. Other layers' changes do not matter, and glyph pages dropped from
-/// under it mark the layer changed (`Renderer::apply_dropped_glyph_pages`).
+/// the output, and the raster scale. Other layers' changes do not matter, and
+/// glyph pages dropped from under it mark the layer changed
+/// (`Renderer::apply_dropped_glyph_pages`), or move `flushes` where extraction
+/// does not record what a layer drew from.
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct GlyphStamp {
     content: u64,
@@ -347,6 +348,8 @@ pub(super) struct RunState {
     frame: u64,
     /// Reused for glyph pages the glyph cache dropped.
     dropped_glyph_pages: Vec<u64>,
+    /// The glyph cache's `flushes` when a flat extraction last looked.
+    pub(super) unrecorded_flushes: u64,
     /// The layers that changed since each pass last looked.
     pub(super) changed_layers: ChangedLayers,
     /// What the last run list was filled from (`run_list.rs`).
@@ -383,7 +386,7 @@ impl Renderer {
             resources: self.runs.resource_epoch,
             output: self.runs.output_epoch,
             scale,
-            flushes: self.ttf_glyph_cache.flushes(),
+            flushes: self.runs.unrecorded_flushes,
         }
     }
 

@@ -474,9 +474,10 @@ impl Renderer {
             // Hosts key the pages of a bitmap font drawn from its own pixels by
             // this one id.
             self.released_textures.extend(bitmap_pages);
-            // Drops every glyph page; the layers that drew from them are
-            // rebuilt when the next frame starts (`layer_runs.rs`).
+            // Drops every glyph page. Applied now, not when the next frame starts:
+            // a host makes room for the new pages before that, without the old ones.
             self.ttf_glyph_cache.invalidate_font(font.debug_id());
+            self.apply_dropped_glyph_pages();
             self.remove_items_where(|_| false, |_| false, |text| text.font == font);
             self.palette_fonts
                 .remove(font, &mut self.palette_rows, &mut self.released_textures);

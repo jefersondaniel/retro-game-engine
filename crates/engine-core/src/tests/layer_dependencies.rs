@@ -179,8 +179,8 @@ fn unloading_a_font_has_hosts_delete_the_glyph_pages_it_drops() -> Result<()> {
         .collect();
     assert!(!glyph_pages.is_empty(), "the letters were drawn");
 
+    // Before the next frame starts, so that a host making room for new pages doesn't count these.
     renderer.unload_font(font)?;
-    extract_all(&mut renderer);
     let mut released = Vec::new();
     host::take_released_textures(&mut renderer, &mut released);
     assert!(glyph_pages.iter().all(|page| released.contains(page)));
@@ -216,6 +216,30 @@ fn text_in_one_font_stays_when_another_font_is_unloaded() -> Result<()> {
     let all_at_once = |renderer: &mut Renderer| renderer.render_quads().len();
     assert_eq!(quads_after_another_font_is_unloaded(run_by_run)?, 2);
     assert_eq!(quads_after_another_font_is_unloaded(all_at_once)?, 2);
+    Ok(())
+}
+
+#[test]
+fn text_that_is_off_screen_waits_for_what_shows_after_a_font_is_unloaded() -> Result<()> {
+    let mut renderer = test_renderer(RendererConfig::default())?;
+    let hud_font = renderer.create_ttf_font(kenney_ttf())?;
+    let level_font = renderer.create_ttf_font(kenney_ttf())?;
+    let [away, hud, level] = [0, 1, 2].map(|priority| layer(&mut renderer, priority));
+    let (away, hud, level) = (away?, hud?, level?);
+    renderer.set_layer_transform(away, Transform2D::translation(Vec2::new(100_000.0, 0.0)))?;
+    renderer.create_text(TextInit::new(hud_font, away).text("CD"))?;
+    renderer.create_text(TextInit::new(hud_font, hud).text("AB"))?;
+    renderer.create_text(TextInit::new(level_font, level).text("E"))?;
+    // The second frame looks again at the layer that moved out of view.
+    for _ in 0..2 {
+        extract_all(&mut renderer);
+        assert!(renderer.prepared_glyphs_for_tests(away));
+    }
+
+    renderer.unload_font(level_font)?;
+    extract_all(&mut renderer);
+    assert!(renderer.prepared_glyphs_for_tests(hud));
+    assert!(!renderer.prepared_glyphs_for_tests(away));
     Ok(())
 }
 
