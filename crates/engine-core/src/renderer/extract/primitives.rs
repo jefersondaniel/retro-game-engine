@@ -612,7 +612,7 @@ pub(super) fn tile_texture(texture: &RenderTexture, tile: &Tile) -> RenderTextur
                 revision: 0,
                 width: tile.size.x,
                 height: tile.size.y,
-                pixels: tile.pixels.clone(),
+                pixels: tile.pixels.clone().into(),
             },
             filter: *filter,
             alpha: *alpha,
@@ -628,7 +628,7 @@ pub(super) fn tile_texture(texture: &RenderTexture, tile: &Tile) -> RenderTextur
                 revision: 0,
                 width: tile.size.x,
                 height: tile.size.y,
-                indices: tile.pixels.clone(),
+                indices: tile.pixels.clone().into(),
             },
             palette: palette.clone(),
             palette_row: *palette_row,
@@ -990,7 +990,7 @@ fn mesh_source_texture(
                     revision: 0,
                     width: tile.size.x,
                     height: tile.size.y,
-                    pixels: tile.pixels.clone(),
+                    pixels: tile.pixels.clone().into(),
                 };
                 return Some(MeshTexture {
                     repeat_rect: tile.own_uv_rect(),
@@ -1047,7 +1047,7 @@ fn mesh_source_texture(
                     revision: 0,
                     width: tile.size.x,
                     height: tile.size.y,
-                    indices: tile.pixels.clone(),
+                    indices: tile.pixels.clone().into(),
                 };
                 let texture = RenderTexture::Indexed {
                     indices,

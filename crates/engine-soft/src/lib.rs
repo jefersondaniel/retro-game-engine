@@ -413,6 +413,7 @@ impl SoftRenderer {
         RendererBackendCaps {
             max_texture_size: UVec2::splat(MAX_SIDE),
             max_logical_viewport_size: UVec2::splat(MAX_SIDE),
+            uploads_textures: false,
         }
     }
 

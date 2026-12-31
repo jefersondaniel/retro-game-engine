@@ -17,7 +17,7 @@
 use std::fmt;
 use std::sync::Arc;
 
-use crate::{TextureChanges, TextureFilter};
+use crate::{PixelSource, TextureChanges, TextureFilter, TexturePixels};
 
 use crate::resources::{OwnedIndex, ResourceOwnerId, StoreHandle};
 use crate::Result;
@@ -72,7 +72,9 @@ pub struct ImageSnapshot {
     pub revision: u64,
     pub width: u32,
     pub height: u32,
-    pub pixels: Arc<[u8]>,
+    /// Read them only to upload or copy them: they may have to be made
+    /// (`TexturePixels::read`).
+    pub pixels: TexturePixels,
     /// The rectangles written since earlier revisions, so hosts can upload
     /// only those (ADR 0045); empty for textures that never change.
     pub changes: TextureChanges,
@@ -114,6 +116,8 @@ pub enum ImageData {
         alpha: AlphaMode,
         /// How sprites and meshes of the image sample it.
         filter: TextureFilter,
+        /// How to make `pixels` again, for an image that needn't keep them.
+        source: Option<PixelSource>,
     },
 }
 
@@ -138,6 +142,7 @@ impl ImageData {
             pixels: Arc::from(pixels.into_boxed_slice()),
             alpha,
             filter: TextureFilter::Nearest,
+            source: None,
         })
     }
 
@@ -151,6 +156,7 @@ impl ImageData {
                 height,
                 pixels,
                 alpha,
+                source,
                 ..
             } => Self::Rgba8 {
                 width,
@@ -158,8 +164,29 @@ impl ImageData {
                 pixels,
                 alpha,
                 filter,
+                source,
             },
         }
+    }
+
+    /// The same image, whose pixels `make` can make again: the same bytes, by
+    /// decoding a file once more for example, or `None` when it can't, which
+    /// draws nothing.
+    ///
+    /// The engine holds an image's pixels in memory because the GPU's copy
+    /// can go: to stay in the texture budget, or with a lost graphics
+    /// context. An image with a texture of its own that has `make` holds them
+    /// only until they are uploaded, and calls `make` in those cases, during
+    /// the frame that draws the image. So it takes half the memory, and `make`
+    /// should be quick enough for a frame. A host that draws on the CPU keeps
+    /// the pixels, as does an image packed in an `Atlas` page.
+    pub fn made_again_by(
+        mut self,
+        make: impl Fn() -> Option<Vec<u8>> + Send + Sync + 'static,
+    ) -> Self {
+        let Self::Rgba8 { source, .. } = &mut self;
+        *source = Some(PixelSource::new(make));
+        self
     }
 
     /// Whether the pixels' colors are straight or already multiplied by
@@ -195,9 +222,20 @@ impl ImageData {
         }
     }
 
+    #[cfg(test)]
     pub(crate) fn pixels_arc(&self) -> Arc<[u8]> {
         match self {
             Self::Rgba8 { pixels, .. } => pixels.clone(),
+        }
+    }
+
+    /// The pixels as the image's own texture holds them: only how to make
+    /// them again where the host uploads textures and the game gave it.
+    pub(crate) fn into_texture_pixels(self, uploads_textures: bool) -> TexturePixels {
+        let Self::Rgba8 { pixels, source, .. } = self;
+        match source {
+            Some(source) if uploads_textures => TexturePixels::made_again(pixels, source),
+            _ => pixels.into(),
         }
     }
 

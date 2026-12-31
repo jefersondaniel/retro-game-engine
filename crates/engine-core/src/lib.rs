@@ -24,6 +24,7 @@ mod renderer;
 mod resources;
 mod storage;
 mod text;
+mod texture_pixels;
 mod time;
 mod transform;
 mod web_heap;
@@ -106,6 +107,7 @@ pub use storage::{
     MAX_STORAGE_TOTAL_BYTES, MAX_STORAGE_VALUE_BYTES,
 };
 pub use text::{TextAlign, TextInit, TextMutation, TextOptions, TextSnap};
+pub use texture_pixels::{PixelSource, ReadPixels, TexturePixels};
 pub use time::{FramePacing, FrameTime};
 pub use transform::Transform2D;
 pub use web_heap::WebHeap;

@@ -28,7 +28,7 @@ fn image_batch_with_identity(id: u64, filter: TextureFilter) -> Batch {
             revision: 0,
             width: 2,
             height: 2,
-            pixels: Arc::from(vec![255; 16].into_boxed_slice()),
+            pixels: vec![255; 16].into(),
         }),
         filter,
     )
@@ -515,7 +515,7 @@ fn resident_bytes_count_index_textures_at_one_byte_per_texel() {
                 revision: 0,
                 width: 4,
                 height: 4,
-                indices: Arc::from(vec![0u8; 16].into_boxed_slice()),
+                indices: vec![0u8; 16].into(),
             },
             palette: engine_core::PalettePageTexture {
                 changes: Default::default(),
@@ -790,7 +790,7 @@ fn scratch_clear_releases_upload_payloads() {
         revision: 0,
         width: 2,
         height: 2,
-        pixels: pixels.clone(),
+        pixels: pixels.clone().into(),
     });
     let batches = [batch(texture, TextureFilter::Nearest)];
 

@@ -29,7 +29,7 @@ use std::sync::Arc;
 
 use glam::{uvec2, UVec2, Vec2};
 
-use crate::Result;
+use crate::{Result, TexturePixels};
 
 use super::mesh::{MeshWrap, TextureWrap};
 use super::primitives::UvRect;
@@ -113,7 +113,7 @@ pub(crate) struct TileSource<'a> {
     pub(crate) width: u32,
     pub(crate) height: u32,
     pub(crate) bytes_per_texel: usize,
-    pub(crate) pixels: &'a [u8],
+    pub(crate) pixels: &'a TexturePixels,
     pub(crate) stride: u32,
     pub(crate) origin: UVec2,
     pub(crate) border: TileBorder,
@@ -127,7 +127,7 @@ impl<'a> TileSource<'a> {
         width: u32,
         height: u32,
         bytes_per_texel: usize,
-        pixels: &'a [u8],
+        pixels: &'a TexturePixels,
         border: TileBorder,
     ) -> Self {
         Self {
@@ -219,6 +219,8 @@ fn build_tiles(source: &TileSource<'_>, tile_size: UVec2) -> Result<TileSet> {
         tile_size.x > 0 && tile_size.y > 0,
         "tile size must be non-zero"
     );
+    // Made here, when they aren't in memory, and let go once the tiles are cut.
+    let texels = &source.pixels.read()[..];
     let row_bytes = source.stride as usize * source.bytes_per_texel;
     let rows = (source.origin.y + source.height) as usize;
     anyhow::ensure!(
@@ -231,8 +233,8 @@ fn build_tiles(source: &TileSource<'_>, tile_size: UVec2) -> Result<TileSet> {
         source.stride
     );
     let tiles = match source.border {
-        TileBorder::Wrapped(wrap) => vec![wrapped_tile(source, tile_size, wrap)?],
-        TileBorder::None | TileBorder::Neighbors => split_tiles(source, tile_size)?,
+        TileBorder::Wrapped(wrap) => vec![wrapped_tile(source, texels, tile_size, wrap)?],
+        TileBorder::None | TileBorder::Neighbors => split_tiles(source, texels, tile_size)?,
     };
     Ok(TileSet {
         revision: source.revision,
@@ -242,7 +244,7 @@ fn build_tiles(source: &TileSource<'_>, tile_size: UVec2) -> Result<TileSet> {
 
 /// The tiles covering `source`, each with the texel past every join when
 /// its border is `Neighbors`.
-fn split_tiles(source: &TileSource<'_>, tile_size: UVec2) -> Result<Vec<Tile>> {
+fn split_tiles(source: &TileSource<'_>, texels: &[u8], tile_size: UVec2) -> Result<Vec<Tile>> {
     let neighbors = source.border == TileBorder::Neighbors;
     // A border texel on each side of a tile leaves two fewer of its own,
     // along the axes that have joins.
@@ -281,7 +283,7 @@ fn split_tiles(source: &TileSource<'_>, tile_size: UVec2) -> Result<Vec<Tile>> {
                 (texture_size.x * texture_size.y) as usize * source.bytes_per_texel,
             )?;
             for row in origin.y..origin.y + texture_size.y {
-                pixels.extend_from_slice(source_row(source, row, origin.x, texture_size.x));
+                pixels.extend_from_slice(source_row(source, texels, row, origin.x, texture_size.x));
             }
             tiles.push(Tile {
                 rect,
@@ -301,7 +303,12 @@ fn split_tiles(source: &TileSource<'_>, tile_size: UVec2) -> Result<Vec<Tile>> {
 /// copy's edge as it would the source's. A repeating axis too large for the
 /// border has none, and the shader blends across the repeat's edge itself
 /// (`engine-gl`'s `u_repeat_seams`).
-fn wrapped_tile(source: &TileSource<'_>, tile_size: UVec2, wrap: MeshWrap) -> Result<Tile> {
+fn wrapped_tile(
+    source: &TileSource<'_>,
+    texels: &[u8],
+    tile_size: UVec2,
+    wrap: MeshWrap,
+) -> Result<Tile> {
     let border_along = |wrap: TextureWrap, size: u32, limit: u32| {
         (wrap == TextureWrap::Repeat && size + 2 <= limit) as u32
     };
@@ -319,13 +326,13 @@ fn wrapped_tile(source: &TileSource<'_>, tile_size: UVec2, wrap: MeshWrap) -> Re
         // the first; the column left of the first is the last, and the
         // column right of the last the first.
         let row = (texture_row + source.height - border.y) % source.height;
-        let texels = source_row(source, row, 0, source.width);
+        let row = source_row(source, texels, row, 0, source.width);
         if border.x > 0 {
-            pixels.extend_from_slice(&texels[last_column..last_column + texel]);
+            pixels.extend_from_slice(&row[last_column..last_column + texel]);
         }
-        pixels.extend_from_slice(texels);
+        pixels.extend_from_slice(row);
         if border.x > 0 {
-            pixels.extend_from_slice(&texels[..texel]);
+            pixels.extend_from_slice(&row[..texel]);
         }
     }
     Ok(Tile {
@@ -342,13 +349,19 @@ fn wrapped_tile(source: &TileSource<'_>, tile_size: UVec2, wrap: MeshWrap) -> Re
     })
 }
 
-/// `width` texels of `source`'s row `row`, from column `x`, both relative to
+/// `width` of `source`'s `texels`, in row `row`, from column `x`, both relative to
 /// its origin.
-fn source_row<'a>(source: &TileSource<'a>, row: u32, x: u32, width: u32) -> &'a [u8] {
+fn source_row<'a>(
+    source: &TileSource<'_>,
+    texels: &'a [u8],
+    row: u32,
+    x: u32,
+    width: u32,
+) -> &'a [u8] {
     let row_bytes = source.stride as usize * source.bytes_per_texel;
     let start = (source.origin.y + row) as usize * row_bytes
         + (source.origin.x + x) as usize * source.bytes_per_texel;
-    &source.pixels[start..start + width as usize * source.bytes_per_texel]
+    &texels[start..start + width as usize * source.bytes_per_texel]
 }
 
 /// The part of a quad that draws `part` of the quad's source rectangle.
@@ -421,7 +434,7 @@ mod tests {
     #[test]
     fn tiles_cover_the_source_in_row_major_order_with_copied_rows() {
         // 5x3 one-byte texels whose value is their index.
-        let pixels = (0..15u8).collect::<Vec<_>>();
+        let pixels = TexturePixels::from((0..15u8).collect::<Vec<_>>());
         let mut cache = TileCache::default();
         cache.set_tile_size(uvec2(2, 2));
         let set = cache
@@ -445,7 +458,7 @@ mod tests {
 
     #[test]
     fn tile_sets_and_ids_are_stable_until_the_tile_size_changes() {
-        let pixels = vec![0u8; 3 * 3 * 4];
+        let pixels = TexturePixels::from(vec![0u8; 3 * 3 * 4]);
         let source = || TileSource::whole(1, 0, 3, 3, 4, &pixels, TileBorder::None);
         let mut cache = TileCache::default();
         cache.set_tile_size(uvec2(2, 2));
@@ -481,7 +494,7 @@ mod tests {
     #[test]
     fn regions_copy_from_their_origin_and_revisions_rebuild() {
         // A 4x3 texture of one-byte texels numbered by index.
-        let pixels = (0..12u8).collect::<Vec<_>>();
+        let pixels = TexturePixels::from((0..12u8).collect::<Vec<_>>());
         let region = |revision| TileSource {
             texture_id: 3,
             revision,
@@ -510,7 +523,7 @@ mod tests {
     fn linear_tiles_hold_the_texel_past_each_join_and_stay_within_the_tile_size() {
         // A 6x3 texture of one-byte texels numbered by index, in tiles of at
         // most 4x4: two of their own texels across, all three rows down.
-        let pixels = (0..18u8).collect::<Vec<_>>();
+        let pixels = TexturePixels::from((0..18u8).collect::<Vec<_>>());
         let mut cache = TileCache::new(uvec2(4, 4));
         let set = cache
             .tiles(TileSource::whole(
@@ -562,7 +575,7 @@ mod tests {
     #[test]
     fn wrapped_copies_border_a_source_with_its_opposite_edges_when_they_fit() {
         // A 3x2 texture numbered by index: rows 0 1 2 and 3 4 5.
-        let pixels = (0..6u8).collect::<Vec<_>>();
+        let pixels = TexturePixels::from((0..6u8).collect::<Vec<_>>());
         let mut cache = TileCache::new(uvec2(8, 8));
         let set = cache
             .tiles(TileSource::whole(
@@ -631,7 +644,7 @@ mod tests {
         // A 3x2 texture numbered by index: rows 0 1 2 and 3 4 5, repeating
         // across and clamped down, then the other way round. Clamping
         // hardware samples the copy's edge as it would the source's.
-        let pixels = (0..6u8).collect::<Vec<_>>();
+        let pixels = TexturePixels::from((0..6u8).collect::<Vec<_>>());
         let mut cache = TileCache::new(uvec2(8, 8));
         let across = MeshWrap::new(TextureWrap::Repeat, TextureWrap::ClampToEdge);
         let set = cache

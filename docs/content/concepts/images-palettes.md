@@ -34,6 +34,20 @@ let pixels = vec![
 let checker = ctx.renderer.create_image(ImageData::rgba8(2, 2, pixels)?)?;
 ```
 
+The engine keeps those pixels in memory after sending them to the graphics
+chip, in case it has to send them again. For a large picture your code can make
+a second time, say how, and the memory is freed once the picture is uploaded:
+
+```rust
+let background = ImageData::rgba8(width, height, decode(&file)?)?
+    .made_again_by(move || decode(&file).ok());
+let background = ctx.renderer.create_image(background)?;
+```
+
+The function must give the same pixels each time. The engine calls it in the
+frame that needs them, for example after a phone took the graphics context
+away, so keep it for pictures that stay on screen.
+
 Images larger than the device's graphics chip accepts
 (`ctx.renderer.max_texture_size()`) still work on sprites: the engine splits
 them into tiles. Meshes draw nothing from such images;

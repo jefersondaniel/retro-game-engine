@@ -338,7 +338,7 @@ fn upload_texture(
         0,
         format,
         WebGlRenderingContext::UNSIGNED_BYTE,
-        Some(upload.pixels()),
+        Some(&upload.pixels()),
     )
     .map_err(|error| js_error("failed to upload texture", error))?;
     // The one check the web host makes: storage is allocated here.
@@ -368,8 +368,9 @@ fn upload_regions(
     let width = upload.size().width_px();
     let mut bytes = 0;
     gl.bind_texture(WebGlRenderingContext::TEXTURE_2D, Some(texture));
+    let pixels = upload.pixels();
     for rect in upload.regions_since(since) {
-        let texels = region_texels(upload.pixels(), width, upload.format(), rect, scratch);
+        let texels = region_texels(&pixels, width, upload.format(), rect, scratch);
         bytes += texels.len() as u64;
         gl.tex_sub_image_2d_with_i32_and_i32_and_u32_and_type_and_opt_u8_array(
             WebGlRenderingContext::TEXTURE_2D,
@@ -448,7 +449,7 @@ mod tests {
                     revision: 0,
                     width: 1,
                     height: 1,
-                    pixels: Arc::from(vec![255, 255, 255, 255].into_boxed_slice()),
+                    pixels: vec![255, 255, 255, 255].into(),
                 })
                 .upload_source()
             }
@@ -467,7 +468,7 @@ mod tests {
                 revision: 0,
                 width: 1,
                 height: 1,
-                indices: Arc::from(vec![1].into_boxed_slice()),
+                indices: vec![1].into(),
             },
             palette: engine_core::PalettePageTexture {
                 changes: Default::default(),

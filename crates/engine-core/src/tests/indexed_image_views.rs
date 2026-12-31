@@ -82,7 +82,7 @@ fn drawn(
     let mut texels = Vec::new();
     for y in rect.y..rect.y + rect.height {
         for x in rect.x..rect.x + rect.width {
-            let index = indices.indices[(y * indices.width + x) as usize] as u32;
+            let index = indices.indices.read()[(y * indices.width + x) as usize] as u32;
             let start = ((*palette_row * PALETTE_PAGE_SIZE + index) * 4) as usize;
             let texel = &palette.pixels[start..start + 4];
             texels.push([texel[0], texel[1], texel[2], texel[3]]);

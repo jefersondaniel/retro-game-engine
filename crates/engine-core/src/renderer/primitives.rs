@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 use glam::Vec2;
 
-use crate::{AlphaMode, Image, ImageData, ImageSnapshot};
+use crate::{AlphaMode, Image, ImageData, ImageSnapshot, TexturePixels};
 
 use super::mesh::{MeshGeometry, MeshVertex, MeshWrap};
 use super::texture_changes::TextureChanges;
@@ -276,7 +276,8 @@ pub struct IndexTextureSnapshot {
     pub revision: u64,
     pub width: u32,
     pub height: u32,
-    pub indices: Arc<[u8]>,
+    /// Read them only to upload or copy them (`TexturePixels::read`).
+    pub indices: TexturePixels,
     /// The rectangles written since earlier revisions, so hosts can upload
     /// only those (ADR 0045); empty for textures that never change.
     pub changes: TextureChanges,

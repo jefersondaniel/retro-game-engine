@@ -765,6 +765,11 @@ impl Default for RendererConfig {
 pub struct RendererBackendCaps {
     pub max_texture_size: UVec2,
     pub max_logical_viewport_size: UVec2,
+    /// Whether the host copies textures to the GPU and draws from there, so
+    /// that it reads an image's pixels only to upload them. The engine then
+    /// lets go of pixels a game can make again (`ImageData::made_again_by`).
+    /// False for a host that draws on the CPU, from the pixels themselves.
+    pub uploads_textures: bool,
 }
 
 impl Default for RendererBackendCaps {
@@ -772,6 +777,7 @@ impl Default for RendererBackendCaps {
         Self {
             max_texture_size: UVec2::splat(4096),
             max_logical_viewport_size: UVec2::splat(16_384),
+            uploads_textures: false,
         }
     }
 }

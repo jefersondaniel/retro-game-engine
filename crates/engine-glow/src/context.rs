@@ -294,6 +294,7 @@ fn limit_caps(
         max_logical_viewport_size: UVec2::new(viewport[0] as u32, viewport[1] as u32)
             .min(texture_size)
             .min(host),
+        uploads_textures: true,
     })
 }
 

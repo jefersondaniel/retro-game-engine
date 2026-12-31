@@ -15,8 +15,8 @@ use std::collections::HashMap;
 
 use anyhow::{ensure, Result};
 use engine_core::{
-    AlphaMode, MeshWrap, RenderTexture, TextureBudget, TextureChanges, TextureFilter, TextureWrap,
-    UVec2, UvRect,
+    AlphaMode, MeshWrap, RenderTexture, TextureBudget, TextureChanges, TextureFilter,
+    TexturePixels, TextureWrap, UVec2, UvRect,
 };
 
 use super::context::{Gxm, Target, FRAMES_IN_FLIGHT};
@@ -84,7 +84,7 @@ struct Picture<'a> {
     source: Source,
     revision: u64,
     size: UVec2,
-    pixels: &'a [u8],
+    pixels: TexturePixels,
     texel_bytes: usize,
     alpha: AlphaMode,
     changes: Option<&'a TextureChanges>,
@@ -98,7 +98,7 @@ impl<'a> Picture<'a> {
                 source: Source::Texture(snapshot.id),
                 revision: snapshot.revision,
                 size: UVec2::new(snapshot.width, snapshot.height),
-                pixels: &snapshot.pixels,
+                pixels: snapshot.pixels.clone(),
                 texel_bytes: BYTES_PER_TEXEL,
                 alpha,
                 changes: Some(&snapshot.changes),
@@ -107,7 +107,7 @@ impl<'a> Picture<'a> {
                 source: Source::Texture(indices.id),
                 revision: indices.revision,
                 size: UVec2::new(indices.width, indices.height),
-                pixels: &indices.indices,
+                pixels: indices.indices.clone(),
                 texel_bytes: 1,
                 alpha,
                 changes: Some(&indices.changes),
@@ -116,7 +116,7 @@ impl<'a> Picture<'a> {
                 source: Source::Texture(page.id),
                 revision: page.version,
                 size: UVec2::new(page.width, page.height),
-                pixels: &page.pixels,
+                pixels: page.pixels.clone().into(),
                 texel_bytes: BYTES_PER_TEXEL,
                 alpha,
                 changes: Some(&page.changes),
@@ -128,7 +128,7 @@ impl<'a> Picture<'a> {
                 },
                 revision: page.revision,
                 size: UVec2::new(page.width, page.height),
-                pixels: &page.pixels,
+                pixels: page.pixels.clone().into(),
                 texel_bytes: BYTES_PER_TEXEL,
                 alpha,
                 changes: None,
@@ -428,11 +428,12 @@ impl Entry {
         let row = from.width as usize * texel;
         let source_stride = picture.size.x as usize * texel;
         let stride = self.stride;
+        let pixels = picture.pixels.read();
         let target = self.memory.bytes_mut();
         for line in 0..from.height as usize {
             let source = (from.y as usize + line) * source_stride + from.x as usize * texel;
             let at = (to.y as usize + line) * stride + to.x as usize * texel;
-            let source = &picture.pixels[source..source + row];
+            let source = &pixels[source..source + row];
             let target = &mut target[at..at + row];
             if texel == 1 {
                 target.copy_from_slice(source);

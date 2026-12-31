@@ -159,7 +159,7 @@ impl engine::Renderer
 What `atlas` takes in memory now, a few sums over its pages. The same
 bytes go to the GPU once its images are drawn.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/atlas.rs#L417)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/atlas.rs#L426)
 
 <a id="api-engine-3a-3aRenderer-3a-3aatlas-5fpages"></a>
 
@@ -198,7 +198,7 @@ Writes so far that had to go into a texture a submitted frame may
 still be reading, so the GPU may have copied it (ADR 0071): atlas,
 palette and glyph pages all count.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/resources.rs#L544)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/resources.rs#L545)
 
 <a id="api-engine-3a-3aRenderer-3a-3aclear-5fcolor"></a>
 
@@ -309,7 +309,7 @@ impl engine::Renderer
 
 Installs built bitmap-font data after checking each page against current texture limits. It does not parse an external bitmap-font metadata format.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/resources.rs#L199)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/resources.rs#L200)
 
 <a id="api-engine-3a-3aRenderer-3a-3acreate-5fimage"></a>
 
@@ -375,7 +375,7 @@ small indexed images, create them in an `Atlas` instead
 
 Stores a validated indexed source of any size with a texture of its own; sources larger than the GPU texture limit draw as tiles in sprites. Draw it through a PaletteVariant, which pairs it with a palette; the indices upload once, whatever the palette. To batch many small indexed images, use create_indexed_image_in with an Atlas.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/resources.rs#L61)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/resources.rs#L62)
 
 <a id="api-engine-3a-3aRenderer-3a-3acreate-5findexed-5fimage-5ffrom-5fview"></a>
 
@@ -396,7 +396,7 @@ before this returns, so one buffer can be decoded into and lent again
 for each image of a long run (ADR 0091). The image is the same as the
 one `IndexedImageData` with those indices makes.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/resources.rs#L69)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/resources.rs#L70)
 
 <a id="api-engine-3a-3aRenderer-3a-3acreate-5findexed-5fimage-5fin"></a>
 
@@ -547,7 +547,7 @@ impl engine::Renderer
 
 Creates a ready Font from pure validated TTF data. Glyph rasterization remains renderer-managed as text uses the font.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/resources.rs#L193)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/resources.rs#L194)
 
 <a id="api-engine-3a-3aRenderer-3a-3adestroy-5fatlas"></a>
 
@@ -624,7 +624,7 @@ impl engine::Renderer
 
 Removes a variant and its dependent retained items and cache entry. Repeated or foreign cleanup is idempotent.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/resources.rs#L438)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/resources.rs#L439)
 
 <a id="api-engine-3a-3aRenderer-3a-3adestroy-5fpalette-5fvariant-5fif-5funused"></a>
 
@@ -644,7 +644,7 @@ Destroy `variant` as [`destroy_palette_variant`](@/reference/renderer.md#api-eng
 does, unless a sprite or mesh still draws it. True when it is gone (or
 was already), false when something draws it, and then nothing changes.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/resources.rs#L414)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/resources.rs#L415)
 
 <a id="api-engine-3a-3aRenderer-3a-3adestroy-5fsprite-5fregion"></a>
 
@@ -698,7 +698,7 @@ impl engine::Renderer
 
 Returns the retained font's failure message, including decode/install errors. Invalid handles fail the query rather than returning an unrelated font's message.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/resources.rs#L262)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/resources.rs#L263)
 
 <a id="api-engine-3a-3aRenderer-3a-3afont-5fmetrics"></a>
 
@@ -736,7 +736,7 @@ impl engine::Renderer
 
 Reports this font's loading/installing/ready/failed state. Text can already retain a pending font; a failed font does not produce glyphs.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/resources.rs#L251)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/resources.rs#L252)
 
 <a id="api-engine-3a-3aRenderer-3a-3aframe-5fimage"></a>
 
@@ -822,7 +822,7 @@ impl engine::Renderer
 
 Returns dimensions when CPU image data is available, including installation. Loading or failed resources have no dimensions; stale handles return an error.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/resources.rs#L230)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/resources.rs#L231)
 
 <a id="api-engine-3a-3aRenderer-3a-3aimage-5ferror"></a>
 
@@ -840,7 +840,7 @@ impl engine::Renderer
 
 Returns a stored image failure message if present. Use with status for diagnostics rather than polling before ordinary pending-sprite construction.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/resources.rs#L240)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/resources.rs#L241)
 
 <a id="api-engine-3a-3aRenderer-3a-3aimage-5fstatus"></a>
 
@@ -858,7 +858,7 @@ impl engine::Renderer
 
 Reports loading, installation, readiness or stored failure for an image owned by this renderer. Stale or foreign handles fail the query.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/resources.rs#L219)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/resources.rs#L220)
 
 <a id="api-engine-3a-3aRenderer-3a-3aindexed-5fimage-5fatlas-5fpage"></a>
 
@@ -976,7 +976,7 @@ impl engine::Renderer
 
 Returns the cached or new variant for source, palette and mask policy. Identical requests alias one entry, and variants with the same palette and policy share one palette row; index and cap checks occur before insertion.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/resources.rs#L90)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/resources.rs#L91)
 
 <a id="api-engine-3a-3aRenderer-3a-3apresent-5fcolor"></a>
 
@@ -1432,7 +1432,7 @@ impl engine::Renderer
 
 Returns the bounds/source failure of a sprite region. Pending validation has no error yet; stale handles fail the query.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/resources.rs#L292)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/resources.rs#L293)
 
 <a id="api-engine-3a-3aRenderer-3a-3asprite-5fregion-5frect"></a>
 
@@ -1450,7 +1450,7 @@ impl engine::Renderer
 
 Returns the region's source-pixel rectangle after owner/liveness validation. This is metadata, not a normalized UV transform.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/resources.rs#L305)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/resources.rs#L306)
 
 <a id="api-engine-3a-3aRenderer-3a-3asprite-5fregion-5fstatus"></a>
 
@@ -1468,7 +1468,7 @@ impl engine::Renderer
 
 Maps pending region validation to Loading and completed validation to Ready or Failed. Use this owner query instead of invented methods on SpriteRegion.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/resources.rs#L278)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/resources.rs#L279)
 
 <a id="api-engine-3a-3aRenderer-3a-3asprite-5fregions"></a>
 
@@ -1510,7 +1510,7 @@ impl engine::Renderer
 
 Returns the image the sprite sheet cuts up after owner/liveness validation. It is the same shared image handle, not newly loaded pixels.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/resources.rs#L271)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/resources.rs#L272)
 
 <a id="api-engine-3a-3aRenderer-3a-3atext-5fsize"></a>
 
@@ -1631,7 +1631,7 @@ impl engine::Renderer
 
 Releases a font and dependent retained text according to owner cleanup semantics. Another copied Font does not keep it alive.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/resources.rs#L461)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/resources.rs#L462)
 
 <a id="api-engine-3a-3aRenderer-3a-3aunload-5fimage"></a>
 
@@ -1649,7 +1649,7 @@ impl engine::Renderer
 
 Removes the owned image and cascades cleanup through dependent sprite sheets and retained items, and releases its texture (or its atlas page, once empty) to hosts. Copies of the handle do not retain the image.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/resources.rs#L312)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/resources.rs#L313)
 
 <a id="api-engine-3a-3aRenderer-3a-3aunload-5fimage-5fif-5funused"></a>
 
@@ -1677,7 +1677,7 @@ another source first. Asking this way, a mistake keeps the image
 instead of removing what draws it. Nothing is walked to answer, so
 freeing many images in one frame costs little.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/resources.rs#L390)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/resources.rs#L391)
 
 <a id="api-engine-3a-3aRenderer-3a-3aunload-5findexed-5fimage"></a>
 
@@ -1695,7 +1695,7 @@ impl engine::Renderer
 
 Removes the indexed source, its palette variants and their dependent items. Keep source ownership explicit even if game code mainly uses variants.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/resources.rs#L347)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/resources.rs#L348)
 
 <a id="api-engine-3a-3aRenderer-3a-3aunload-5findexed-5fimage-5fif-5funused"></a>
 
@@ -1717,7 +1717,7 @@ one of them. True when it is gone (or was already), false when
 something draws one, and then nothing changes. As
 [`unload_image_if_unused`](@/reference/renderer.md#api-engine-3a-3aRenderer-3a-3aunload-5fimage-5fif-5funused).
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/resources.rs#L403)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/resources.rs#L404)
 
 <a id="api-engine-3a-3aRenderer-3a-3aupdate-5fmesh"></a>
 
@@ -1779,7 +1779,7 @@ its old palette keep it.
 
 Recolors an existing variant shared by all its aliases. Validation precedes mutation; failed reset-invalidated variants must be destroyed and recreated rather than revived by update.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/resources.rs#L147)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/resources.rs#L148)
 
 <a id="api-engine-3a-3aRenderer-3a-3aupdate-5fsprite"></a>
 
