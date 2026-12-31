@@ -183,6 +183,7 @@ impl Pool {
                         revision: palette.revision,
                         pixels: palette.pixels.clone(),
                         changes: palette.changes.clone(),
+                        solid_rows: Default::default(),
                     },
                 }
             }

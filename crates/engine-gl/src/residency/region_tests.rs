@@ -140,6 +140,7 @@ fn an_image_added_to_a_resident_index_page_uploads_only_its_cell() {
         pixels: Arc::from(
             vec![0; (PALETTE_PAGE_SIZE * PALETTE_PAGE_SIZE * 4) as usize].into_boxed_slice(),
         ),
+        solid_rows: Default::default(),
     };
     let indexed = |revision: u64, changes: TextureChanges| {
         batch(BatchTexture::Indexed {

@@ -474,6 +474,7 @@ mod tests {
                 id: page,
                 revision: 1,
                 pixels: Arc::from(vec![0; 256 * 256 * 4].into_boxed_slice()),
+                solid_rows: Default::default(),
             },
         }
     }
