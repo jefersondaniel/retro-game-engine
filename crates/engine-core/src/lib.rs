@@ -94,9 +94,9 @@ pub use renderer::{
     PresentColor, PresentFilter, PresentationRect, Projection, ProjectionFit, RenderClipRect,
     RenderMesh, RenderPrimitive, RenderPrimitiveState, RenderPrimitiveStats, RenderQuad,
     RenderResolution, RenderSprite, RenderStats, RenderTexture, RenderVertex, Renderer,
-    RendererBackendCaps, RendererConfig, ResourceStatus, ScissorProjectionInput, SpriteInit,
-    SpriteMutation, SpriteRegion, SpriteRegionRect, SpriteSheet, SpriteSource, StaleHandle,
-    TextureBudget, TextureChanges, TextureFilter, TextureWrap, UvRect, ViewportConfig,
+    RendererBackendCaps, RendererConfig, ResourceStatus, ScissorProjectionInput, SolidPaletteRows,
+    SpriteInit, SpriteMutation, SpriteRegion, SpriteRegionRect, SpriteSheet, SpriteSource,
+    StaleHandle, TextureBudget, TextureChanges, TextureFilter, TextureWrap, UvRect, ViewportConfig,
     PALETTE_PAGE_SIZE,
 };
 #[cfg(not(target_arch = "wasm32"))]

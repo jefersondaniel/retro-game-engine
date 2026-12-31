@@ -1084,6 +1084,10 @@
       "audience": "host",
       "reason": "Host rendering extraction/presentation data; game callbacks use retained Renderer operations."
     },
+    "engine::SolidPaletteRows": {
+      "audience": "host",
+      "reason": "Host rendering extraction/presentation data; game callbacks use retained Renderer operations."
+    },
     "engine::TexturePixels": {
       "audience": "host",
       "reason": "Host rendering extraction/presentation data; game callbacks use retained Renderer operations."

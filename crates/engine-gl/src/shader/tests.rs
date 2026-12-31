@@ -136,7 +136,7 @@ fn every_source_declares_every_contract_name() {
             assert!(source.fragment.contains("u_texture"));
             assert_eq!(
                 compiled_lines(&source.fragment).contains("u_source_scale"),
-                !variant.untinted
+                variant.scales_source()
             );
             assert_eq!(source.fragment.contains("#define PALETTE"), variant.palette);
         }
@@ -227,7 +227,7 @@ fn premultiplied_variants_read_texels_without_multiplying_them_again() {
     // host conformance fixture compares premultiplied images with straight
     // ones under tints and layer colors whose alpha is below, at and above
     // 1, with and without color effects (`scripts/tests/libretro_frontend.py`).
-    assert_eq!(premultiplied, DIALECTS.len() * 9);
+    assert_eq!(premultiplied, DIALECTS.len() * 12);
 }
 
 #[test]
@@ -256,13 +256,13 @@ fn only_seam_variants_hold_the_seam_code() {
         .filter(|variant| variant.seams)
         .count();
     assert_eq!(
-        seams, 6,
-        "straight and premultiplied, with and without effects, and untinted"
+        seams, 8,
+        "straight and premultiplied, with and without effects, untinted and weighted"
     );
 }
 
 #[test]
-fn every_general_program_without_effects_has_an_untinted_twin() {
+fn every_general_program_without_effects_has_an_untinted_and_a_weighted_twin() {
     let (general, untinted): (Vec<_>, Vec<_>) = ShaderVariant::ALL
         .into_iter()
         .partition(|variant| !variant.untinted);
@@ -275,16 +275,17 @@ fn every_general_program_without_effects_has_an_untinted_twin() {
         .all(|variant| !variant.compiles_at_startup()));
     for variant in &untinted {
         assert!(!variant.color_effects, "{variant:?}");
-        assert!(
-            general.contains(&variant.with_untinted(false)),
-            "{variant:?}"
-        );
+        assert!(general.contains(&variant.general_twin()), "{variant:?}");
+        assert!(!variant.solid || variant.palette, "{variant:?}");
     }
     let without_effects = general
         .iter()
         .filter(|variant| !variant.color_effects)
         .count();
-    assert_eq!(untinted.len(), without_effects);
+    let (solid, multiplied): (Vec<_>, Vec<_>) =
+        untinted.into_iter().partition(|variant| variant.solid);
+    assert_eq!(multiplied.len(), 2 * without_effects);
+    assert_eq!(solid.len(), 4, "with and without repeat and weights");
 }
 
 #[test]
@@ -294,18 +295,24 @@ fn untinted_programs_skip_the_tint_math_and_have_no_color_varying() {
             let source = shader_source(dialect, variant);
             let vertex = compiled_lines(&source.vertex);
             let fragment = compiled_lines(&source.fragment);
-            for name in ["v_color", "u_source_scale"] {
-                assert!(!fragment.contains(name), "{dialect:?} {variant:?} {name}");
-            }
+            assert!(!fragment.contains("v_color"), "{dialect:?} {variant:?}");
             for name in ["v_color", "u_layer_multiply"] {
                 assert!(!vertex.contains(name), "{dialect:?} {variant:?} {name}");
             }
             // The vertex layout stays: the attribute is declared, unused.
             assert!(vertex.contains("ATTRIBUTE vec4 a_color;"));
-            let output = if variant.premultiplied {
-                "FRAG_COLOR = vec4(clamp(sampled.rgb, 0.0, sampled.a), sampled.a);"
-            } else {
-                "FRAG_COLOR = vec4(sampled.rgb * sampled.a, sampled.a);"
+            let output = match (variant.premultiplied, variant.solid, variant.weighted) {
+                (true, _, false) => "FRAG_COLOR = vec4(rgb, sampled.a);",
+                (true, _, true) => {
+                    "FRAG_COLOR = vec4(rgb * u_source_scale.x, sampled.a * u_source_scale.y);"
+                }
+                (false, true, false) => "FRAG_COLOR = sampled;",
+                (false, true, true) => "FRAG_COLOR = sampled * u_source_scale.xxxy;",
+                (false, false, false) => "FRAG_COLOR = vec4(sampled.rgb * sampled.a, sampled.a);",
+                // The order the tinted math multiplies in, so both round alike.
+                (false, false, true) => {
+                    "FRAG_COLOR = vec4(sampled.rgb * (sampled.a * u_source_scale.x), sampled.a * u_source_scale.y);"
+                }
             };
             assert!(fragment.contains(output), "{dialect:?} {variant:?}");
             assert_eq!(fragment.matches("FRAG_COLOR =").count(), 1);
@@ -318,11 +325,12 @@ fn untinted_programs_read_the_texture_as_their_general_twins_do() {
     for dialect in DIALECTS {
         for variant in ShaderVariant::ALL.into_iter().filter(|v| v.untinted) {
             let untinted = compiled_lines(&shader_source(dialect, variant).fragment);
-            let general =
-                compiled_lines(&shader_source(dialect, variant.with_untinted(false)).fragment);
+            let general = compiled_lines(&shader_source(dialect, variant.general_twin()).fragment);
             // Everything up to the tint: the coordinate, every sample, and
             // the palette lookup.
-            let reads = main_until(&untinted, |line| line.contains("FRAG_COLOR ="));
+            let reads = main_until(&untinted, |line| {
+                line.contains("FRAG_COLOR =") || line.contains("vec3 rgb =")
+            });
             let general_reads = main_until(&general, |line| line.contains("v_color"));
             assert_eq!(
                 without_comments(reads),

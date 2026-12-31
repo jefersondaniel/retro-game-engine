@@ -30,7 +30,13 @@ for version in 2 3; do
     python3 - "$output/gles$version" "$output/gles$version-general" <<'PY'
 import json, sys
 untinted, general = (json.load(open(f"{folder}/report.json")) for folder in sys.argv[1:])
-assert untinted["untinted_programs_linked"] > 0, "No untinted program drew"
+drawn = set(untinted["untinted_program_kinds"])
+expected = {" ".join(filter(None, (kind, weights)))
+            for kind in ("", "PREMULTIPLIED", "PALETTE", "PALETTE SOLID", "PALETTE REPEAT", "PALETTE SOLID REPEAT",
+                         "REPEAT", "PREMULTIPLIED REPEAT",
+                         "REPEAT REPEAT_SEAMS", "PREMULTIPLIED REPEAT REPEAT_SEAMS")
+            for weights in ("", "SOURCE_SCALE")}
+assert expected <= drawn, f"Untinted programs that never drew: {expected - drawn}"
 assert general["untinted_programs_refused"] > 0, "No untinted program was refused"
 assert untinted["captures"] == general["captures"], "Untinted programs changed what was drawn"
 PY

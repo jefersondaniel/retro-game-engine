@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-11-22
+- Amended by: [0109](0109-weighted-and-solid-palette-programs.md) (weighted blends draw untinted too, and solid palettes have a shorter program)
 - Amends: [0032](0032-premultiplied-blending-and-color-transforms.md) (its "no new shader variant")
 
 ## Context

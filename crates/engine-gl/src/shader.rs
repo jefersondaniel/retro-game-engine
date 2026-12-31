@@ -53,13 +53,16 @@
 //!   color stops growing. Palette pages hold straight colors, so no variant
 //!   is both.
 //! - With `untinted`, the batch's tint is the identity: every vertex color is
-//!   exactly white and every vertex flat, no color effects, a source scale of exactly one, and an
-//!   identity layer color (`Batch::program`). The program has no color
+//!   exactly white and every vertex flat, no color effects, and an identity
+//!   layer color (`Batch::program`). The program has no color
 //!   varying, and the fragment stage writes the sampled color premultiplied
 //!   and nothing else: what the tinted math gives there, since multiplying
 //!   by 1.0 and clamping a sampled color to 0..1 are exact (ADR 0086). On
 //!   Utgard-class GPUs that math is a third of a frame's GPU time, however
 //!   the tint is supplied, so it is saved only where it can be skipped.
+//! - With `weighted`, an untinted program also multiplies by the blend's
+//!   source scale. With `solid`, it leaves out multiplying by alpha, for
+//!   palettes whose colors are all opaque or all zero (ADR 0109).
 //!
 //! Attribute locations are fixed by the contract order (`a_position` is 0, and
 //! so on), so every program shares one vertex attribute setup.
@@ -92,10 +95,17 @@ pub struct ShaderVariant {
     /// The tint is the identity, so the program skips the tint math and has
     /// no color varying. Never set with `color_effects`.
     pub untinted: bool,
+    /// An untinted program that also scales by the batch's blend weights
+    /// (`SourceScale`), for `AlphaSrcDst` blends (ADR 0109).
+    pub weighted: bool,
+    /// An untinted palette program for palettes of only opaque and fully
+    /// transparent colors, which skips multiplying them by their alpha
+    /// (`SolidPaletteRows`, ADR 0109).
+    pub solid: bool,
 }
 
 impl ShaderVariant {
-    pub const COUNT: usize = 24;
+    pub const COUNT: usize = 36;
 
     /// Every variant, in `index` order: the general ones, then the
     /// untinted twins of those without color effects.
@@ -139,6 +149,41 @@ impl ShaderVariant {
             .with_premultiplied(true)
             .with_seams(true)
             .with_untinted(true),
+        Self::new(false, false)
+            .with_untinted(true)
+            .with_weighted(true),
+        Self::new(true, false)
+            .with_untinted(true)
+            .with_weighted(true),
+        Self::new(false, false)
+            .with_palette(true)
+            .with_untinted(true)
+            .with_weighted(true),
+        Self::new(true, false)
+            .with_palette(true)
+            .with_untinted(true)
+            .with_weighted(true),
+        Self::new(false, false)
+            .with_premultiplied(true)
+            .with_untinted(true)
+            .with_weighted(true),
+        Self::new(true, false)
+            .with_premultiplied(true)
+            .with_untinted(true)
+            .with_weighted(true),
+        Self::new(true, false)
+            .with_seams(true)
+            .with_untinted(true)
+            .with_weighted(true),
+        Self::new(true, false)
+            .with_premultiplied(true)
+            .with_seams(true)
+            .with_untinted(true)
+            .with_weighted(true),
+        Self::SOLID,
+        Self::SOLID.with_repeat(true),
+        Self::SOLID.with_weighted(true),
+        Self::SOLID.with_repeat(true).with_weighted(true),
     ];
 
     /// Variants that aren't untinted: the programs hosts compile at startup.
@@ -150,6 +195,14 @@ impl ShaderVariant {
     /// Untinted programs per kind of texel: without and with repeat.
     const UNTINTED_PER_TEXEL_KIND: usize = 2;
 
+    /// Untinted programs without weights that multiply by alpha.
+    const UNTINTED_COUNT: usize = 8;
+
+    const SOLID: Self = Self::new(false, false)
+        .with_palette(true)
+        .with_untinted(true)
+        .with_solid(true);
+
     pub const fn new(repeat: bool, color_effects: bool) -> Self {
         Self {
             repeat,
@@ -158,6 +211,8 @@ impl ShaderVariant {
             premultiplied: false,
             seams: false,
             untinted: false,
+            weighted: false,
+            solid: false,
         }
     }
 
@@ -181,11 +236,39 @@ impl ShaderVariant {
         self
     }
 
+    const fn with_repeat(mut self, repeat: bool) -> Self {
+        self.repeat = repeat;
+        self
+    }
+
+    pub const fn with_weighted(mut self, weighted: bool) -> Self {
+        self.weighted = weighted;
+        self
+    }
+
+    pub const fn with_solid(mut self, solid: bool) -> Self {
+        self.solid = solid;
+        self
+    }
+
+    /// The general program that draws what this one does, for a driver that
+    /// refuses an untinted one.
+    pub const fn general_twin(self) -> Self {
+        self.with_untinted(false)
+            .with_weighted(false)
+            .with_solid(false)
+    }
+
+    /// Whether the program has `u_source_scale`.
+    pub const fn scales_source(self) -> bool {
+        !self.untinted || self.weighted
+    }
+
     /// Whether hosts compile this program at startup. An untinted one
     /// compiles when a batch first asks for it, so the programs that can
     /// draw anything are ready before the first frame and startup compiles
     /// no more than it did before untinted programs existed. If the driver
-    /// refuses one, its general twin (`with_untinted(false)`) draws instead,
+    /// refuses one, its general twin (`general_twin`) draws instead,
     /// with the same pixels.
     pub const fn compiles_at_startup(self) -> bool {
         !self.untinted
@@ -202,7 +285,13 @@ impl ShaderVariant {
             } else {
                 (self.repeat as usize) + self.texel_kind() * Self::UNTINTED_PER_TEXEL_KIND
             };
-            return Self::GENERAL_COUNT + within;
+            if self.solid {
+                return Self::GENERAL_COUNT
+                    + 2 * Self::UNTINTED_COUNT
+                    + (self.repeat as usize)
+                    + ((self.weighted as usize) << 1);
+            }
+            return Self::GENERAL_COUNT + (self.weighted as usize) * Self::UNTINTED_COUNT + within;
         }
         // After the twelve without seams: straight then premultiplied, each
         // without and with color effects.
@@ -266,8 +355,8 @@ pub const STANDARD_SHADER_CONTRACT: ShaderContract = ShaderContract {
     // `u_palette` exists only in palette variants, `u_layer_add` and
     // `u_layer_fx` only in color effects variants, `u_repeat_rect` and
     // `u_repeat_axes` only in repeat variants, `u_repeat_seams` only in seam
-    // variants, and `u_source_scale` and `u_layer_multiply` in every variant
-    // but the untinted ones.
+    // variants, `u_layer_multiply` in every variant but the untinted ones,
+    // and `u_source_scale` in those and the weighted ones.
     uniforms: &[
         "u_texture",
         "u_resolution",
@@ -400,8 +489,10 @@ void main() {
 const FRAGMENT_BODY: &str = "
 uniform sampler2D u_texture;
 VARYING UV_PRECISION vec2 v_tex_coord;
-#ifndef UNTINTED
+#ifdef SOURCE_SCALE
 uniform vec2 u_source_scale;
+#endif
+#ifndef UNTINTED
 VARYING vec4 v_color;
 #endif
 #ifdef COLOR_EFFECTS
@@ -470,13 +561,32 @@ void main() {
     sampled = TEXTURE(u_palette, vec2(sampled.r * (255.0 / 256.0) + (0.5 / 256.0), v_palette));
 #endif
 #ifdef UNTINTED
-    // The tinted math below with a tint and source scale of one: a sampled
-    // color is within 0..1 already, and multiplying by one is exact.
+    // The tinted math below with a tint of one, and without SOURCE_SCALE a
+    // source scale of one: a sampled color is within 0..1 already, and
+    // multiplying by one is exact.
+#ifdef SOLID
+    // Each color is opaque or all zero, so it is its own product with alpha.
+#ifdef SOURCE_SCALE
+    FRAG_COLOR = sampled * u_source_scale.xxxy;
+#else
+    FRAG_COLOR = sampled;
+#endif
+#else
 #ifdef PREMULTIPLIED
     // A premultiplied color stays clamped to its alpha, as there.
-    FRAG_COLOR = vec4(clamp(sampled.rgb, 0.0, sampled.a), sampled.a);
+    vec3 rgb = clamp(sampled.rgb, 0.0, sampled.a);
+#ifdef SOURCE_SCALE
+    FRAG_COLOR = vec4(rgb * u_source_scale.x, sampled.a * u_source_scale.y);
+#else
+    FRAG_COLOR = vec4(rgb, sampled.a);
+#endif
+#else
+#ifdef SOURCE_SCALE
+    FRAG_COLOR = vec4(sampled.rgb * (sampled.a * u_source_scale.x), sampled.a * u_source_scale.y);
 #else
     FRAG_COLOR = vec4(sampled.rgb * sampled.a, sampled.a);
+#endif
+#endif
 #endif
 #else
 #ifdef COLOR_EFFECTS
@@ -562,6 +672,12 @@ pub fn shader_source(dialect: ShaderDialect, variant: ShaderVariant) -> ShaderSo
     }
     if variant.untinted {
         defines.push_str("#define UNTINTED\n");
+    }
+    if variant.scales_source() {
+        defines.push_str("#define SOURCE_SCALE\n");
+    }
+    if variant.solid {
+        defines.push_str("#define SOLID\n");
     }
     ShaderSource {
         dialect,

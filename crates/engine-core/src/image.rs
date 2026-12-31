@@ -183,9 +183,10 @@ impl ImageData {
     /// than the GPU's largest texture, or a linearly filtered one that a mesh
     /// repeats, still takes both: the engine holds the tiles it cuts from it.
     ///
-    /// A PlayStation Vita greys pictures on the CPU. Drawing the image
-    /// desaturated there calls `make` once more, and keeps the pixels until a
-    /// second after the last greyed frame.
+    /// A PlayStation Vita greys pictures on the CPU, and raises their alpha for
+    /// a tint whose alpha is above 1. Drawing the image so there calls `make`
+    /// once more, and keeps the pixels until a second after the last such
+    /// frame.
     pub fn made_again_by(
         mut self,
         make: impl Fn() -> Option<Vec<u8>> + Send + Sync + 'static,

@@ -502,6 +502,7 @@ Host seams are classified separately from game operations. Dependency types reta
 - [`engine::RendererConfig`](@/advanced/host-integration.md): host. Host startup/ownership seam; see /advanced/host-integration/.
 - [`engine::RequestSource`](@/advanced/host-integration.md): host. Host loading/transport protocol; games use Assets or implement Loader.
 - [`engine::ScissorProjectionInput`](@/advanced/host-integration.md): host. Host rendering extraction/presentation data; game callbacks use retained Renderer operations.
+- [`engine::SolidPaletteRows`](@/advanced/host-integration.md): host. Host rendering extraction/presentation data; game callbacks use retained Renderer operations.
 - [`engine::StreamedAudioSource`](@/advanced/host-integration.md): hidden. Explicitly doc(hidden) framework transport, diagnostic or host/test implementation seam; not a game-author reference construct.
 - [`engine::TextureChanges`](@/advanced/host-integration.md): host. Host rendering extraction/presentation data; game callbacks use retained Renderer operations.
 - [`engine::TexturePixels`](@/advanced/host-integration.md): host. Host rendering extraction/presentation data; game callbacks use retained Renderer operations.

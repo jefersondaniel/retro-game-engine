@@ -160,7 +160,7 @@ impl ShaderPrograms {
         let slot = &mut self.programs[variant.index()];
         match slot {
             ProgramSlot::Compiled(_) => variant,
-            ProgramSlot::Refused => variant.with_untinted(false),
+            ProgramSlot::Refused => variant.general_twin(),
             ProgramSlot::NotCompiled => match VariantProgram::new(gl, variant) {
                 Ok(program) => {
                     *slot = ProgramSlot::Compiled(program);
@@ -175,7 +175,7 @@ impl ShaderPrograms {
                     *slot = ProgramSlot::Refused;
                     self.current = None;
                     drain_errors(gl);
-                    variant.with_untinted(false)
+                    variant.general_twin()
                 }
             },
         }
@@ -338,10 +338,10 @@ impl VariantProgram {
             Ok(Self {
                 program: program.clone(),
                 resolution: uniform_location(gl, &program, "u_resolution")?,
-                source_scale: if variant.untinted {
-                    None
-                } else {
+                source_scale: if variant.scales_source() {
                     Some(uniform_location(gl, &program, "u_source_scale")?)
+                } else {
+                    None
                 },
                 layer_x: uniform_location(gl, &program, "u_layer_x")?,
                 layer_y: uniform_location(gl, &program, "u_layer_y")?,

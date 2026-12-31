@@ -27,7 +27,7 @@ use crate::Result;
 
 use super::gpu_uses::GpuUses;
 use super::indexed::{palette_row_texels, MaskPolicy, Palette, PaletteRow};
-use super::primitives::{PalettePageTexture, PALETTE_PAGE_SIZE};
+use super::primitives::{PalettePageTexture, SolidPaletteRows, PALETTE_PAGE_SIZE};
 use super::texture_id::allocate_texture_id;
 use super::{SpriteRegionRect, TextureChanges};
 
@@ -67,6 +67,7 @@ struct PalettePage {
     keys: Vec<Option<RowKey>>,
     /// Rows written by revision, so hosts upload only those (ADR 0045).
     changes: TextureChanges,
+    solid_rows: SolidPaletteRows,
 }
 
 impl PaletteRows {
@@ -155,6 +156,7 @@ impl PaletteRows {
                 id: page.texture_id,
                 revision: page.revision,
                 pixels: page.pixels.clone(),
+                solid_rows: page.solid_rows,
             })
     }
 
@@ -213,6 +215,7 @@ impl PalettePage {
             users: vec![0; rows],
             keys: vec![None; rows],
             changes: TextureChanges::none(),
+            solid_rows: SolidPaletteRows::default(),
         })
     }
 
@@ -227,6 +230,7 @@ impl PalettePage {
                 self.pixels = Arc::from(pixels.into_boxed_slice());
             }
         }
+        self.solid_rows.set(row, is_solid(texels));
         self.revision += 1;
         self.changes.record(
             self.revision,
@@ -238,6 +242,13 @@ impl PalettePage {
             },
         );
     }
+}
+
+/// Whether every color of a row is opaque or zero in every channel.
+fn is_solid(texels: &[u8; ROW_BYTES]) -> bool {
+    texels
+        .chunks_exact(4)
+        .all(|color| color[3] == u8::MAX || color == [0; 4])
 }
 
 #[cfg(test)]

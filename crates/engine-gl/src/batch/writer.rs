@@ -210,6 +210,10 @@ impl<'a> BatchWriter<'a> {
             .try_reserve(index_count)
             .map_err(|_| GlPlanError::capacity("indices"))?;
         if self.batch_fits(&key, vertex_count, index_count, limits) {
+            // A batch draws through one page, whose rows can differ.
+            if let Some(batch) = self.batches.last_mut() {
+                batch.key.shader.solid &= key.shader.solid;
+            }
             debug_assert_eq!(
                 self.batches.last().map(|batch| batch.repeat_rect),
                 Some(repeat_rect),
@@ -357,6 +361,19 @@ fn validate_primitive_geometry(
     Ok(())
 }
 
+/// Whether `texture` is drawn through a palette of only opaque and fully
+/// transparent colors.
+fn has_solid_palette(texture: &RenderTexture) -> bool {
+    match texture {
+        RenderTexture::Indexed {
+            palette,
+            palette_row,
+            ..
+        } => palette.solid_rows.contains(*palette_row),
+        _ => false,
+    }
+}
+
 /// The program a primitive drawing `texture` asks for. Untinted as far as its
 /// color transform says: its vertex colors are checked as they are written
 /// (`close_primitive`).
@@ -368,6 +385,7 @@ fn shader(texture: &RenderTexture, repeat: bool, color_transform: ColorTransform
         .with_palette(palette)
         .with_premultiplied(premultiplied)
         .with_untinted(identity)
+        .with_solid(has_solid_palette(texture))
 }
 
 /// Along each axis a linear repeat covers its whole texture, the texture's

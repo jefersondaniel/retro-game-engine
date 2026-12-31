@@ -481,11 +481,17 @@ pub(crate) fn palette_row_texels(palette: &Palette, policy: MaskPolicy) -> [u8; 
         if policy == MaskPolicy::Index0Transparent && index == 0 {
             continue;
         }
+        let alpha = color_channel_to_u8(color.a);
+        // A color that draws nothing is left zero, so its row can be solid
+        // (`SolidPaletteRows`).
+        if alpha == 0 {
+            continue;
+        }
         texels[index * 4..index * 4 + 4].copy_from_slice(&[
             color_channel_to_u8(color.r),
             color_channel_to_u8(color.g),
             color_channel_to_u8(color.b),
-            color_channel_to_u8(color.a),
+            alpha,
         ]);
     }
     texels

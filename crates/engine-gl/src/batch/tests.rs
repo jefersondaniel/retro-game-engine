@@ -392,6 +392,7 @@ fn indexed_texture(id: u64, page: u64, page_revision: u64, row: u32) -> RenderTe
             id: page,
             revision: page_revision,
             pixels: Arc::from(vec![0u8; 256 * 256 * 4].into_boxed_slice()),
+            solid_rows: Default::default(),
         },
         palette_row: row,
     }

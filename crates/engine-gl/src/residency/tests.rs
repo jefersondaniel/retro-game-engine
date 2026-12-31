@@ -522,6 +522,7 @@ fn resident_bytes_count_index_textures_at_one_byte_per_texel() {
                 id: 10,
                 revision: 0,
                 pixels: Arc::from(vec![0u8; 256 * 256 * 4].into_boxed_slice()),
+                solid_rows: Default::default(),
             },
         },
         TextureFilter::Nearest,
