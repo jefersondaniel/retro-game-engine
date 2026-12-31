@@ -268,7 +268,7 @@ impl ShaderVariant {
     /// compiles when a batch first asks for it, so the programs that can
     /// draw anything are ready before the first frame and startup compiles
     /// no more than it did before untinted programs existed. If the driver
-    /// refuses one, its general twin (`with_untinted(false)`) draws instead,
+    /// refuses one, its general twin (`general_twin`) draws instead,
     /// with the same pixels.
     pub const fn compiles_at_startup(self) -> bool {
         !self.untinted
@@ -355,8 +355,8 @@ pub const STANDARD_SHADER_CONTRACT: ShaderContract = ShaderContract {
     // `u_palette` exists only in palette variants, `u_layer_add` and
     // `u_layer_fx` only in color effects variants, `u_repeat_rect` and
     // `u_repeat_axes` only in repeat variants, `u_repeat_seams` only in seam
-    // variants, and `u_source_scale` and `u_layer_multiply` in every variant
-    // but the untinted ones.
+    // variants, `u_layer_multiply` in every variant but the untinted ones,
+    // and `u_source_scale` in those and the weighted ones.
     uniforms: &[
         "u_texture",
         "u_resolution",
