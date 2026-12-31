@@ -68,7 +68,7 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 anyhow = "1"
-engine = { package = "rge-engine", version = "0.12.1" }
+engine = { package = "rge-engine", version = "0.13.0" }
 ```
 <!-- x-release-please-end -->
 
