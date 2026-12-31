@@ -9,7 +9,7 @@ use std::sync::{mpsc, Arc};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use engine_core::{BackendSoundId, LoopRegion, PlayParams};
+use engine_core::{LoopRegion, PlayParams};
 
 use super::super::worker::{
     self as stream_worker, DecodePassOutcome, StreamWorker, StreamWorkerReaper,
@@ -47,12 +47,7 @@ fn late_loop_real_worker_restarts_the_injected_driver_on_the_same_thread() {
         driver,
     )
     .expect("injected stream worker should start");
-    let mut playback = StreamedPlayback::with_worker(
-        BackendSoundId::new(1),
-        PlayParams::default(),
-        0,
-        stream_worker,
-    );
+    let mut playback = StreamedPlayback::with_worker(PlayParams::default(), 0, stream_worker);
     let deadline = Instant::now() + Duration::from_secs(2);
     while !matches!(playback.consumer_state, StreamConsumerState::Ended) {
         playback.mix_into(&mut [], MONO_FORMAT);
@@ -116,12 +111,7 @@ fn late_loop_disable_after_restart_begins_discards_restart_pcm() {
         driver,
     )
     .expect("injected stream worker should start");
-    let mut playback = StreamedPlayback::with_worker(
-        BackendSoundId::new(1),
-        PlayParams::default(),
-        0,
-        stream_worker,
-    );
+    let mut playback = StreamedPlayback::with_worker(PlayParams::default(), 0, stream_worker);
     let deadline = Instant::now() + Duration::from_secs(2);
     while !matches!(playback.consumer_state, StreamConsumerState::Ended) {
         playback.mix_into(&mut [], MONO_FORMAT);
@@ -223,12 +213,7 @@ fn stream_worker_real_thread_cancel_escapes_after_four_in_flight_buffers() {
         driver,
     )
     .expect("injected stream worker should start");
-    let playback = StreamedPlayback::with_worker(
-        BackendSoundId::new(1),
-        PlayParams::default(),
-        0,
-        stream_worker,
-    );
+    let playback = StreamedPlayback::with_worker(PlayParams::default(), 0, stream_worker);
     let deadline = Instant::now() + Duration::from_secs(2);
     while !waiting_for_recycle.load(Ordering::Acquire) {
         assert!(
@@ -263,12 +248,8 @@ fn stream_worker_zero_output_loop_pass_is_terminal_without_spin() {
         driver,
     )
     .expect("injected stream worker should start");
-    let mut playback = StreamedPlayback::with_worker(
-        BackendSoundId::new(1),
-        PlayParams::default().looped(),
-        0,
-        stream_worker,
-    );
+    let mut playback =
+        StreamedPlayback::with_worker(PlayParams::default().looped(), 0, stream_worker);
     let deadline = Instant::now() + Duration::from_secs(2);
     while !playback.mix_into(&mut [], MONO_FORMAT) {
         assert!(
@@ -343,7 +324,7 @@ fn stream_worker_real_playback_keeps_one_worker_across_loop_updates() {
         include_bytes!("../../../../../../examples/assets/komiku-poupi-adventures/adventure.mp3");
     let sound = StreamedSound::mp3(Arc::from(&bytes[..]), StreamDiagnosticsRecorder::default());
     let mut playback = sound
-        .play(BackendSoundId::new(9), PlayParams::default(), 0)
+        .play(PlayParams::default(), 0)
         .expect("stream worker should start");
     let deadline = Instant::now() + Duration::from_secs(2);
     while playback.worker_counts().0 == 0 {
@@ -376,11 +357,7 @@ fn stream_worker_repeated_loop_stop_play_leaves_no_live_workers() {
 
     for playback_id in 0..8 {
         let mut playback = sound
-            .play(
-                BackendSoundId::new(playback_id),
-                PlayParams::default(),
-                playback_id as usize,
-            )
+            .play(PlayParams::default(), playback_id as usize)
             .expect("stream worker should start");
         let deadline = Instant::now() + Duration::from_secs(2);
         while playback.worker_counts().0 == 0 {
@@ -405,7 +382,7 @@ fn stream_worker_decode_failure_is_terminal_and_updates_diagnostics() {
     let reader = diagnostics.reader();
     let sound = StreamedSound::mp3(Arc::from([0_u8; 4]), diagnostics);
     let mut playback = sound
-        .play(BackendSoundId::new(4), PlayParams::default().looped(), 0)
+        .play(PlayParams::default().looped(), 0)
         .expect("stream worker should start");
     let deadline = Instant::now() + Duration::from_secs(2);
     let mut output = [0; 8];
@@ -427,7 +404,7 @@ fn streamed_mp3_mixes_without_retaining_full_decoded_file() {
         include_bytes!("../../../../../../examples/assets/komiku-poupi-adventures/adventure.mp3");
     let sound = StreamedSound::mp3(Arc::from(&bytes[..]), StreamDiagnosticsRecorder::default());
     let mut playback = sound
-        .play(BackendSoundId::new(1), PlayParams::default(), 0)
+        .play(PlayParams::default(), 0)
         .expect("stream worker should start");
     let format = super::super::MixFormat {
         sample_rate: 48_000,
@@ -472,9 +449,7 @@ fn streamed_ogg_plays_its_intro_then_repeats_the_loop_region() {
             StreamCodec::Ogg,
             StreamDiagnosticsRecorder::default(),
         );
-        let mut playback = sound
-            .play(BackendSoundId::new(1), params, 0)
-            .expect("stream worker should start");
+        let mut playback = sound.play(params, 0).expect("stream worker should start");
         let deadline = Instant::now() + Duration::from_secs(10);
         let mut output = Vec::with_capacity(frames);
         let mut block = [0_i32; 256];
@@ -522,7 +497,7 @@ fn a_looping_streamed_ogg_with_text_after_its_last_page_keeps_looping() {
         StreamDiagnosticsRecorder::default(),
     );
     let mut playback = sound
-        .play(BackendSoundId::new(1), PlayParams::default().looped(), 0)
+        .play(PlayParams::default().looped(), 0)
         .expect("stream worker should start");
     let format = MixFormat {
         sample_rate: 22_050,
@@ -559,12 +534,8 @@ fn a_decoder_panic_fails_the_stream_with_its_message() {
     let stream_worker =
         StreamWorker::start_with_driver(Arc::from([]), true, None, diagnostics, driver)
             .expect("injected stream worker should start");
-    let mut playback = StreamedPlayback::with_worker(
-        BackendSoundId::new(1),
-        PlayParams::default().looped(),
-        0,
-        stream_worker,
-    );
+    let mut playback =
+        StreamedPlayback::with_worker(PlayParams::default().looped(), 0, stream_worker);
     let deadline = Instant::now() + Duration::from_secs(2);
     let mut output = [0; 8];
     while !playback.mix_into(&mut output, MONO_FORMAT) {
@@ -600,11 +571,7 @@ fn a_looping_ogg_walks_its_pages_once_however_often_it_wraps() {
     // A one-second loop near the start of a 31 s file, eight wraps.
     let region = LoopRegion::frames(1_000..9_000).expect("valid region");
     let mut playback = sound
-        .play(
-            BackendSoundId::new(1),
-            PlayParams::default().loop_region(region),
-            0,
-        )
+        .play(PlayParams::default().loop_region(region), 0)
         .expect("stream worker should start");
     let format = MixFormat {
         sample_rate: 8_000,
@@ -663,11 +630,7 @@ fn a_loop_inside_the_first_audio_page_checks_no_page_past_it() {
     );
     let region = LoopRegion::frames(1..65).expect("valid region");
     let mut playback = sound
-        .play(
-            BackendSoundId::new(1),
-            PlayParams::default().loop_region(region),
-            0,
-        )
+        .play(PlayParams::default().loop_region(region), 0)
         .expect("stream worker should start");
     let format = MixFormat {
         sample_rate: 8_000,

@@ -11,6 +11,7 @@ Write your game once as plain Rust, and it runs on:
 - **Web:** browsers with WebAssembly and WebGL
 - **Phones:** Android 5.1 and newer, and iOS 15 and newer
 - **RetroArch:** as a libretro core
+- **PlayStation Vita (experimental):** tested in an emulator only so far
 
 ### Built for weak hardware
 
@@ -168,7 +169,10 @@ The first time, `cargo rge` stops and prints the exact
 - [Concepts](https://jefersondaniel.com/retro-game-engine/concepts/) explain
   drawing, sound, input, files and saves.
 - [Examples](https://jefersondaniel.com/retro-game-engine/examples/) you can
-  play in the browser, and the
+  play in the browser, and a demo to download for Linux, Windows and the
+  [PlayStation Vita](https://jefersondaniel.com/retro-game-engine/advanced/playstation-vita/)
+  on the [releases page](https://github.com/jefersondaniel/retro-game-engine/releases).
+- The
   [API reference](https://jefersondaniel.com/retro-game-engine/reference/).
 
 ## Contributing

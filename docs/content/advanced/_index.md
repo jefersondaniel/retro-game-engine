@@ -29,5 +29,6 @@ you know the [Concepts](@/concepts/_index.md).
 11. [iOS](@/advanced/ios.md): app bundles, the Simulator, signing for a device, and the iOS lifecycle.
 12. [Windows](@/advanced/windows.md): building on Windows or from Linux and macOS, and release builds without a console window.
 13. [Libretro](@/advanced/libretro.md): ship the game as a core for RetroArch and other frontends.
-14. [The CPU renderer](@/advanced/cpu-renderer.md): draw without a graphics driver, on machines where OpenGL does not work, and to try a game for a device with no graphics chip.
-15. [Project layout](@/advanced/host-integration.md): how a game project is organized, where each platform reads its files, and what to commit.
+14. [PlayStation Vita](@/advanced/playstation-vita.md): the experimental host, installing the demo on a console or an emulator, and building your own package.
+15. [The CPU renderer](@/advanced/cpu-renderer.md): draw without a graphics driver, on machines where OpenGL does not work, and to try a game for a device with no graphics chip.
+16. [Project layout](@/advanced/host-integration.md): how a game project is organized, where each platform reads its files, and what to commit.

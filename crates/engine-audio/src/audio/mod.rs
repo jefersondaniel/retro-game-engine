@@ -1,8 +1,10 @@
 //! Device-independent software audio coordinator.
 //!
-//! The backend owns resident voices and bounded decoder workers. Hosts drive
-//! `AudioBackend::fill` on the game thread and transport the returned samples
-//! to their own device or frontend; no device handles belong here.
+//! The backend owns the sounds and the bounded decoder workers, and starts and
+//! stops the voices that its mixer (`software_mixer`) mixes. A host takes the
+//! mixer to a thread of its own (`SoftwareAudioBackend::split`, `SoundThread`)
+//! or drives `AudioBackend::fill` on the game thread, and transports the samples
+//! to its own device or frontend; no device handles belong here.
 
 use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
@@ -13,6 +15,7 @@ use engine_core::{
     DecodedPcm, PlayParams, SoundPayload, StreamedAudioSource,
 };
 
+mod cushion;
 mod decoder;
 mod mix_arithmetic;
 mod mix_blocks;
@@ -22,19 +25,36 @@ mod mix_test_support;
 mod mixer;
 mod pcm_ring;
 mod pcm_stream;
+mod software_mixer;
+mod sound_thread;
 mod stream;
+mod unheard;
 
 use crate::diagnostics::{StreamDiagnosticsReader, StreamDiagnosticsRecorder};
+pub use cushion::Cushion;
 use decoder::{DecodeOutcome, DecodePayload, DecodeWorker};
-use mixer::{output_sample, MixFormat, Playback, ResidentSound};
-use pcm_stream::{PcmStreamPlayback, PcmStreamSound};
+use mixer::{MixFormat, Playback, ResidentSound};
+use pcm_stream::{pcm_stream, PcmStreamPlayback, PcmStreamWriter};
+use ringbuf::traits::{Consumer, Observer, Producer};
+use ringbuf::{HeapCons, HeapProd};
+use software_mixer::{mixer, Command, Mixer, Returned, Room, Voice, VoiceKind};
+use sound_thread::Home;
+pub use sound_thread::{SoftwareMixer, SoundThread};
 use stream::worker::{Retirement, MAX_STREAM_WORKERS};
-use stream::{StreamCodec, StreamWorkerReaper, StreamedPlayback, StreamedSound};
+use stream::{StreamCodec, StreamWorkerReaper, StreamedSound};
+pub use unheard::UnheardMix;
+
+/// Voices and PCM streams a new mixer has room for. It is given longer lists
+/// before there are more.
+const FIRST_VOICES: usize = 64;
+const FIRST_STREAMS: usize = 4;
 
 /// Resident PCM, bounded streamed MP3/OGG, and game-fed PCM stream mixer for
 /// thread-capable std hosts.
 ///
 /// Mixing writes into the caller buffer; the host owns playback transport.
+/// The voices are in the mixer, which [`Self::split`] gives to a
+/// [`SoundThread`] and which otherwise mixes here, in `AudioBackend::fill`.
 pub struct SoftwareAudioBackend {
     diagnostics: StreamDiagnosticsRecorder,
     worker: DecodeWorker,
@@ -42,35 +62,22 @@ pub struct SoftwareAudioBackend {
     stream_worker_slots: [bool; MAX_STREAM_WORKERS],
     retiring_stream_workers: [Option<Retirement>; MAX_STREAM_WORKERS],
     sounds: HashMap<BackendSoundId, SoftwareSound>,
-    playbacks: HashMap<BackendPlaybackId, SoftwarePlayback>,
+    /// The voices that the game may still hold, and their sounds.
+    playbacks: HashMap<BackendPlaybackId, BackendSoundId>,
     next_playback_id: u64,
     playback_events: VecDeque<(BackendPlaybackId, BackendPlaybackEvent)>,
-    playback_scratch: Vec<BackendPlaybackId>,
-    mix_format: MixFormat,
-    /// The mix bus: one maximum 250 ms host tick plus rounding headroom;
-    /// larger fills use chunks.
-    ///
-    /// Voices add their contributions to it with saturating `i32` additions,
-    /// each contribution clamped to `i32` first, and `output_sample` clamps
-    /// the sum to `i16`.
-    ///
-    /// The bound on this bus: while every single contribution and every
-    /// partial sum (after each voice, in mixing order) stays inside `i32`,
-    /// each sample is the exact sum, independent of the order of the voices,
-    /// and so equal to the earlier `i64` bus. A full-scale sample at gain 1
-    /// is at most 2^15 in magnitude, so leaving it takes more than 65,536
-    /// full-scale voices at gain 1, or gains of 2^16 and above.
-    ///
-    /// Beyond the bound a sample is still defined, but it is not the `i64`
-    /// bus's: a contribution outside `i32` is clamped before it is added,
-    /// and a partial sum that leaves `i32` stops at the limit, so the later
-    /// voices add to the clamped value, even where the exact sum would have
-    /// come back inside `i32`. A voice of the other sign can then bring the
-    /// sample back inside the `i16` range, and the result can depend on the
-    /// order the voices were mixed in. The differential tests and
-    /// `the_i32_bus_is_exact_inside_its_bound_and_saturates_outside` in
-    /// `mixer.rs` test both sides.
-    mix_scratch: Vec<i32>,
+    commands: HeapProd<Command>,
+    /// Commands that did not fit into the queue, in order.
+    waiting_commands: VecDeque<Command>,
+    returned: HeapCons<Returned>,
+    /// What was given to the mixer and has not come back, and what its lists
+    /// hold at most.
+    mixed_voices: usize,
+    mixed_streams: usize,
+    room: (usize, usize),
+    /// The mixer, while no thread has it.
+    mixer: Option<Mixer>,
+    home: Arc<Home>,
 }
 
 impl SoftwareAudioBackend {
@@ -84,6 +91,8 @@ impl SoftwareAudioBackend {
             sample_rate: config.sample_rate,
             channels: config.channels,
         };
+        let room = (FIRST_VOICES, FIRST_STREAMS);
+        let (mixer, commands, returned) = mixer(mix_format, Room::new(room.0, room.1));
         Ok(Self {
             diagnostics: StreamDiagnosticsRecorder::default(),
             worker: DecodeWorker::start()?,
@@ -94,14 +103,25 @@ impl SoftwareAudioBackend {
             playbacks: HashMap::new(),
             next_playback_id: 1,
             playback_events: VecDeque::new(),
-            playback_scratch: Vec::new(),
-            mix_scratch: vec![
-                0;
-                (mix_format.sample_rate as usize / 4 + 1)
-                    * mix_format.channels as usize
-            ],
-            mix_format,
+            commands,
+            waiting_commands: VecDeque::new(),
+            returned,
+            mixed_voices: 0,
+            mixed_streams: 0,
+            room,
+            mixer: Some(mixer),
+            home: Arc::default(),
         })
+    }
+
+    /// A backend for the game thread and its mixer for a [`SoundThread`].
+    ///
+    /// Until the thread ends, `AudioBackend::fill` writes silence.
+    pub fn split(config: AudioConfig) -> anyhow::Result<(Self, SoftwareMixer)> {
+        let mut backend = Self::new(config)?;
+        let mixer = backend.mixer.take().expect("a new backend has its mixer");
+        let mixer = SoftwareMixer::new(mixer, Arc::clone(&backend.home));
+        Ok((backend, mixer))
     }
 
     /// Read worker decode failures without exposing host audio devices.
@@ -113,7 +133,7 @@ impl SoftwareAudioBackend {
         let backend_id = BackendSoundId::new(sound_id);
         self.sounds.insert(
             backend_id,
-            SoftwareSound::Resident(ResidentSound::from_pcm(pcm)),
+            SoftwareSound::Resident(Arc::new(ResidentSound::from_pcm(pcm))),
         );
         backend_id
     }
@@ -154,19 +174,92 @@ impl SoftwareAudioBackend {
         installs
     }
 
-    fn reserve_playback_scratch(&mut self) {
-        let target = self.playbacks.len() + 1;
-        if self.playback_scratch.capacity() < target {
-            self.playback_scratch.reserve(target);
+    /// Gives a voice to the mixer. What has to grow for it grows here, so that
+    /// neither mixing nor its end allocates.
+    fn start_voice(&mut self, id: BackendPlaybackId, sound: BackendSoundId, kind: VoiceKind) {
+        self.playbacks.insert(id, sound);
+        self.playback_events.reserve(self.playbacks.len());
+        self.mixed_voices += 1;
+        self.make_room();
+        self.send(Command::Start(Box::new(Voice { id, kind })));
+    }
+
+    #[cfg(test)]
+    fn start_streamed_for_test(
+        &mut self,
+        id: BackendPlaybackId,
+        playback: stream::StreamedPlayback,
+    ) {
+        self.start_voice(id, BackendSoundId::new(1), VoiceKind::Streamed(playback));
+    }
+
+    fn make_room(&mut self) {
+        let grown = |needed: usize, room: usize| match needed > room {
+            true => needed.max(room * 2),
+            false => room,
+        };
+        let room = (
+            grown(self.mixed_voices, self.room.0),
+            grown(self.mixed_streams, self.room.1),
+        );
+        if room != self.room {
+            self.room = room;
+            self.send(Command::MoveInto(Room::new(room.0, room.1)));
         }
-        let event_target = self
-            .playback_events
-            .len()
-            .saturating_add(self.playbacks.len())
-            .saturating_add(1);
-        if self.playback_events.capacity() < event_target {
-            self.playback_events
-                .reserve(event_target.saturating_sub(self.playback_events.len()));
+    }
+
+    fn send(&mut self, command: Command) {
+        self.waiting_commands.push_back(command);
+        self.exchange();
+    }
+
+    /// Hands over the commands that fit and takes back what the mixer is done
+    /// with. A mixer that no thread has obeys at once.
+    fn exchange(&mut self) {
+        loop {
+            while let Some(command) = self.waiting_commands.pop_front() {
+                if let Err(command) = self.commands.try_push(command) {
+                    self.waiting_commands.push_front(command);
+                    break;
+                }
+            }
+            if let Some(mixer) = &mut self.mixer {
+                mixer.obey();
+            }
+            self.take_returned();
+            // One round is enough unless a queue was full.
+            if self.mixer.is_none() || self.waiting_commands.is_empty() && self.commands.is_empty()
+            {
+                return;
+            }
+        }
+    }
+
+    fn take_returned(&mut self) {
+        while let Some(returned) = self.returned.try_pop() {
+            match returned {
+                Returned::Voice(voice) => {
+                    self.mixed_voices -= 1;
+                    // One that the game stopped is not there any more.
+                    if self.playbacks.remove(&voice.id).is_some() {
+                        self.playback_events
+                            .push_back((voice.id, BackendPlaybackEvent::Finished));
+                    }
+                    self.retire(*voice);
+                }
+                Returned::Stream(_) => self.mixed_streams -= 1,
+                Returned::Lists(_) => {}
+            }
+        }
+    }
+
+    /// Stops the decoder of a voice that the mixer no longer has.
+    fn retire(&mut self, voice: Voice) {
+        let VoiceKind::Streamed(playback) = voice.kind else {
+            return;
+        };
+        if let Some((slot, worker)) = playback.begin_retire() {
+            self.submit_stream_retirement(Retirement { slot, worker });
         }
     }
 
@@ -205,18 +298,6 @@ impl SoftwareAudioBackend {
         }
     }
 
-    fn retire_playback(&mut self, playback: SoftwarePlayback) {
-        let retirement = match playback {
-            SoftwarePlayback::Resident(_) | SoftwarePlayback::PcmStream(_) => return,
-            SoftwarePlayback::Streamed(playback) => playback
-                .begin_retire()
-                .map(|(slot, worker)| Retirement { slot, worker }),
-        };
-        if let Some(retirement) = retirement {
-            self.submit_stream_retirement(retirement);
-        }
-    }
-
     fn retry_retiring_playbacks(&mut self) {
         self.drain_stream_worker_acknowledgements();
         for slot in 0..MAX_STREAM_WORKERS {
@@ -248,10 +329,12 @@ impl AudioBackend for SoftwareAudioBackend {
             }
             SoundPayload::PcmStream(config) => {
                 let backend_id = BackendSoundId::new(sound_id);
-                self.sounds.insert(
-                    backend_id,
-                    SoftwareSound::PcmStream(PcmStreamSound::new(*config)),
-                );
+                let (writer, sound) = pcm_stream(backend_id, *config);
+                self.sounds
+                    .insert(backend_id, SoftwareSound::PcmStream(writer));
+                self.mixed_streams += 1;
+                self.make_room();
+                self.send(Command::AddStream(Box::new(sound)));
                 Ok(BackendInstall::Ready(backend_id))
             }
             SoundPayload::Encoded { bytes, mime }
@@ -309,29 +392,38 @@ impl AudioBackend for SoftwareAudioBackend {
     }
 
     fn play(&mut self, sound: BackendSoundId, params: &PlayParams) -> anyhow::Result<BackendPlay> {
-        self.reserve_playback_scratch();
-        let Some(sound_data) = self.sounds.get(&sound) else {
-            anyhow::bail!("software audio sound id {} is not installed", sound.raw());
+        let streamed = match self.sounds.get(&sound) {
+            Some(sound) => matches!(sound, SoftwareSound::Streamed(_)),
+            None => anyhow::bail!("software audio sound id {} is not installed", sound.raw()),
         };
         let playback_id = BackendPlaybackId::new(self.next_playback_id);
         self.next_playback_id = self.next_playback_id.saturating_add(1);
-        let streamed = matches!(sound_data, SoftwareSound::Streamed(_));
-        let playback = if streamed {
-            let Some(worker_slot) = self.acquire_stream_worker_slot() else {
+        let worker_slot = if streamed {
+            // Voices that ended give their slots back.
+            self.exchange();
+            let Some(slot) = self.acquire_stream_worker_slot() else {
                 return Ok(BackendPlay::Deferred(BackendPlayDeferredReason::Capacity {
                     resource: "software streamed decoder workers",
                     limit: MAX_STREAM_WORKERS,
                 }));
             };
-            let SoftwareSound::Streamed(streamed) = self
-                .sounds
-                .get(&sound)
-                .expect("streamed sound was validated before slot acquisition")
-            else {
-                unreachable!();
-            };
-            match streamed.play(sound, *params, worker_slot) {
-                Ok(playback) => SoftwarePlayback::Streamed(playback),
+            slot
+        } else {
+            0
+        };
+        let kind = match self
+            .sounds
+            .get(&sound)
+            .expect("sound was validated before playback construction")
+        {
+            SoftwareSound::Resident(resident) => {
+                VoiceKind::Resident(Playback::new(resident, *params)?, Arc::clone(resident))
+            }
+            SoftwareSound::PcmStream(_) => {
+                VoiceKind::PcmStream(PcmStreamPlayback::new(sound, *params))
+            }
+            SoftwareSound::Streamed(streamed) => match streamed.play(*params, worker_slot) {
+                Ok(playback) => VoiceKind::Streamed(playback),
                 Err(error) => {
                     self.stream_worker_slots[worker_slot] = false;
                     return Err(error.context(format!(
@@ -339,35 +431,21 @@ impl AudioBackend for SoftwareAudioBackend {
                         sound.raw()
                     )));
                 }
-            }
-        } else {
-            match self
-                .sounds
-                .get(&sound)
-                .expect("sound was validated before playback construction")
-            {
-                SoftwareSound::Resident(resident) => {
-                    SoftwarePlayback::Resident(Playback::new(sound, resident, *params)?)
-                }
-                SoftwareSound::PcmStream(_) => {
-                    SoftwarePlayback::PcmStream(PcmStreamPlayback::new(sound, *params))
-                }
-                SoftwareSound::Streamed(_) => unreachable!(),
-            }
+            },
         };
-        self.playbacks.insert(playback_id, playback);
+        self.start_voice(playback_id, sound, kind);
         Ok(BackendPlay::Started(playback_id))
     }
 
     fn stop(&mut self, playback: BackendPlaybackId) {
-        if let Some(playback_state) = self.playbacks.remove(&playback) {
-            self.retire_playback(playback_state);
+        if self.playbacks.remove(&playback).is_some() {
+            self.send(Command::Stop(playback));
         }
     }
 
     fn pause(&mut self, playback: BackendPlaybackId) -> anyhow::Result<()> {
-        if let Some(playback) = self.playbacks.get_mut(&playback) {
-            playback.set_paused(true);
+        if self.playbacks.contains_key(&playback) {
+            self.send(Command::SetPaused(playback, true));
         }
         Ok(())
     }
@@ -377,10 +455,10 @@ impl AudioBackend for SoftwareAudioBackend {
         playback: BackendPlaybackId,
         _params: &PlayParams,
     ) -> anyhow::Result<BackendResume> {
-        let Some(playback) = self.playbacks.get_mut(&playback) else {
+        if !self.playbacks.contains_key(&playback) {
             return Ok(BackendResume::Finished);
-        };
-        playback.set_paused(false);
+        }
+        self.send(Command::SetPaused(playback, false));
         Ok(BackendResume::Resumed)
     }
 
@@ -389,29 +467,30 @@ impl AudioBackend for SoftwareAudioBackend {
         playback: BackendPlaybackId,
         params: &PlayParams,
     ) -> anyhow::Result<()> {
-        if let Some(playback) = self.playbacks.get_mut(&playback) {
-            playback.set_params(*params);
+        if self.playbacks.contains_key(&playback) {
+            self.send(Command::SetParams(playback, *params));
         }
         Ok(())
     }
 
     fn poll_playback_events(&mut self) -> Vec<(BackendPlaybackId, BackendPlaybackEvent)> {
+        self.exchange();
         self.retry_retiring_playbacks();
         self.playback_events.drain(..).collect()
     }
 
     fn drop_sound(&mut self, sound: BackendSoundId) {
-        self.sounds.remove(&sound);
-        self.playback_scratch.clear();
-        for (playback_id, playback) in &self.playbacks {
-            if playback.sound_id() == sound {
-                self.playback_scratch.push(*playback_id);
-            }
+        let playbacks: Vec<_> = self
+            .playbacks
+            .iter()
+            .filter(|(_, played)| **played == sound)
+            .map(|(playback, _)| *playback)
+            .collect();
+        for playback in playbacks {
+            self.stop(playback);
         }
-        while let Some(playback_id) = self.playback_scratch.pop() {
-            if let Some(playback) = self.playbacks.remove(&playback_id) {
-                self.retire_playback(playback);
-            }
+        if let Some(SoftwareSound::PcmStream(_)) = self.sounds.remove(&sound) {
+            self.send(Command::RemoveStream(sound));
         }
     }
 
@@ -433,140 +512,46 @@ impl AudioBackend for SoftwareAudioBackend {
     }
 
     fn fill(&mut self, buffer: &mut [i16]) {
-        let channels = self.mix_format.channels as usize;
-        // With every voice paused (or none), the mix below would zero the
-        // scratch, skip every voice, and clamp zeros: silence, and no voice
-        // removed or reported. Only a voice that is not paused can finish or
-        // lose its sound.
-        if channels == 0 || self.playbacks.values().all(SoftwarePlayback::paused) {
-            buffer.fill(0);
-            return;
+        if self.mixer.is_none() {
+            self.mixer = self.home.take();
+            self.exchange();
         }
-
-        // Each chunk of `buffer` is written whole by the clamp at its end.
-
-        for chunk in buffer.chunks_mut(self.mix_scratch.len()) {
-            let scratch = &mut self.mix_scratch[..chunk.len()];
-            scratch.fill(0);
-            self.playback_scratch.clear();
-            for (playback_id, playback) in self.playbacks.iter_mut() {
-                if playback.paused() {
-                    continue;
-                }
-                let Some(sound) = self.sounds.get_mut(&playback.sound_id()) else {
-                    self.playback_scratch.push(*playback_id);
-                    continue;
-                };
-                if playback.mix_into(scratch, sound, self.mix_format) {
-                    self.playback_scratch.push(*playback_id);
-                }
-            }
-
-            while let Some(playback_id) = self.playback_scratch.pop() {
-                let playback = self
-                    .playbacks
-                    .remove(&playback_id)
-                    .expect("finished software playback must remain present");
-                self.playback_events
-                    .push_back((playback_id, BackendPlaybackEvent::Finished));
-                self.retire_playback(playback);
-            }
-
-            for (sample, mixed) in chunk.iter_mut().zip(self.mix_scratch.iter()) {
-                *sample = output_sample(*mixed);
-            }
+        match &mut self.mixer {
+            Some(mixer) => mixer.fill(buffer),
+            None => buffer.fill(0),
         }
+        self.take_returned();
     }
 }
 
 enum SoftwareSound {
-    Resident(ResidentSound),
+    /// Shared with the voices that play it.
+    Resident(Arc<ResidentSound>),
     Streamed(StreamedSound),
-    PcmStream(PcmStreamSound),
-}
-
-enum SoftwarePlayback {
-    Resident(Playback),
-    Streamed(StreamedPlayback),
-    PcmStream(PcmStreamPlayback),
-}
-
-impl SoftwarePlayback {
-    fn sound_id(&self) -> BackendSoundId {
-        match self {
-            Self::Resident(playback) => playback.sound_id,
-            Self::Streamed(playback) => playback.sound_id,
-            Self::PcmStream(playback) => playback.sound_id,
-        }
-    }
-
-    fn paused(&self) -> bool {
-        match self {
-            Self::Resident(playback) => playback.paused,
-            Self::Streamed(playback) => playback.paused,
-            Self::PcmStream(playback) => playback.paused,
-        }
-    }
-
-    fn set_paused(&mut self, paused: bool) {
-        match self {
-            Self::Resident(playback) => playback.paused = paused,
-            Self::Streamed(playback) => playback.paused = paused,
-            Self::PcmStream(playback) => playback.paused = paused,
-        }
-    }
-
-    fn set_params(&mut self, params: PlayParams) {
-        match self {
-            Self::Resident(playback) => playback.params = params,
-            Self::Streamed(playback) => playback.set_params(params),
-            Self::PcmStream(playback) => playback.params = params,
-        }
-    }
-
-    fn mix_into(
-        &mut self,
-        buffer: &mut [i32],
-        sound: &mut SoftwareSound,
-        mix_format: MixFormat,
-    ) -> bool {
-        match (self, sound) {
-            (Self::Resident(playback), SoftwareSound::Resident(sound)) => {
-                playback.mix_into(buffer, sound, mix_format)
-            }
-            (Self::Streamed(playback), SoftwareSound::Streamed(_)) => {
-                playback.mix_into(buffer, mix_format)
-            }
-            (Self::PcmStream(playback), SoftwareSound::PcmStream(sound)) => {
-                playback.mix_into(buffer, sound, mix_format)
-            }
-            _ => true,
-        }
-    }
+    /// The mixer has the other end.
+    PcmStream(PcmStreamWriter),
 }
 
 impl Drop for SoftwareAudioBackend {
     fn drop(&mut self) {
+        if self.mixer.is_none() {
+            self.mixer = self.home.call();
+        }
+        // The decoders of the voices in the queues and in the mixer.
+        self.exchange();
+        let Some(mut mixer) = self.mixer.take() else {
+            engine_core::log::error!("audio: the sound thread did not end, so its decoders run on");
+            return;
+        };
+        for voice in mixer.take_voices() {
+            self.retire(*voice);
+        }
         for slot in 0..MAX_STREAM_WORKERS {
             let Some(retirement) = self.retiring_stream_workers[slot].take() else {
                 continue;
             };
             if let Err(retirement) = self.stream_worker_reaper.retire_blocking(retirement) {
                 self.retiring_stream_workers[slot] = Some(retirement);
-            }
-        }
-        for (_, playback) in self.playbacks.drain() {
-            let retirement = match playback {
-                SoftwarePlayback::Streamed(playback) => playback
-                    .begin_retire()
-                    .map(|(slot, worker)| Retirement { slot, worker }),
-                SoftwarePlayback::Resident(_) | SoftwarePlayback::PcmStream(_) => None,
-            };
-            if let Some(retirement) = retirement {
-                let slot = retirement.slot;
-                if let Err(retirement) = self.stream_worker_reaper.retire_blocking(retirement) {
-                    self.retiring_stream_workers[slot] = Some(retirement);
-                }
             }
         }
         self.stream_worker_reaper.shutdown();
@@ -595,5 +580,7 @@ fn validate_config(config: AudioConfig) -> anyhow::Result<()> {
 
 #[cfg(test)]
 mod mix_output_tests;
+#[cfg(test)]
+mod sound_thread_tests;
 #[cfg(test)]
 mod tests;

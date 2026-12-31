@@ -187,6 +187,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
-      - run: cargo test -p rge-core -p rge-audio -p rge-gl -p rge-glow -p rge-native
+      - run: cargo test -p rge-core -p rge-audio -p rge-gl -p rge-glow -p rge-native -p rge-net
       - run: cargo build -p clear-color --features native --bin clear-color
       - run: cargo build -p clear-color --features libretro --lib

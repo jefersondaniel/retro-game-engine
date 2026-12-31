@@ -93,7 +93,8 @@ fn render_examples_index(model: &WorkspaceModel) -> String {
     out.push_str("5. [`Logical Viewport`](@/examples/logical-viewport.md), [`Blend and Clip`](@/examples/blend-clip.md), and [`Mesh Basics`](@/examples/mesh-basics.md) - output and advanced draw state.\n");
     out.push_str("6. [`Platform Scene`](@/examples/platform-scene.md) - integrated layers, actions, sprite mutation, text, and audio.\n");
     out.push_str("7. [`Custom Loader Sprite Sheet`](@/examples/custom-loader-sprite-sheet.md) - typed custom data and dependent assets.\n");
-    out.push_str("8. [`Background Worker`](@/examples/background-worker.md) - simulation in a worker with message passing.\n\n");
+    out.push_str("8. [`Background Worker`](@/examples/background-worker.md) - simulation in a worker with message passing.\n");
+    out.push_str("9. [`Two-Player Link`](@/examples/two-player-link.md) - two games connected over WebRTC.\n\n");
     for category in &model.categories {
         out.push_str(&format!(
             "## {}\n\n{}\n\n",
@@ -140,7 +141,11 @@ fn render_example_page(root: &Path, example: &Example) -> Result<String, String>
     }
     out.push('\n');
     out.push_str("## Portable Source\n\n");
-    out.push_str("The shared `Game` implementation uses only `engine::prelude::*`. Host launchers and generated web artifacts package that same game code; they do not fork gameplay logic.\n\n");
+    let uses = match example.category.as_str() {
+        "Networking" => "`engine::prelude::*` and `engine_net`",
+        _ => "`engine::prelude::*`",
+    };
+    out.push_str(&format!("The shared `Game` implementation uses only {uses}. Host launchers and generated web artifacts package that same game code; they do not fork gameplay logic.\n\n"));
 
     if example.hosts.wasm {
         out.push_str("## Run In Browser\n\n");

@@ -1,0 +1,147 @@
++++
+title = "PlayStation Vita (experimental)"
+weight = 122
++++
+
+The engine can run games on a PlayStation Vita. This is **experimental**: it
+has been tested in the [Vita3K](https://vita3k.org) emulator, and never on a
+real console. If you try it on one, please
+[tell us how it went](https://github.com/jefersondaniel/retro-game-engine/issues),
+whether it worked or not.
+
+This page has two parts: installing the ready-made demo, and building a
+package of a game.
+
+## Play the demo
+
+The demo is a small platform scene. Download it from the
+[releases page](https://github.com/jefersondaniel/retro-game-engine/releases),
+under **Assets**. The file for the Vita is `rge-platform-demo-v…-vita.vpk`. The
+same file is for a console and for the Vita3K emulator.
+
+### On a console
+
+You need a PS Vita or PlayStation TV that can run homebrew. If yours cannot
+yet, follow [vita.hacks.guide](https://vita.hacks.guide/) first. You also need
+the file manager [VitaShell](https://github.com/TheOfficialFloW/VitaShell).
+
+1. Download the `-vita.vpk` file on your computer.
+2. Open VitaShell on the console and press **SELECT**. Depending on its
+   settings, it shows an FTP address or connects by USB.
+   - **USB:** connect the cable. The memory card appears on your computer as a
+     drive. A PlayStation TV has no USB connection to a computer: use FTP.
+     If VitaShell answers that it lacks permission, it runs in safe mode,
+     where only FTP works: press **START** and set the SELECT button to FTP.
+   - **FTP:** open the address it shows, such as `ftp://192.168.1.20:1337`, in
+     an FTP program on a computer in the same network.
+3. Copy the `.vpk` file to the memory card, for example into `ux0:data/`, and
+   close the connection.
+4. In VitaShell, go to the file, press the confirm button on it, and answer
+   **Yes** to install it. It asks for no extended permissions.
+5. Close VitaShell. **rge platform-scene** is now on the home screen. You can
+   delete the `.vpk` file.
+
+To remove the demo, hold your finger on its icon on the home screen and delete
+it like any other application.
+
+### In the emulator
+
+1. Set up Vita3K with its
+   [quickstart](https://vita3k.org/quickstart.html), including both firmware
+   packages.
+2. Choose **File > Install Archive** and pick the `-vita.vpk` file.
+3. Start **rge platform-scene** from the list.
+
+Vita3K 0.2.1 skips two of the processor's instructions. The demo starts there,
+but some calculations come out wrong, such as positions in Ogg music. The engine
+is tested with a
+[corrected Vita3K](https://github.com/jefersondaniel/Vita3K/tree/dynarmic-vqadd-vqsub-64),
+which you would have to build yourself.
+
+### Controls
+
+| Button | Does |
+|---|---|
+| Directional pad | Walk |
+| Cross | Jump |
+| Circle | Pause and resume the music |
+
+### If it does not work
+
+Open an [issue](https://github.com/jefersondaniel/retro-game-engine/issues)
+with the model of your console, its system version, the name of the file, and:
+
+- **It does not install:** the code VitaShell shows, such as `0x8010113D`.
+- **It closes with an error, such as C2-12828-1:** what you were doing. The
+  console leaves a file in `ux0:data/` whose name starts with `psp2core-`.
+  It can contain information from your console, so say that you have it rather
+  than attaching it.
+- **The picture or the sound is wrong:** a photo or a short video.
+
+## Build your own
+
+`cargo rge` cannot package for the Vita yet, and the host is not on crates.io.
+For now, a package can only be built inside a clone of the engine's
+repository, on x86_64 Linux: its
+[contributing guide](https://github.com/jefersondaniel/retro-game-engine/blob/main/CONTRIBUTING.md#running-the-examples)
+has the commands. The build uses [VitaSDK](https://vitasdk.org), the community's
+open development kit. Your game's code does not change.
+
+### Pick a size that fits the screen
+
+The screen is 960×544. Pixel art looks even only at a whole scale:
+
+| `internal_resolution` | Scale | Bars |
+|---|---|---|
+| 480×272 | 2x | None: the best fit for pixel art |
+| 320×180 | 3x | 2 pixels above and below |
+| 960×544 | 1x | None |
+| 640×360 | 1.5x, uneven | 2 pixels above and below |
+| 320×240 | 2.27x, uneven | About 117 pixels at each side |
+
+[Viewport and projection](@/concepts/viewport-projection.md) explains why, and
+the setting that keeps the scale whole.
+
+### Give it an icon
+
+Name a picture in the game's `Cargo.toml`, relative to its folder:
+
+```toml
+[package.metadata.rge.vita]
+icon = "vita-icon.png"
+```
+
+It must be a 128×128 PNG with an 8-bit palette and no transparency, the only
+kind the console takes. The build refuses any other and prints the command
+that converts it. Without an icon, the system shows its own.
+
+### Keep loading short
+
+Opening a file can be slow on the console: the author of a
+[Godot port](https://github.com/WolffsRoom/godot4-psvita) measured about 150 ms for
+each one on its memory card. We have not measured it for this engine. To be safe:
+
+- Put small pictures together in one sheet instead of a file each.
+- Load behind a [loading screen](@/concepts/assets-loading.md), not in the middle of play.
+- Write asset paths in their exact case. `AssetPathCase::Insensitive` can search
+  every folder on the way to a file.
+
+### What is different there
+
+- One player, with the buttons, both sticks and the front touch panel. There
+  is no keyboard, no rumble and no rear touch panel.
+- Two players can be [connected over a network](@/concepts/networking.md), which has only
+  been tried in the emulator. The link ends when the console sleeps. In Vita3K 0.2.1 the
+  Two-Player Link example can stop after some minutes, because it runs both players'
+  links in one program. We have not seen it with one link.
+- `user://` and `app://` files are not available.
+- `ctx.focused` is always true: the system stops the whole game while its menu
+  is open.
+- Saves are in `ux0:data/rge/`, in a folder named by your game's storage id.
+
+### Licences
+
+A Vita program contains a thread library, pthread-embedded, under the GNU
+LGPL. If you give your game to others, you must meet that licence. The
+packages the build makes have a `THIRD-PARTY-NOTICES.txt` that names every
+library inside, with its licence.

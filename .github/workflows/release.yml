@@ -4,8 +4,10 @@ name: Release
 # CHANGELOG.md entry built from Conventional Commits, and the version bumped in
 # Cargo.toml, Cargo.lock and the facade's README (release-please-config.json,
 # ADR 0029). Merging that PR tags vX.Y.Z and publishes a GitHub release; this
-# workflow then publishes the crates to crates.io and deploys the docs for
-# that tag to GitHub Pages (ADR 0102).
+# workflow then publishes the crates to crates.io, deploys the docs for that
+# tag to GitHub Pages (ADR 0102) and attaches the platform demo to the release
+# (ADR 0106). The demo holds up neither of the others: when it fails, nothing
+# is attached.
 #
 # Publishing uses crates.io trusted publishing: each rge-* crate trusts this
 # repository and this file (release.yml), and the job exchanges its GitHub
@@ -13,8 +15,13 @@ name: Release
 #
 # To retry a release that stopped halfway, run this workflow by hand from
 # main with the release tag: it skips release-please, publishes the crates of
-# that tag that are not on crates.io yet, then deploys the tag's docs. The tag
-# must be a published GitHub release whose version is the workspace's.
+# that tag that are not on crates.io yet, then deploys the tag's docs and
+# attaches its demo. The tag must be a published GitHub release whose version
+# is the workspace's.
+#
+# When only the demo is missing, tick demo_only as well: the crates and the
+# docs are left alone, so an older release's docs don't replace the current.
+# A release that has all of the demo's files keeps them as they are.
 
 on:
   push:
@@ -25,6 +32,11 @@ on:
         description: Release tag to publish again, for example v0.10.0 (empty runs release-please only)
         required: false
         type: string
+      demo_only:
+        description: Only attach the platform demo to that tag's release
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -45,7 +57,7 @@ jobs:
       # A manual run with a tag finishes that release and nothing else: a
       # release-please run could create a newer release and publish it instead.
       - id: release
-        if: inputs.tag == ''
+        if: inputs.tag == '' && !inputs.demo_only
         uses: googleapis/release-please-action@v4
         with:
           # Pull requests opened with GITHUB_TOKEN start no workflows. With a
@@ -64,7 +76,12 @@ jobs:
           CREATED: ${{ steps.release.outputs.release_created }}
           CREATED_TAG: ${{ steps.release.outputs.tag_name }}
           REQUESTED_TAG: ${{ inputs.tag }}
+          DEMO_ONLY: ${{ inputs.demo_only }}
         run: |
+          if [ "$DEMO_ONLY" = "true" ] && [ -z "$REQUESTED_TAG" ]; then
+            echo "::error title=Release refused::demo_only needs the release's tag."
+            exit 1
+          fi
           tag=""
           if [ -n "$REQUESTED_TAG" ]; then
             if ! gh release view "$REQUESTED_TAG" --json isDraft -q 'select(.isDraft | not)' | grep -q .; then
@@ -81,9 +98,11 @@ jobs:
   # published (scripts/check_standalone_game.py). It compiles freshly
   # resolved third-party code, whose build scripts run, so it has no
   # publishing rights; the crates job uploads only after it passes.
+  # The crates job needs it, and the docs job needs that one, so demo_only
+  # skips all three here.
   standalone-game:
     needs: release-please
-    if: needs.release-please.outputs.tag != ''
+    if: needs.release-please.outputs.tag != '' && !inputs.demo_only
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -159,3 +178,84 @@ jobs:
     uses: ./.github/workflows/docs-pages.yml
     with:
       tag: ${{ needs.release-please.outputs.tag }}
+
+  # Releases from before the demo have nothing to build it with.
+  has-demo:
+    needs: release-please
+    if: needs.release-please.outputs.tag != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      demo: ${{ steps.look.outputs.demo }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ needs.release-please.outputs.tag }}
+          persist-credentials: false
+      - id: look
+        run: |
+          if [ -f scripts/package_demo.py ]; then
+            echo "demo=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::This release has no platform demo to build."
+          fi
+
+  demo:
+    needs: [release-please, has-demo]
+    if: needs.has-demo.outputs.demo == 'true'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/platform-demo.yml
+    with:
+      ref: refs/tags/${{ needs.release-please.outputs.tag }}
+
+  # The only job that writes to the release. It runs nothing that was built.
+  attach-demo:
+    needs: [release-please, demo]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: platform-demo-*
+          path: dist
+          merge-multiple: true
+      - name: Attach the demo to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.release-please.outputs.tag }}
+        run: |
+          cd dist
+          files=(
+            "rge-platform-demo-$TAG-linux-x86_64.tar.gz"
+            "rge-platform-demo-$TAG-vita.vpk"
+            "rge-platform-demo-$TAG-windows-x86_64.zip"
+          )
+          sha256sum -- "${files[@]}" > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+          # Replacing a file deletes it first, and players may be downloading:
+          # only a set that is not whole is replaced. When GitHub does not say
+          # what the release has, this stops here, as `set -e` is on.
+          release="$(gh api "repos/$GH_REPO/releases/tags/$TAG")"
+          jq -e '(.assets | type == "array") and all(.assets[];
+            type == "object" and (.name | type == "string") and
+            (.state | type == "string") and (.size | type == "number"))' <<< "$release" > /dev/null
+          whole="$(jq -r '.assets[] | select(.state == "uploaded" and .size > 0) | .name' <<< "$release")"
+          missing=0
+          for file in "${files[@]}" SHA256SUMS.txt; do
+            grep -qxF -- "$file" <<< "$whole" || missing=$((missing + 1))
+          done
+          if [ "$missing" = 0 ]; then
+            echo "::notice::$TAG has its demo already. To replace it, delete SHA256SUMS.txt from the release first."
+            exit 0
+          fi
+          # The checksums go first and come last: while a release has them,
+          # they are those of its files.
+          if jq -e '.assets[] | select(.name == "SHA256SUMS.txt")' <<< "$release" > /dev/null; then
+            gh release delete-asset "$TAG" SHA256SUMS.txt --yes
+          fi
+          gh release upload "$TAG" "${files[@]}" --clobber
+          gh release upload "$TAG" SHA256SUMS.txt

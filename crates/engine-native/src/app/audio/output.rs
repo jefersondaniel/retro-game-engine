@@ -1,24 +1,25 @@
-//! Native audio output: the ring between the game thread and the device.
+//! Native audio output: the thread that mixes and its ring to the device.
 //!
-//! The game thread pushes mixed i16 samples into a bounded SPSC ring. The
-//! device callback drains that ring (`write_output`), converts to the device
-//! sample type, writes silence on underrun, and records bounded diagnostics
-//! for smoke verification. The runtime reads the queued length to decide how
-//! much to mix each frame. The device stream is cpal on desktop and iOS
+//! A thread of its own mixes i16 samples (ADR 0108) and keeps a bounded SPSC
+//! ring filled to a target, whatever the game does. The device callback drains
+//! that ring (`write_output`), converts to the device sample type, writes
+//! silence on underrun, and records bounded diagnostics for smoke
+//! verification. The device stream is cpal on desktop and iOS
 //! (`device_cpal.rs`) and OpenSL ES on Android (`device_opensles.rs`, ADR
 //! 0031).
 //!
 //! The stream opens before the mixer exists, because only opening it proves
 //! which format the device takes: `NativeAudioOutput::open`, then a mixer in
-//! `NativeAudioOutput::mix_format` (ADR 0105).
+//! `NativeAudioOutput::mix_format` (ADR 0105), then `NativeAudioOutput::start`.
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 
+use anyhow::Context;
 use ringbuf::traits::{Consumer, Observer, Producer, Split};
 use ringbuf::HeapRb;
 
-use engine_audio::StreamDiagnosticsReader;
+use engine_audio::{Cushion, SoftwareMixer, SoundThread, StreamDiagnosticsReader};
 use engine_core::AudioConfig as MixFormat;
 
 #[cfg(not(target_os = "android"))]
@@ -29,9 +30,21 @@ use super::device_opensles::DeviceStream;
 const OUTPUT_BUFFER_SECONDS: usize = 1;
 const MAX_OUTPUT_RING_SAMPLES: usize = 384_000 * 32 * OUTPUT_BUFFER_SECONDS;
 
+/// Looks at a queue that nothing was taken from, a second of them, after
+/// which the device counts as gone, such as a headset that was unplugged.
+const LOOKS_BEFORE_GONE: u32 = 200;
+
 pub(crate) struct NativeAudioOutput {
     stream: Option<DeviceStream>,
     mix_format: MixFormat,
+    /// Until the thread has it.
+    queue: Option<DeviceQueue>,
+    thread: Option<SoundThread>,
+    diagnostics: Arc<NativeAudioDiagnosticsAtomics>,
+}
+
+/// The mixer's end of the ring.
+struct DeviceQueue {
     producer: ringbuf::HeapProd<i16>,
     diagnostics: Arc<NativeAudioDiagnosticsAtomics>,
 }
@@ -58,65 +71,74 @@ impl NativeAudioOutput {
         Ok(Self {
             stream: Some(stream),
             mix_format,
-            producer,
+            queue: Some(DeviceQueue {
+                producer,
+                diagnostics: Arc::clone(&diagnostics),
+            }),
+            thread: None,
             diagnostics,
         })
     }
 
-    /// The format of the samples to push, which the mixer must use. It
+    /// Starts the thread that mixes and keeps the device supplied.
+    pub(crate) fn start(&mut self, mixer: SoftwareMixer) -> anyhow::Result<()> {
+        let queue = self.queue.take().context("the sound thread runs already")?;
+        let format = self.mix_format;
+        let thread = SoundThread::start(mixer, move |mixer| queue.keep_filled(mixer, format))
+            .context("native audio could not start the sound thread")?;
+        self.thread = Some(thread);
+        Ok(())
+    }
+
+    /// Whether the thread still mixes.
+    pub(crate) fn is_playing(&self) -> bool {
+        self.thread.as_ref().is_some_and(SoundThread::is_playing)
+    }
+
+    /// The format the mixer must use. It
     /// differs from the requested one when the device didn't take that.
     pub(crate) fn mix_format(&self) -> MixFormat {
         self.mix_format
     }
 
     #[cfg(test)]
-    pub(crate) fn new_for_test(capacity_samples: usize) -> (Self, ringbuf::HeapCons<i16>) {
+    pub(super) fn new_for_test(capacity_samples: usize) -> (Self, ringbuf::HeapCons<i16>) {
         let ring = HeapRb::<i16>::new(capacity_samples.max(1));
         let (producer, consumer) = ring.split();
+        let diagnostics = Arc::new(NativeAudioDiagnosticsAtomics::default());
         (
             Self {
                 stream: None,
                 mix_format: MixFormat::default(),
-                producer,
-                diagnostics: Arc::new(NativeAudioDiagnosticsAtomics::default()),
+                queue: Some(DeviceQueue {
+                    producer,
+                    diagnostics: Arc::clone(&diagnostics),
+                }),
+                thread: None,
+                diagnostics,
             },
             consumer,
         )
     }
 
-    /// Stop or restart the device stream while the app is in the background
+    #[cfg(test)]
+    pub(super) fn push_samples(&mut self, samples: &[i16]) {
+        self.queue.as_mut().expect("no thread").push(samples);
+    }
+
+    /// Stop or restart the mixer and the device stream while the app is in the background
     /// (Android pause). Failures are reported and otherwise ignored: the game
     /// keeps running and the stream writes silence on underrun.
     #[cfg_attr(not(target_os = "android"), allow(dead_code))]
     pub(crate) fn set_paused(&self, paused: bool) {
+        if let Some(thread) = &self.thread {
+            thread.set_paused(paused);
+        }
         let Some(stream) = &self.stream else {
             return;
         };
         if let Err(error) = stream.set_paused(paused) {
             eprintln!("native audio output could not change pause state to {paused}: {error}");
-        }
-    }
-
-    /// Mixed samples still waiting for the device callback. The pump tops
-    /// this up to its target each frame.
-    pub(crate) fn queued_samples(&self) -> usize {
-        self.producer.occupied_len()
-    }
-
-    pub(crate) fn push_samples(&mut self, samples: &[i16]) {
-        let pushed = self.producer.push_slice(samples);
-        if pushed > 0 {
-            let audible = samples[..pushed].iter().any(|&sample| sample != 0);
-            self.diagnostics.audible.store(audible, Ordering::Relaxed);
-        }
-        self.diagnostics
-            .queued_samples_after_push
-            .store(self.producer.occupied_len() as u64, Ordering::Relaxed);
-        let dropped = samples.len().saturating_sub(pushed);
-        if dropped > 0 {
-            self.diagnostics
-                .dropped_samples
-                .fetch_add(dropped as u64, Ordering::Relaxed);
         }
     }
 
@@ -156,6 +178,55 @@ impl NativeAudioOutput {
     }
 }
 
+impl DeviceQueue {
+    /// While the device is gone, the sound goes on unheard: music can still be
+    /// changed, sounds end, and a device that comes back is heard again.
+    fn keep_filled(mut self, mixer: &mut SoftwareMixer, format: MixFormat) {
+        let channels = usize::from(format.channels);
+        let mut cushion = Cushion::new(format.sample_rate);
+        let mut buffer = vec![0; cushion.frames(Cushion::MOST) * channels];
+        let unheard = cushion.frames(Cushion::REST) * channels;
+        let mut looks_in_vain = 0;
+        while mixer.wanted() {
+            // The device may be in the middle of taking a frame.
+            let queued = self.producer.occupied_len().div_ceil(channels);
+            let missing = cushion.missing(queued) * channels;
+            looks_in_vain = match missing {
+                0 => looks_in_vain + 1,
+                _ => 0,
+            };
+            if looks_in_vain < LOOKS_BEFORE_GONE {
+                // Without a sample to mix, it still does what the game asked.
+                mixer.fill(&mut buffer[..missing]);
+                self.push(&buffer[..missing]);
+            } else {
+                looks_in_vain = LOOKS_BEFORE_GONE;
+                mixer.fill(&mut buffer[..unheard]);
+            }
+            mixer.rest(Cushion::REST);
+        }
+    }
+
+    fn push(&mut self, samples: &[i16]) {
+        let pushed = self.producer.push_slice(samples);
+        let count = |counter: &AtomicU64, samples: usize| {
+            counter.fetch_add(samples as u64, Ordering::Relaxed);
+        };
+        if pushed > 0 {
+            let audible = samples[..pushed].iter().any(|&sample| sample != 0);
+            self.diagnostics.audible.store(audible, Ordering::Relaxed);
+        }
+        self.diagnostics
+            .queued_samples_after_push
+            .store(self.producer.occupied_len() as u64, Ordering::Relaxed);
+        count(&self.diagnostics.queued_samples, pushed);
+        count(
+            &self.diagnostics.dropped_samples,
+            samples.len().saturating_sub(pushed),
+        );
+    }
+}
+
 pub(super) fn audio_startup_error(
     action: &str,
     device_label: Option<&str>,
@@ -190,7 +261,7 @@ fn audio_startup_hint(detail: &str) -> &'static str {
     }
 }
 
-/// The ring between the game thread and one device stream mixed in
+/// The ring between the sound thread and one device stream mixed in
 /// `mix_format`.
 pub(super) fn output_ring(
     mix_format: MixFormat,
@@ -320,8 +391,10 @@ pub(crate) struct NativeAudioDiagnostics {
     pub(crate) non_zero_samples: u64,
     pub(crate) dropped_samples: u64,
     pub(crate) stream_errors: u64,
+    /// All samples mixed for the device so far, but for the dropped ones.
+    pub(crate) queued_samples: u64,
     /// Samples queued for the device right after the latest push: the output
-    /// latency the pump keeps (its target fill level), in samples.
+    /// latency the thread keeps (its target fill level), in samples.
     pub(crate) queued_samples_after_push: u64,
 }
 
@@ -349,6 +422,7 @@ pub(super) struct NativeAudioDiagnosticsAtomics {
     non_zero_samples: AtomicU64,
     dropped_samples: AtomicU64,
     stream_errors: AtomicU64,
+    queued_samples: AtomicU64,
     queued_samples_after_push: AtomicU64,
     /// Whether the latest push held any sound; underruns count only then.
     audible: AtomicBool,
@@ -363,6 +437,7 @@ impl NativeAudioDiagnosticsAtomics {
             non_zero_samples: self.non_zero_samples.load(Ordering::Relaxed),
             dropped_samples: self.dropped_samples.load(Ordering::Relaxed),
             stream_errors: self.stream_errors.load(Ordering::Relaxed),
+            queued_samples: self.queued_samples.load(Ordering::Relaxed),
             queued_samples_after_push: self.queued_samples_after_push.load(Ordering::Relaxed),
         }
     }

@@ -1,8 +1,12 @@
-//! Fixed-capacity ring of interleaved `i16` samples.
+//! Fixed-capacity rings of interleaved `i16` samples.
 //!
-//! Streamed voices queue decoded PCM here and game-fed PCM streams buffer
-//! pushed samples here. It allocates once, at construction, so the mix path
-//! and pushes never allocate.
+//! Streamed voices queue decoded PCM in a [`PcmRing`]. Game-fed PCM streams
+//! read what the game pushed from a [`PcmReader`], whose writing end is on the
+//! game thread. Both allocate once, at construction, so the mix path and
+//! pushes never allocate.
+
+use ringbuf::traits::{Consumer, Observer};
+use ringbuf::HeapCons;
 
 pub(super) struct PcmRing {
     samples: Vec<i16>,
@@ -65,6 +69,44 @@ impl PcmRing {
     pub(super) fn get(&self, logical_index: usize) -> i16 {
         debug_assert!(logical_index < self.len);
         self.samples[(self.read + logical_index) % self.samples.len()]
+    }
+}
+
+/// The reading end of a ring that another thread may be writing to.
+pub(super) struct PcmReader(HeapCons<i16>);
+
+impl PcmReader {
+    pub(super) fn new(samples: HeapCons<i16>) -> Self {
+        Self(samples)
+    }
+
+    /// Samples queued now. More may arrive at any time; none leave but by
+    /// [`Self::consume`].
+    pub(super) fn len(&self) -> usize {
+        self.0.occupied_len()
+    }
+
+    /// The first contiguous part of the queue, as [`PcmRing::front`].
+    pub(super) fn front(&self) -> &[i16] {
+        self.0.as_slices().0
+    }
+
+    pub(super) fn consume(&mut self, count: usize) {
+        self.0.skip(count);
+    }
+
+    /// The read index and the queued length, for tests that compare rings.
+    #[cfg(test)]
+    pub(super) fn cursor(&self) -> (usize, usize) {
+        (self.0.read_index(), self.len())
+    }
+
+    pub(super) fn get(&self, logical_index: usize) -> i16 {
+        let (front, back) = self.0.as_slices();
+        match front.get(logical_index) {
+            Some(sample) => *sample,
+            None => back[logical_index - front.len()],
+        }
     }
 }
 

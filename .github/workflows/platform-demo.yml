@@ -1,0 +1,140 @@
+name: Platform demo
+
+# Builds the platform demo players download from a release (ADR 0106): for
+# Linux and Windows computers, and for the PlayStation Vita.
+#
+# The Release workflow calls it with the tag and attaches what it leaves. It
+# also runs on pull requests that change how the demo is built or packed, and
+# by hand for any branch; the packages are then artifacts of the run.
+#
+# It runs third-party build scripts and VitaSDK, so it has no right to write.
+
+on:
+  workflow_call:
+    inputs:
+      ref:
+        description: What to build, for example refs/tags/v0.13.0
+        required: true
+        type: string
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/platform-demo.yml
+      - crates/engine-vita/**
+      - crates/engine-core/**
+      - crates/engine-audio/**
+      - crates/engine-net/**
+      - examples/platform-scene/**
+      - examples/two-player-link/**
+      - scripts/licences/**
+      - scripts/package_demo.py
+      - scripts/third_party_notices.py
+      - scripts/vita/**
+      - Cargo.lock
+
+permissions:
+  contents: read
+
+concurrency:
+  group: platform-demo-${{ inputs.ref || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_BUILD_JOBS: 2
+
+jobs:
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # An old system to link on: a program needs the C library it was
+          # linked with, or a newer one. A container, as GitHub retires its
+          # old runners first.
+          - platform: linux-x86_64
+            runner: ubuntu-latest
+            container: ubuntu:22.04
+            target: x86_64-unknown-linux-gnu
+            program: platform-scene
+          # crt-static: players need no Visual C++ runtime installed.
+          - platform: windows-x86_64
+            runner: windows-latest
+            target: x86_64-pc-windows-msvc
+            program: platform-scene.exe
+            rustflags: -C target-feature=+crt-static
+    name: Desktop (${{ matrix.platform }})
+    runs-on: ${{ matrix.runner }}
+    container: ${{ matrix.container }}
+    env:
+      RUSTFLAGS: ${{ matrix.rustflags }}
+      CARGO_PROFILE_RELEASE_STRIP: symbols
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # The container has no compiler, and checkout wants Git. The packing
+      # scripts read TOML with Python's own reader, new in 3.11; the Python
+      # that setup-python has is for a newer system than the container's.
+      - name: Install Linux build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          apt-get update
+          apt-get install --yes --no-install-recommends build-essential ca-certificates curl git libasound2-dev libudev-dev pkg-config python3.11
+          ln -s /usr/bin/python3.11 /usr/local/bin/python
+      - uses: actions/checkout@v4
+        with:
+          # Not a pull request's merge commit, which its notices could not link to.
+          ref: ${{ inputs.ref || github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: actions/setup-python@v5
+        if: runner.os == 'Windows'
+        with:
+          python-version: "3.12"
+      - run: cargo build --locked --release --target ${{ matrix.target }} -p platform-scene --features native --bin platform-scene
+      - run: python scripts/package_demo.py ${{ matrix.platform }} target/${{ matrix.target }}/release/${{ matrix.program }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: platform-demo-${{ matrix.platform }}
+          path: target/demo/*
+          if-no-files-found: error
+
+  vita:
+    name: PlayStation Vita
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # Not a pull request's merge commit, which its notices could not link to.
+          ref: ${{ inputs.ref || github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      # For the notices, which the default toolchain's Cargo lists.
+      - uses: dtolnay/rust-toolchain@stable
+      # The nightly scripts/vita/build.sh names.
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: nightly-2026-09-01
+          components: rust-src
+      - run: rustup default stable
+      - name: Install VitaSDK
+        run: |
+          scripts/vita/install_sdk.sh "$HOME/vitasdk"
+          echo "VITASDK=$HOME/vitasdk" >> "$GITHUB_ENV"
+      # The second is not released: it shows that the network code still builds.
+      - run: scripts/vita/build.sh platform-scene two-player-link
+      - name: Name the packages
+        run: |
+          version="$(cargo metadata --no-deps --format-version 1 --locked \
+            | python3 -c 'import json, sys; print(next(p["version"] for p in json.load(sys.stdin)["packages"] if p["name"] == "rge-engine"))')"
+          mkdir dist
+          mv target/vita/platform-scene.vpk "dist/rge-platform-demo-v$version-vita.vpk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: platform-demo-vita
+          path: dist/*
+          if-no-files-found: error

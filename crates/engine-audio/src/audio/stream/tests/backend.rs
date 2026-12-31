@@ -8,16 +8,13 @@ use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use engine_core::{
-    AudioBackend, AudioConfig, BackendPlay, BackendPlaybackId, BackendSoundId, PlayParams,
-};
+use engine_core::{AudioBackend, AudioConfig, BackendPlay, BackendPlaybackId, PlayParams};
 
 use super::super::worker::{StreamWorkerReaper, MAX_STREAM_CHUNK_SAMPLES, MAX_STREAM_WORKERS};
-use super::super::{StreamCodec, StreamedSound};
+use super::super::StreamCodec;
 use super::{synthetic, test_retirement};
 use crate::allocation_counter::count_allocations;
-use crate::audio::{SoftwareAudioBackend, SoftwarePlayback, SoftwareSound};
-use crate::diagnostics::StreamDiagnosticsRecorder;
+use crate::audio::SoftwareAudioBackend;
 
 #[test]
 fn stream_backend_retiring_state_retries_after_reaper_saturation() {
@@ -175,21 +172,11 @@ fn stream_backend_warmed_fill_recycles_and_completes_without_allocating() {
         channels: 1,
     };
     let mut backend = SoftwareAudioBackend::new(config).expect("test backend");
-    backend.sounds.insert(
-        BackendSoundId::new(1),
-        SoftwareSound::Streamed(StreamedSound::mp3(
-            Arc::from([]),
-            StreamDiagnosticsRecorder::default(),
-        )),
-    );
     let mut transports = Vec::new();
     for index in 0..MAX_STREAM_WORKERS {
         let playback_id = BackendPlaybackId::new(77 + index as u64);
         let (playback, transport) = synthetic(PlayParams::default());
-        backend.reserve_playback_scratch();
-        backend
-            .playbacks
-            .insert(playback_id, SoftwarePlayback::Streamed(playback));
+        backend.start_streamed_for_test(playback_id, playback);
         let mut chunk = Vec::with_capacity(MAX_STREAM_CHUNK_SAMPLES);
         chunk.resize(64, 5);
         transport.chunk(48_000, 1, chunk);

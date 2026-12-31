@@ -31,6 +31,7 @@ use super::primitives::{
     mesh_sprite_source, mesh_texture, prepare_mesh_copy, render_source_texture, tile_source,
     tile_texture, MeshSampling,
 };
+use crate::AlphaMode;
 
 /// Where a mesh prewarm request stands.
 pub(in crate::renderer) enum MeshPrewarm {
@@ -95,10 +96,20 @@ fn whole_texture(texture: &RenderTexture) -> SpriteRegionRect {
 
 /// Identity of the texture uploads a prewarm quad causes, for deduplication:
 /// an index texture is uploaded once whatever palette row samples it, but an
-/// indexed draw also uploads its palette page.
+/// indexed draw also uploads its palette page. The two alpha modes of an
+/// atlas page count apart, as a host may hold the page once for each; on one
+/// that does not, the second uploads nothing.
 pub(in crate::renderer) fn upload_key(texture: &RenderTexture) -> Option<(u64, u64)> {
     match texture {
-        RenderTexture::Image { snapshot, .. } => Some((snapshot.id, u64::MAX)),
+        RenderTexture::Image {
+            snapshot, alpha, ..
+        } => {
+            let mode = match alpha {
+                AlphaMode::Straight => u64::MAX,
+                AlphaMode::Premultiplied => u64::MAX - 1,
+            };
+            Some((snapshot.id, mode))
+        }
         RenderTexture::Indexed {
             indices, palette, ..
         } => Some((indices.id, palette.id)),

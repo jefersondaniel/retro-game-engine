@@ -10,7 +10,9 @@ members = [
     "crates/engine-libretro",
     "crates/engine-soft",
     "crates/engine-sunxi",
+    "crates/engine-vita",
     "crates/engine-files",
+    "crates/engine-net",
     "examples/background-worker",
     "examples/bouncing-sprite",
     "examples/blend-clip",
@@ -25,6 +27,7 @@ members = [
     "examples/platform-scene",
     "examples/sprite-animation",
     "examples/text-hud",
+    "examples/two-player-link",
     "docs/snippets/minimal-game",
     "docs/snippets/learning-paths",
     "docs/snippets/reference-audio-input",
@@ -92,3 +95,7 @@ wasm-bindgen-futures = "0.4"
 [workspace.metadata.example-category.basics]
 name = "Basics"
 description = "Small examples that introduce one engine concept at a time."
+
+[workspace.metadata.example-category.networking]
+name = "Networking"
+description = "Examples that connect players."

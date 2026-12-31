@@ -37,6 +37,16 @@ pub(crate) fn render(
     let label = escape(&literal(&settings.label));
     let orientation = escape(&settings.orientation);
     let lib_name = escape(lib_name);
+    let permissions: String = settings
+        .permissions
+        .iter()
+        .map(|name| {
+            format!(
+                "\n    <uses-permission android:name=\"{}\" />",
+                escape(name)
+            )
+        })
+        .collect();
     format!(
         r#"<?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
@@ -44,7 +54,7 @@ pub(crate) fn render(
     android:versionCode="{version_code}"
     android:versionName="{version_name}">
     <uses-sdk android:minSdkVersion="{MIN_API}" android:targetSdkVersion="{target_api}" />
-    <uses-feature android:glEsVersion="0x00020000" android:required="true" />
+    <uses-feature android:glEsVersion="0x00020000" android:required="true" />{permissions}
     <application
         android:label="{label}"{icon}
         android:hasCode="false"
@@ -114,6 +124,10 @@ mod tests {
             assert!(manifest.contains(expected), "{expected}\n{manifest}");
         }
         assert!(!manifest.contains("android:icon"));
+        assert!(!manifest.contains("uses-permission"));
+        settings.permissions = vec!["android.permission.INTERNET".into()];
+        assert!(render(&settings, "runtime", 35, None)
+            .contains(r#"<uses-permission android:name="android.permission.INTERNET" />"#));
         assert!(
             render(&settings, "runtime", 35, Some("@mipmap/ic_launcher"))
                 .contains(r#"android:icon="@mipmap/ic_launcher""#)

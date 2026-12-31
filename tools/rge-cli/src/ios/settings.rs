@@ -30,6 +30,9 @@ pub(crate) struct IosSettings {
     pub(crate) orientation: Option<String>,
     /// `CFBundleVersion`, an integer the game raises per upload.
     pub(crate) build_number: Option<u32>,
+    /// Why the game talks to devices in the player's network, for games that do. iOS
+    /// shows it when it asks the player (`NSLocalNetworkUsageDescription`).
+    pub(crate) local_network: Option<String>,
     /// The game's entitlements plist for device builds (push, iCloud, app
     /// groups), relative to the manifest's folder (`entitlements.rs`).
     pub(crate) entitlements: Option<String>,
@@ -87,6 +90,7 @@ pub(crate) struct AppSettings {
     pub(crate) version: String,
     /// `CFBundleVersion`.
     pub(crate) build_number: u32,
+    pub(crate) local_network: Option<String>,
 }
 
 impl AppSettings {
@@ -131,6 +135,7 @@ impl AppSettings {
             orientation,
             version: short_version(version),
             build_number,
+            local_network: settings.local_network,
         })
     }
 }
@@ -181,6 +186,7 @@ mod tests {
                 orientation: Orientation::Landscape,
                 version: "0.4.2".into(),
                 build_number: 1,
+                local_network: None,
             }
         );
     }
@@ -192,6 +198,7 @@ mod tests {
             label: Some("Game".into()),
             orientation: Some("portrait".into()),
             build_number: Some(7),
+            local_network: Some("Finds the other player".into()),
             entitlements: None,
             unknown: BTreeMap::new(),
         };

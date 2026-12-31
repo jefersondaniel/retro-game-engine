@@ -60,6 +60,8 @@ pub(crate) struct AndroidSettings {
     pub(crate) no_compress: Option<Vec<String>>,
     /// `android:versionCode`, an integer the game raises per release.
     pub(crate) version_code: Option<u32>,
+    /// What the app may do (`uses-permission`), by full name.
+    pub(crate) permissions: Option<Vec<String>>,
     /// The launcher icon, a PNG relative to the manifest's folder; it and
     /// the next two are resolved by `icon.rs`.
     pub(crate) icon: Option<String>,
@@ -94,6 +96,7 @@ pub(crate) struct ApkSettings {
     pub(crate) targets: Vec<AndroidTarget>,
     pub(crate) no_compress: Vec<String>,
     pub(crate) version_code: u32,
+    pub(crate) permissions: Vec<String>,
     /// `android:versionName`: the package version.
     pub(crate) version_name: String,
 }
@@ -151,6 +154,15 @@ impl ApkSettings {
         if !(1..=MAX_VERSION_CODE).contains(&version_code) {
             bail!("version-code must be between 1 and {MAX_VERSION_CODE}, not {version_code}");
         }
+        let permissions = manifest.permissions.unwrap_or_default();
+        for name in &permissions {
+            // Android ignores a name it does not know, so a short one would go unnoticed.
+            if check_app_id(name).is_err() {
+                bail!(
+                    "permission {name:?} needs its full name, such as android.permission.INTERNET"
+                );
+            }
+        }
         Ok(Self {
             app_id,
             app_id_is_default,
@@ -163,6 +175,7 @@ impl ApkSettings {
             targets,
             no_compress,
             version_code,
+            permissions,
             version_name: version.to_string(),
         })
     }
@@ -202,6 +215,20 @@ mod tests {
 
     fn resolve(manifest: Option<&AndroidSettings>, flags: &ApkFlags) -> Result<ApkSettings> {
         ApkSettings::resolve("my-game", "1.2.3-beta.1", manifest, flags)
+    }
+
+    #[test]
+    fn permissions_go_by_their_full_name() {
+        let asks = |name: &str| {
+            let manifest = AndroidSettings {
+                permissions: Some(vec![name.into()]),
+                ..AndroidSettings::default()
+            };
+            resolve(Some(&manifest), &ApkFlags::default()).map(|settings| settings.permissions)
+        };
+        let internet = "android.permission.INTERNET";
+        assert_eq!(asks(internet).unwrap(), [internet]);
+        assert!(asks("INTERNET").is_err());
     }
 
     #[test]

@@ -1,0 +1,37 @@
+[package]
+name = "rge-vita"
+description = "Experimental host of rge-engine for the PlayStation Vita (GXM renderer, sceCtrl, sceTouch, sceAudioOut)."
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+repository.workspace = true
+homepage.workspace = true
+# An experiment for now: not among the published crates.
+publish = false
+
+# The library keeps its name: code says `engine_vita::`.
+[lib]
+name = "engine_vita"
+
+[dependencies]
+anyhow.workspace = true
+engine-core.workspace = true
+engine-audio.workspace = true
+
+# The example games, for the launchers under examples/.
+[dev-dependencies]
+background-worker = { path = "../../examples/background-worker" }
+bitmap-font-mugen = { path = "../../examples/bitmap-font-mugen" }
+blend-clip = { path = "../../examples/blend-clip" }
+bouncing-sprite = { path = "../../examples/bouncing-sprite" }
+clear-color = { path = "../../examples/clear-color" }
+custom-loader-sprite-sheet = { path = "../../examples/custom-loader-sprite-sheet" }
+host-conformance = { path = "../../examples/host-conformance" }
+logical-viewport = { path = "../../examples/logical-viewport" }
+mesh-basics = { path = "../../examples/mesh-basics" }
+palette-sprite = { path = "../../examples/palette-sprite" }
+pcm-stream = { path = "../../examples/pcm-stream" }
+platform-scene = { path = "../../examples/platform-scene" }
+sprite-animation = { path = "../../examples/sprite-animation" }
+text-hud = { path = "../../examples/text-hud" }
+two-player-link = { path = "../../examples/two-player-link" }

@@ -28,7 +28,17 @@ android = true
 ios = true
 
 # Asset paths are relative to the repository root (`examples/assets/...`),
-# so every example shares one asset folder (ADR 0103).
+# so every example shares one asset folder (ADR 0103). This one lists the packs
+# it loads from: releases offer it as a download, and its files must all be
+# free to pass on (ADR 0106).
 [package.metadata.rge]
 content-root = "../.."
-assets = ["examples/assets"]
+assets = [
+    "examples/assets/audio-formats",
+    "examples/assets/kenney-fonts",
+    "examples/assets/kenney-new-platformer-pack",
+    "examples/assets/komiku-poupi-adventures",
+]
+
+[package.metadata.rge.vita]
+icon = "vita-icon.png"

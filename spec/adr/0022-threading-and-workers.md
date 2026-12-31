@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-10-29
+- Amended by: [0108](0108-sound-is-mixed-on-its-own-thread.md) (hosts that own their output mix on a sound thread)
 - Supersedes: [0005](0005-single-threaded-game-thread.md)
 
 ## Context

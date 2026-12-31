@@ -1,0 +1,11 @@
+--- build.rs
++++ build.rs
+@@ -191,7 +191,7 @@
+         perlasm_format: "elf",
+     },
+     AsmTarget {
+-        oss: &["horizon"],
++        oss: &["horizon", "vita"],
+         arch: ARM,
+         perlasm_format: "linux32",
+     },

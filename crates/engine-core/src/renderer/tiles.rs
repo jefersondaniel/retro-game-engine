@@ -185,6 +185,17 @@ impl TileCache {
         self.sets.get(&(texture_id, border))
     }
 
+    /// The part of the bordered copy `texture_id` that a mesh repeats: `None`
+    /// for any other texture. Looks through every copy, so not for each draw.
+    pub(crate) fn repeated_part(&self, texture_id: u64) -> Option<UvRect> {
+        self.sets
+            .iter()
+            .filter(|((_, border), _)| matches!(border, TileBorder::Wrapped(_)))
+            .flat_map(|(_, set)| &set.tiles)
+            .find(|tile| tile.texture_id == texture_id)
+            .map(Tile::own_uv_rect)
+    }
+
     /// Drop every tile of a source, adding their texture ids to `released`
     /// so the caller can release their textures.
     pub(crate) fn remove(&mut self, texture_id: u64, released: &mut Vec<u64>) {

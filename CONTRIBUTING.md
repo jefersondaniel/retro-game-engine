@@ -48,6 +48,33 @@ rustup target add aarch64-apple-ios aarch64-apple-ios-sim
 cargo rge ios -p bouncing-sprite --run
 ```
 
+Build one for the PlayStation Vita, which is experimental (x86_64 Linux; needs
+Python 3.11):
+
+```bash
+scripts/vita/install_sdk.sh ~/vitasdk
+export VITASDK=~/vitasdk
+rustup toolchain install nightly-2026-09-01 --component rust-src
+scripts/vita/build.sh platform-scene
+```
+
+The package is in `target/vita/`, for a console and for an emulator. Vita3K 0.2.1
+skips two instructions that the engine uses, so test with
+[this corrected one](https://github.com/jefersondaniel/Vita3K/tree/dynarmic-vqadd-vqsub-64).
+[ADR 0106](spec/adr/0106-playstation-vita-host.md) has the decisions, and
+[PlayStation Vita](docs/content/advanced/playstation-vita.md) how to install one.
+
+## The Demo On The Releases Page
+
+Each release offers the platform demo for Linux, Windows and the Vita. The
+Platform demo workflow builds it, and the Release workflow attaches it with
+`SHA256SUMS.txt`. A pull request that changes how it is built gets the same
+files as artifacts of its run. If a release is missing them, run the Release
+workflow by hand with the release's tag and **demo_only** ticked. Without it,
+the run also publishes that tag's docs, over those of a newer release. Files
+that are all there are kept; to replace them, delete `SHA256SUMS.txt` from the
+release first.
+
 ## Desktop Audio
 
 Native examples with sound use the operating system output device through the

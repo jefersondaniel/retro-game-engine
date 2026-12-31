@@ -63,6 +63,12 @@ fn images_of_both_alpha_modes_share_an_atlas_page_and_keep_their_own() -> Result
     )?;
     let straight =
         renderer.create_image_in(atlas, ImageData::rgba8(3, 1, filled(3, 1, OPAQUE_BLUE))?)?;
+    // A host may hold the page once for each: both are asked for.
+    for image in [premultiplied, straight] {
+        renderer.prewarm(&SpriteSource::Image(image));
+    }
+    assert_eq!(renderer.render_quads().len(), 2, "a prewarm for each mode");
+
     for image in [premultiplied, straight] {
         renderer.create_sprite(SpriteSource::Image(image), SpriteInit::new(layer))?;
     }

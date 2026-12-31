@@ -39,8 +39,8 @@ signs the app ad hoc. The app is
 Simulator, installs the app, and launches it. A game that loads
 `assets/player.png` on desktop loads the same path from the bundle.
 
-The app's settings live in the game's `Cargo.toml`; the flags of the same
-names override them for one build:
+The app's settings live in the game's `Cargo.toml`. Most have a flag of the same
+name that overrides them for one build (`cargo rge ios --help` lists them):
 
 ```toml
 [package.metadata.rge.ios]
@@ -48,6 +48,7 @@ bundle-id = "com.example.mygame"  # default: dev.retrogameengine.<package>, a pl
 label = "My Game"                 # the home-screen name; default: the package name
 orientation = "landscape"         # the default; or "portrait"
 build-number = 1                  # raise it for each upload
+local-network = "Finds the other player"  # shown when iOS asks the player
 # entitlements = "ios/entitlements.plist"  # only for capabilities; see Capabilities below
 ```
 

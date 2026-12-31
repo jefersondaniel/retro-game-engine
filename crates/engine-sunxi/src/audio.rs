@@ -6,46 +6,46 @@
 //! for playing interleaved 16-bit samples are few: describe the stream
 //! (`HW_PARAMS`), `PREPARE`, then `write` samples.
 //!
-//! The engine mixes on the game thread (ADR 0022). Once a frame, `pump` asks
-//! the device how much sound is still queued and mixes enough to bring the
-//! queue back to a target of three frames (50 ms, as the desktop host keeps;
-//! the H133's HDMI device holds 85 ms at most). A frame that runs long
-//! eats into the queue instead of leaving a gap, and nothing here blocks: the
-//! device is opened non-blocking. Samples the device does not take at once
-//! (it was full, or a signal cut the write short) wait in `Pcm::pending` and
-//! go first at the next pump: the mix has already moved past them, so
-//! dropping them would skip sound. If the queue runs dry the device stops (an
-//! underrun); it is prepared again, the samples are written again, and the
-//! count is kept for the log.
+//! A thread of its own mixes (ADR 0108). Every 5 ms it asks the device how
+//! much sound is still queued and mixes enough to bring the queue back to 30
+//! to 50 ms (`Cushion`), as the desktop host does; the H133's HDMI device holds
+//! 85 ms at most. The device is opened non-blocking. Samples it does not take
+//! at once (it was full, or a signal cut the write short) wait in
+//! `Pcm::pending` and go first at the next pump: the mix has already moved past
+//! them, so dropping them would skip sound. If the queue runs dry the device
+//! stops (an underrun); it is prepared again, the samples are written again,
+//! and the count is kept for the log.
 //!
-//! The mix runs at a rate the device plays (`Output::open` returns it): the
+//! The mix runs at a rate the device plays (`Pcm::open_for` finds it): the
 //! game's rate when the device takes it, otherwise the first of a few common
 //! ones it does, as the desktop host does.
 //!
 //! When the device cannot be opened, or stops answering (the cable is
-//! pulled), the game still runs: `Silent` mixes at the frame rate and throws
-//! the samples away, so sounds end when they should.
+//! pulled), the game still runs: its own thread then mixes at the frame rate
+//! and throws the samples away, so sounds end when they should.
 
 use std::fs::{File, OpenOptions};
 use std::io::{self, Write};
 use std::ops::Range;
 use std::os::fd::AsRawFd;
 use std::os::unix::fs::OpenOptionsExt;
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::Arc;
+use std::time::Duration;
 
 use anyhow::{bail, Context, Result};
+use engine_audio::{Cushion, SoftwareMixer, SoundThread, UnheardMix};
 use engine_core::{log, Audio, AudioConfig};
 use libc::{c_long, c_ulong};
 
 const DEVICE: &str = "/dev/snd/pcmC0D0p";
-/// Sound kept queued ahead of the device, in seconds.
-const TARGET_QUEUE: f32 = 0.050;
 /// Rates tried, in order, when the device does not play the game's.
 const FALLBACK_RATES: [u32; 3] = [48_000, 44_100, 32_000];
 /// `ESTRPIPE`: the stream was suspended.
 const SUSPENDED: i32 = 86;
 /// Pumps a device may stop at once after a restart before it is given up
-/// for the silent mixer: a seventh of a second at 60 frames a second.
-const STALLED_PUMPS: u32 = 8;
+/// for good: a seventh of a second.
+const STALLED_PUMPS: u32 = 28;
 
 const ACCESS_RW_INTERLEAVED: u32 = 3;
 const FORMAT_S16_LE: u32 = 2;
@@ -148,15 +148,69 @@ const PCM_DELAY: c_ulong = pcm_ioctl(2, 0x21, size_of::<c_long>());
 const PCM_PREPARE: c_ulong = pcm_ioctl(0, 0x40, 0);
 
 /// Where the mix goes.
-pub(crate) enum Output {
-    Device(Pcm),
-    Silent(Silent),
+pub(crate) struct Output {
+    /// None without a device; ended when the device stopped for good.
+    thread: Option<SoundThread>,
+    underruns: Arc<AtomicU32>,
+    unheard: UnheardMix,
 }
 
 impl Output {
-    /// The sound device, or silence with the reason logged, and the format
+    /// Play what `mixer` mixes, in the format `Pcm::open_for` returned with `pcm`.
+    pub(crate) fn start(pcm: Option<Pcm>, mixer: SoftwareMixer, format: AudioConfig) -> Self {
+        let underruns = Arc::new(AtomicU32::new(0));
+        let counted = Arc::clone(&underruns);
+        let thread = pcm.and_then(|mut pcm| {
+            SoundThread::start(mixer, move |mixer| {
+                while mixer.wanted() {
+                    if let Err(error) = pcm.pump(mixer) {
+                        log::warn!("audio: the device stopped ({error}); the game runs silent");
+                        return;
+                    }
+                    counted.store(pcm.underruns, Ordering::Relaxed);
+                    mixer.rest(Cushion::REST);
+                }
+            })
+            .inspect_err(|error| log::warn!("audio: no sound ({error})"))
+            .ok()
+        });
+        Self {
+            thread,
+            underruns,
+            unheard: UnheardMix::new(format),
+        }
+    }
+
+    /// Without the thread, mix this frame's sound, so that sounds still end.
+    pub(crate) fn pump(&mut self, audio: &mut Audio, dt: Duration) {
+        if !self.thread.as_ref().is_some_and(SoundThread::is_playing) {
+            self.unheard.pump(audio, dt);
+        }
+    }
+
+    /// Times the device ran out of sound.
+    pub(crate) fn underruns(&self) -> u32 {
+        self.underruns.load(Ordering::Relaxed)
+    }
+}
+
+pub(crate) struct Pcm {
+    file: File,
+    channels: usize,
+    cushion: Cushion,
+    scratch: Vec<i16>,
+    /// The samples of `scratch` that are mixed and not yet written.
+    pending: Range<usize>,
+    underruns: u32,
+    /// Pumps in a row in which the device stopped again right after it was
+    /// started, taking nothing.
+    stalled: u32,
+}
+
+impl Pcm {
+    /// The sound device, or nothing with the reason logged, and the format
     /// to mix in: `config`, at another rate if the device does not play that.
-    pub(crate) fn open(config: AudioConfig) -> (Self, AudioConfig) {
+    pub(crate) fn open_for(config: AudioConfig) -> (Option<Self>, AudioConfig) {
         let rates = std::iter::once(config.sample_rate).chain(
             FALLBACK_RATES
                 .into_iter()
@@ -168,7 +222,7 @@ impl Output {
                 sample_rate,
                 ..config
             };
-            match Pcm::open(format) {
+            match Self::open(format) {
                 Ok(pcm) => {
                     if sample_rate != config.sample_rate {
                         log::warn!(
@@ -176,7 +230,7 @@ impl Output {
                             config.sample_rate
                         );
                     }
-                    return (Self::Device(pcm), format);
+                    return (Some(pcm), format);
                 }
                 // The first reason is the one about the rate the game asked for.
                 Err(error) => refused = refused.or(Some(error)),
@@ -185,47 +239,9 @@ impl Output {
         if let Some(error) = refused {
             log::warn!("audio: no sound ({error:#}); the game runs silent");
         }
-        (Self::Silent(Silent::new(config)), config)
+        (None, config)
     }
 
-    /// Mix this frame's sound. `frame_seconds` is how long the frame lasted.
-    pub(crate) fn pump(&mut self, audio: &mut Audio, frame_seconds: f32) {
-        match self {
-            Self::Device(pcm) => {
-                if let Err(error) = pcm.pump(audio) {
-                    log::warn!("audio: the device stopped ({error}); the game runs silent");
-                    *self = Self::Silent(Silent::new(pcm.format));
-                }
-            }
-            Self::Silent(silent) => silent.pump(audio, frame_seconds),
-        }
-    }
-
-    /// Times the device ran out of sound.
-    pub(crate) fn underruns(&self) -> u32 {
-        match self {
-            Self::Device(pcm) => pcm.underruns,
-            Self::Silent(_) => 0,
-        }
-    }
-}
-
-pub(crate) struct Pcm {
-    file: File,
-    format: AudioConfig,
-    channels: usize,
-    /// Frames to keep queued.
-    target: usize,
-    scratch: Vec<i16>,
-    /// The samples of `scratch` that are mixed and not yet written.
-    pending: Range<usize>,
-    underruns: u32,
-    /// Pumps in a row in which the device stopped again right after it was
-    /// started, taking nothing.
-    stalled: u32,
-}
-
-impl Pcm {
     fn open(config: AudioConfig) -> Result<Self> {
         let file = OpenOptions::new()
             .write(true)
@@ -263,25 +279,25 @@ impl Pcm {
                 )
             })?;
         let buffer = params.intervals[BUFFER_SIZE].min as usize;
-        let target = (config.sample_rate as f32 * TARGET_QUEUE) as usize;
+        let cushion = Cushion::new(config.sample_rate);
+        let most = cushion.frames(Cushion::MOST);
         let period = params.intervals[PERIOD_SIZE].min as usize;
-        if buffer < target + period {
-            bail!("the device's buffer of {buffer} frames is too small to queue {target}");
+        if buffer < most + period {
+            bail!("the device's buffer of {buffer} frames is too small to queue {most}");
         }
         let channels = config.channels as usize;
         let pcm = Self {
             file,
-            format: config,
             channels,
-            target,
-            scratch: vec![0; target * channels],
+            cushion,
+            scratch: vec![0; most * channels],
             pending: 0..0,
             underruns: 0,
             stalled: 0,
         };
         pcm.prepare().context("could not prepare the device")?;
         log::info!(
-            "audio: {} Hz, {} channels, device buffer {buffer} frames, period {period}, queue target {target}",
+            "audio: {} Hz, {} channels, device buffer {buffer} frames, period {period}",
             config.sample_rate,
             config.channels,
         );
@@ -290,7 +306,7 @@ impl Pcm {
 
     /// Top the device's queue up to the target. An error means the device is
     /// gone for good.
-    fn pump(&mut self, audio: &mut Audio) -> io::Result<()> {
+    fn pump(&mut self, mixer: &mut SoftwareMixer) -> io::Result<()> {
         // What the device did not take last time goes first; while it still
         // will not take it, it is full, and there is nothing to mix.
         if !self.write_pending()? {
@@ -302,14 +318,12 @@ impl Pcm {
             self.restart(io::Error::last_os_error())?;
             queued = 0;
         }
-        // A frame that ran long finds the queue low and mixes more, an early
-        // one mixes less.
-        let frames = self.target.saturating_sub(queued.max(0) as usize);
+        let frames = self.cushion.missing(queued.max(0) as usize);
         if frames == 0 {
             return Ok(());
         }
         let samples = frames * self.channels;
-        audio.fill(&mut self.scratch[..samples]);
+        mixer.fill(&mut self.scratch[..samples]);
         self.pending = 0..samples;
         self.write_pending()?;
         Ok(())
@@ -384,33 +398,5 @@ impl Pcm {
             return Err(io::Error::last_os_error());
         }
         Ok(())
-    }
-}
-
-/// Mixes at the frame rate and discards the result.
-pub(crate) struct Silent {
-    rate: f32,
-    channels: usize,
-    /// Fraction of a frame of sound carried to the next pump.
-    carry: f32,
-    scratch: Vec<i16>,
-}
-
-impl Silent {
-    fn new(config: AudioConfig) -> Self {
-        Self {
-            rate: config.sample_rate as f32,
-            channels: config.channels as usize,
-            carry: 0.0,
-            scratch: vec![0; (config.sample_rate as usize / 4) * config.channels as usize],
-        }
-    }
-
-    fn pump(&mut self, audio: &mut Audio, frame_seconds: f32) {
-        let exact = frame_seconds.clamp(0.0, 0.25) * self.rate + self.carry;
-        let frames = exact as usize;
-        self.carry = exact - frames as f32;
-        let samples = (frames * self.channels).min(self.scratch.len());
-        audio.fill(&mut self.scratch[..samples]);
     }
 }

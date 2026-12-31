@@ -1,0 +1,297 @@
+//! Links with real threads, sockets and time, on this computer.
+
+use std::time::{Duration, Instant};
+
+use crate::{CloseReason, Event, Link, LinkConfig, SendError, Server, Side};
+
+struct Pair {
+    links: [Link; 2],
+    events: [Vec<Event>; 2],
+}
+
+impl Pair {
+    fn new() -> Self {
+        Self::with_silence(Duration::from_secs(10))
+    }
+
+    fn with_silence(silence: Duration) -> Self {
+        let link = |side| {
+            let mut config = LinkConfig::new(side);
+            config.silence_timeout = silence;
+            Link::new(config)
+        };
+        Self {
+            links: [link(Side::Offer), link(Side::Answer)],
+            events: Default::default(),
+        }
+    }
+
+    fn connected() -> Self {
+        let mut pair = Self::new();
+        pair.until("both connect", |pair| {
+            pair.events.iter().all(|e| e == &[Event::Connected])
+        });
+        pair.events = Default::default();
+        pair
+    }
+
+    /// Plays both games' frames.
+    fn frame(&mut self) {
+        for me in 0..2 {
+            while let Some(event) = self.links[me].poll() {
+                match event {
+                    Event::Signal(text) => self.links[1 - me].signal(&text),
+                    event => self.events[me].push(event),
+                }
+            }
+        }
+        std::thread::sleep(Duration::from_millis(1));
+    }
+
+    fn until(&mut self, what: &str, done: impl Fn(&Self) -> bool) {
+        let end = Instant::now() + Duration::from_secs(20);
+        while !done(self) {
+            assert!(Instant::now() < end, "never: {what}; {:?}", self.events);
+            self.frame();
+        }
+    }
+}
+
+#[test]
+fn two_links_connect_talk_and_close() {
+    let mut pair = Pair::connected();
+    let messages: Vec<Vec<u8>> = (0..500).map(|n| vec![n as u8; n * 31 % 16_384]).collect();
+    let mut waiting = messages.iter();
+    let mut next = waiting.next();
+    while let Some(message) = next {
+        match pair.links[0].send_message(message) {
+            Ok(()) => next = waiting.next(),
+            Err(error) => {
+                assert_eq!(error, SendError::Full);
+                pair.frame();
+            }
+        }
+    }
+    pair.links[1].send_datagram(b"hello").unwrap();
+    pair.until("everything arrives", |pair| {
+        pair.events[1].len() == messages.len() && pair.events[0].len() == 1
+    });
+    assert_eq!(pair.events[0], [Event::Datagram(b"hello".to_vec())]);
+    assert!(pair.events[1]
+        .iter()
+        .cloned()
+        .eq(messages.into_iter().map(Event::Message)));
+
+    pair.events = Default::default();
+    pair.links[0].close();
+    assert_eq!(pair.links[0].send_message(b"late"), Err(SendError::Closed));
+    pair.until("both end", |pair| pair.events.iter().all(|e| !e.is_empty()));
+    assert_eq!(pair.events[0], [Event::Closed(CloseReason::Closed)]);
+    assert_eq!(pair.events[1], [Event::Closed(CloseReason::PeerLeft)]);
+}
+
+#[test]
+fn what_a_game_sends_wakes_the_thread() {
+    let mut pair = Pair::connected();
+    let mut times = Vec::new();
+    for n in 0..100u8 {
+        // Long enough for both threads to go back to waiting.
+        std::thread::sleep(Duration::from_millis(3));
+        let sent = Instant::now();
+        pair.links[0].send_datagram(&[n]).unwrap();
+        while pair.links[1].poll().is_none() {
+            assert!(
+                sent.elapsed() < Duration::from_secs(5),
+                "datagram {n} did not come"
+            );
+            std::thread::yield_now();
+        }
+        times.push(sent.elapsed());
+    }
+    times.sort();
+    println!(
+        "from game to game: median {:?}, 95% {:?}, most {:?}",
+        times[50], times[95], times[99]
+    );
+    // Without waking it would be half of the longest wait, 25 ms.
+    assert!(times[50] < Duration::from_millis(5), "{:?}", times[50]);
+}
+
+#[test]
+fn a_dropped_link_leaves_the_other_and_its_thread_ends() {
+    let mut pair = Pair::connected();
+    let shared = std::sync::Arc::downgrade(&pair.links[0].host.shared);
+    pair.links[0] = Link::new(LinkConfig::new(Side::Offer));
+    pair.until("the other hears it", |pair| !pair.events[1].is_empty());
+    assert_eq!(pair.events[1], [Event::Closed(CloseReason::PeerLeft)]);
+    let end = Instant::now() + Duration::from_secs(5);
+    while shared.upgrade().is_some() {
+        assert!(Instant::now() < end, "the thread still runs");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+#[test]
+fn a_link_dropped_with_messages_nobody_read_ends_too() {
+    let mut pair = Pair::connected();
+    let shared = std::sync::Arc::downgrade(&pair.links[1].host.shared);
+    // Far more than fits in the other side's queues, which are never read.
+    let start = Instant::now();
+    while start.elapsed() < Duration::from_millis(700) {
+        if pair.links[0].send_message(&[0; 16_384]).is_err() {
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    }
+    pair.links[1] = Link::new(LinkConfig::new(Side::Answer));
+    let end = Instant::now() + Duration::from_secs(5);
+    while shared.upgrade().is_some() {
+        assert!(Instant::now() < end, "the thread still runs");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    pair.until("the other hears it", |pair| !pair.events[0].is_empty());
+    assert_eq!(pair.events[0], [Event::Closed(CloseReason::PeerLeft)]);
+}
+
+#[test]
+fn a_link_nobody_answers_ends_in_time() {
+    let mut config = LinkConfig::new(Side::Offer);
+    config.connect_timeout = Duration::from_millis(300);
+    let start = Instant::now();
+    let mut link = Link::new(config);
+    loop {
+        match link.poll() {
+            Some(Event::Closed(reason)) => {
+                assert_eq!(reason, CloseReason::Timeout(crate::Stage::Signals));
+                break;
+            }
+            Some(event) => assert!(matches!(event, Event::Signal(_)), "{event:?}"),
+            None => std::thread::sleep(Duration::from_millis(1)),
+        }
+        assert!(start.elapsed() < Duration::from_secs(10));
+    }
+    assert!(start.elapsed() >= Duration::from_millis(300));
+    assert_eq!(link.poll(), None);
+}
+
+#[test]
+fn a_link_that_a_loading_game_never_reads_ends_and_keeps_its_messages() {
+    let mut pair = Pair::with_silence(Duration::from_millis(1500));
+    pair.until("both connect", |pair| {
+        pair.events.iter().all(|e| e == &[Event::Connected])
+    });
+    let [sender, loading] = &mut pair.links;
+    let mut sent = 0u32;
+    let start = Instant::now();
+    // The game holds one reference and the network thread the other.
+    while std::sync::Arc::strong_count(&loading.host.shared) > 1 {
+        assert!(
+            start.elapsed() < Duration::from_secs(15),
+            "the thread still runs"
+        );
+        let message = [sent.to_le_bytes().as_slice(), &[0; 4000]].concat();
+        match sender.send_message(&message) {
+            Ok(()) => sent += 1,
+            Err(_) => std::thread::sleep(Duration::from_millis(1)),
+        }
+        while sender.poll().is_some() {}
+    }
+    assert_eq!(loading.send_message(b"late"), Err(SendError::Closed));
+    let mut next = 0;
+    let end = loop {
+        match loading.poll() {
+            Some(Event::Message(message)) => {
+                assert_eq!(message[..4], u32::to_le_bytes(next));
+                next += 1;
+            }
+            event => break event,
+        }
+    };
+    assert_eq!(end, Some(Event::Closed(CloseReason::Overload)));
+    // 261 fill the queue of 1 MiB, and 64 waited behind it in the connection.
+    assert!(next >= 261 + 64 && next <= sent, "{next} of {sent}");
+    assert_eq!(loading.poll(), None);
+}
+
+#[test]
+fn a_closed_link_takes_nothing_more() {
+    for _ in 0..20 {
+        let mut pair = Pair::connected();
+        pair.links[0].close();
+        while !matches!(pair.links[0].poll(), Some(Event::Closed(_))) {
+            assert_eq!(pair.links[0].send_message(b"x"), Err(SendError::Closed));
+        }
+        assert_eq!(pair.links[0].send_datagram(b"x"), Err(SendError::Closed));
+    }
+}
+
+#[test]
+fn a_signal_of_any_size_is_refused() {
+    let mut link = Link::new(LinkConfig::new(Side::Answer));
+    link.signal(&"x".repeat(10_000_000));
+    let end = Instant::now() + Duration::from_secs(5);
+    let event = loop {
+        match link.poll() {
+            Some(Event::Signal(_)) => {}
+            Some(event) => break event,
+            None => assert!(Instant::now() < end),
+        }
+    };
+    assert_eq!(event, Event::Closed(CloseReason::BadSignal));
+}
+
+#[test]
+fn a_game_that_takes_one_event_a_frame_gets_both_kinds() {
+    let mut pair = Pair::connected();
+    for n in 0..20 {
+        pair.links[0].send_datagram(&[n]).unwrap();
+        pair.links[0].send_message(&[n]).unwrap();
+    }
+    std::thread::sleep(Duration::from_millis(200));
+    let events: Vec<_> = (0..10).filter_map(|_| pair.links[1].poll()).collect();
+    let messages = events
+        .iter()
+        .filter(|event| matches!(event, Event::Message(_)))
+        .count();
+    assert_eq!((events.len(), messages), (10, 5), "{events:?}");
+    let empty = pair.links[0].send_datagram(&[]);
+    assert_eq!(empty, Err(SendError::Empty));
+}
+
+#[test]
+fn servers_that_do_not_help_do_not_hinder() {
+    let link = |side| {
+        let mut config = LinkConfig::new(side);
+        config.servers = vec![
+            Server::stun("stun:no-such-name.invalid"),
+            // Nobody answers there (RFC 5737), and natively this kind is left out.
+            Server::turn("turn:192.0.2.1", "player", "secret"),
+            Server::turn("turns:192.0.2.1", "player", "secret"),
+        ];
+        Link::new(config)
+    };
+    let mut pair = Pair {
+        links: [link(Side::Offer), link(Side::Answer)],
+        events: Default::default(),
+    };
+    pair.until("both connect", |pair| {
+        pair.events.iter().all(|e| e == &[Event::Connected])
+    });
+}
+
+#[test]
+fn a_server_with_a_wrong_address_ends_the_link_with_a_reason() {
+    let mut config = LinkConfig::new(Side::Offer);
+    config.servers = vec![Server::stun("https://example.org")];
+    let mut link = Link::new(config);
+    let end = Instant::now() + Duration::from_secs(5);
+    let event = loop {
+        assert!(Instant::now() < end);
+        if let Some(event) = link.poll() {
+            break event;
+        }
+    };
+    assert!(
+        matches!(event, Event::Closed(CloseReason::Failed(_))),
+        "{event:?}"
+    );
+}

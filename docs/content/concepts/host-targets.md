@@ -24,6 +24,10 @@ your game's folder; the `cargo rge` ones come from
 | iOS | `cargo rge ios` (on a Mac) | An app for the Simulator or an iPhone | [iOS](@/advanced/ios.md) |
 | RetroArch | `cargo build --features libretro --lib` | A libretro core | [Make a libretro core](@/tutorials/create-a-libretro-core.md), [Libretro](@/advanced/libretro.md) |
 
+The engine also has an **experimental** host for the PlayStation Vita. It has
+been tested in an emulator only, and `cargo rge` does not package for it yet:
+see [PlayStation Vita](@/advanced/playstation-vita.md).
+
 The browser, Android and iOS builds take your game's `assets` folder along,
 at the same paths, so a file loads by the same path everywhere.
 
@@ -64,6 +68,7 @@ in.
 | Android | Inside the APK | The app's private storage | `Android/data/<package>/files` |
 | iOS | Inside the app bundle | The app's private storage | The app's Documents folder |
 | RetroArch | Next to the `.rge` file | RetroArch's save folder | RetroArch's system folder |
+| PlayStation Vita (experimental) | Inside the package | `ux0:data/rge/` | Not available |
 
 [Saving data](@/concepts/saving-data.md#where-each-host-keeps-it) and
 [Assets and loading](@/concepts/assets-loading.md#player-content-user) give the

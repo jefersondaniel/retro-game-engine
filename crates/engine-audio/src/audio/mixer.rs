@@ -16,7 +16,7 @@
 //! (`mix_frames.rs`) and from call-free arithmetic (`mix_arithmetic.rs`);
 //! `stream.rs` and `pcm_stream.rs` do the same over their rings.
 
-use engine_core::{BackendSoundId, DecodedPcm, LoopRegion, PlayParams};
+use engine_core::{DecodedPcm, LoopRegion, PlayParams};
 
 use super::mix_arithmetic::{ChannelGains, Gain, VoiceGains};
 use super::mix_blocks::{
@@ -60,7 +60,6 @@ impl ResidentSound {
 }
 
 pub(super) struct Playback {
-    pub(super) sound_id: BackendSoundId,
     position_frames: f64,
     pub(super) params: PlayParams,
     pub(super) paused: bool,
@@ -69,14 +68,9 @@ pub(super) struct Playback {
 }
 
 impl Playback {
-    pub(super) fn new(
-        sound_id: BackendSoundId,
-        sound: &ResidentSound,
-        params: PlayParams,
-    ) -> anyhow::Result<Self> {
+    pub(super) fn new(sound: &ResidentSound, params: PlayParams) -> anyhow::Result<Self> {
         let (loop_start_frame, loop_end_frame) = loop_region_frames(params.loop_region, sound)?;
         Ok(Self {
-            sound_id,
             position_frames: 0.0,
             params,
             paused: false,
@@ -400,7 +394,7 @@ mod tests {
             2,
             vec![0, 20_000, -20_000, 19_999],
         )?);
-        let mut playback = Playback::new(BackendSoundId::new(1), &sound, PlayParams::default())?;
+        let mut playback = Playback::new(&sound, PlayParams::default())?;
         let mut output = vec![0; 3];
 
         assert!(playback.mix_into(&mut output, &sound, format));
@@ -415,7 +409,7 @@ mod tests {
             channels: 2,
         };
         let sound = ResidentSound::from_pcm(DecodedPcm::new(48_000, 1, vec![10, 20])?);
-        let mut playback = Playback::new(BackendSoundId::new(1), &sound, PlayParams::default())?;
+        let mut playback = Playback::new(&sound, PlayParams::default())?;
         let mut output = vec![0; 8];
 
         assert!(playback.mix_into(&mut output, &sound, format));
@@ -434,7 +428,7 @@ mod tests {
         };
         let sound = ResidentSound::from_pcm(DecodedPcm::new(10, 1, vec![1, 2, 3, 4])?);
         let params = PlayParams::default().loop_region(LoopRegion::seconds(0.1..0.3)?);
-        let mut playback = Playback::new(BackendSoundId::new(1), &sound, params)?;
+        let mut playback = Playback::new(&sound, params)?;
         let mut output = vec![0; 6];
 
         assert!(!playback.mix_into(&mut output, &sound, format));
@@ -456,8 +450,7 @@ mod tests {
             let mut bus = [0];
             for &volume in volumes {
                 let params = PlayParams::default().volume(volume);
-                Playback::new(BackendSoundId::new(1), &sound, params)?
-                    .mix_into(&mut bus, &sound, format);
+                Playback::new(&sound, params)?.mix_into(&mut bus, &sound, format);
             }
             Ok(bus[0])
         };
@@ -502,7 +495,7 @@ mod regressions {
             let params = PlayParams::default()
                 .loop_region(LoopRegion::seconds(0.1..0.2)?)
                 .pitch(pitch);
-            let mut playback = Playback::new(BackendSoundId::new(1), &sound, params)?;
+            let mut playback = Playback::new(&sound, params)?;
             let mut output = [0; 8];
             assert!(!playback.mix_into(
                 &mut output,
@@ -522,7 +515,7 @@ mod regressions {
         for (frames, end) in [(1, 0.1), (2, 0.2)] {
             let sound = ResidentSound::from_pcm(DecodedPcm::new(10, 1, vec![7; frames])?);
             let params = PlayParams::default().loop_region(LoopRegion::seconds(0.0..end)?);
-            let mut playback = Playback::new(BackendSoundId::new(1), &sound, params)?;
+            let mut playback = Playback::new(&sound, params)?;
             let mut output = [0; 8];
             assert!(!playback.mix_into(
                 &mut output,
@@ -542,7 +535,7 @@ mod regressions {
         let sound = ResidentSound::from_pcm(DecodedPcm::new(10, 1, vec![1; 10])?);
         for range in [2.0..3.0, 0.5..1.1, 0.01..0.02] {
             let params = PlayParams::default().loop_region(LoopRegion::seconds(range)?);
-            assert!(Playback::new(BackendSoundId::new(1), &sound, params).is_err());
+            assert!(Playback::new(&sound, params).is_err());
         }
         Ok(())
     }

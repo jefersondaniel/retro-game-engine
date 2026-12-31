@@ -2,6 +2,7 @@
 
 - Status: Accepted; the software mixer seeks OGG with `symphonia` as [0090](0090-symphonia-decodes-mp3-and-ogg-vorbis.md) says
 - Date: 2026-10-31
+- Amended by: [0108](0108-sound-is-mixed-on-its-own-thread.md) (hosts that own their output mix on a sound thread)
 - Supersedes: [0014](0014-direct-call-audio.md)
 
 ## Context

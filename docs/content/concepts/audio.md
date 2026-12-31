@@ -124,7 +124,8 @@ ctx.audio.push_pcm(stream, &self.samples)?;
 Stereo streams take interleaved samples (left, right, left, right, …), and a
 buffer holds at most `PcmStreamConfig::MAX_BUFFER_SECONDS` (4 s). A stream plays one voice at a time with the usual volume, pan, pitch, group,
 and pause controls. It takes no loop region and never ends on its own: while it
-is empty it plays silence, and it continues when samples arrive. Latency is the
+is empty it plays silence, and it continues when samples arrive. A frame that
+takes longer than the buffer empties it, while loaded sounds play on. Latency is the
 buffer, plus about 0.15 s scheduled ahead in a browser. See the
 [PCM Stream example](@/examples/pcm-stream.md).
 

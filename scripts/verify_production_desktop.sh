@@ -481,13 +481,14 @@ rg -n "pub\\(crate\\) fn run<G: Game>\\(\\) -> anyhow::Result<\\(\\)>" crates/en
 rg -n "run_with_options::<G>\\(RuntimeOptions::default\\(\\)\\)" crates/engine-native/src/app/runtime.rs
 rg -n "#\\[default\\]" crates/engine-native/src/app/runtime.rs
 rg -n "RealDevice" crates/engine-native/src/app/runtime.rs
-rg -n "SoftwareAudioBackend::new\\(mix_format\\)" crates/engine-native/src/app/runtime.rs
+rg -n "SoftwareAudioBackend::split\\(mix_format\\)" crates/engine-native/src/app/runtime.rs
 rg -n "NativeAudioOutput::open\\(audio_config\\)" crates/engine-native/src/app/runtime.rs
 rg -n "output\\.mix_format\\(\\)" crates/engine-native/src/app/runtime.rs
-rg -n -F "output.push_samples(&self.audio_output_buffer)" crates/engine-native/src/app/runtime.rs
+rg -n "output\\.start\\(mixer\\)\\?" crates/engine-native/src/app/runtime.rs
+rg -n "native audio could not start the sound thread" crates/engine-native/src/app/audio/output.rs
 rg -n "output_reader_aggregates_device_and_decoder_failures" crates/engine-native/src/app/audio/output.rs
 rg -n "oversized_fill_preserves_stereo_continuity_without_scratch_growth" crates/engine-audio/src/audio/mix_output_tests.rs
-if rg -n "^(cpal|ringbuf|gilrs|winit|glutin)" crates/engine-audio/Cargo.toml; then
+if rg -n "^(cpal|gilrs|winit|glutin)" crates/engine-audio/Cargo.toml; then
     echo "shared mixer depends on device or window transport" >&2
     exit 1
 fi
@@ -499,11 +500,10 @@ rg -n "wrote \\{underrun_delta\\} silent sample\\(s\\) because the output ring w
 rg -n "underrun_samples" crates/engine-native/src/app/audio/output.rs crates/engine-native/src/app/audio/mod.rs crates/engine-native/src/app/runtime.rs crates/engine-native/src/app/smoke.rs
 rg -n "audio_output_diagnostic_reports_only_new_failures" crates/engine-native/src/app/runtime.rs
 rg -n "runtime.take_audio_with_backend\\(mix_format, Box::new\\(audio_backend\\)\\)" crates/engine-native/src/app/runtime.rs
-rg -n "NativeAudioPump::new\\(audio_config\\)" crates/engine-native/src/app/runtime.rs
-rg -n "sample_count\\(frame_step\\.dt, queued_samples\\)" crates/engine-native/src/app/runtime.rs
-rg -n "audio_pump_refills_the_device_queue_to_its_target" crates/engine-native/src/app/runtime.rs
-rg -n "audio_pump_primes_then_tracks_elapsed_time" crates/engine-native/src/app/runtime.rs
-rg -n "audio_pump_preserves_fractional_frames" crates/engine-native/src/app/runtime.rs
+rg -n "unheard_mix\\.pump\\(&mut self\\.audio, frame_step\\.dt\\)" crates/engine-native/src/app/runtime.rs
+rg -n "the_thread_keeps_the_device_supplied" crates/engine-native/src/app/audio/tests.rs
+rg -n "the_mixer_neither_allocates_nor_frees" crates/engine-audio/src/audio/sound_thread_tests.rs
+rg -n "short_frames_add_up_to_the_whole_time" crates/engine-audio/src/audio/unheard.rs
 rg -n "MAX_NATIVE_AUDIO_SAMPLE_RATE" crates/engine-native/src/app/runtime.rs
 rg -n "MAX_NATIVE_AUDIO_CHANNELS" crates/engine-native/src/app/runtime.rs
 rg -n "native_audio_max_frame_buffer_samples\\(config\\)\\?" crates/engine-native/src/app/runtime.rs
@@ -686,7 +686,6 @@ rg -n "native frame \\{\\} asset completion prepare failed" crates/engine-native
 rg -n "native frame \\{\\} renderer asset prepare failed" crates/engine-native/src/app/runtime.rs
 rg -n "native frame \\{\\} audio asset prepare failed" crates/engine-native/src/app/runtime.rs
 rg -n "native frame \\{\\} game frame failed" crates/engine-native/src/app/runtime.rs
-rg -n "native frame \\{\\} audio pump failed" crates/engine-native/src/app/runtime.rs
 rg -n "native frame \\{\\} render failed" crates/engine-native/src/app/runtime.rs
 rg -n "native frame \\{\\} presentation failed" crates/engine-native/src/app/runtime.rs
 rg -n "native graphics reset rejected refreshed renderer capabilities" crates/engine-native/src/app/runtime.rs

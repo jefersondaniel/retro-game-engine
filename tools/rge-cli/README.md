@@ -37,6 +37,7 @@ app-id = "com.example.my_game"
 # targets = ["thumbv7neon-linux-androideabi", "aarch64-linux-android"]
 # no-compress = ["pak"]                # endings stored uncompressed
 # version-code = 1                     # raise it for each release
+# permissions = ["android.permission.INTERNET"]  # what the app may do
 # icon = "icons/icon.png"              # a square PNG, 192x192; default: Android's own
 # icon-foreground = "icons/front.png"  # 432x432, for the adaptive icon of Android 8 and newer
 # icon-background = "#1e2933"          # the color behind the foreground
@@ -46,6 +47,7 @@ app-id = "com.example.my_game"
 # label = "My Game"               # the home-screen name; default: the package name
 # orientation = "landscape"       # or "portrait"
 # build-number = 1                # CFBundleVersion; raise it for each upload
+# local-network = "Finds the other player"  # shown when iOS asks the player
 # entitlements = "ios/entitlements.plist"  # capabilities a device build signs (push, iCloud)
 ```
 

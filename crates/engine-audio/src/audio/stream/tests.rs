@@ -16,7 +16,7 @@ use std::sync::atomic::AtomicBool;
 use std::sync::mpsc;
 use std::thread;
 
-use engine_core::{BackendSoundId, PlayParams};
+use engine_core::PlayParams;
 
 use super::worker::{self as stream_worker, DecodePassOutcome, RetiredStreamWorker, Retirement};
 use super::{MixFormat, StreamedPlayback};
@@ -27,7 +27,7 @@ const MONO_FORMAT: MixFormat = MixFormat {
 };
 
 fn synthetic(params: PlayParams) -> (StreamedPlayback, stream_worker::SyntheticStreamTransport) {
-    StreamedPlayback::synthetic(BackendSoundId::new(1), params)
+    StreamedPlayback::synthetic(params)
 }
 
 fn retirement(playback: StreamedPlayback) -> Retirement {
