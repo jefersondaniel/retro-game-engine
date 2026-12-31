@@ -288,6 +288,49 @@ fn text_that_lost_its_letters_off_screen_has_them_when_it_scrolls_in() -> Result
 }
 
 #[test]
+fn clipped_text_that_slid_away_has_its_letters_when_it_slides_back() -> Result<()> {
+    let mut renderer = test_renderer(RendererConfig::default())?;
+    let menu_font = renderer.create_ttf_font(kenney_ttf())?;
+    let title_font = renderer.create_ttf_font(kenney_ttf())?;
+    let menu = layer(&mut renderer, 0)?;
+    let title = layer(&mut renderer, 1)?;
+    renderer.set_layer_clip(menu, LayerClip::layer_xywh(0.0, 0.0, 200.0, 100.0)?)?;
+    renderer.create_text(TextInit::new(menu_font, menu).text("AB"))?;
+    renderer.create_text(TextInit::new(title_font, title).text("C"))?;
+    assert_eq!(renderer.render_quads().len(), 3);
+
+    let away = Vec2::new(-10_000.0, 0.0);
+    renderer.set_layer_transform(menu, Transform2D::translation(away))?;
+    renderer.render_quads();
+    renderer.unload_font(title_font)?;
+    assert_eq!(renderer.render_quads().len(), 0);
+
+    renderer.set_layer_transform(menu, Transform2D::identity())?;
+    assert_eq!(renderer.render_quads().len(), 2);
+    Ok(())
+}
+
+#[test]
+fn letters_no_page_has_room_for_are_not_asked_for_every_frame() -> Result<()> {
+    let mut renderer = test_renderer(RendererConfig::default())?;
+    let font = renderer.create_ttf_font(kenney_ttf())?;
+    let story = layer(&mut renderer, 0)?;
+    // More than the cache's eight pages hold at this size.
+    let options = TextOptions::default().snap(TextSnap::Never);
+    let text = TextInit::new(font, story)
+        .options(options)
+        .font_size_px(500);
+    renderer.create_text(text.text("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"))?;
+    for _ in 0..10 {
+        extract_all(&mut renderer);
+    }
+    assert!(!renderer.prepared_glyphs_for_tests(story));
+    // A text shows whole or not at all.
+    assert_eq!(renderer.render_quads().len(), 0);
+    Ok(())
+}
+
+#[test]
 fn a_finished_load_leaves_layers_that_were_not_waiting_alone() -> Result<()> {
     let mut runtime = host::RuntimeBuilder::new()?;
     let mut assets = runtime.take_assets()?;
