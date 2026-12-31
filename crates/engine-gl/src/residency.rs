@@ -600,13 +600,15 @@ impl TextureResidency {
     /// Delete the GPU textures of freed sources in the next planned frame,
     /// rather than waiting for the resident budget to evict them. `ids` are
     /// engine texture ids (`engine_core::host::take_released_textures`): an
-    /// unloaded image's texture, a destroyed atlas's pages, and their tiles.
+    /// unloaded image's texture, a destroyed atlas's pages, and their tiles,
+    /// and the glyph pages an unloaded font took with it.
     /// Ids that are not resident are ignored.
     pub fn queue_released_textures(&mut self, ids: &[u64]) {
         for &id in ids {
             for identity in [
                 TextureIdentity::Image { id },
                 TextureIdentity::IndexedImage { id },
+                TextureIdentity::GlyphAtlas { id },
             ] {
                 let key = ResidentTextureKey::new(identity);
                 if self.residents.contains(key) && !self.released.contains(&key) {
