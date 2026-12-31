@@ -72,6 +72,8 @@ Open an [issue](https://github.com/jefersondaniel/retro-game-engine/issues)
 with the model of your console, its system version, the name of the file, and:
 
 - **It does not install:** the code VitaShell shows, such as `0x8010113D`.
+- **It shows an error text:** the file `ux0:data/rge/last-error.txt`, which has
+  the same text.
 - **It closes with an error, such as C2-12828-1:** what you were doing. The
   console leaves a file in `ux0:data/` whose name starts with `psp2core-`.
   It can contain information from your console, so say that you have it rather
@@ -130,6 +132,22 @@ fn main() -> anyhow::Result<()> {
 It takes the place of the package: `assets/player.png` is then
 `ux0:data/my-game/assets/player.png`, and nothing is read from the package. The
 player copies the files with VitaShell, as they copied the package.
+
+### When the game ends with an error
+
+An error that `new` or `frame` returns, or a panic in them, is shown on the screen in
+place of the game, until the player presses a button. The text begins with the game's
+title, says whether it could not start or stopped, and gives your error with its
+causes, so write errors the player can act on. With `run_from` it names the folder the
+files are read from, and when that folder is missing it says so. The same text is in
+`ux0:data/rge/last-error.txt`, which the next error replaces.
+
+A panic somewhere else does what it does on the other hosts: the engine logs it, and a
+[worker](@/concepts/background-work.md#limits-and-failure) that panics is reported to
+the game, which goes on. In both cases the changes to saved data are written.
+
+A program that runs out of memory can still close without a word: Rust ends it at an
+allocation that does not fit.
 
 ### Keep loading short
 

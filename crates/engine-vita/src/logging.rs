@@ -1,4 +1,4 @@
-//! Where `engine::log` records and panics go: the system's debug output,
+//! Where `engine::log` records go, and errors with them: the system's debug output,
 //! which a console over USB shows and Vita3K writes to its log.
 
 use std::ffi::CString;
@@ -33,9 +33,7 @@ impl log::Log for DebugOutput {
 
 static LOGGER: DebugOutput = DebugOutput;
 
-/// Install the sink unless the game already installed a logger, and send
-/// panics there too: the standard error stream goes nowhere here.
+/// Install the sink unless the game already installed a logger.
 pub(crate) fn install() {
     install_logger(&LOGGER);
-    std::panic::set_hook(Box::new(|panic| print(&format!("panic: {panic}"))));
 }

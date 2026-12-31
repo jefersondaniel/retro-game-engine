@@ -16,6 +16,8 @@ pub(crate) type Uid = c_int;
 // Memory.
 pub(crate) const MEMORY_MAIN_UNCACHED: u32 = 0x0C20_8060;
 pub(crate) const MEMORY_VIDEO: u32 = 0x0940_8060;
+/// Main memory in one piece, which the display can read. A program has a small share.
+pub(crate) const MEMORY_MAIN_CONTIGUOUS: u32 = 0x0D80_8060;
 
 // GXM: opaque objects.
 macro_rules! opaque {
@@ -341,6 +343,20 @@ pub(crate) struct DisplayFrame {
     pub height: u32,
 }
 
+impl DisplayFrame {
+    /// `base` holds a pixel of four bytes for each of the panel's.
+    pub(crate) const fn whole_screen(base: *mut c_void) -> Self {
+        Self {
+            size: size_of::<Self>() as u32,
+            base,
+            pitch_in_pixels: SCREEN_WIDTH,
+            pixel_format: 0,
+            width: SCREEN_WIDTH,
+            height: SCREEN_HEIGHT,
+        }
+    }
+}
+
 pub(crate) const DISPLAY_AT_NEXT_VBLANK: u32 = 1;
 
 #[link(name = "SceDisplay_stub")]
@@ -372,6 +388,9 @@ pub(crate) struct ControllerData {
     pub rest: [u8; 16],
 }
 
+/// The bits of `buttons` a player presses. Higher ones tell of the headphones, the
+/// volume and the system's own button.
+pub(crate) const ANY_BUTTON: u32 = 0xFFFF;
 pub(crate) const CONTROLLER_ANALOG_WIDE: c_int = 2;
 
 #[link(name = "SceCtrl_stub")]

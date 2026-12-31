@@ -19,7 +19,8 @@
 //! - `audio.rs`: the engine's mix to `sceAudioOut`.
 //! - `input.rs`, `touch.rs`: the buttons, sticks and front touch panel.
 //! - `session.rs`: the engine's state and the order of a frame.
-//! - `logging.rs`: `engine::log` records and panics to the debug output.
+//! - `logging.rs`: `engine::log` records to the debug output.
+//! - `failure.rs`: an error or panic that ends the game, shown until a button is pressed.
 //! - `sys.rs`: the system calls all of that makes.
 //!
 //! Assets are read from the content folder, under the paths the game uses: the
@@ -56,6 +57,8 @@
 #[cfg(target_os = "vita")]
 mod audio;
 #[cfg(any(target_os = "vita", test))]
+mod failure;
+#[cfg(any(target_os = "vita", test))]
 mod geometry;
 #[cfg(target_os = "vita")]
 mod gxm;
@@ -73,6 +76,12 @@ mod sys;
 mod texels;
 #[cfg(any(target_os = "vita", test))]
 mod touch;
+
+#[cfg(target_os = "vita")]
+use std::panic::{catch_unwind, resume_unwind, AssertUnwindSafe};
+
+#[cfg(target_os = "vita")]
+use anyhow::Context;
 
 /// Where the package's files are.
 #[cfg(target_os = "vita")]
@@ -96,7 +105,9 @@ pub static _newlib_heap_size_user: u32 = 160 * 1024 * 1024;
 #[no_mangle]
 pub static sceUserMainThreadStackSize: u32 = 2 * 1024 * 1024;
 
-/// Run `G`, whose files are in its package, until it asks to quit.
+/// Run `G`, whose files are in its package, until it asks to quit. An error or panic
+/// that ends it is shown on the screen until the player presses a button, and then
+/// goes to the caller.
 #[cfg(target_os = "vita")]
 pub fn run<G: engine_core::Game>() -> anyhow::Result<()> {
     run_from::<G>(CONTENT_ROOT)
@@ -109,10 +120,18 @@ pub fn run<G: engine_core::Game>() -> anyhow::Result<()> {
 pub fn run_from<G: engine_core::Game>(content_root: &str) -> anyhow::Result<()> {
     // Before the game is built, so what it logs while starting is seen.
     logging::install();
+    failure::watch_panics();
     ask_for_full_speed();
     sys::set_priority(sys::PRIORITY_GAME);
-    play::<G>(content_root)
-        .inspect_err(|error| logging::print(&format!("the game stopped: {error:?}")))
+    let played = catch_unwind(AssertUnwindSafe(|| play::<G>(content_root)));
+    // The session is gone by now, and has given back its memory and the screen.
+    match played {
+        Ok(result) => result.inspect_err(failure::report),
+        Err(panic) => {
+            failure::report_panic();
+            resume_unwind(panic)
+        }
+    }
 }
 
 /// A program that asks for nothing gets a slower processor. The system may refuse, and
@@ -142,15 +161,19 @@ fn ask_for_full_speed() {
 
 #[cfg(target_os = "vita")]
 fn play<G: engine_core::Game>(content_root: &str) -> anyhow::Result<()> {
+    let config = G::config();
     // The package's own folder is always there.
-    anyhow::ensure!(
-        content_root == CONTENT_ROOT || std::path::Path::new(content_root).is_dir(),
-        "the folder with the game's files is missing: {content_root}"
-    );
-    let mut session =
-        session::Session::<G>::new(G::config(), content_root.into(), SAVE_ROOT.into())?;
+    let folder = (content_root != CONTENT_ROOT).then_some(content_root);
+    failure::set_game(config.title, folder);
+    let mut session = match folder {
+        Some(folder) if !std::path::Path::new(folder).is_dir() => Err(anyhow::anyhow!(
+            "The folder with its files is missing: {folder}"
+        )),
+        _ => session::Session::<G>::new(config, content_root.into(), SAVE_ROOT.into()),
+    }
+    .context("The game could not start.")?;
     while !session.wants_quit() {
-        session.tick()?;
+        session.tick().context("The game stopped.")?;
     }
     Ok(())
 }
