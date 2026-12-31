@@ -318,7 +318,7 @@ fn count_programs(batches: &[Batch], draws: &[DrawCommand]) -> ProgramCounts {
     let mut last_general: Option<ShaderVariant> = None;
     for draw in draws {
         let program = batches[draw.batch_index().get()].program();
-        let general = program.with_untinted(false);
+        let general = program.general_twin();
         counts.switches += u32::from(last != Some(program));
         counts.general_switches += u32::from(last_general != Some(general));
         counts.untinted_draws += u32::from(program.untinted);

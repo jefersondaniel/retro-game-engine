@@ -51,9 +51,9 @@ fragment stage), measured with the programs edited in place:
 
 - Up to 20 programs compile on demand instead of 8 (36 in all). A game only
   compiles those it draws with, each once per context.
-- `PalettePageTexture` has a new public field, so a host outside this
-  repository that builds one itself has to fill it. The default, no solid
-  rows, draws the same.
+- `PalettePageTexture` has a new public field. A host outside this repository
+  that builds one itself gives it the default, no solid rows, which draws the
+  same.
 - Hosts that don't use `engine-gl`'s programs, such as the CPU renderer and
   the PlayStation Vita, are unchanged.
 - The host conformance fixture draws each kind of texture with and without

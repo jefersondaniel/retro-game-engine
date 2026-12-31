@@ -275,7 +275,7 @@ dependencies = [
 
 [[package]]
 name = "rge-core"
-version = "0.9.0"
+version = "0.12.1"
 dependencies = [
  "ab_glyph_rasterizer",
  "anyhow",
@@ -293,7 +293,7 @@ dependencies = [
 
 [[package]]
 name = "rge-gl"
-version = "0.9.0"
+version = "0.12.1"
 dependencies = [
  "anyhow",
  "rge-core",
