@@ -365,7 +365,7 @@ mod tests {
 
     #[test]
     fn rows_break_at_spaces_and_fit_the_screen() {
-        let words = "the motif is missing ".repeat(20);
+        let words = "the level is missing ".repeat(20);
         let long_path = format!("{}\nlast", "ux0:data/my-game/".repeat(20));
         for text in [words.as_str(), long_path.as_str()] {
             let rows = rows(text);

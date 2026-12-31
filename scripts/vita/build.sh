@@ -39,7 +39,8 @@
 # No other build of the workspace needs any of this.
 set -euo pipefail
 
-repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+# Without symbolic links, as the compiler writes them: see `private` below.
+repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)"
 toolchain="${RGE_VITA_TOOLCHAIN:-nightly-2026-09-01}"
 target=armv7-sony-vita-newlibeabihf
 
@@ -82,7 +83,7 @@ extra=()
 if [[ "${1:-}" == --game ]]; then
   [[ $# -ge 2 ]] || fail "--game needs the game's folder"
   [[ -f "$2/Cargo.toml" ]] || fail "no Cargo.toml in $2"
-  workspace="$(cd "$2" && pwd)"
+  workspace="$(cd "$2" && pwd -P)"
   shift 2
   package=()
   while [[ $# -gt 0 ]]; do
@@ -119,7 +120,7 @@ else
   done
 fi
 mkdir -p "$target_dir"
-target_dir="$(cd "$target_dir" && pwd)"
+target_dir="$(cd "$target_dir" && pwd -P)"
 out="$target_dir/vita"
 
 [[ -n "${VITASDK:-}" ]] || fail "set VITASDK to the VitaSDK folder"
@@ -158,8 +159,12 @@ flags+="$separator-Clink-arg=-Wl,-T,$repo_root/scripts/vita/sce-data-room.ld"
 # the game's. The last match counts, so the general ones are first.
 cargo_home="${CARGO_HOME:-$HOME/.cargo}"
 game_root="$(git -C "$workspace" rev-parse --show-toplevel 2>/dev/null || echo "$workspace")"
-flags+="$separator--remap-path-prefix=$HOME=~"
-for folder in "$repo_root" "$game_root" "$workspace" "$target_dir" "$target_dir/vita-crates" \
+home="$(cd "$HOME" && pwd -P)"
+listed="$(python3 "$repo_root/scripts/vita/settings.py" folders "$workspace" "${extra[@]}")"
+mapfile -t crates <<<"$listed"
+private=("$HOME" "$home" "$cargo_home" "$repo_root" "$game_root" "$workspace" "$target_dir" "${crates[@]}")
+flags+="$separator--remap-path-prefix=$HOME=~$separator--remap-path-prefix=$home=~"
+for folder in "${crates[@]}" "$repo_root" "$game_root" "$workspace" "$target_dir" "$target_dir/vita-crates" \
   "$(rustc --print sysroot)/lib/rustlib/src/rust" \
   "$cargo_home"/registry/src/* "$cargo_home"/git/checkouts/*/*; do
   flags+="$separator--remap-path-prefix=$folder="
@@ -188,6 +193,17 @@ for index in "${!names[@]}"; do
     --target "$target" --vitasdk "$VITASDK" --build-arguments="${given% }" -- "${extra[@]}" >"$work/THIRD-PARTY-NOTICES.txt"
   # Only the debug symbols: vita-elf-create needs the others.
   arm-vita-eabi-strip -g "$elf" -o "$work/game.elf"
+  for folder in "${private[@]}"; do
+    # One name after the root, such as /root, is also in a program by chance.
+    [[ "$folder" == /*/* ]] || continue
+    status=0
+    grep -qaF -- "$folder" "$work/game.elf" || status=$?
+    [[ $status -ne 1 ]] || continue
+    [[ $status -eq 0 ]] || fail "cannot search $elf for the folders of this computer"
+    found="$(LC_ALL=C grep -aoP -m 1 -- "\Q$folder\E[\w./~-]*" "$work/game.elf" || true)"
+    fail "$name holds a folder of this computer, which players could see: ${found%%$'\n'*}
+Look for a path that is taken at build time, such as env!(\"CARGO_MANIFEST_DIR\")."
+  done
   vita-elf-create "$work/game.elf" "$work/game.velf" >/dev/null
   # -s: the program asks for no extended permissions, so a player need not
   # allow "unsafe homebrew" to install it.

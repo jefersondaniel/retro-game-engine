@@ -4,6 +4,7 @@
     scripts/vita/settings.py icon examples/platform-scene/Cargo.toml
     scripts/vita/settings.py files examples/platform-scene/Cargo.toml
     scripts/vita/settings.py program ../my-game [my-game-vita]
+    scripts/vita/settings.py folders ../my-game [option of Cargo ...]
 
 `icon` prints the icon's path, or nothing when the game names none:
 
@@ -29,6 +30,9 @@ manifest, the target folder, and what the system is told:
 
 with the package's version as the two numbers the system has room for: 1.4.2 is
 `01.04`.
+
+`folders` prints the folder of every crate that the workspace takes from this computer
+and not from a registry or a repository, such as the game beside its Vita program.
 """
 
 import json
@@ -129,7 +133,20 @@ def print_program(folder: Path, name: str | None) -> None:
     print(title_id, vita.get("label", package["name"]), f"{major:02}.{minor:02}", sep="\n")
 
 
+def print_folders(workspace: Path, options: list[str]) -> None:
+    command = ["cargo", "metadata", "--locked", "--format-version", "1", *options]
+    listed = subprocess.run(command, cwd=workspace, stdout=subprocess.PIPE)
+    if listed.returncode:
+        sys.exit(f"{workspace}: cargo metadata failed")
+    for package in json.loads(listed.stdout)["packages"]:
+        if package["source"] is None:
+            print(Path(package["manifest_path"]).parent)
+
+
 def main() -> None:
+    if sys.argv[1:2] == ["folders"] and len(sys.argv) >= 3:
+        print_folders(Path(sys.argv[2]), sys.argv[3:])
+        return
     if sys.argv[1:2] == ["program"] and len(sys.argv) in (3, 4):
         print_program(Path(sys.argv[2]), sys.argv[3] if len(sys.argv) == 4 else None)
         return
