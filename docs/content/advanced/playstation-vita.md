@@ -167,7 +167,9 @@ Your release profile may strip symbols: the script keeps them until the console'
 
 Two libraries under `rge-net`, `ring` and `rtc-shared`, need a change to build for the
 Vita, and the engine has it for one version of each. If your lock file has another, the
-script stops and prints the `cargo update` command that chooses the right one.
+script stops and prints the `cargo update` command that chooses the right one. A
+long warning from Cargo about their changed dependencies is expected: it is about later
+versions of Cargo, and the script always builds with the same nightly.
 
 ### Pick a size that fits the screen
 

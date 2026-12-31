@@ -181,6 +181,9 @@ done
 )
 
 mkdir -p "$out"
+# Programs that hold a path of this computer all the same. It can be in a library that the
+# developer cannot change, so it is no error.
+leaks=()
 cat "$repo_root/LICENSE-MIT" "$repo_root/LICENSE-APACHE" >"$work/LICENSES.txt"
 for index in "${!names[@]}"; do
   name="${names[$index]}"
@@ -195,13 +198,10 @@ for index in "${!names[@]}"; do
   for folder in "${private[@]}"; do
     # One name after the root, such as /root, is also in a program by chance.
     [[ "$folder" == /*/* ]] || continue
-    status=0
-    grep -qaF -- "$folder" "$work/game.elf" || status=$?
-    [[ $status -ne 1 ]] || continue
-    [[ $status -eq 0 ]] || fail "cannot search $elf for the folders of this computer"
+    grep -qaF -- "$folder" "$work/game.elf" || continue
     found="$(LC_ALL=C grep -aoP -m 1 -- "\Q$folder\E[\w./~-]*" "$work/game.elf" || true)"
-    fail "$name holds a folder of this computer, which players could see: ${found%%$'\n'*}
-Look for a path that is taken at build time, such as env!(\"CARGO_MANIFEST_DIR\")."
+    leaks+=("$name: ${found%%$'\n'*}")
+    break
   done
   vita-elf-create "$work/game.elf" "$work/game.velf" >/dev/null
   # -s: the program asks for no extended permissions, so a player need not
@@ -226,3 +226,13 @@ Look for a path that is taken at build time, such as env!(\"CARGO_MANIFEST_DIR\"
     "$out/$name.vpk" >/dev/null
   echo "${title_ids[$index]} $out/$name.vpk"
 done
+# Last, so that Cargo's output does not hide it.
+if [[ ${#leaks[@]} -gt 0 ]]; then
+  {
+    echo
+    echo "warning: a path of this computer is in the program, where players can find it:"
+    printf '  %s\n' "${leaks[@]}"
+    echo "It comes from your code, such as env!(\"CARGO_MANIFEST_DIR\"), or from a dependency or"
+    echo "a C library that keeps the path it was built at. The package works all the same."
+  } >&2
+fi

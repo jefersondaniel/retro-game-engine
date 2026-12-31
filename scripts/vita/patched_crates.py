@@ -110,7 +110,8 @@ def main() -> None:
         if not (package["source"] or "").startswith("registry"):
             sys.exit(f"{patch}: {name} {version} is not from crates.io")
         folders.append(str(prepare(patch.stem, patch, Path(package["manifest_path"]).parent, out)))
-    print(f"--config\npaths={json.dumps(folders)}")
+    # No spaces, so that a shell can pass it on without quotes.
+    print(f"--config\npaths={json.dumps(folders, separators=(',', ':'))}")
 
 
 main()
