@@ -136,9 +136,12 @@ for index in "${!names[@]}"; do
   python3 "$repo_root/scripts/vita/settings.py" files "${manifests[$index]}" >"$work/files-$index.txt"
 done
 
+# As typed, for the notices: `extra` gets this script's own arguments too.
+given=""
+[[ ${#extra[@]} -eq 0 ]] || given="$(printf '%q ' "${extra[@]}")"
 # The Cargo of the build does everything, as it knows the lock file for changed crates.
 export RUSTUP_TOOLCHAIN="$toolchain"
-patched="$("$repo_root/scripts/vita/patched_crates.py" "$target_dir/vita-crates" \
+patched="$("$repo_root/scripts/vita/patched_crates.py" --out "$target_dir/vita-crates" \
   --workspace "$workspace" "${packages[@]}" -- "${extra[@]}")"
 [[ -z "$patched" ]] || mapfile -t -O "${#extra[@]}" extra <<<"$patched"
 
@@ -167,6 +170,8 @@ done
   export CC_armv7_sony_vita_newlibeabihf=arm-vita-eabi-gcc AR_armv7_sony_vita_newlibeabihf=arm-vita-eabi-ar
   # Rust strips by asking the linker to, which refuses while it keeps relocations.
   export CARGO_PROFILE_RELEASE_STRIP=none
+  # The error screen, saving after a panic and a worker that may fail need unwinding.
+  export CARGO_PROFILE_RELEASE_PANIC=unwind
   CARGO_ENCODED_RUSTFLAGS="$flags" CARGO_TARGET_DIR="$target_dir" \
     cargo build --release --locked "${build[@]}" "${extra[@]}" --target "$target" -Z build-std=std,panic_abort
 )
@@ -180,7 +185,7 @@ for index in "${!names[@]}"; do
   linked=(-p "$name")
   [[ "$workspace" != "$repo_root" ]] || linked=(-p rge-vita -p "$name")
   python3 "$repo_root/scripts/third_party_notices.py" --workspace "$workspace" "${linked[@]}" \
-    --target "$target" --vitasdk "$VITASDK" -- "${extra[@]}" >"$work/THIRD-PARTY-NOTICES.txt"
+    --target "$target" --vitasdk "$VITASDK" --build-arguments="${given% }" -- "${extra[@]}" >"$work/THIRD-PARTY-NOTICES.txt"
   # Only the debug symbols: vita-elf-create needs the others.
   arm-vita-eabi-strip -g "$elf" -o "$work/game.elf"
   vita-elf-create "$work/game.elf" "$work/game.velf" >/dev/null

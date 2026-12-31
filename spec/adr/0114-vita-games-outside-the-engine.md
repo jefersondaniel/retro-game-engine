@@ -21,8 +21,10 @@ wrong either: a program that failed to start closed within a second.
   its code: a Vita program gets no arguments. A missing folder is an error.
 - An error that ends the game, or a panic on its thread, stays on the screen until a
   button is pressed, as LÖVE does (`love.errorhandler`, love2d/love@ef388d4). The text is
-  also written to `ux0:data/rge/last-error.txt`. The session has ended by then, and the
-  screen needs neither the renderer nor the heap. A panic on another thread is only
+  also written to `ux0:data/rge/last-error.txt`. The session has ended by then and has
+  written the saved data. Drawing the screen needs neither the renderer nor the heap, so
+  the text is shown before it is written. The script builds every program with
+  `panic = "unwind"`, which this needs, whatever the game's profile says. A panic on another thread is only
   logged, and caught where the engine catches it, as on every host.
 - `scripts/vita/build.sh --game <folder> [-p <package>]` packages a game, in the way it
   packages the examples. Its settings are in the program's Cargo.toml, under

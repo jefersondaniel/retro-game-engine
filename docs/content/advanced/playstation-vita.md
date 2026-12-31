@@ -168,7 +168,13 @@ give the workspace's folder and the package: `--game my-game -p my-game-vita`. W
 follows `--` goes to Cargo, such as `-- --features cheats`.
 
 The program asks for the memory every program gets, 256 MiB. Your release profile may strip
-symbols: the script keeps them until the console's format is made.
+symbols: the script keeps them until the console's format is made. It may also say
+`panic = "abort"`, but the script builds with `unwind`, which the
+[error screen](#when-the-game-ends-with-an-error) needs.
+
+Two libraries under `rge-net`, `ring` and `rtc-shared`, need a change to build for the
+Vita, and the engine has it for one version of each. If your lock file has another, the
+script stops and prints the `cargo update` command that chooses the right one.
 
 ### Pick a size that fits the screen
 
@@ -226,7 +232,7 @@ files are read from, and when that folder is missing it says so. The same text i
 
 A panic somewhere else does what it does on the other hosts: the engine logs it, and a
 [worker](@/concepts/background-work.md#limits-and-failure) that panics is reported to
-the game, which goes on. In both cases the changes to saved data are written.
+the game, which goes on. However the game ends here, also while it starts, the changes to saved data are written.
 
 The text of a panic names a source file. The build script keeps the folders of your
 computer out of the program, so it is a path such as `src/level.rs`.

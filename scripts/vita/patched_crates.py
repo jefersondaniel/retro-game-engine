@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Prepare the libraries that need a change to build for the Vita.
 
-    scripts/vita/patched_crates.py target/vita-crates -p rge-vita --dev
-    scripts/vita/patched_crates.py out --workspace ../my-game -p my-game
+    scripts/vita/patched_crates.py --out target/vita-crates -p rge-vita --dev
+    scripts/vita/patched_crates.py --out out --workspace ../my-game -p my-game
 
 Copies each crate that has a patch in scripts/vita/patches/, and that the packages
 link, out of Cargo's sources, applies the patch, and writes a lock file that takes
@@ -11,7 +11,8 @@ keep in step, and no other build sees any of it. Prints the arguments that make
 Cargo use them: nothing for a game that links none of these crates.
 
 A patch is named after the crate and the version it was made for. When the
-workspace has another version this stops, as the change has to be looked at again.
+workspace has another version this stops and says how to choose that one, as the
+change has to be looked at again for any other.
 What follows `--` goes to Cargo.
 """
 
@@ -71,7 +72,7 @@ def prepare(crate: str, patch: Path, source: Path, out: Path) -> Path:
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("out", type=Path)
+    parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--workspace", type=Path, default=ROOT)
     parser.add_argument("-p", "--package", action="append", required=True)
     parser.add_argument("--dev", action="store_true", help="their examples are built too")
@@ -84,7 +85,11 @@ def main() -> None:
         name, version = patch.stem.rsplit("-", 1)
         versions = [linked for crate, linked in crates if crate == name]
         if versions and versions != [version]:
-            sys.exit(f"{patch}: the game links {name} {', '.join(versions)}; make the patch for its version")
+            sys.exit(
+                f"The game links {name} {', '.join(versions)}. Building it for the Vita needs a changed copy, "
+                f"and the engine has that change for {version} only. In {args.workspace}, run\n"
+                f"    cargo update -p {name} --precise {version}"
+            )
         if versions:
             patches.append((name, version, patch))
     if not patches:
