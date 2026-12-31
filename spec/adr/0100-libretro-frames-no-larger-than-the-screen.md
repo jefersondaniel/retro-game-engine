@@ -2,7 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-11-28
-- Amended by: [0101](0101-libretro-frames-smaller-than-the-game-are-supersampled.md) (a frame smaller than the game is drawn larger and scaled down, core option "Output quality")
+- Amended by: [0101](0101-libretro-frames-smaller-than-the-game-are-supersampled.md) (a frame smaller than the game is drawn larger and scaled down, core option "Output quality") and [0111](0111-libretro-frames-repeat-their-edges.md) (the frame's right and top edges are drawn again past it)
 - Supersedes: [0099](0099-engine-files-maps-files-with-memmap2.md) (its dependency set only)
 - Amends: [0011](0011-logical-viewport-and-coordinates.md), [0040](0040-logical-render-resolution.md) and [0049](0049-capped-offscreen-image-and-present-filter.md) (libretro no longer always draws at the logical size)
 

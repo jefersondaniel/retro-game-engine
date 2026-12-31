@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-11-28
+- Amended by: [0111](0111-libretro-frames-repeat-their-edges.md) (the frame's right and top edges are drawn again past it)
 - Amends: [0044](0044-cached-layer-runs.md) (`TextSnap::WhenMinified` text bakes its layer only while minified), [0049](0049-capped-offscreen-image-and-present-filter.md) (a host may draw the scene larger than the output; that present is linear), [0060](0060-clear-mode-keeps-the-frame-in-an-offscreen-image.md) (libretro frames go through the offscreen image while supersampled), [0100](0100-libretro-frames-no-larger-than-the-screen.md) (a frame smaller than the game is drawn larger and scaled down by default) and [0013](0013-text-rendering.md) (`TextSnap::WhenMinified`)
 
 ## Context
