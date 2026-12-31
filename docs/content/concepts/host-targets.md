@@ -68,7 +68,7 @@ in.
 | Android | Inside the APK | The app's private storage | `Android/data/<package>/files` |
 | iOS | Inside the app bundle | The app's private storage | The app's Documents folder |
 | RetroArch | Next to the `.rge` file | RetroArch's save folder | RetroArch's system folder |
-| PlayStation Vita (experimental) | Inside the package | `ux0:data/rge/` | Not available |
+| PlayStation Vita (experimental) | Inside the package, or a folder on the memory card | `ux0:data/rge/` | Not available |
 
 [Saving data](@/concepts/saving-data.md#where-each-host-keeps-it) and
 [Assets and loading](@/concepts/assets-loading.md#player-content-user) give the

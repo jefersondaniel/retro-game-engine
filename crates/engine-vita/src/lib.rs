@@ -4,7 +4,8 @@
 //! A device host beside the engine's five, as `engine-sunxi` is (ADR 0092,
 //! ADR 0106). It has run in the Vita3K emulator only, never on a console.
 //!
-//! Entry point: `run`, called from a `main` with the game's type; the
+//! Entry points: `run`, or `run_from` for a game whose files are not in its
+//! package, called from a `main` with the game's type; the
 //! launchers under `examples/` do that for every example game. It is not
 //! wired into `engine::run!`. `scripts/vita/build.sh` builds and packages
 //! them, and is the only thing here that needs VitaSDK: for every other
@@ -21,7 +22,8 @@
 //! - `logging.rs`: `engine::log` records and panics to the debug output.
 //! - `sys.rs`: the system calls all of that makes.
 //!
-//! Assets are read from the package (`app0:`) under the paths the game uses.
+//! Assets are read from the content folder, under the paths the game uses: the
+//! package (`app0:`), or the folder on the memory card given to `run_from`.
 //! Saved data goes to `ux0:data/rge/`, in a folder named by the game's
 //! `storage_id`.
 //!
@@ -94,14 +96,23 @@ pub static _newlib_heap_size_user: u32 = 160 * 1024 * 1024;
 #[no_mangle]
 pub static sceUserMainThreadStackSize: u32 = 2 * 1024 * 1024;
 
-/// Run `G` until it asks to quit.
+/// Run `G`, whose files are in its package, until it asks to quit.
 #[cfg(target_os = "vita")]
 pub fn run<G: engine_core::Game>() -> anyhow::Result<()> {
+    run_from::<G>(CONTENT_ROOT)
+}
+
+/// Run `G`, whose files are in the folder `content_root`, such as
+/// `ux0:data/my-game`, until it asks to quit. The player puts them there, so a
+/// missing folder is an error that names it.
+#[cfg(target_os = "vita")]
+pub fn run_from<G: engine_core::Game>(content_root: &str) -> anyhow::Result<()> {
     // Before the game is built, so what it logs while starting is seen.
     logging::install();
     ask_for_full_speed();
     sys::set_priority(sys::PRIORITY_GAME);
-    play::<G>().inspect_err(|error| logging::print(&format!("the game stopped: {error:?}")))
+    play::<G>(content_root)
+        .inspect_err(|error| logging::print(&format!("the game stopped: {error:?}")))
 }
 
 /// A program that asks for nothing gets a slower processor. The system may refuse, and
@@ -130,9 +141,14 @@ fn ask_for_full_speed() {
 }
 
 #[cfg(target_os = "vita")]
-fn play<G: engine_core::Game>() -> anyhow::Result<()> {
+fn play<G: engine_core::Game>(content_root: &str) -> anyhow::Result<()> {
+    // The package's own folder is always there.
+    anyhow::ensure!(
+        content_root == CONTENT_ROOT || std::path::Path::new(content_root).is_dir(),
+        "the folder with the game's files is missing: {content_root}"
+    );
     let mut session =
-        session::Session::<G>::new(G::config(), CONTENT_ROOT.into(), SAVE_ROOT.into())?;
+        session::Session::<G>::new(G::config(), content_root.into(), SAVE_ROOT.into())?;
     while !session.wants_quit() {
         session.tick()?;
     }

@@ -115,6 +115,22 @@ It must be a 128×128 PNG with an 8-bit palette and no transparency, the only
 kind the console takes. The build refuses any other and prints the command
 that converts it. Without an icon, the system shows its own.
 
+### Files the player copies
+
+A game's files are normally in its package. If the player brings them instead,
+for example because they are large or are the player's own, name a folder on the
+memory card in the Vita program's `main`:
+
+```rust
+fn main() -> anyhow::Result<()> {
+    engine_vita::run_from::<MyGame>("ux0:data/my-game")
+}
+```
+
+It takes the place of the package: `assets/player.png` is then
+`ux0:data/my-game/assets/player.png`, and nothing is read from the package. The
+player copies the files with VitaShell, as they copied the package.
+
 ### Keep loading short
 
 Opening a file can be slow on the console: the author of a

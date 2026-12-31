@@ -46,6 +46,7 @@ platform decides where that is:
 | Android | The game's folder: `cargo rge apk` packs its asset folders into the APK at the same paths |
 | iOS | The game's folder: `cargo rge ios` packs its asset folders into the app bundle at the same paths |
 | RetroArch | The folder holding the `.rge` file |
+| PlayStation Vita (experimental) | The package, or a folder on the memory card that the game names ([PlayStation Vita](@/advanced/playstation-vita.md#files-the-player-copies)) |
 
 Games usually keep their files in `assets/` next to `Cargo.toml` and load
 `assets/images/player.png` when run with `cargo run` from the game's folder,
