@@ -220,6 +220,9 @@ It takes the place of the package: `assets/player.png` is then
 `ux0:data/my-game/assets/player.png`, and nothing is read from the package. The
 player copies the files with VitaShell, as they copied the package.
 
+An `assets` folder in the content root still goes into the package. Set `assets = []` in
+`[package.metadata.rge]` to leave it out, above all when the files are not yours to give away.
+
 ### When the game ends with an error
 
 An error that `new` or `frame` returns, or a panic in them, is shown on the screen in
@@ -232,7 +235,9 @@ files are read from, and when that folder is missing it says so. The same text i
 
 A panic somewhere else does what it does on the other hosts: the engine logs it, and a
 [worker](@/concepts/background-work.md#limits-and-failure) that panics is reported to
-the game, which goes on. However the game ends here, also while it starts, the changes to saved data are written.
+the game, which goes on.
+
+After an error or a panic, also while the game starts, the changes to saved data are written.
 
 The text of a panic names a source file. The build script keeps the folders of your
 computer out of the program, so it is a path such as `src/level.rs`.
@@ -294,4 +299,5 @@ library inside, with its licence. For the LGPL it tells players how to build the
 with another version of that library, so it needs the address of your source:
 `repository` in the program's `Cargo.toml`. If the source is not public, you must
 give players what they need for that in another way. Your game's own licence is not in
-the file.
+the file, and neither is that of a crate you take from a folder of your own, such as a
+changed copy: add those yourself.
