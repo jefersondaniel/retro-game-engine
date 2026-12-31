@@ -23082,7 +23082,7 @@
           "kind": "function",
           "signature": "fn busy_texture_writes(&self) -> u64",
           "docs": "Writes so far that had to go into a texture a submitted frame may\nstill be reading, so the GPU may have copied it (ADR 0071): atlas,\npalette and glyph pages all count.",
-          "source": "crates/engine-core/src/renderer/resources.rs#L545",
+          "source": "crates/engine-core/src/renderer/resources.rs#L552",
           "links": {}
         },
         {

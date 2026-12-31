@@ -374,10 +374,12 @@ impl Textures {
         if ids.is_empty() {
             return;
         }
-        let released = |key: &Key| matches!(key.source, Source::Texture(id) if ids.contains(&id));
-        self.edit_sources
-            .retain(|source, _| !matches!(source, Source::Texture(id) if ids.contains(id)));
-        for (_, entry) in self.entries.extract_if(|key, _| released(key)) {
+        let released = |source: &Source| match source {
+            // A bitmap font's id stands for all of its pages.
+            Source::Texture(id) | Source::FontPage { font: id, .. } => ids.contains(id),
+        };
+        self.edit_sources.retain(|source, _| !released(source));
+        for (_, entry) in self.entries.extract_if(|key, _| released(&key.source)) {
             self.resident_bytes -= entry.memory.size() as u64;
             self.retired.push(entry);
         }

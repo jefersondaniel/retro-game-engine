@@ -160,6 +160,25 @@ fn bitmap_font_page_revision_is_stable_across_frames() -> Result<()> {
 }
 
 #[test]
+fn unloading_a_bitmap_font_has_hosts_delete_its_pages() -> Result<()> {
+    let mut renderer = test_renderer(RendererConfig::default())?;
+    let font = renderer.create_bitmap_font(tiny_bitmap_font())?;
+    let layer = renderer.create_layer(LayerConfig::default())?;
+    renderer.create_text(TextInit::new(font, layer).text("A"))?;
+    let quads = renderer.render_quads();
+    let RenderTexture::BitmapFontPage { page, .. } = &quads[0].texture else {
+        panic!("a bitmap font draws from its own pages");
+    };
+    let pages = page.font_id;
+
+    renderer.unload_font(font)?;
+    let mut released = Vec::new();
+    crate::host::take_released_textures(&mut renderer, &mut released);
+    assert!(released.contains(&pages));
+    Ok(())
+}
+
+#[test]
 fn bitmap_font_texture_ids_do_not_alias_across_renderers() -> Result<()> {
     fn page_id(renderer: &mut Renderer) -> Result<u64> {
         let font = renderer.create_bitmap_font(tiny_bitmap_font())?;

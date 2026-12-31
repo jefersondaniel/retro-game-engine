@@ -179,11 +179,154 @@ fn unloading_a_font_has_hosts_delete_the_glyph_pages_it_drops() -> Result<()> {
         .collect();
     assert!(!glyph_pages.is_empty(), "the letters were drawn");
 
+    // Before the next frame starts, so that a host making room for new pages doesn't count these.
     renderer.unload_font(font)?;
-    extract_all(&mut renderer);
     let mut released = Vec::new();
     host::take_released_textures(&mut renderer, &mut released);
     assert!(glyph_pages.iter().all(|page| released.contains(page)));
+    Ok(())
+}
+
+/// A HUD that stays the same, in one font, and a level's title in another: `draws` says how many
+/// quads the frame after the level's font is unloaded draws.
+fn quads_after_another_font_is_unloaded(draws: fn(&mut Renderer) -> usize) -> Result<usize> {
+    let mut renderer = test_renderer(RendererConfig::default())?;
+    let hud_font = renderer.create_ttf_font(kenney_ttf())?;
+    let level_font = renderer.create_ttf_font(kenney_ttf())?;
+    let hud = layer(&mut renderer, 0)?;
+    let level = layer(&mut renderer, 1)?;
+    renderer.create_text(TextInit::new(hud_font, hud).text("AB"))?;
+    renderer.create_text(TextInit::new(level_font, level).text("C"))?;
+    assert_eq!(draws(&mut renderer), 3);
+
+    renderer.unload_font(level_font)?;
+    Ok(draws(&mut renderer))
+}
+
+#[test]
+fn text_in_one_font_stays_when_another_font_is_unloaded() -> Result<()> {
+    let run_by_run = |renderer: &mut Renderer| {
+        let context = context(renderer);
+        let mut drawn = Vec::new();
+        for index in 0..begin_frame_runs(renderer, context).len() {
+            extract_run_into(renderer, index, context, &mut drawn);
+        }
+        drawn.len()
+    };
+    let all_at_once = |renderer: &mut Renderer| renderer.render_quads().len();
+    assert_eq!(quads_after_another_font_is_unloaded(run_by_run)?, 2);
+    assert_eq!(quads_after_another_font_is_unloaded(all_at_once)?, 2);
+    Ok(())
+}
+
+#[test]
+fn text_that_is_off_screen_waits_for_what_shows_after_a_font_is_unloaded() -> Result<()> {
+    let mut renderer = test_renderer(RendererConfig::default())?;
+    let hud_font = renderer.create_ttf_font(kenney_ttf())?;
+    let level_font = renderer.create_ttf_font(kenney_ttf())?;
+    let [away, hud, level] = [0, 1, 2].map(|priority| layer(&mut renderer, priority));
+    let (away, hud, level) = (away?, hud?, level?);
+    renderer.set_layer_transform(away, Transform2D::translation(Vec2::new(100_000.0, 0.0)))?;
+    renderer.create_text(TextInit::new(hud_font, away).text("CD"))?;
+    renderer.create_text(TextInit::new(hud_font, hud).text("AB"))?;
+    renderer.create_text(TextInit::new(level_font, level).text("E"))?;
+    // The second frame looks again at the layer that moved out of view.
+    for _ in 0..2 {
+        extract_all(&mut renderer);
+        assert!(renderer.prepared_glyphs_for_tests(away));
+    }
+
+    renderer.unload_font(level_font)?;
+    extract_all(&mut renderer);
+    assert!(renderer.prepared_glyphs_for_tests(hud));
+    assert!(!renderer.prepared_glyphs_for_tests(away));
+    Ok(())
+}
+
+#[test]
+fn text_that_lost_its_letters_off_screen_has_them_when_it_scrolls_in() -> Result<()> {
+    let mut renderer = test_renderer(RendererConfig::default())?;
+    let dot = white(&mut renderer, 2)?;
+    let sign_font = renderer.create_ttf_font(kenney_ttf())?;
+    let title_font = renderer.create_ttf_font(kenney_ttf())?;
+    let level = layer(&mut renderer, 0)?;
+    let bullets = layer(&mut renderer, 0)?;
+    let title = layer(&mut renderer, 1)?;
+    let away = Vec2::new(100_000.0, 0.0);
+    renderer.set_layer_transform(level, Transform2D::translation(-away))?;
+    let unsnapped = TextOptions::default().snap(TextSnap::Never);
+    let sign = TextInit::new(sign_font, level).options(unsnapped);
+    renderer.create_text(sign.text("AB"))?;
+    let ground = SpriteInit::new(level).position(away).z(2);
+    renderer.create_sprite(SpriteSource::Image(dot), ground)?;
+    renderer.create_text(TextInit::new(title_font, title).text("C"))?;
+    for _ in 0..2 {
+        extract_all(&mut renderer);
+    }
+
+    renderer.unload_font(title_font)?;
+    extract_all(&mut renderer);
+    // Splits the level in two, which has it extracted again.
+    let bullet = SpriteInit::new(bullets).z(1);
+    renderer.create_sprite(SpriteSource::Image(dot), bullet)?;
+    for _ in 0..2 {
+        extract_all(&mut renderer);
+    }
+
+    renderer.set_layer_transform(level, Transform2D::identity())?;
+    let context = context(&renderer);
+    let mut drawn = Vec::new();
+    for index in 0..begin_frame_runs(&mut renderer, context).len() {
+        extract_run_into(&mut renderer, index, context, &mut drawn);
+    }
+    let letters = drawn.iter().filter(|primitive| {
+        matches!(primitive, RenderPrimitive::Quad(quad)
+            if matches!(quad.texture, RenderTexture::GlyphAtlas { .. }))
+    });
+    assert_eq!(letters.count(), 2);
+    Ok(())
+}
+
+#[test]
+fn clipped_text_that_slid_away_has_its_letters_when_it_slides_back() -> Result<()> {
+    let mut renderer = test_renderer(RendererConfig::default())?;
+    let menu_font = renderer.create_ttf_font(kenney_ttf())?;
+    let title_font = renderer.create_ttf_font(kenney_ttf())?;
+    let menu = layer(&mut renderer, 0)?;
+    let title = layer(&mut renderer, 1)?;
+    renderer.set_layer_clip(menu, LayerClip::layer_xywh(0.0, 0.0, 200.0, 100.0)?)?;
+    renderer.create_text(TextInit::new(menu_font, menu).text("AB"))?;
+    renderer.create_text(TextInit::new(title_font, title).text("C"))?;
+    assert_eq!(renderer.render_quads().len(), 3);
+
+    let away = Vec2::new(-10_000.0, 0.0);
+    renderer.set_layer_transform(menu, Transform2D::translation(away))?;
+    renderer.render_quads();
+    renderer.unload_font(title_font)?;
+    assert_eq!(renderer.render_quads().len(), 0);
+
+    renderer.set_layer_transform(menu, Transform2D::identity())?;
+    assert_eq!(renderer.render_quads().len(), 2);
+    Ok(())
+}
+
+#[test]
+fn letters_no_page_has_room_for_are_not_asked_for_every_frame() -> Result<()> {
+    let mut renderer = test_renderer(RendererConfig::default())?;
+    let font = renderer.create_ttf_font(kenney_ttf())?;
+    let story = layer(&mut renderer, 0)?;
+    // More than the cache's eight pages hold at this size.
+    let options = TextOptions::default().snap(TextSnap::Never);
+    let text = TextInit::new(font, story)
+        .options(options)
+        .font_size_px(500);
+    renderer.create_text(text.text("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"))?;
+    for _ in 0..10 {
+        extract_all(&mut renderer);
+    }
+    assert!(!renderer.prepared_glyphs_for_tests(story));
+    // A text shows whole or not at all.
+    assert_eq!(renderer.render_quads().len(), 0);
     Ok(())
 }
 

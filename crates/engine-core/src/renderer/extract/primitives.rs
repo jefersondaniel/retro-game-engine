@@ -124,6 +124,9 @@ pub(in crate::renderer) fn render_primitives_into_for_context(
     primitives.clear();
     renderer.pending.begin_extraction();
     renderer.rebuild_draw_order_if_dirty();
+    // Nothing here records which layers draw from which glyph pages, so after a
+    // font took them all along, every layer's text is prepared again.
+    renderer.runs.unrecorded_flushes = renderer.ttf_glyph_cache.flushes();
     prepare_text_for_rendering(renderer, output_context);
     renderer.apply_dropped_glyph_pages();
     let cull = Cull::screen(renderer.viewport.size);
@@ -155,6 +158,7 @@ pub(in crate::renderer) fn render_primitives_into_for_context(
         }
         if let Some(layer) = renderer.layers.get_mut(&span.layer) {
             layer.order.return_items(items);
+            layer.changes.extracted_flat();
             bake_layer_color(layer.color, &mut primitives[start..]);
         }
     }
@@ -376,6 +380,7 @@ pub(in crate::renderer) fn prepare_text_for_rendering(
     let owner = renderer.owner.clone();
     let spans = std::mem::take(&mut renderer.draw_order.spans);
     let cache_key = renderer.glyph_cache_key(scale);
+    let flushes = renderer.ttf_glyph_cache.flushes();
     let visits = glyph_preparation_runs(renderer, cache_key, spans.len());
     // In draw order, so glyphs are placed the same way from run to run.
     for &index in &visits {
@@ -387,7 +392,7 @@ pub(in crate::renderer) fn prepare_text_for_rendering(
         if span.ordinal == 0 {
             layer
                 .changes
-                .begin_glyph_preparation(layer.visible, cache_key);
+                .begin_glyph_preparation(layer.visible, cache_key, flushes);
             if layer.changes.preparing_glyphs() {
                 renderer.runs.glyphs_preparing.push(span.layer);
             }

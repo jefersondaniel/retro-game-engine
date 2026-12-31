@@ -1059,6 +1059,55 @@ fn released_textures_are_deleted_in_the_next_frame_until_applied() {
 }
 
 #[test]
+fn an_unloaded_fonts_pages_are_deleted_and_another_fonts_stay() {
+    let mut residency = TextureResidency::new();
+    let mut scratch = TextureResidencyScratch::default();
+    let font_page = |font_id, page_id| bitmap_batch(font_id, page_id, 1, TextureFilter::Nearest);
+    let glyph_page = 9;
+    let batches = [
+        font_page(7, 0),
+        font_page(7, 1),
+        font_page(8, 0),
+        glyph_batch(glyph_page, 1, TextureFilter::Nearest),
+    ];
+    let plan = residency
+        .plan_drawable_batch_frame_into(
+            DrawableFrameIndex::new(1),
+            &batches,
+            batches.len(),
+            &policy(),
+            &mut scratch,
+        )
+        .expect("upload plan");
+    let applied = plan.all_actions_applied();
+    drop(plan);
+    residency.commit_applied_texture_actions(&scratch, applied);
+    residency.commit_planned_frame(&scratch);
+
+    residency.queue_released_textures(&[7, glyph_page]);
+    let plan = residency
+        .plan_drawable_batch_frame_into(DrawableFrameIndex::new(2), &[], 0, &policy(), &mut scratch)
+        .expect("release plan");
+    let applied = plan.all_actions_applied();
+    drop(plan);
+    residency.commit_applied_texture_actions(&scratch, applied);
+    let held = |identity| residency.contains(ResidentTextureKey::new(identity));
+    assert!(!held(TextureIdentity::BitmapFontPage {
+        font_id: 7,
+        page_id: 0
+    }));
+    assert!(!held(TextureIdentity::BitmapFontPage {
+        font_id: 7,
+        page_id: 1
+    }));
+    assert!(!held(TextureIdentity::GlyphAtlas { id: glyph_page }));
+    assert!(held(TextureIdentity::BitmapFontPage {
+        font_id: 8,
+        page_id: 0
+    }));
+}
+
+#[test]
 fn a_drawn_texture_takes_its_prewarm_revision_with_it_whatever_the_budget() {
     // The frame draws revision 1 and prewarms revision 2 of one texture.
     // Waiting with revision 2 would write it into the texture once this
