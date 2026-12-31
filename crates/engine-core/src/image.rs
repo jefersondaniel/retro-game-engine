@@ -171,7 +171,8 @@ impl ImageData {
 
     /// The same image, whose pixels `make` can make again: the same bytes, by
     /// decoding a file once more for example, or `None` when it can't. The
-    /// image then draws nothing until the GPU needs its pixels again.
+    /// image then draws nothing until the GPU needs its pixels again, or for as
+    /// long as it lives where it draws from tiles, below.
     ///
     /// The engine holds an image's pixels in memory because the GPU's copy
     /// can go: to stay in the texture budget, or with a lost graphics
@@ -182,6 +183,8 @@ impl ImageData {
     /// the pixels, as does an image packed in an `Atlas` page. An image larger
     /// than the GPU's largest texture, or a linearly filtered one that a mesh
     /// repeats, still takes both: the engine holds the tiles it cuts from it.
+    /// Leave `make` out for those. A repeated one would also call it while
+    /// loading, as the tiles take the first pixels and the upload needs them too.
     ///
     /// A PlayStation Vita greys pictures on the CPU, and raises their alpha for
     /// a tint whose alpha is above 1. Drawing the image so there calls `make`

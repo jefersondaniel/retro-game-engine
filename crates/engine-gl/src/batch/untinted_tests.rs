@@ -4,8 +4,6 @@
 
 #![allow(deprecated)]
 
-use std::sync::Arc;
-
 use engine_core::host::RuntimeBuilder;
 use engine_core::{
     vec2, AlphaMode, BlendMode, Color, ColorTransform, ImageSnapshot, IndexedImageData, ItemId,
