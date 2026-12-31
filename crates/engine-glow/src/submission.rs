@@ -4,7 +4,10 @@
 //! and state translation stay in their sibling modules.
 use crate::{buffers::GlBuffers, shader::ShaderPrograms, state::GlState, textures::GlTextures};
 use engine_core::{RenderPrimitiveStats, RenderStats};
-use engine_gl::{GeometrySlot, SubmissionCommand, TextureActionPlan};
+use engine_gl::{
+    DrawCommand, EdgeRepeat, GeometrySlot, ScissorCommand, StateCommand, SubmissionCommand,
+    TextureActionPlan,
+};
 use glow::HasContext;
 
 #[derive(Default)]
@@ -19,6 +22,7 @@ pub(super) struct SubmitOutcome {
     pub(super) error: Option<anyhow::Error>,
 }
 
+/// Runs `commands`, then draws the frame again past each of `edges`.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn submit_commands(
     gl: &glow::Context,
@@ -29,11 +33,17 @@ pub(super) fn submit_commands(
     commands: &[SubmissionCommand],
     texture_plan: &TextureActionPlan<'_>,
     batch_frame: &engine_gl::BatchFrame,
+    edges: &[EdgeRepeat],
 ) -> SubmitOutcome {
     let texture_actions = texture_plan.actions();
     let mut next_texture_action = 0usize;
     let mut outcome = SubmitOutcome::default();
-    let mut bound_slot: Option<GeometrySlot> = None;
+    let mut draws = Draws {
+        gl,
+        buffers,
+        batch_frame,
+        bound_slot: None,
+    };
 
     for command in commands {
         match *command {
@@ -71,58 +81,38 @@ pub(super) fn submit_commands(
                     continue;
                 }
 
-                let Some(batch) = batch_frame.batches().get(draw.batch_index().get()) else {
-                    outcome.applied_texture_actions = next_texture_action;
-                    outcome.error =
-                        Some(anyhow::anyhow!("draw command referenced a missing batch"));
-                    return outcome;
-                };
-                let key = engine_gl::ResidentTextureKey::new(batch.texture.identity());
-                match textures.bind_for_draw(gl, key) {
-                    Ok(true) => outcome.texture_binds += 1,
-                    Ok(false) => {}
+                match draws.draw(program, textures, draw) {
+                    Ok(binds) => outcome.texture_binds += binds,
                     Err(error) => {
                         outcome.applied_texture_actions = next_texture_action;
                         outcome.error = Some(error);
                         return outcome;
                     }
                 }
-                if let Some(palette) = batch.texture.palette_identity() {
-                    let key = engine_gl::ResidentTextureKey::new(palette);
-                    match textures.bind_palette_for_draw(gl, key) {
-                        Ok(true) => outcome.texture_binds += 1,
-                        Ok(false) => {}
-                        Err(error) => {
-                            outcome.applied_texture_actions = next_texture_action;
-                            outcome.error = Some(error);
-                            return outcome;
-                        }
-                    }
-                }
-                if bound_slot != Some(draw.geometry()) {
-                    if let Err(error) = buffers.bind_slot(gl, draw.geometry()) {
-                        outcome.applied_texture_actions = next_texture_action;
-                        outcome.error = Some(error);
-                        return outcome;
-                    }
-                    // Attribute pointers refer to the buffer bound when set.
-                    program.forget_vertex_base();
-                    bound_slot = Some(draw.geometry());
-                }
-                if let Err(error) = program.apply_vertex_layout(gl, draw.vertex_base()) {
-                    outcome.applied_texture_actions = next_texture_action;
-                    outcome.error = Some(error);
-                    return outcome;
-                }
-                unsafe {
-                    gl.draw_elements(
-                        glow::TRIANGLES,
-                        draw.index_count().get() as i32,
-                        glow::UNSIGNED_SHORT,
-                        draw.index_offset().get() as i32,
-                    );
-                }
                 outcome.draw_calls += 1;
+            }
+        }
+    }
+
+    // Before the trailing actions, which may delete textures.
+    for edge in edges {
+        match repeat_edge(
+            program,
+            state,
+            textures,
+            commands,
+            texture_plan,
+            *edge,
+            &mut draws,
+        ) {
+            Ok(repeated) => {
+                outcome.draw_calls += repeated.draw_calls;
+                outcome.texture_binds += repeated.texture_binds;
+            }
+            Err(error) => {
+                outcome.applied_texture_actions = next_texture_action;
+                outcome.error = Some(error);
+                return outcome;
             }
         }
     }
@@ -145,6 +135,110 @@ pub(super) fn submit_commands(
     }
     outcome.full_frame_applied = outcome.applied_texture_actions == texture_actions.len();
     outcome
+}
+
+/// What a frame's draws read, and the geometry bound for the last of them.
+struct Draws<'a> {
+    gl: &'a glow::Context,
+    buffers: &'a GlBuffers,
+    batch_frame: &'a engine_gl::BatchFrame,
+    bound_slot: Option<GeometrySlot>,
+}
+
+impl Draws<'_> {
+    /// Draws a batch whose textures are on the GPU, with the state set
+    /// before. Gives how many textures it bound.
+    fn draw(
+        &mut self,
+        program: &mut ShaderPrograms,
+        textures: &mut GlTextures,
+        draw: DrawCommand,
+    ) -> anyhow::Result<u32> {
+        let gl = self.gl;
+        let batch = self
+            .batch_frame
+            .batches()
+            .get(draw.batch_index().get())
+            .ok_or_else(|| anyhow::anyhow!("draw command referenced a missing batch"))?;
+        let mut binds = 0;
+        let key = engine_gl::ResidentTextureKey::new(batch.texture.identity());
+        binds += u32::from(textures.bind_for_draw(gl, key)?);
+        if let Some(palette) = batch.texture.palette_identity() {
+            let key = engine_gl::ResidentTextureKey::new(palette);
+            binds += u32::from(textures.bind_palette_for_draw(gl, key)?);
+        }
+        if self.bound_slot != Some(draw.geometry()) {
+            self.buffers.bind_slot(gl, draw.geometry())?;
+            // Attribute pointers refer to the buffer bound when set.
+            program.forget_vertex_base();
+            self.bound_slot = Some(draw.geometry());
+        }
+        program.apply_vertex_layout(gl, draw.vertex_base())?;
+        unsafe {
+            gl.draw_elements(
+                glow::TRIANGLES,
+                draw.index_count().get() as i32,
+                glow::UNSIGNED_SHORT,
+                draw.index_offset().get() as i32,
+            );
+        }
+        Ok(binds)
+    }
+}
+
+#[derive(Default)]
+struct RepeatedDraws {
+    draw_calls: u32,
+    texture_binds: u32,
+}
+
+/// Draws a frame just drawn again past one of its edges, over the clear
+/// color its clear left there. Draws whose clip stays off the edge are left
+/// out.
+fn repeat_edge(
+    program: &mut ShaderPrograms,
+    state: &mut GlState,
+    textures: &mut GlTextures,
+    commands: &[SubmissionCommand],
+    texture_plan: &TextureActionPlan<'_>,
+    edge: EdgeRepeat,
+    draws: &mut Draws<'_>,
+) -> anyhow::Result<RepeatedDraws> {
+    let mut repeated = RepeatedDraws::default();
+    let mut reaches_edge = true;
+    for command in commands {
+        match *command {
+            SubmissionCommand::State(command) => {
+                let command = match command {
+                    StateCommand::BindFramebuffer(_)
+                    | StateCommand::ClearColor(_)
+                    | StateCommand::Clear(_) => continue,
+                    StateCommand::Viewport(viewport) => {
+                        StateCommand::Viewport(edge.viewport(viewport))
+                    }
+                    StateCommand::Scissor(scissor) => {
+                        let reached = match scissor {
+                            ScissorCommand::Disable => Some(edge.strip()),
+                            ScissorCommand::Enable(rect) => edge.scissor(rect),
+                        };
+                        reaches_edge = reached.is_some();
+                        let Some(rect) = reached else { continue };
+                        StateCommand::Scissor(ScissorCommand::Enable(rect))
+                    }
+                    other => other,
+                };
+                state.apply(draws.gl, program, command)?;
+            }
+            SubmissionCommand::Draw(draw) => {
+                if !reaches_edge || texture_plan.is_draw_deferred(draw.draw_ordinal()) {
+                    continue;
+                }
+                repeated.texture_binds += draws.draw(program, textures, draw)?;
+                repeated.draw_calls += 1;
+            }
+        }
+    }
+    Ok(repeated)
 }
 
 pub(super) fn map_render_stats(

@@ -23,10 +23,10 @@
 
 use engine_core::{Color, PresentColor, PresentFilter, ProjectionFit, UVec2};
 use engine_gl::{
-    present_shader_source, PresentPass, PresentQuadUpload, ShaderDialect, PRESENT_ADD_UNIFORM,
-    PRESENT_MULTIPLY_UNIFORM, PRESENT_POSITION_ATTRIBUTE, PRESENT_POSITION_LOCATION,
-    PRESENT_TEXTURE_UNIFORM, PRESENT_TEX_COORD_ATTRIBUTE, PRESENT_TEX_COORD_LOCATION,
-    PRESENT_VERTEX_FLOATS,
+    present_shader_source, EdgeRepeat, GlViewport, PresentPass, PresentQuadUpload, ShaderDialect,
+    PRESENT_ADD_UNIFORM, PRESENT_MULTIPLY_UNIFORM, PRESENT_POSITION_ATTRIBUTE,
+    PRESENT_POSITION_LOCATION, PRESENT_TEXTURE_UNIFORM, PRESENT_TEX_COORD_ATTRIBUTE,
+    PRESENT_TEX_COORD_LOCATION, PRESENT_VERTEX_FLOATS,
 };
 use glow::HasContext;
 
@@ -166,8 +166,10 @@ impl LogicalPresenter {
     }
 
     /// Draw the target onto `drawable` (`None` is framebuffer zero) at `fit`,
-    /// changed by `color` on the way. Gives what the pass submitted: nothing
-    /// when there is no target to draw.
+    /// changed by `color` on the way, and past its right and top edges too
+    /// with `repeat_edges` (`EdgeRepeat`). Gives what the pass submitted:
+    /// nothing when there is no target to draw.
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn present(
         &mut self,
         gl: &glow::Context,
@@ -176,6 +178,7 @@ impl LogicalPresenter {
         clear: [f32; 4],
         filter: PresentFilter,
         color: PresentColor,
+        repeat_edges: bool,
     ) -> PresentPass {
         let Some(target) = &mut self.target else {
             return PresentPass::default();
@@ -226,6 +229,17 @@ impl LogicalPresenter {
                 gl.vertex_attrib_pointer_f32(location, 2, glow::FLOAT, false, stride, offset);
             }
             gl.draw_arrays(glow::TRIANGLE_STRIP, 0, 4);
+            if repeat_edges {
+                gl.enable(glow::SCISSOR_TEST);
+                let whole = GlViewport::new(0, 0, output.x, output.y);
+                for edge in EdgeRepeat::of_frame(output) {
+                    let (viewport, strip) = (edge.viewport(whole), edge.strip());
+                    gl.viewport(viewport.x, viewport.y, output.x as i32, output.y as i32);
+                    gl.scissor(strip.x, strip.y, strip.width as i32, strip.height as i32);
+                    gl.draw_arrays(glow::TRIANGLE_STRIP, 0, 4);
+                }
+                gl.disable(glow::SCISSOR_TEST);
+            }
             gl.disable_vertex_attrib_array(PRESENT_POSITION_LOCATION);
             gl.disable_vertex_attrib_array(PRESENT_TEX_COORD_LOCATION);
             PresentPass::drawn(uploaded)

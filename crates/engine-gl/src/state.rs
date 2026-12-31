@@ -139,6 +139,18 @@ impl GlScissorRect {
     pub const fn is_empty(self) -> bool {
         self.width == 0 || self.height == 0
     }
+
+    /// The pixels in both, empty when there are none.
+    pub fn intersection(self, other: Self) -> Self {
+        let span = |a: i32, a_length: u32, b: i32, b_length: u32| {
+            let start = a.max(b);
+            let end = (a + a_length as i32).min(b + b_length as i32);
+            (start, (end - start).max(0) as u32)
+        };
+        let (x, width) = span(self.x, self.width, other.x, other.width);
+        let (y, height) = span(self.y, self.height, other.y, other.height);
+        Self::new(x, y, width, height)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]

@@ -151,7 +151,8 @@ impl PresentQuadUpload {
 /// own draws and uploads (`RenderStats` counts only those).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct PresentPass {
-    /// Draw calls: 1 when the kept image was drawn onto the drawable.
+    /// Draw calls: 1 when the kept image was drawn onto the drawable. The
+    /// two that repeat its edges for a frontend (`EdgeRepeat`) aren't counted.
     pub draw_calls: u32,
     /// Buffer uploads: 1 when the quad was sent, 0 when the buffer kept it.
     pub buffer_uploads: u32,

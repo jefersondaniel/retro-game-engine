@@ -14,9 +14,9 @@ use engine_core::{
     RendererBackendCaps, UVec2, ViewportConfig,
 };
 use engine_gl::{
-    DrawableFrameIndex, FramebufferIntent, GlCapabilities, GlClearColor, GlFrameTarget, GlLimits,
-    GlLogicalResolution, LayerRunCache, LibretroGlContext, RendererRunSource, ScissorOrigin,
-    SubmissionPlanner, SubmissionScratch, TextureResidency, TextureResidencyPolicy,
+    DrawableFrameIndex, EdgeRepeat, FramebufferIntent, GlCapabilities, GlClearColor, GlFrameTarget,
+    GlLimits, GlLogicalResolution, LayerRunCache, LibretroGlContext, RendererRunSource,
+    ScissorOrigin, SubmissionPlanner, SubmissionScratch, TextureResidency, TextureResidencyPolicy,
     TextureResidencyScratch,
 };
 
@@ -594,6 +594,12 @@ impl GlowRenderer {
         self.buffers.bind_for_draw(&self.gl);
         self.program
             .bind_for_frame(&self.gl, frame_target.logical_resolution().as_uvec2());
+        // The offscreen image's edges are repeated as it is presented.
+        let edges = EdgeRepeat::of_frame(fit.physical_output_size);
+        let edges = match framebuffer_intent {
+            FramebufferIntent::FrontendCurrentDrawable => edges.as_slice(),
+            _ => &[],
+        };
         let outcome = submit_commands(
             &self.gl,
             &mut self.program,
@@ -603,6 +609,7 @@ impl GlowRenderer {
             submission_plan.commands(),
             &texture_plan,
             batch_frame,
+            edges,
         );
         self.layer_cache.commit_uploaded();
         let applied_texture_actions = texture_plan.applied_prefix(outcome.applied_texture_actions);
