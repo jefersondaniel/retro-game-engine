@@ -187,6 +187,38 @@ fn unloading_a_font_has_hosts_delete_the_glyph_pages_it_drops() -> Result<()> {
     Ok(())
 }
 
+/// A HUD that stays the same, in one font, and a level's title in another: `draws` says how many
+/// quads the frame after the level's font is unloaded draws.
+fn quads_after_another_font_is_unloaded(draws: fn(&mut Renderer) -> usize) -> Result<usize> {
+    let mut renderer = test_renderer(RendererConfig::default())?;
+    let hud_font = renderer.create_ttf_font(kenney_ttf())?;
+    let level_font = renderer.create_ttf_font(kenney_ttf())?;
+    let hud = layer(&mut renderer, 0)?;
+    let level = layer(&mut renderer, 1)?;
+    renderer.create_text(TextInit::new(hud_font, hud).text("AB"))?;
+    renderer.create_text(TextInit::new(level_font, level).text("C"))?;
+    assert_eq!(draws(&mut renderer), 3);
+
+    renderer.unload_font(level_font)?;
+    Ok(draws(&mut renderer))
+}
+
+#[test]
+fn text_in_one_font_stays_when_another_font_is_unloaded() -> Result<()> {
+    let run_by_run = |renderer: &mut Renderer| {
+        let context = context(renderer);
+        let mut drawn = Vec::new();
+        for index in 0..begin_frame_runs(renderer, context).len() {
+            extract_run_into(renderer, index, context, &mut drawn);
+        }
+        drawn.len()
+    };
+    let all_at_once = |renderer: &mut Renderer| renderer.render_quads().len();
+    assert_eq!(quads_after_another_font_is_unloaded(run_by_run)?, 2);
+    assert_eq!(quads_after_another_font_is_unloaded(all_at_once)?, 2);
+    Ok(())
+}
+
 #[test]
 fn a_finished_load_leaves_layers_that_were_not_waiting_alone() -> Result<()> {
     let mut runtime = host::RuntimeBuilder::new()?;

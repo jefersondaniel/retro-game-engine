@@ -57,6 +57,9 @@ pub(crate) struct TtfGlyphCache {
     busy_page_writes: u64,
     /// Glyphs placed on a page so far, busy or not (ADR 0088).
     placements: u64,
+    /// How often every glyph was dropped at once with a font: each layer's text
+    /// then prepares its glyphs again (`layer_runs.rs`).
+    flushes: u64,
 }
 
 impl fmt::Debug for TtfGlyphCache {
@@ -85,6 +88,7 @@ impl TtfGlyphCache {
             dropped_pages: Vec::new(),
             busy_page_writes: 0,
             placements: 0,
+            flushes: 0,
         }
     }
 
@@ -121,6 +125,7 @@ impl TtfGlyphCache {
         self.pages = HashMap::new();
         self.previous_scale = None;
         self.budget.dirty_pages = HashSet::new();
+        self.flushes += 1;
     }
 }
 
@@ -191,6 +196,11 @@ impl TtfGlyphCache {
     /// Glyphs placed on a page so far, busy or not.
     pub(crate) fn placements(&self) -> u64 {
         self.placements
+    }
+
+    /// How often every glyph was dropped at once with a font.
+    pub(crate) fn flushes(&self) -> u64 {
+        self.flushes
     }
 
     pub(crate) fn current_scale(&self) -> QuantizedOutputScale {

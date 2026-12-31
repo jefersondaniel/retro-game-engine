@@ -463,11 +463,17 @@ impl Renderer {
         if font.owner() != self.owner.id() {
             return Ok(());
         }
+        let bitmap_pages = self
+            .owner
+            .with_store(|stores| stores.bitmap_font_texture_id(font));
         if self
             .owner
             .with_store_mut(|stores| stores.remove_font(font))
             .is_some()
         {
+            // Hosts key the pages of a bitmap font drawn from its own pixels by
+            // this one id.
+            self.released_textures.extend(bitmap_pages);
             // Drops every glyph page; the layers that drew from them are
             // rebuilt when the next frame starts (`layer_runs.rs`).
             self.ttf_glyph_cache.invalidate_font(font.debug_id());
