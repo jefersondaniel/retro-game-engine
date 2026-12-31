@@ -162,7 +162,6 @@ class Frontend:
         self.errors, self.messages, self.framebuffers, self.snapshots = [], [], [], {}
         self.video_count = self.audio_frames = self.nonzero_samples = 0
         self.poll_count = self.input_queries = self.framebuffer_queries = 0
-        self.edges_checked = 0
         self.deletions = self.input_mask = self.current_fbo = 0
         self.submitted = None
         self.geometry_updates = []
@@ -598,7 +597,6 @@ class Frontend:
             different = sum(kept[i:i+4] != past[i:i+4] for i in range(0, len(kept), 4))
             assert not different, \
                 f"{different} of {len(kept) // 4} pixels past the {edge} edge of a {width}x{height} frame differ from it"
-            self.edges_checked += 1
 
     def capture(self, name):
         pixels = self.pixels()
@@ -628,6 +626,9 @@ class Frontend:
         assert sample(105, 45) == (0, 255, 0), "Indexed mesh is missing"
         assert sample(17 + 16 * resets, 121) == (0, 0, 255), "Graphics reset callback/state was not preserved"
         assert sample(250, 100) == (0, 0, 0), "Unexpected background/clear output"
+        # Without them, a core that repeats neither edge would pass `assert_edges_repeated`.
+        assert sample(250, 0) == (255, 255, 0), "Nothing is drawn at the top edge"
+        assert sample(319, 45) == (0, 255, 255), "Nothing is drawn at the right edge"
 
     def assert_sampling(self, pixels):
         """Premultiplied texels draw as straight ones do, and linear repeats blend across their edges.

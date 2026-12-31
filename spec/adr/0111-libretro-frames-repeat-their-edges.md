@@ -47,6 +47,10 @@ seen on a TV stick (Mali-450), and is there in RetroArch 1.22.2 on a desktop.
   calls, and a column and a row of pixels.
   In a heavy scene at 1280x720 on a TV stick (four Cortex-A53 at 1.2 GHz,
   Mali-450) that took 0.65 ms of CPU time and under 1% of the frame rate.
+- `RenderStats::draw_calls` counts the repeated draws.
+- The repeated draws use each texture's last filter of the frame. Where one frame
+  draws the same page with two filters, what is past an edge can be sampled with
+  the other one; the clear color still stays out.
 - The pixel past the corner keeps the clear color. It has less than a quarter of
   the weight in the pixel or two of the screen at that corner; repeating it too
   would cost another round of draws.

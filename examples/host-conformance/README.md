@@ -10,6 +10,9 @@ At the 320 × 180 logical resolution, top-left coordinates describe:
 - Red 24 × 40 sprite at (16, 40), sampling a white **3 × 5 NPOT** texture.
 - Fixed green 32 × 32 indexed mesh at (100, 40), sampling that texture.
 - Blue 12 × 20 reset indicator at (16, 120).
+- Yellow 80 × 4 bar at (240, 0) and, over it, cyan 4 × 90 bar at (316, 0): they
+  touch the top and right edges, whose pixels a libretro core repeats past the
+  frame.
 - A continuously looping 480 Hz mono square wave at amplitude ±2000, mixed to
   the configured 48 kHz stereo output. Audio is nonzero independently of input.
 
