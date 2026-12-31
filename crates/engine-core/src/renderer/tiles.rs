@@ -224,12 +224,12 @@ fn build_tiles(source: &TileSource<'_>, tile_size: UVec2) -> Result<TileSet> {
     let row_bytes = source.stride as usize * source.bytes_per_texel;
     let rows = (source.origin.y + source.height) as usize;
     anyhow::ensure!(
-        source.origin.x + source.width <= source.stride && source.pixels.len() >= row_bytes * rows,
+        source.origin.x + source.width <= source.stride && texels.len() >= row_bytes * rows,
         "tiled region {}x{} at {} does not fit {} bytes of {}-texel rows",
         source.width,
         source.height,
         source.origin,
-        source.pixels.len(),
+        texels.len(),
         source.stride
     );
     let tiles = match source.border {

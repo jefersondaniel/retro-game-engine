@@ -358,7 +358,7 @@ impl Renderer {
     ) -> Result<AtlasAdmission<ImagePayload, ImageData>> {
         let texture_id = allocate_texture_id()?;
         let (width, height) = data.dimensions();
-        let uploads_textures = self.backend_caps.uploads_textures;
+        let caps = self.backend_caps;
         let uses = &self.gpu_uses;
         self.owner
             .with_store_mut(|stores| {
@@ -366,22 +366,19 @@ impl Renderer {
                     // The atlas was destroyed while the image loaded; an image
                     // never outlives its atlas, so this only guards the race.
                     return Ok(AtlasAdmission::Created(ImagePayload::own(
-                        texture_id,
-                        data,
-                        uploads_textures,
+                        texture_id, data, caps,
                     )));
                 };
                 if !state.color.accepts(width, height) {
-                    let bytes = data.pixels().len() as u64;
+                    // Made first, as only that tells whether the image is grey
+                    // and takes one byte per texel. The clone shares the pixels.
+                    let payload = ImagePayload::own(texture_id, data.clone(), caps);
+                    let bytes = payload.own_texture_bytes();
                     if most_new_bytes.is_some_and(|most| bytes > most) {
                         return Ok(AtlasAdmission::Full(data));
                     }
                     state.standalone_bytes += bytes;
-                    return Ok(AtlasAdmission::Created(ImagePayload::own(
-                        texture_id,
-                        data,
-                        uploads_textures,
-                    )));
+                    return Ok(AtlasAdmission::Created(payload));
                 }
                 let Some(slot) = state.color.insert_within(
                     width,

@@ -70,7 +70,7 @@ pub fn smooth_sprite_image(
 enum AlphaMode
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/image.rs#L99)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/image.rs#L102)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -108,7 +108,7 @@ Premultiplied
 Colors already multiplied by their alpha, so no channel exceeds its
 alpha and a fully transparent texel is all zero.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/image.rs#L106)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/image.rs#L109)
 
 <a id="api-engine-3a-3aAlphaMode-3a-3aStraight"></a>
 
@@ -121,7 +121,7 @@ Straight
 Colors as they are seen, independent of alpha: what PNG and most
 image files hold.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/image.rs#L103)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/image.rs#L106)
 
 ### Trait implementation inventory
 

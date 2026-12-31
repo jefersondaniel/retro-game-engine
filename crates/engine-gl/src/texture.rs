@@ -8,6 +8,10 @@
 //! samples an 8-bit index texture on unit 0 and a palette page on unit 1. Both
 //! are residency uses of the same draw.
 //!
+//! An image's texture is RGBA8, or one byte per texel for an opaque grey
+//! picture on a host with `RendererBackendCaps::grey_textures`; the shaders and
+//! the batches are the same for both.
+//!
 //! Upload sources carry the texture's `TextureChanges`, from which
 //! `region_upload_bytes` decides whether a resident can catch up by uploading
 //! only changed rectangles, and `region_texels` packs a rectangle's rows for
@@ -70,8 +74,10 @@ impl TextureRevision {
 pub enum TextureFormat {
     /// Four bytes per texel.
     Rgba8,
-    /// One byte per texel, read as `.r` in shaders: `LUMINANCE` on GLES2,
-    /// WebGL1, and compatibility GL; `R8` on core-profile GL.
+    /// One byte per texel: an indexed image's, read as `.r` in shaders, or an
+    /// opaque grey picture's, read as a color. `LUMINANCE` on GLES, WebGL and
+    /// compatibility GL, which gives both; `R8` on core-profile GL, where
+    /// pictures are RGBA8 (`RendererBackendCaps::grey_textures`).
     Index8,
 }
 
@@ -161,10 +167,20 @@ impl TextureUploadSource {
     }
 
     /// The texels to send, made now if the game's image doesn't hold them
-    /// (`TexturePixels::read`). Read them once an upload, and let them go
-    /// after it.
-    pub fn pixels(&self) -> ReadPixels {
-        self.pixels.read()
+    /// (`TexturePixels::read_for_upload`), and the format to send them in.
+    /// Read them once an upload, and let them go after it.
+    ///
+    /// The format is `format()`, but for a grey picture whose game made
+    /// something else this time: that is RGBA8. The plan still counts it at
+    /// one byte per texel, which a game that keeps its promise never sees.
+    pub fn texels(&self) -> (TextureFormat, ReadPixels) {
+        let texels = self.pixels.read_for_upload();
+        let format = if self.pixels.is_grey() && !texels.is_grey() {
+            TextureFormat::Rgba8
+        } else {
+            self.format
+        };
+        (format, texels)
     }
 
     /// Bytes to upload to bring a resident copy at `since` up to date by
@@ -328,7 +344,8 @@ impl BatchTexture {
     /// Drop the CPU pixel snapshot, keeping identity, revision and size.
     /// Cached batches (`layer_cache.rs`) do this between frames so atlas and
     /// palette pages are not kept shared, which would make writes copy them;
-    /// such a batch is drawn only while its texture is resident.
+    /// such a batch is drawn only while its texture is resident, so nothing
+    /// asks for its format, which an image has with its pixels.
     pub fn drop_pixels(&mut self) {
         match self {
             Self::Image(snapshot) => {
@@ -435,7 +452,11 @@ impl BatchTexture {
                 identity: TextureIdentity::Image { id: snapshot.id },
                 revision: TextureRevision::Version(snapshot.revision),
                 size: TextureSize::new(snapshot.width, snapshot.height),
-                format: TextureFormat::Rgba8,
+                format: if snapshot.pixels.is_grey() {
+                    TextureFormat::Index8
+                } else {
+                    TextureFormat::Rgba8
+                },
                 pixels: ViewPixels::Image(&snapshot.pixels),
                 changes: &snapshot.changes,
             },

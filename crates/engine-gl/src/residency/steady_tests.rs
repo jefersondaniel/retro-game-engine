@@ -227,7 +227,7 @@ fn describe(action: &TextureAction) -> String {
             upload.size(),
             upload.format(),
             upload.bytes(),
-            upload.pixels().len()
+            upload.texels().1.len()
         )
     };
     match action {

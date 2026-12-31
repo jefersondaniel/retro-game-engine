@@ -153,3 +153,4 @@ that hold the full history.
 | [0109](0109-weighted-and-solid-palette-programs.md) | Untinted batches with blend weights, and those drawn through palettes of opaque and clear colors only, have shader programs of their own | Accepted |
 | [0110](0110-images-whose-pixels-can-be-made-again.md) | `ImageData::made_again_by` says how to make an image's pixels again, so hosts that upload textures don't keep them in memory | Accepted |
 | [0111](0111-libretro-frames-repeat-their-edges.md) | Libretro frames repeat their right and top edges in the frontend's framebuffer, so a frontend that smooths mixes no clear color into them | Accepted |
+| [0112](0112-opaque-grey-pictures-at-one-byte-per-texel.md) | An opaque grey picture with a texture of its own takes one byte per texel where the GPU reads that as grey (`RendererBackendCaps::grey_textures`); found by the renderer, with nothing to set | Accepted |

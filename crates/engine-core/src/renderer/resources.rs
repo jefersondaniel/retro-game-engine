@@ -49,10 +49,10 @@ impl Renderer {
     pub fn create_image(&mut self, data: ImageData) -> Result<Image> {
         self.validate_image_data(&data)?;
         let texture_id = allocate_texture_id()?;
-        let uploads_textures = self.backend_caps.uploads_textures;
-        Ok(self.owner.with_store_mut(|stores| {
-            stores.insert_ready_image(ImagePayload::own(texture_id, data, uploads_textures))
-        }))
+        let payload = ImagePayload::own(texture_id, data, self.backend_caps);
+        Ok(self
+            .owner
+            .with_store_mut(|stores| stores.insert_ready_image(payload)))
     }
 
     /// An indexed image with a texture of its own, whatever its size; one
@@ -587,11 +587,7 @@ impl Renderer {
     pub(crate) fn set_image_ready(&mut self, image: Image, data: ImageData) -> Result<()> {
         let payload = match self.owner.with_store(|stores| stores.image_atlas(image)) {
             Some(atlas) => self.packed_image_payload(atlas, data)?,
-            None => ImagePayload::own(
-                allocate_texture_id()?,
-                data,
-                self.backend_caps.uploads_textures,
-            ),
+            None => ImagePayload::own(allocate_texture_id()?, data, self.backend_caps),
         };
         self.owner.with_store_mut(|stores| {
             if let Some(state) = stores.image_mut(image) {

@@ -35,7 +35,7 @@ pub fn solid_pixel(ctx: &mut FrameContext<'_>) -> anyhow::Result<Image> {
 enum ImageData
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/image.rs#L110)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/image.rs#L113)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -70,7 +70,7 @@ Rgba8 { width: u32, height: u32, pixels: alloc::sync::Arc<[u8]>, alpha: engine::
 
 Straight RGBA pixels with source dimensions and a shared immutable byte allocation. Prefer rgba8 to validate shape before constructing resource data.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/image.rs#L111)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/image.rs#L114)
 
 <a id="api-engine-3a-3aImageData-3a-3aRgba8-3a-3afield-3a-3aalpha"></a>
 
@@ -82,7 +82,7 @@ alpha: engine::AlphaMode
 
 Whether `pixels` are straight or premultiplied.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/image.rs#L116)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/image.rs#L119)
 
 <a id="api-engine-3a-3aImageData-3a-3aRgba8-3a-3afield-3a-3afilter"></a>
 
@@ -94,7 +94,7 @@ filter: engine::TextureFilter
 
 How sprites and meshes of the image sample it.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/image.rs#L118)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/image.rs#L121)
 
 <a id="api-engine-3a-3aImageData-3a-3aRgba8-3a-3afield-3a-3aheight"></a>
 
@@ -106,7 +106,7 @@ height: u32
 
 Source-pixel height; a zero dimension is rejected by validated construction or installation.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/image.rs#L113)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/image.rs#L116)
 
 <a id="api-engine-3a-3aImageData-3a-3aRgba8-3a-3afield-3a-3apixels"></a>
 
@@ -118,7 +118,7 @@ pixels: alloc::sync::Arc<[u8]>
 
 Shared immutable straight RGBA8 bytes, four per pixel in row-major order. The data remains CPU-owned rather than a GPU texture handle.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/image.rs#L114)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/image.rs#L117)
 
 <a id="api-engine-3a-3aImageData-3a-3aRgba8-3a-3afield-3a-3asource"></a>
 
@@ -130,7 +130,7 @@ source: core::option::Option<engine::PixelSource>
 
 How to make `pixels` again, for an image that needn't keep them.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/image.rs#L120)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/image.rs#L123)
 
 <a id="api-engine-3a-3aImageData-3a-3aRgba8-3a-3afield-3a-3awidth"></a>
 
@@ -142,7 +142,7 @@ width: u32
 
 Source-pixel width; use the checked rgba8 constructor so width, height and byte count remain consistent.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/image.rs#L112)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/image.rs#L115)
 
 <a id="api-engine-3a-3aImageData-3a-3aalpha-5fmode"></a>
 
@@ -161,7 +161,7 @@ impl engine::ImageData
 Whether the pixels' colors are straight or already multiplied by
 their alpha. Every sprite and mesh of the image reads them so.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/image.rs#L207)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/image.rs#L210)
 
 <a id="api-engine-3a-3aImageData-3a-3adimensions"></a>
 
@@ -179,7 +179,7 @@ impl engine::ImageData
 
 Returns CPU width and height in source pixels. This is independent of a sprite's scale or projected output size.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/image.rs#L226)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/image.rs#L229)
 
 <a id="api-engine-3a-3aImageData-3a-3afilter"></a>
 
@@ -198,7 +198,7 @@ impl engine::ImageData
 How sprites and meshes of the image sample it between texels:
 `TextureFilter::Nearest` unless `with_filter` chose otherwise.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/image.rs#L215)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/image.rs#L218)
 
 <a id="api-engine-3a-3aImageData-3a-3amade-5fagain-5fby"></a>
 
@@ -239,7 +239,7 @@ A PlayStation Vita greys pictures on the CPU, and raises their alpha for
 a tint whose alpha is above 1. Drawing the image so there is a use
 too, and keeps the pixels until a second after the last such frame.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/image.rs#L196)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/image.rs#L199)
 
 <a id="api-engine-3a-3aImageData-3a-3apixels"></a>
 
@@ -257,7 +257,7 @@ impl engine::ImageData
 
 Borrows tightly packed RGBA8 bytes from the retained CPU payload without allocating a new image.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/image.rs#L232)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/image.rs#L235)
 
 <a id="api-engine-3a-3aImageData-3a-3apremultiplied-5frgba8"></a>
 
@@ -277,7 +277,7 @@ RGBA8 pixels whose colors are already multiplied by their alpha
 (`AlphaMode::Premultiplied`), sampled nearest. The engine doesn't
 convert them: the game multiplies, rounding as it needs.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/image.rs#L133)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/image.rs#L136)
 
 <a id="api-engine-3a-3aImageData-3a-3argba8"></a>
 
@@ -297,7 +297,7 @@ Straight-alpha RGBA8 pixels, sampled nearest: what a decoded PNG is.
 
 Validates nonzero dimensions and exactly four bytes per pixel, then retains the owned RGBA buffer. Any size installs: sprites draw images larger than the GPU texture limit as tiles, but meshes draw nothing from them.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/image.rs#L126)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/image.rs#L129)
 
 <a id="api-engine-3a-3aImageData-3a-3ashrunk-5fto-5ffit"></a>
 
@@ -323,7 +323,7 @@ a large image takes a moment; do it on a loading screen. A copy that
 was shrunk loses its [`made_again_by`](@/reference/image-data.md#api-engine-3a-3aImageData-3a-3amade-5fagain-5fby), which makes
 pixels of the old size: call that after shrinking.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/image.rs#L264)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/image.rs#L282)
 
 <a id="api-engine-3a-3aImageData-3a-3awith-5ffilter"></a>
 
@@ -343,7 +343,7 @@ The same pixels, sampled with `filter` wherever the image is drawn.
 `TextureFilter::Linear` smooths a scaled or fractionally placed
 sprite; images in one atlas may use different filters.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/image.rs#L152)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/image.rs#L155)
 
 ### Trait implementation inventory
 

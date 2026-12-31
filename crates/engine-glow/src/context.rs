@@ -61,7 +61,7 @@ impl DriverContext {
             gl.get_parameter_i32_slice(glow::MAX_VIEWPORT_DIMS, &mut viewport);
             texture = gl.get_parameter_i32(glow::MAX_TEXTURE_SIZE);
         }
-        let caps = limit_caps(texture, viewport, max_output_size)?;
+        let caps = limit_caps(texture, viewport, max_output_size, core_profile)?;
         Ok(Self {
             ownership,
             dialect,
@@ -284,6 +284,7 @@ fn limit_caps(
     texture: i32,
     viewport: [i32; 2],
     host: UVec2,
+    core_profile: bool,
 ) -> anyhow::Result<RendererBackendCaps> {
     if texture <= 0 || viewport[0] <= 0 || viewport[1] <= 0 || host.x == 0 || host.y == 0 {
         anyhow::bail!("invalid GL or host drawable limits: texture={texture}, viewport={viewport:?}, host={host:?}");
@@ -295,6 +296,8 @@ fn limit_caps(
             .min(texture_size)
             .min(host),
         uploads_textures: true,
+        // One-byte textures are `R8` on core profiles, which reads as red.
+        grey_textures: !core_profile,
     })
 }
 
@@ -383,11 +386,19 @@ mod tests {
     }
     #[test]
     fn old_driver_and_host_limits_constrain_geometry() {
-        let caps = limit_caps(2048, [4096, 1024], UVec2::new(320, 240)).unwrap();
+        let caps = limit_caps(2048, [4096, 1024], UVec2::new(320, 240), false).unwrap();
         assert_eq!(caps.max_logical_viewport_size, UVec2::new(320, 240));
-        let caps = limit_caps(2048, [4096, 1024], UVec2::splat(u32::MAX)).unwrap();
+        let caps = limit_caps(2048, [4096, 1024], UVec2::splat(u32::MAX), false).unwrap();
         assert_eq!(caps.max_logical_viewport_size, UVec2::new(2048, 1024));
-        assert!(limit_caps(0, [4096, 1024], UVec2::ONE).is_err());
+        assert!(limit_caps(0, [4096, 1024], UVec2::ONE, false).is_err());
+    }
+    #[test]
+    fn a_core_profile_draws_no_grey_picture_from_one_byte_per_texel() {
+        for core_profile in [false, true] {
+            let caps = limit_caps(2048, [2048; 2], UVec2::splat(2048), core_profile).unwrap();
+            assert!(caps.uploads_textures);
+            assert_eq!(caps.grey_textures, !core_profile);
+        }
     }
     #[test]
     fn framebuffer_zero_is_valid_but_absent_shared_framebuffer_is_not() {

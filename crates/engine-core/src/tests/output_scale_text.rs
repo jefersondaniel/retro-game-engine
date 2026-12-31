@@ -184,6 +184,7 @@ fn reduced_texture_caps_prune_ttf_atlases_and_skip_text() -> Result<()> {
             max_texture_size: uvec2(256, 256),
             max_logical_viewport_size: uvec2(16_384, 16_384),
             uploads_textures: false,
+            grey_textures: false,
         },
     )?;
 
