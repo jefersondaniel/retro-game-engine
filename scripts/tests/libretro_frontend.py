@@ -273,7 +273,10 @@ class Frontend:
         # so the core draws everything with the general programs, and what it
         # draws must not change by a single bit.
         self.untinted_shaders, self.untinted_programs = {}, {}
-        self.untinted_kinds = set()
+        # The kinds drawn with, counted at the draw: a program can link and
+        # still be dropped for its general twin.
+        self.untinted_linked_kinds, self.untinted_kinds = {}, set()
+        self.program_in_use = 0
         self.untinted_linked = self.untinted_refused = 0
         source = self.egl.gl("glShaderSource", None, U, I, C.POINTER(P), C.POINTER(I))
         def shader_source(shader, count, strings, lengths):
@@ -292,6 +295,8 @@ class Frontend:
             None, [U, I, C.POINTER(P), C.POINTER(I)], shader_source)
         attach = self.egl.gl("glAttachShader", None, U, U)
         def attach_shader(program, shader):
+            # Drivers reuse the names of deleted programs too.
+            self.untinted_linked_kinds.pop(program, None)
             if shader in self.untinted_shaders:
                 self.untinted_programs[program] = self.untinted_shaders[shader]
             attach(program, shader)
@@ -306,9 +311,20 @@ class Frontend:
                     value[0] = 0
                 elif value[0]:
                     self.untinted_linked += 1
-                    self.untinted_kinds.add(kind)
+                    self.untinted_linked_kinds[program] = kind
         self.proc_wrappers[b"glGetProgramiv"] = self.callback(
             None, [U, U, C.POINTER(I)], get_program)
+        use = self.egl.gl("glUseProgram", None, U)
+        def use_program(program):
+            self.program_in_use = program
+            use(program)
+        self.proc_wrappers[b"glUseProgram"] = self.callback(None, [U], use_program)
+        draw = self.egl.gl("glDrawElements", None, U, I, U, P)
+        def draw_elements(*values):
+            if self.program_in_use in self.untinted_linked_kinds:
+                self.untinted_kinds.add(self.untinted_linked_kinds[self.program_in_use])
+            draw(*values)
+        self.proc_wrappers[b"glDrawElements"] = self.callback(None, [U, I, U, P], draw_elements)
         # Under --refuse-offscreen-wider-than, a framebuffer whose texture the
         # core just allocated wider than that is incomplete, unless the
         # allocation already ran out of memory (see `upload`).

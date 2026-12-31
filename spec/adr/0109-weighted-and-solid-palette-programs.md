@@ -50,7 +50,8 @@ fragment stage), measured with the programs edited in place:
 ## Consequences
 
 - Up to 20 programs compile on demand instead of 8 (36 in all). A game only
-  compiles those it draws with, each once per context.
+  compiles those it draws with, each once until the host makes its renderer
+  again, as after a lost context or a graphics reset.
 - A picture blended with weights used to draw with a program compiled at
   start. The first one of its kind now compiles its program in the frame that
   draws it, a one-time stall as for any untinted program (ADR 0086).
