@@ -79,8 +79,8 @@ impl SampledInputs {
     /// Player and system button changes since the previous frame, oldest
     /// first, whatever key or pad moved them. Read these for gameplay and
     /// menus when order or timing within a frame matters (button
-    /// sequences, a fixed tick). A tap shorter than a frame appears as a
-    /// press and a release.
+    /// sequences, a fixed tick). A tap appears as a press and a release
+    /// when the host observes both and the event list has room.
     pub fn control_events(&self) -> &[ControlEvent] {
         &self.control_events
     }
@@ -130,10 +130,10 @@ impl Default for SampledInputs {
     }
 }
 
-/// One control's state this frame. `pressed` and `released` report any
-/// press or release since the previous frame, so a tap shorter than a frame
-/// reads as pressed and released while not down, and a quick release and
-/// re-press reads as both while down.
+/// One control's state this frame. `pressed` and `released` report the
+/// changes observed since the previous frame. An observed tap reads as
+/// pressed and released while not down. An observed release and re-press
+/// reads as both while down. Polling can miss a change between samples.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub struct ButtonState {
     is_down: bool,

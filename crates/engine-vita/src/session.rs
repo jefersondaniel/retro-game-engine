@@ -32,8 +32,8 @@ const STORAGE_LOAD_TIMEOUT: Duration = Duration::from_secs(10);
 const STORAGE_FLUSH_TIMEOUT: Duration = Duration::from_secs(5);
 const WORKER_SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(5);
 
-/// The game's saved data. What it changed is written when this is dropped, so also when
-/// the game fails or panics while it starts.
+/// The game's saved data. Dropping it makes a bounded attempt to finish
+/// pending writes, including on startup failure or panic unwinding.
 struct SavedData {
     storage: Storage,
     driver: StorageDriver,

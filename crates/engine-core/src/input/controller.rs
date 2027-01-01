@@ -14,8 +14,8 @@ use super::ButtonState;
 /// Most controller slots a host reports.
 pub const MAX_CONTROLLERS: usize = 16;
 
-/// A host controller slot: a desktop or Android pad, a browser gamepad index, or a
-/// libretro port. Slots are stable while a pad stays connected and are never
+/// A host controller slot: a desktop, Android or iOS pad, a browser gamepad
+/// index, or a libretro port. Slots are stable while a pad stays connected and are never
 /// compacted when another pad disconnects.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct ControllerSlot(usize);
@@ -160,8 +160,9 @@ impl ControllerSnapshot {
         self.rumble
     }
 
-    /// The button's state this frame. A press and release that both happen
-    /// between two frames reads as pressed and released but not down.
+    /// The button's state this frame. If the host observes both ends of a
+    /// tap, it reads as pressed and released but not down. Polling can
+    /// miss a tap between samples.
     pub fn button(&self, button: ControllerButton) -> ButtonState {
         let bit = button.bit();
         ButtonState::from_edges(

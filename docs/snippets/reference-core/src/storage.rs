@@ -43,8 +43,8 @@ impl Game for SavingGame {
 // ANCHOR: storage-save
 pub fn save_high_score(storage: &mut Storage, score: u32) -> Result<(), StorageError> {
     storage.set("high_score", score.to_le_bytes())?;
-    // Optional: write now instead of in the background, for example at a
-    // checkpoint. The host also writes everything pending before exit.
+    // Ask for an early write. Success here only means the change was
+    // accepted. Keep the flush request to check the write on later frames.
     storage.flush();
     Ok(())
 }

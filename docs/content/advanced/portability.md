@@ -38,7 +38,7 @@ the engine a question, never by checking which platform it is:
   hints; show button names instead.
 - **RetroArch has its own controls menu.** Hide yours when
   `ctx.input.capabilities().host_remaps_controls()` is true.
-- **RetroArch runs exactly 60 frames per second.** Check
+- **RetroArch runs 60 frames per emulated second.** Check
   `ctx.time.pacing()` if your game runs fixed steps
   ([Fixed-step simulation](@/advanced/time-and-simulation.md#on-retroarch-one-step-per-frame)).
 - **Players switch away.** `ctx.focused` turns false when the window or
@@ -60,12 +60,13 @@ a keyboard attached simply answers "yes, there is a keyboard".
 
 Your game's functions run on one thread, and the engine's renderer and audio
 are only usable there. Background work goes through
-[workers](@/concepts/background-work.md), which become threads on desktop and
-phones and Web Workers in browsers, with the same code.
+[workers](@/concepts/background-work.md), which use threads on desktop and
+phones and normally use Web Workers in browsers. Check
+`ctx.workers.run_in_background()` if a main-thread fallback would be too slow.
 
-File loading is already in the background on every platform; the browser
-does the heaviest part (picture decoding) in the background too, and the
-rest in small steps between frames.
+Browser image decoding can also fall back to the main thread. A custom
+loader can hold up a frame while it parses a large file. Split the file
+or move the expensive work to a worker.
 
 ## Before You Ship
 

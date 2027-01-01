@@ -4,7 +4,7 @@ title = "Audio"
 
 Play sound effects and music through the audio service in `FrameContext`. `Audio` owns installed sounds, playback instances, and groups; your game decides when a sound should start or stop. One loaded sound can be played several times at once, with a separate `PlaybackHandle` for each voice.
 
-Request content through `Assets::load_audio`, then pass the returned `Sound` to `Audio::play`. A loading sound can queue until ready. On the browser, sound waits for the player's first click, tap, or key press: `is_unlocked` reports it, looping voices requested earlier start on unlock, and earlier one-shots are dropped rather than saved for a late burst. Keep the playback handle if you need transport control.
+Request content through `Assets::load_audio`, then pass the returned `Sound` to `Audio::play`. A loading sound can queue until ready. On the browser, sound waits for the player's first click, tap, or key press: `is_unlocked` reports it, looping voices and game-fed PCM streams wait for unlock, and earlier one-shots are dropped. Keep the playback handle if you need transport control.
 
 ## Example
 
@@ -23,7 +23,9 @@ Call this helper from a game callback with a `Sound` you previously obtained
 from `Assets::load_audio`. It returns one playback handle; keep the original
 sound handle in the scene that owns its eventual unload.
 
-Playing an already-failed sound returns an inactive handle without an error.
+A failed sound can return a playback handle without producing sound.
+While browser audio is locked, even a looping request for a failed sound
+can remain queued until unlock.
 Inspect `sound_status` and `sound_error` when your game needs to report a load
 failure; a successful `play` call alone is not proof of audible playback.
 

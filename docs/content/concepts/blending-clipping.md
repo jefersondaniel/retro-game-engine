@@ -31,10 +31,10 @@ let glow = ctx.renderer.create_sprite(
 ctx.renderer.update_sprite(glow, SpriteMutation::new().blend(BlendMode::Alpha))?;
 ```
 
-**Transparent pixels never change the screen, in any mode.** Every mode fades
-toward `D` as alpha falls. A sprite's transparent background therefore stays
-invisible with `Add`, `Multiply`, or a weighted blend, too: only its visible
-pixels affect the screen, never its bounding rectangle.
+**A transparent pixel leaves the screen unchanged except with `None`.**
+`Add`, `Multiply` and weighted blends keep a sprite's transparent
+background invisible. `None` replaces the destination even where the
+source is transparent. Use `Alpha` to keep the picture underneath.
 
 **Weighted blends** give exact control over how much of the sprite and how
 much of the screen survive. `BlendMode::alpha_src_dst_u8(src, dst)` takes

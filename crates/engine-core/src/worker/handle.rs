@@ -1,10 +1,10 @@
 //! The game side of workers: `Workers` (`ctx.workers`) and `WorkerHandle`.
 //!
 //! Each handle shares one `Slot` with `Workers`. `send` goes straight to the
-//! link, so threads start work immediately; replies are collected only in
-//! `Workers::pump`, which hosts call before each frame. That keeps the set of
-//! readable messages fixed during `Game::frame`. Dropping a handle drops its
-//! slot, which stops the worker. Everything here is game-thread-only.
+//! link, so threads can start work immediately. `Workers::pump` collects
+//! replies before each frame. Reads consume replies during `Game::frame`.
+//! Dropping a handle releases its slot and asks the executor to stop the
+//! worker. Everything here is game-thread-only.
 
 use std::cell::RefCell;
 use std::collections::VecDeque;
@@ -75,8 +75,8 @@ impl Workers {
         })
     }
 
-    /// Start `size` workers for one-shot jobs added with
-    /// `WorkerRegistry::add_job`.
+    /// Start `size` workers for jobs added with `WorkerRegistry::add_job`.
+    /// A size of zero starts one worker.
     pub fn pool<J: Job>(&mut self, size: usize) -> Result<JobPool<J>, WorkerError> {
         self.ensure_room(size.max(1))?;
         let mut handles = Vec::with_capacity(size.max(1));
@@ -97,7 +97,8 @@ impl Workers {
         self.executor.runs_in_background()
     }
 
-    /// Number of workers alive, including the engine's own.
+    /// Occupied slots in this instance, including failed workers whose
+    /// handles are still held.
     pub fn running(&self) -> usize {
         self.slots
             .iter()
@@ -208,7 +209,9 @@ impl Drop for Slot {
     }
 }
 
-/// A running worker. Dropping the handle stops it after its current message.
+/// The game's connection to a worker. Dropping the handle releases its
+/// slot. A thread may still process queued messages. A Web Worker can
+/// stop immediately.
 pub struct WorkerHandle<W: Worker> {
     slot: Rc<RefCell<Slot>>,
     _worker: PhantomData<fn() -> W>,
@@ -226,8 +229,8 @@ impl<W: Worker> std::fmt::Debug for WorkerHandle<W> {
 }
 
 impl<W: Worker> WorkerHandle<W> {
-    /// Send `message` to the worker. Fails, changing nothing, when the worker
-    /// failed or `WORKER_MAILBOX_CAPACITY` messages are already waiting.
+    /// Queue `message`. Nothing is queued if the worker failed, the
+    /// mailbox is full, or encoding fails.
     pub fn send(&mut self, message: W::In) -> Result<(), WorkerError> {
         let mut slot = self.slot.borrow_mut();
         let name = slot.name;
@@ -247,7 +250,8 @@ impl<W: Worker> WorkerHandle<W> {
         Ok(())
     }
 
-    /// Whether `send` would accept a message now.
+    /// Whether the worker has room and has not failed. `send` can still
+    /// fail to encode the message.
     pub fn can_send(&self) -> bool {
         let slot = self.slot.borrow();
         !matches!(slot.status, WorkerStatus::Failed(_)) && slot.in_flight < WORKER_MAILBOX_CAPACITY
@@ -260,8 +264,9 @@ impl<W: Worker> WorkerHandle<W> {
         slot.unpack::<W::Out>(payload)
     }
 
-    /// Unread messages from the worker, oldest first. Messages arrive between
-    /// frames, so this returns the same set throughout one frame.
+    /// Take unread replies, oldest first. Each iteration removes one
+    /// reply. Dropping the iterator leaves the rest unread. Hosts collect
+    /// new replies before the next frame.
     pub fn messages(&mut self) -> impl Iterator<Item = W::Out> + '_ {
         std::iter::from_fn(move || self.next_message())
     }
@@ -280,7 +285,8 @@ impl<W: Worker> WorkerHandle<W> {
         self.slot.borrow().status.clone()
     }
 
-    /// Messages sent that the worker has not finished handling.
+    /// Messages sent whose completion has not yet been collected.
+    /// Worker failure clears this count.
     pub fn pending(&self) -> usize {
         self.slot.borrow().in_flight
     }

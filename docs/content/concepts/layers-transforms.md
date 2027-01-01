@@ -69,8 +69,8 @@ there. The HUD layer has no transform, so the score stays in the corner.
 You can build a whole level this way, far wider than the screen, and leave
 everything in it: items off screen are skipped automatically and cost
 almost nothing. A picture that only appears off screen is copied to the
-GPU when it first scrolls into view, so a large one can show up a frame
-late; if it must not, prewarm it
+GPU when it first needs drawing, unless its texture is already there.
+A large upload can make that frame slow. To do the work early, prewarm it
 ([Loading screens](@/concepts/assets-loading.md#loading-screens)). The
 [Scroll a bigger level](@/tutorials/scroll-a-level.md) tutorial builds a level
 like this step by step.

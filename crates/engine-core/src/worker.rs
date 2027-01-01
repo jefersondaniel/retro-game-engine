@@ -2,11 +2,10 @@
 //! (ADR 0022).
 //!
 //! A `Worker` owns private state and handles one message at a time on a
-//! background thread (native, libretro) or in a Web Worker (wasm). Nothing is
-//! shared with the game: every message is a `WorkerMessage` (serde data) that
-//! can be encoded to bytes, because a Web Worker runs its own copy of the wasm
-//! module with its own memory. Hosts deliver replies at frame boundaries, so
-//! the set of messages a game reads is fixed for the whole `Game::frame`.
+//! thread, in a Web Worker, or in the inline fallback. Messages implement
+//! `WorkerMessage` so they can cross into a Web Worker's separate memory.
+//! Hosts collect replies before each frame. Reading consumes them, and
+//! no further replies arrive during the frame.
 //!
 //! - `handle.rs`: `Workers` (`ctx.workers`) and `WorkerHandle`, the game side.
 //! - `pool.rs`: `Job` and `JobPool`, one-shot work spread over several workers.
@@ -41,13 +40,13 @@ pub use registry::{WorkerInstance, WorkerRegistry};
 #[cfg(not(target_arch = "wasm32"))]
 pub use thread::ThreadExecutor;
 
-/// Most workers one game can run at once, counting every member of every
-/// `JobPool` and the engine's own workers. Each Web Worker holds its own copy
-/// of the game's memory, so the limit keeps browser memory predictable.
+/// Maximum occupied slots in one `Workers` instance. Each job pool
+/// member counts, including failed workers whose handles are still held.
+/// Separate browser image decoders do not use the game's slots.
 pub const MAX_WORKERS: usize = 8;
 
-/// Most messages that can wait for one worker. `WorkerHandle::send` fails
-/// with `WorkerError::MailboxFull` beyond this instead of queueing forever.
+/// Most messages sent to one worker whose completion has not yet been
+/// collected. Further sends fail with `WorkerError::MailboxFull`.
 pub const WORKER_MAILBOX_CAPACITY: usize = 64;
 
 /// Data that can cross into or out of a worker. Any `serde` type that is
@@ -65,12 +64,11 @@ impl<T: Serialize + DeserializeOwned + Send + 'static> WorkerMessage for T {}
 /// processor. Register it in `Game::workers` and start it with
 /// `ctx.workers.spawn::<MyWorker>(start)`.
 ///
-/// `start` and `receive` run on the worker, never on the game thread (except
-/// in the inline fallback, which `Workers::run_in_background` tells of). They
-/// cannot reach `Renderer`, `Audio`, `Assets`,
-/// `Storage`, or the filesystem: work only on what the messages carry.
-/// `receive` must return in bounded time, because hosts wait for the current
-/// message before shutting down.
+/// `start` and `receive` run on the worker, or on the game thread in the
+/// inline fallback. Check `Workers::run_in_background` when this matters.
+/// There is no `FrameContext`. Send the data the worker needs in messages
+/// so the same code works in a browser. Keep each call bounded: hosts
+/// allow only a limited time for worker shutdown.
 pub trait Worker: Sized + 'static {
     /// Stable name that identifies this worker in every host, including a Web
     /// Worker that starts it from its own copy of the game. Use letters,
@@ -92,8 +90,8 @@ pub trait Worker: Sized + 'static {
     fn receive(&mut self, message: Self::In, out: &mut Outbox<Self::Out>) -> anyhow::Result<()>;
 }
 
-/// Where a worker puts the messages it sends back to the game. They are
-/// delivered after the current `start` or `receive` call returns.
+/// Where a worker puts replies. They are forwarded after `start` or
+/// `receive` succeeds. A failed call loses its replies.
 #[derive(Debug)]
 pub struct Outbox<T> {
     messages: Vec<T>,

@@ -33,8 +33,9 @@ impl InputCapabilities {
         self
     }
 
-    /// True when the host can deliver keyboard keys. Mobile hosts report
-    /// true because hardware keyboards work there, even if none is attached.
+    /// Whether the host reports keyboard input support. This does not
+    /// detect an attached keyboard. Mobile hosts report true. Hardware
+    /// keyboard delivery on iOS has not been verified.
     pub const fn has_keyboard(self) -> bool {
         self.keyboard
     }

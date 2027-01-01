@@ -2,7 +2,7 @@
 title = "InvalidAssetPath"
 +++
 
-`InvalidAssetPath` reports a portable asset name that cannot be resolved within the game-content root. Its path and reason identify naming problems such as parent traversal or host-specific separators before transport work begins.
+`InvalidAssetPath` reports a portable asset name that cannot be resolved within the game-content root. Its path and reason identify naming problems such as a `..` that would leave the source's root or host-specific separators before transport work begins.
 
 Fix the stored path or metadata; do not convert a rejected virtual name into a platform file open. Root load helpers return failed handles for invalid paths, while invalid dependency paths can return this error immediately to the parent loader.
 

@@ -145,7 +145,7 @@ fn render_example_page(root: &Path, example: &Example) -> Result<String, String>
         "Networking" => "`engine::prelude::*` and `engine_net`",
         _ => "`engine::prelude::*`",
     };
-    out.push_str(&format!("The shared `Game` implementation uses only {uses}. Host launchers and generated web artifacts package that same game code; they do not fork gameplay logic.\n\n"));
+    out.push_str(&format!("The shared `Game` implementation uses {uses}. Host launchers and generated web artifacts package that same game code; they do not fork gameplay logic.\n\n"));
 
     if example.hosts.wasm {
         out.push_str("## Run In Browser\n\n");
@@ -154,7 +154,7 @@ fn render_example_page(root: &Path, example: &Example) -> Result<String, String>
             example.slug, example.display_name
         ));
         if !teaching.controls.is_empty() || teaching.uses_audio {
-            out.push_str("Click or focus the canvas before testing controls or audio. Runtime diagnostics are reported in the developer console.\n\n");
+            out.push_str("Focus the canvas for keyboard controls. Click, tap or press a key to enable audio before testing a sound effect. Runtime diagnostics are reported in the developer console.\n\n");
         } else {
             out.push_str("Runtime diagnostics are reported in the developer console.\n\n");
         }
@@ -188,7 +188,7 @@ fn render_example_page(root: &Path, example: &Example) -> Result<String, String>
     }
     out.push_str("```\n\n");
     if example.hosts.wasm {
-        out.push_str("For the browser, `cargo rge web` builds the example with its files into `target/rge-web/<package>/` and serves it at `http://127.0.0.1:3000/`. It needs the `wasm-bindgen` CLI at the version the repository's `Cargo.lock` pins, and prints the line that installs it when it is missing.\n\n");
+        out.push_str("For the browser, `cargo rge web --serve` builds the example with its files into `target/rge-web/<package>/` and serves it at `http://127.0.0.1:3000/`. It needs the `wasm-bindgen` CLI at the version the repository's `Cargo.lock` pins, and prints the line that installs it when it is missing.\n\n");
     }
     if example.hosts.libretro {
         out.push_str(&format!(
@@ -197,10 +197,10 @@ fn render_example_page(root: &Path, example: &Example) -> Result<String, String>
         ));
     }
     if example.hosts.android {
-        out.push_str("For Android, connect a device with USB debugging enabled; `cargo rge apk` packages the example with its files, installs and starts the APK through `adb`, and `adb logcat -s engine` shows host reports. See [Android app support](@/advanced/android.md) for requirements and touch and Back key behavior.\n\n");
+        out.push_str("For Android, connect a device with USB debugging enabled; `cargo rge apk --run` packages the example with its files, installs and starts the APK through `adb`, and `adb logcat -s engine` shows host reports. See [Android app support](@/advanced/android.md) for requirements and touch and Back key behavior.\n\n");
     }
     if example.hosts.ios {
-        out.push_str("For iOS, run `cargo rge ios` on a Mac with Xcode; it builds the app into `target/rge-ios/<package>/`, then boots an iOS Simulator, installs, and launches it. See [iOS app support](@/advanced/ios.md) for physical devices, touch, and console output.\n\n");
+        out.push_str("For iOS, run `cargo rge ios --run` on a Mac with Xcode; it builds the app into `target/rge-ios/<package>/`, then boots an iOS Simulator, installs, and launches it. See [iOS app support](@/advanced/ios.md) for physical devices, touch, and console output.\n\n");
     }
     out.push_str("## Troubleshooting\n\n");
     out.push_str(

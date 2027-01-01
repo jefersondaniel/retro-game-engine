@@ -113,8 +113,9 @@ pub enum StorageError {
 /// Saved game data for one game, available as `ctx.storage`.
 ///
 /// Reads and writes use memory and return immediately. The host writes
-/// changes in the background and before the game exits; `flush` asks for that
-/// to happen now, and `status` reports progress or failure.
+/// changes in the background. Normal shutdown can attempt a final write,
+/// which may fail or time out. `flush` requests an early write. Use
+/// `flush_status` to check that request and `status` for the whole store.
 #[derive(Debug, Default)]
 pub struct Storage {
     id: Option<&'static str>,

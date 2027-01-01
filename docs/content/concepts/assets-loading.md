@@ -44,13 +44,14 @@ let player = ctx.renderer.create_sprite(
 )?;
 ```
 
-The same goes for text with a loading font, and for `ctx.audio.play` with a
-loading sound: it starts when the sound is ready. Most games never check
-whether a picture or sound has loaded.
+Text can also wait for a font. A playback can wait for a sound to load.
+Before browser audio unlocks, one-shot effects are dropped. Looping
+sounds and PCM streams wait.
 
-Asking twice for the same file returns the same handle and loads it once.
-(One exception: `load_image` and `load_image_in` of the same file make two
-separate pictures, one with its own texture and one in the atlas.)
+Repeated loads share a live handle when they ask for the same path and
+kind of asset with the same settings. A different atlas, binary range
+or output type can give you a separate handle. Probes and directory
+listings are fresh requests every time.
 
 If a file is missing or broken, its sprite or sound never appears and the
 engine logs a warning that names the file ([Logging](@/concepts/frame-context.md#logging)).
@@ -58,41 +59,35 @@ To react to a missing file in code, for example to look in another folder,
 see [When a file is missing](#when-a-file-is-missing).
 
 Files load on background threads on desktop and phones. In a browser,
-pictures decode in the background too; sounds, fonts, and your own formats
-are processed between frames, a little at a time, so a very large file of
-your own format can still cause a hiccup there. For heavy processing, load
+PNG and JPEG decoding can run in Web Workers. If workers are unavailable,
+decoding falls back to the main thread. Other loading work can also run
+there between frames. A single large decode can delay a frame. For heavy processing, load
 the bytes with `load_binary` and work on them in a
 [background job](@/concepts/background-work.md).
 
 ## Loading Screens
 
-Submit and forget has one visible cost: a sprite can show up a few frames
-late. Two things can hold it back:
+A sprite appears late if its file is still loading. Once its picture is
+ready, the first visible draw uploads it to the graphics chip (GPU), even
+if that takes the frame over its
+[texture budget](@/advanced/batching-performance.md#texture-budgets).
+Showing many new pictures at once can make that frame slow.
 
-- its file is still loading;
-- its picture is waiting to be copied to the graphics chip (GPU). A picture
-  is copied the first time it is drawn, and the engine copies only a limited
-  amount per frame (the
-  [texture budget](@/advanced/batching-performance.md#texture-budgets)) so that
-  no single frame stalls. A level that shows many new pictures at once has
-  some of them appear a frame or two later.
-
-Most scenery can fade in like that. Content that must be on screen the very
-frame it is first used, like a character's attack frames at the start of a
-round, goes behind a loading screen:
+A loading screen lets you do that work early. The budget spreads the
+prewarm uploads over several frames:
 
 1. Every frame of the loading screen, call `ctx.renderer.prewarm(&source)`
-   for each sprite source the next scene needs. That copies its picture to
-   the GPU without drawing anything. For pictures in an atlas, one source
-   per atlas page is enough: prewarming one picture copies the whole page
-   it is on.
-2. When `ctx.renderer.has_pending_work()` is false, everything is on the
-   GPU: start the scene.
+   for each sprite source the next scene needs. This asks the next render
+   to upload its textures without drawing it. Pictures on the same atlas
+   page share the page upload.
+2. After those calls, wait for `ctx.renderer.has_pending_work()` to be
+   false. Check that the required files loaded successfully before
+   starting the scene. A failed file counts as finished.
 
-Items outside the screen are not drawn, so their pictures upload only when
-they scroll into view ([Performance](@/advanced/batching-performance.md#off-screen-items-cost-nothing)).
-Prewarm a picture that must show the moment it scrolls in, such as a boss
-waiting just past the edge of the screen.
+An [off-screen item](@/advanced/batching-performance.md#off-screen-items-cost-nothing)
+does not cause a draw upload. Another item or a prewarm request can still
+upload its texture. Prewarm a large picture before it scrolls into view
+to avoid doing the work on that frame.
 
 ```rust
 // Every frame while the loading screen shows:
@@ -106,11 +101,14 @@ if !ctx.renderer.has_pending_work() {
 
 `has_pending_work()` stays true while any of these holds:
 
-- an image or font used by a sprite, mesh, text item, or prewarm request is
-  still loading;
-- the last frame put off a prewarm upload to a later frame;
-- a source prewarmed this frame has not been uploaded yet, which is always
-  the case on the loading screen's first frame.
+- the last render encountered an item or prewarm request waiting for a load;
+- the host has not reported the last render yet, or that render put off
+  a prewarm upload;
+- a source requested for prewarming this frame is still waiting for
+  loading or for its upload to be confirmed.
+
+Hidden items alone do not keep the loading screen open. Request their
+pictures explicitly if you need them for the next scene.
 
 Call it after the frame's `prewarm` calls. Sources that failed to load count
 as done, so the loading screen never waits forever; check asset errors
@@ -145,9 +143,10 @@ if let Some(file) = self.level_file {
 }
 ```
 
-`take_binary` hands over the loaded bytes themselves, not a copy, so a big
-file is never in memory twice. It works once; the handle is empty
-afterwards. To read the bytes as a stream, wrap them:
+`take_binary` moves out a whole file's byte buffer. Taking a range can
+require a copy. A take works once across all copies of the handle.
+Unload the entry before loading it again. To read the bytes as a stream,
+wrap them:
 `std::io::Cursor::new(bytes)`.
 
 **Your own formats** (`load::<T>`): `ctx.assets.readiness(handle)?` returns
@@ -215,8 +214,9 @@ fetches one only when the game asks for it:
 | Android | `assets/app/` in the APK |
 | Browser | The page's own folder; `<meta name="rge-app-base" content="pkg/">` picks another |
 | Libretro | None: a core is one library |
+| PlayStation Vita | None |
 
-On libretro an `app://` load fails with
+On libretro and Vita an `app://` load fails with
 [AssetSourceUnavailable](@/reference/asset-source-unavailable.md) rather than
 `AssetNotFound`, so a game can fall back to a copy it compiled in only where
 the host can't have the file, and still notice a build that forgot one.
@@ -227,8 +227,9 @@ A browser answers `app://` listings and case-insensitive lookups from an
 
 - Use `/` as the separator on every host. Backslashes, absolute paths, URLs,
   and empty components are rejected.
-- A dependency a loader requests relative to its parent file stays in the
-  parent's source: a level loaded from `user://levels/castle/level.pak` that
+- A relative dependency without a source prefix stays in the parent's
+  source. An explicit prefix chooses another root. A level loaded from
+  `user://levels/castle/level.pak` that
   asks for `tiles.png` gets `user://levels/castle/tiles.png`.
 - `..` moves up a folder as long as it stays inside the source:
   `user://levels/castle/../shared/sky.png` is
@@ -251,8 +252,9 @@ fn config() -> GameConfig {
 let tiles = ctx.assets.load_image("user://levels/castle/tiles.png");
 ```
 
-An exact match wins, two files that differ only in case are an error, and
-the same file asked for in different cases loads once.
+An exact match wins. Without one, several matches that differ only in
+case are ambiguous. Avoid shipping such names together. The load cache
+also treats different spellings of the same path as one key.
 
 ## Player Content: `user://`
 
@@ -282,15 +284,16 @@ Three things to keep in mind:
 
 ### Where players put the files
 
-`user://` is a real folder on every host except the browser, so players
-add files with the tools they already have. Tell them where it is:
+`user://` uses a folder on hosts that provide one. The browser imports
+files into private storage. Vita has no separate `user://` source.
+Tell players where their files go:
 
 | Host | `user://` is | What players do |
 |---|---|---|
 | Desktop | `user-content/` in the folder the game runs from; `--user-content <dir>` or the `RGE_USER_CONTENT` variable picks another | Copy files into that folder |
 | iOS | The app's Documents folder | Copy files with the Files app or Finder |
 | Android | The app's external files folder, `Android/data/<package>/files` | Copy files from a computer over USB |
-| Libretro | `<frontend system folder>/<storage id>/` (your `GameConfig::storage_id`) | Copy files into that folder |
+| Libretro | `<frontend system folder>/<storage id>/`, only when the frontend supplies that folder and the game sets `storage_id` | Copy files into that folder |
 | Browser | Private storage inside the browser, kept for your site between visits | Import files through your game, or drop them on the game |
 
 On the desktop, mobile, and libretro hosts nothing else is needed: files
@@ -435,20 +438,22 @@ the end. `load_optional_binary`, `load_optional_binary_range` and
 `load_optional` load the same way and keep the `AssetNotFound` error, but log
 a missing file at debug level only; any other failure is still a warning. A
 plain load of the same path later still warns about the miss, once.
-An asset whose loader asked for another file that is missing fails with
-`AssetLoadFailed`, not `AssetNotFound`: the asset itself exists.
+A dependency requested through `LoadDeps` has its own handle. If that file
+is missing, check the dependency's error. Its parent can still load.
+If the loader itself returns `AssetNotFound` for a different path, the
+parent load reports `AssetLoadFailed`.
 
 ## Reading Part Of A Big File
 
 Some file formats begin with a table of contents that says where everything
-is. For those, `load_binary_range` reads just the bytes you name, so a menu can
-show the title of every level pack without loading any pack:
+is. For those, `load_binary_range` asks for the bytes you name. A menu can
+usually read the title of each level pack without fetching the whole pack:
 
 ```rust
 // Frame 1: ask for the first 64 bytes.
 self.header = ctx.assets.load_binary_range("levels/castle.pak", 0..64);
 
-// Later frames: exactly those bytes, once they arrive.
+// Later frames: the requested bytes, shortened at the end of the file.
 if ctx.assets.binary_status(self.header)? == ResourceStatus::Ready {
     let bytes = ctx.assets.take_binary(self.header)?;
     ctx.assets.unload_binary(self.header)?;
@@ -478,7 +483,8 @@ support it.
 
 ### Reading several parts of one file
 
-`take_binary` always gives you exactly what you asked for. When a server ignored
+`take_binary` gives you the requested part, shortened at the end of the file.
+Check its length before reading a fixed-size header. When a server ignored
 `Range`, the rest of the file has already arrived, and `take_binary` lets it go.
 If you are about to read other parts of the same file, ask for everything with
 `take_binary_range` instead:
@@ -498,10 +504,10 @@ on a server that ignores `Range`, reading three parts this way made one transfer
 of the whole file in both Chrome and Firefox; reading them one by one makes three
 in Firefox.
 
-The whole file costs memory only if you ask for it. In a browser, `take_binary`
-adds just the bytes you asked for to your game's memory, however much the server
-sent, while `take_binary_range` adds the whole file. Until you take or unload the
-handle, the file waits in memory, so do that soon after it is ready.
+A browser may already be holding the whole response outside your game's
+memory. `take_binary` takes just the requested part. `take_binary_range`
+takes everything fetched, which can be the whole file when the server
+ignored `Range`. Take or unload the handle soon after it is ready.
 
 ### Android: store these files uncompressed
 
@@ -589,7 +595,7 @@ platform, so it is never copied into memory by mistake.
 
 | The file is | What you get |
 |---|---|
-| On disk (desktop, iOS, RetroArch), or in `user://` | A mapping |
+| On disk where the host supports mapping, including disk-backed `user://` files | A mapping when available, otherwise bytes in memory |
 | In an APK, stored uncompressed | A mapping |
 | In an APK, compressed (the default) | A copy in memory, as `load_binary` makes |
 | In a browser | A copy in memory: a browser can't map files |
@@ -610,9 +616,9 @@ cargo rge apk --no-compress pak
 A mapped file must not change while your game holds it. If another program cuts
 it short, your game crashes the next time it reads the missing part (on Linux,
 macOS, Android and iOS), and Windows won't let anyone delete or replace the file
-while it is mapped. That is fine for the game's own content. Load files your
-game writes itself, such as a player's edited files in `user://`, with
-`load_binary`.
+while it is mapped. That is fine for the game's own fixed content. Use
+`load_binary` for a file the player or another program might edit while
+the game is using it.
 
 On a 32-bit device a mapping still takes address space: a few hundred megabytes
 of mapped files fit, but drop the last level's `FileBytes` before mapping the
@@ -626,9 +632,10 @@ content in zip files, packs, or a format of its own, your code opens the
 container and **mounts** it as a source. After that, every ordinary load
 works inside it, and files loaded from it find their dependencies in it too.
 
-A source cannot open files by itself: it only answers questions about the
-files it already holds. So the game first loads the archive like any other
-file, then hands its bytes to the source. Taking a zip of levels the player
+A source answers each request synchronously. It gets no `FrameContext`,
+and a slow read can hold up a browser frame. For a portable archive
+source, load the archive first and hand its bytes to the source. Taking
+a zip of levels the player
 added as an example:
 
 ```text
@@ -721,6 +728,9 @@ impl AssetSource for ZipPack {
     }
 
     fn list(&self, dir: &str) -> anyhow::Result<Vec<AssetEntry>> {
+        if !dir.is_empty() && !self.probe(dir)?.is_some_and(|entry| entry.is_directory()) {
+            return Err(AssetNotFound::new(dir).into());
+        }
         let prefix = if dir.is_empty() { String::new() } else { format!("{dir}/") };
         let mut entries: Vec<AssetEntry> = Vec::new();
         for (name, &size) in &self.sizes {
@@ -741,9 +751,9 @@ impl AssetSource for ZipPack {
 Some details:
 
 - **Memory.** The zip stays in memory, compressed, for as long as it is
-  mounted; each `read` decompresses one entry. `ctx.assets.unmount("castle")`
-  frees it. This suits packs of tens of megabytes. Very large archives are
-  better split, or shipped unpacked.
+  mounted. Each `read` decompresses one entry. `ctx.assets.unmount("castle")`
+  removes the mount. Loads already started can keep the archive alive
+  until they finish. Split very large archives or ship them unpacked.
 - **Ranged reads.** A fourth method, `read_range(path, range)`, answers
   `load_binary_range` and is optional: by default it calls `read` and answers
   with the whole file, which is correct, and a game can
@@ -760,7 +770,7 @@ Some details:
   call.
 - **Case.** With `AssetPathCase::Insensitive`, match names regardless of case
   (for example, key `sizes` by the lowercased path).
-- **Names.** `user`, `http`, `https`, `file`, `data`, and `blob` cannot be
+- **Names.** `user`, `app`, `http`, `https`, `file`, `data`, and `blob` cannot be
   used as source names.
 
 Why the game loads the archive first: a source answers synchronously,

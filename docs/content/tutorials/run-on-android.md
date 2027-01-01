@@ -15,6 +15,10 @@ starts it on a phone connected by USB. Run the commands in your game's
 folder. `cargo rge apk`, from the `rge-cli` you installed in the Quick Start,
 does the packaging.
 
+The engine has run on Android phones. APKs from this command have been
+checked as files. Installing and launching one on a phone with this
+command still needs a device check.
+
 ## Prepare the build machine
 
 You need four things besides Rust:

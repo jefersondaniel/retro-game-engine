@@ -52,7 +52,8 @@ impl<J: Job> Worker for JobWorker<J> {
     }
 }
 
-/// Workers running one kind of `Job`. Dropping the pool stops them.
+/// Workers running one kind of `Job`. Dropping the pool releases their
+/// handles. Work already sent to a thread may still finish.
 pub struct JobPool<J: Job> {
     workers: Vec<WorkerHandle<JobWorker<J>>>,
     /// Jobs sent to each worker and not yet finished, in send order.
@@ -99,7 +100,8 @@ impl<J: Job> JobPool<J> {
         Ok(id)
     }
 
-    /// Whether `submit` would accept a job now.
+    /// Whether a worker has room and has not failed. Encoding the job
+    /// can still fail.
     pub fn can_submit(&self) -> bool {
         self.workers.iter().any(WorkerHandle::can_send)
     }
@@ -128,12 +130,13 @@ impl<J: Job> JobPool<J> {
         self.lost.pop_front().map(|(id, reason)| (id, Err(reason)))
     }
 
-    /// Every job finished so far. Results arrive between frames.
+    /// Take unread job results as you iterate. Hosts collect new results
+    /// between frames. Results from different workers can arrive in any order.
     pub fn finished(&mut self) -> impl Iterator<Item = (JobId, Result<J::Output, String>)> + '_ {
         std::iter::from_fn(move || self.next_finished())
     }
 
-    /// Jobs submitted and not yet returned by `finished`.
+    /// Jobs submitted and not yet taken through `finished` or `next_finished`.
     pub fn pending(&self) -> usize {
         self.waiting.iter().map(VecDeque::len).sum::<usize>() + self.lost.len()
     }

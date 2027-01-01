@@ -233,13 +233,14 @@ uploads are what the budget paces, a few MiB per frame.
 Some textures change after they are on the GPU: an atlas page when you add
 an image to it, a palette page when you create or update a palette variant,
 and the engine's letter pages when text shows a letter for the first time.
-The engine sends only the part that changed: the new image's area, the
-palette's row, the new letter. Adding a 64 x 64 image to an atlas page
-already on the GPU sends about 4 KiB, not the whole page.
+The engine can send just the changed area, such as a palette row or a new
+letter. A 64 x 64 atlas image with its one-pixel border occupies 66 x 66
+texels. A partial upload costs about 4.25 KiB for indexed pixels or
+17 KiB for full color.
 
-Two cases still send the whole texture: the first image of a new atlas page,
-and a texture that missed many changes, for example one not drawn for a
-while. `ctx.render_stats.uploaded_texture_bytes` shows what each frame sent.
+A new page, a page that grew, or a texture that missed too many changes
+can need a whole upload. `ctx.render_stats.uploaded_texture_bytes` shows
+what each frame sent.
 
 ## Texture Size And Memory
 
@@ -298,7 +299,7 @@ of memory. Change them when the numbers from
 |---|---|---|
 | Loading screens take many frames; `deferred_texture_uploads` is often above 0 | The upload budget paces the prewarm | A larger `upload_bytes_per_frame`, or only behind loading screens (below) |
 | Frames that show new pictures are slow; `texture_bytes_over_upload_budget` is above 0 | They upload more than the budget, on frames that draw | Prewarm those pictures on a loading screen, or add fewer new pictures per frame |
-| Frames that show new pictures stutter on slow phones | Each upload frame does too much work | A smaller `upload_bytes_per_frame`, and prewarm on a loading screen |
+| Frames that show new pictures stutter on slow phones | Visible draws must upload immediately | Prewarm on a loading screen. Lower `upload_bytes_per_frame` to spread that prewarm work over more frames. |
 | `texture_uploads` above 0 while nothing new appears; `resident_texture_bytes` stays at the budget | The scene's pictures do not fit, so they keep being dropped and uploaded again | A larger `resident_bytes`, or smaller pictures (indexed images use a quarter of the memory) |
 | The game targets low-memory phones and also holds a lot of other data | Textures compete with everything else for the same memory | A smaller `resident_bytes` |
 

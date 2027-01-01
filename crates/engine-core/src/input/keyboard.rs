@@ -55,8 +55,9 @@ pub struct KeyboardSnapshot {
 }
 
 impl KeyboardSnapshot {
-    /// The key's state this frame. A press and release that both happen
-    /// between two frames reads as pressed and released but not down.
+    /// The key's state this frame. If the host observes a press followed
+    /// by a release between frames, it reads as pressed and released
+    /// but not down.
     pub fn key(&self, key: KeyboardKey) -> ButtonState {
         ButtonState::from_edges(
             self.down.contains(key),

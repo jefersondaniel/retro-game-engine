@@ -34,8 +34,8 @@ The engine turns physical input into controls through bindings:
 Keyboard bindings come from `Game::config()` and can change while the game
 runs. Pads use one fixed mapping: South→A, East→B, West→X, North→Y, left
 shoulder→C, right shoulder→Z, Start, Select, and the d-pad plus the left
-stick for directions. Pad slot N drives player N until the game assigns it to
-someone else.
+stick for directions. By default slot 0 drives P1, slot 1 drives P2, and
+so on up to the declared player count. Extra slots start unassigned.
 
 **Which one to read:**
 
@@ -55,6 +55,13 @@ top of controls.
 The engine does not assume WASD, arrow keys, or a gameplay layout. Declare
 physical keyboard positions and optional named actions in `Game::config()`:
 
+Put these declarations beside `use engine::prelude::*;` and return
+`two_player_config()` from `Game::config()`. This example declares two
+players so a second player can join with a pad. Both players can trigger
+the named jump action.
+
+<!-- BEGIN COMPILED: two-player-config -->
+
 ```rust
 const MOVE_LEFT: &str = "move_left";
 const JUMP: &str = "jump";
@@ -68,18 +75,20 @@ const KEYS: &[KeyboardBinding] = &[
 const ACTIONS: &[ActionBinding] = &[
     ActionBinding::player(MOVE_LEFT, PlayerId::P1, PlayerButton::Left),
     ActionBinding::player(JUMP, PlayerId::P1, PlayerButton::A),
+    ActionBinding::player(JUMP, PlayerId::P2, PlayerButton::A),
 ];
 
-fn config() -> GameConfig {
+pub fn two_player_config() -> GameConfig {
     GameConfig {
         input: InputConfig::default()
-            .with_player_count(1)
+            .with_player_count(2)
             .with_keyboard(KEYS)
             .with_actions(ACTIONS),
         ..GameConfig::default()
     }
 }
 ```
+<!-- END COMPILED: two-player-config -->
 
 These are the starting bindings. If a binding is invalid (for example player 2
 in a one-player game, or more than 256 bindings), the game does not start and
@@ -110,8 +119,9 @@ Every button reads as a `ButtonState` with three views:
 - `pressed()` is true when it went down since the previous frame;
 - `released()` is true when it went up since the previous frame.
 
-A tap shorter than a frame reads as pressed and released while not down, so
-it is never lost. Check `pressed()` for actions such as jumping, and
+If the host sees both ends of a tap between frames, it reads as pressed
+and released while not down. A pad polled once per frame can miss a tap
+between samples. Check `pressed()` for actions such as jumping, and
 `is_down()` for things that last, such as walking.
 
 Gameplay reads controls:
@@ -147,25 +157,44 @@ if ctx.input.keyboard().key(KeyboardKey::F1).pressed() {
 }
 ```
 
-A "Player 2, press Start on your pad" screen reads every connected pad slot,
-with its name, 16 buttons, and both sticks:
+For a "Player 2, press Start on your pad" screen, use the two-player
+configuration above. Put this helper beside `two_player_config`:
+
+<!-- BEGIN COMPILED: join-player-two -->
 
 ```rust
-for (slot, pad) in ctx.input.controllers().connected() {
-    if pad.button(ControllerButton::Start).pressed() {
-        ctx.input_bindings.set_controller_player(slot, Some(PlayerId::P2))?;
-        self.p2_pad_name = pad.name().to_string();
+pub fn join_player_two(ctx: &mut FrameContext<'_>) -> anyhow::Result<Option<ControllerSlot>> {
+    for (slot, pad) in ctx.input.controllers().connected() {
+        if pad.button(ControllerButton::Start).pressed() {
+            ctx.input_bindings
+                .set_controller_player(slot, Some(PlayerId::P2))?;
+            return Ok(Some(slot));
+        }
     }
-    let stick_x = pad.axis(ControllerAxis::LeftX); // -1.0 (left) to 1.0 (right)
+    Ok(None)
 }
 ```
+<!-- END COMPILED: join-player-two -->
 
-Pads use one physical layout on every host (the W3C standard gamepad). In a
-desktop browser, a pad the browser doesn't map to it is read with its layout
-from SDL's mapping databases when they know it, and with a generic guess
-otherwise; Android browsers arrange every pad that way already. Stick Y
-grows downward. Slots are never compacted when a pad disconnects. Libretro
-reports no keyboard, and iOS no pads yet.
+Call `join_player_two(ctx)?` each frame on the join screen. `None` means
+keep waiting. On `Some(slot)`, remember the slot and leave the join
+screen. P1 can still use the keyboard.
+
+The assignment takes effect on the next input sample. Release the
+buttons and center the sticks before playing. Other pads already assigned
+to P2 keep that assignment. To give P2 just one pad, unassign the others
+with `set_controller_player(other_slot, None)`.
+
+The engine reports pad buttons in a common layout. In desktop browsers
+it can use SDL mappings for a pad without a standard mapping, or a
+generic guess. On Android browsers it assumes the standard order for
+unmapped pads with 16 or 17 buttons and at least four axes. Other layouts
+can need checking. Stick Y grows downward. Slots are never compacted
+when a pad disconnects.
+
+Libretro reports no keyboard. The iOS host reads extended-profile
+controllers through `GCController`. That code has been type-checked,
+but has not been linked or tried in the Simulator or on a device.
 
 ## Read Events
 
@@ -249,7 +278,7 @@ use:
   `reset_keyboard()` restores the ones from `Game::config()`.
 - `set_controller_player(slot, Some(player))` makes a pad slot drive another
   player (or nobody with `None`), and `reset_controller_players()` restores
-  slot N → player N.
+  slot 0 → P1, slot 1 → P2, and so on. Extra slots become unassigned.
 
 Changes apply from the next frame, and keys or pads held across a change
 drive nothing until released. Pad buttons always use the default mapping
@@ -337,6 +366,6 @@ until the next step uses it, and do not repeat it in the steps after.
 shows the code. Games that also need the exact order and timing of presses
 inside a frame feed [control events](#read-events) into their steps.
 
-**Next:** [Assets and Loading](@/concepts/assets-loading.md) introduces the first
-asynchronous service. See [Bouncing Sprite](@/examples/bouncing-sprite.md) for
+**Next:** [Sprites and sprite sheets](@/concepts/atlases-sprites.md) shows
+how to put a picture on screen and move it with these controls. See [Bouncing Sprite](@/examples/bouncing-sprite.md) for
 direct controls and [Platform Scene](@/examples/platform-scene.md) for actions.

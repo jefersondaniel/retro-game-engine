@@ -4,7 +4,7 @@ title = "InputCapabilities"
 
 `ctx.input.capabilities()` says what the host's input offers, so a game can adapt its screens instead of checking which platform it runs on.
 
-- `has_keyboard` is false on libretro, where the core receives no keyboard. Desktop, browsers, Android, and iOS report true; on mobile that means a hardware keyboard can work, not that one is attached.
+- `has_keyboard` is false on libretro. Desktop, browsers, Android and iOS report true. This does not detect an attached keyboard. Hardware keyboard input on iOS still needs a device check.
 - `host_remaps_controls` is true on libretro, where the frontend lets the player remap the RetroPad. A game there usually hides its own controls screen.
 
 The value is fixed for the whole run. Hosts set it at startup; games only read it.

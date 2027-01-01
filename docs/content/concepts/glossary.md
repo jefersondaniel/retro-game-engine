@@ -20,7 +20,8 @@ function once per frame.
 functions. Everything your game can use comes from it: input, time, the
 renderer, audio, assets. See [The frame context](@/concepts/frame-context.md).
 
-**`dt` (delta time).** How long the previous frame took, as a `Duration`.
+**`dt` (delta time).** The time step for this frame, as a `Duration`.
+It is capped at 250 ms. Libretro uses a fixed step of 1/60 second.
 Multiply speeds by it so a character moves at the same speed on a 60 Hz and a
 144 Hz screen.
 
@@ -112,18 +113,19 @@ its own memory, called textures. Each image has a texture of its own, except
 images in an atlas, which share its pages.
 
 **Upload.** Copying a picture to the GPU. It happens the first time the
-picture is drawn or prewarmed, and again when it changes; a picture that
-changes in place (an atlas page gaining a picture, a palette row, a new
-letter of text) sends only the part that changed.
+picture is drawn or prewarmed, and again when needed after a change or
+eviction. An update can send only the changed area. A growing atlas
+page can need a whole upload.
 
 **Prewarm.** Asking the engine to upload a picture before anything draws it
-(`ctx.renderer.prewarm(&source)`), so it appears without a frame's delay
-when it is first shown. See
+(`ctx.renderer.prewarm(&source)`), so its first visible draw has less
+work to do. Repeat the request while loading. See
 [Loading screens](@/concepts/assets-loading.md#loading-screens).
 
-**Texture budget.** How many bytes of pictures the engine uploads to the GPU
-per frame and keeps there; a game setting
-([Performance](@/advanced/batching-performance.md#texture-budgets)).
+**Texture budget.** Settings for upload work and the pictures kept on
+the GPU. Visible draws can exceed the upload budget. Prewarming uses
+the room left over. See
+[Performance](@/advanced/batching-performance.md#texture-budgets).
 
 **Draw call, batch.** A draw call is one request to the GPU. The engine
 groups neighboring items that use the same texture and settings into one
@@ -148,8 +150,9 @@ See [Assets and loading](@/concepts/assets-loading.md).
 can use a handle immediately; a sprite made from a still-loading image appears
 once the image is ready.
 
-**Loading, ready, failed.** The three states of a loading file. Files load in
-the background, so the game never waits on them. A load fails with
+**Loading, installing, ready, failed.** A file can be loading, ready or
+failed. Some resources also report `Installing` while the host prepares
+them for use. Loading can still cost frame time in a browser. A load fails with
 `AssetNotFound` when the file does not exist, and with another error when it
 exists but cannot be read or decoded; see
 [When a file is missing](@/concepts/assets-loading.md#when-a-file-is-missing).
@@ -188,14 +191,15 @@ physical input into controls. See [Input](@/concepts/input.md).
 **Pressed, released, down.** `pressed()` is true the frame a button went
 down, `released()` the frame it went up, and `is_down()` while it is held.
 
-**Event.** One input change, with the exact time it happened, in a list of
-everything since the last frame. Used when order matters, such as button
-combinations.
+**Event.** An input change with the time the host observed it. Polled
+changes can share a timestamp. A short tap can fall between samples,
+and a full event list can lose later events. Use events when order matters.
 
 ## Sound
 
-**Sound.** A loaded audio file (`Sound`). Playing it starts a **playback**
-(`PlaybackHandle`), and one sound can play several times at once. See
+**Sound.** A handle (`Sound`) to audio that may still be loading.
+`play` returns a **playback** handle (`PlaybackHandle`) on success.
+Plays of the same sound file can overlap. See
 [Audio](@/concepts/audio.md).
 
 **Volume group.** A set of playbacks with one shared volume, such as "music"
@@ -204,9 +208,9 @@ and "effects" for a settings menu.
 **Loop region.** The part of a music track that repeats, after an intro
 that plays once.
 
-**Resident and streamed.** Short sounds are fully decoded into memory
-(resident); long music is decoded bit by bit while it plays (streamed), so it
-needs little memory.
+**Resident and streamed.** A resident sound keeps its decoded samples
+in memory. A streamed sound decodes as it plays and can still keep the
+whole compressed file. Browsers stream even short MP3 files.
 
 **PCM.** Raw audio samples: numbers describing the sound wave. A PCM stream
 lets your game generate sound itself.
@@ -220,5 +224,7 @@ fullscreen, a window title, or quitting. See
 **Storage.** Small saved data, such as settings and high scores, kept
 between sessions. See [Saving data](@/concepts/saving-data.md).
 
-**Worker.** Your code running on another thread, so heavy work does not slow
-down frames. See [Background work](@/concepts/background-work.md).
+**Worker.** Code with its own state that receives messages and sends
+replies. It usually runs off the game thread. A browser can fall back
+to the main thread, where slow work delays frames. See
+[Background work](@/concepts/background-work.md).

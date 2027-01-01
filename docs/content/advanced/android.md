@@ -6,7 +6,12 @@ weight = 90
 On Android, your game runs as a regular app. The engine's native desktop runtime
 runs inside an Android `NativeActivity`, so the game crate, `Game`
 implementation, and `engine::run!(MyGame)` line are the same ones you use on
-desktop. Only the packaging differs.
+desktop. The engine handles the Android window, input and app lifecycle.
+
+Android apps have run on physical devices. APKs built by `cargo rge apk`
+have been checked as files. A device launch from this command still
+needs checking. Android controller tests used virtual pads or injected
+events. A physical pad has not been tried.
 
 ## Requirements
 

@@ -4,7 +4,7 @@ title = "AssetNotFound"
 
 `AssetNotFound` is the error of a load whose file does not exist: no file at the path, or a folder on the way to it is missing. It tells "not there" apart from "there but broken", so a game that looks for a file in several places can move on to the next place only when the file is missing.
 
-A failed handle holds it in place of `AssetLoadFailed`, with `path` as the game wrote it, including a `user://` or `name://` prefix. Recognize it by downcasting: `error.is::<AssetNotFound>()`. Network errors, server errors, permission errors and files that fail to decode stay ordinary failures, and so does an asset whose loader asked for a file that is missing, since the asset itself exists. On the web, a missing file is a 404 or 410 answer. A game's own `AssetSource` returns `AssetNotFound` from `read`, `read_range` and `list` for a path it does not have.
+A failed handle holds it in place of `AssetLoadFailed`, with `path` as the game wrote it, including a `user://` or `name://` prefix. Recognize it by downcasting: `error.is::<AssetNotFound>()`. Network errors, server errors, permission errors and files that fail to decode stay ordinary failures, as does a loader returning `AssetNotFound` for another path. A missing dependency requested through `LoadDeps` has its own failed handle. Check it separately. On the web, a missing file is a 404 or 410 answer. A game's own `AssetSource` returns `AssetNotFound` from `read`, `read_range` and `list` for a path it does not have.
 
 ## Use it
 

@@ -35,16 +35,17 @@ rasterizes at the output's physical resolution, so rotated or scaled sprites
 and TrueType text stay smooth on large screens.
 `RenderResolution::Logical` (in `GameConfig::render_resolution`, or
 `Renderer::set_render_resolution` at run time) renders each frame at the
-logical size instead and scales it up with nearest filtering, the look of
-low-resolution games; every host then shows the same pixels. Libretro draws
-at its own output size instead: the logical size unless the screen is smaller
-or its core option "Output size" caps it. Pair it with `Projection::IntegerScale` so every
-logical pixel gets the same number of screen pixels.
+logical size and scales it to the output, using nearest filtering by
+default. Individual pixels can differ between renderers. Libretro uses
+its own output size and quality options. Pair `Logical` with
+`Projection::IntegerScale` for even pixels when the screen is large
+enough for a whole-number scale.
 `RenderResolution::LogicalCapped` also draws offscreen, but limits the image to
 what the output shows, so a screen smaller than the logical size sets its size.
 `PresentFilter` (`GameConfig::present_filter`,
 `Renderer::set_present_filter`) chooses nearest or linear scaling of the image.
-In a browser, under `Letterbox` and `Stretch`, the canvas's backing store is
+In a browser, with a logical render resolution and `Letterbox` or
+`Stretch`, the canvas's backing store is
 kept at about the logical size and the browser scales it onto the page, with
 the canvas's `image-rendering` set from the filter (`pixelated` or `auto`);
 a cleared frame that the image would only copy 1:1 is drawn straight onto the
@@ -77,15 +78,18 @@ before, for trails or pictures painted over several frames. Screens keep
 nothing between frames, so those frames go into the offscreen image, which
 the engine keeps. `Logical` and `LogicalCapped` have it anyway, except that
 in a browser a cleared frame the image would only copy 1:1 goes straight to
-the canvas; `Output` and libretro use one while clearing stops, starting from
-the clear color, and copy it to the screen each frame. `FrameImage::Kept`
-(`Renderer::set_frame_image`) puts cleared frames in it too, so the first
-`Never` frame draws over the frame before on every host.
+the canvas. `Output` and libretro normally start from the clear color
+when no earlier image was kept. Libretro can already have an image when
+drawing larger and scaling down. `FrameImage::Kept`
+(`Renderer::set_frame_image`) keeps cleared frames too. Set it before
+drawing the frame you want to preserve. A new or resized image starts
+without the old pixels.
 `Renderer::repeat_frame` shows the last frame again instead of drawing it,
 under either clear mode: for frames in which a game changed nothing, and for
 frames it isn't ready to show yet. Only an image that holds the last frame
-can show it again, so on `Output` and libretro a cleared frame is drawn as
-usual unless `FrameImage::Kept` is set. In a browser, a frame that went
+can show it again. Without one the host draws as usual. Use
+`FrameImage::Kept` before the frame you need to preserve. In a browser,
+a frame that went
 straight to the canvas is shown again by the canvas itself, while the canvas
 keeps its size and the page wasn't hidden; a present color or `Never` asked
 on such a repeated frame shows once the repeats end.

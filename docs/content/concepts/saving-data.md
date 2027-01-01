@@ -103,18 +103,22 @@ background, with at most one write in flight; several `set` calls on the same
 key before the next write only write the latest value. Calling `set` every
 frame with unchanged bytes schedules nothing.
 
-`flush` asks for pending changes to be written now, which is useful at a
-checkpoint, so a crash right after it does not lose the progress. It does not
-wait:
+`flush` asks for pending changes to be written as soon as possible. It
+returns immediately. A crash before the write finishes can still lose the
+checkpoint. Keep the request if you want to tell the player when it is saved:
 
 ```rust
 // The player reached a checkpoint.
 ctx.storage.set("slot-1", serde_json::to_vec(&self.progress)?)?;
-ctx.storage.flush();
+let request = ctx.storage.flush();
+// Keep `request` in your game and check flush_status(request) on later frames.
 ```
 
-Before the game exits, the desktop, Android, iOS, and libretro hosts write
-everything pending, waiting a few seconds at most.
+On normal shutdown, desktop, Android, iOS and libretro try to finish
+pending writes for up to five seconds. A write can fail or time out.
+A phone can kill a background app without calling that shutdown code.
+A browser tab can close while a write is pending. Save during play and
+wait for `StorageFlushStatus::Saved` before confirming a checkpoint.
 
 ## Failure Is Visible, Not Fatal
 
@@ -133,10 +137,14 @@ what `flush` returns and ask `flush_status(request)` each frame. It reads
 then `Saved` or `Failed`; an older failure doesn't count against it, and a
 failed request turns `Saved` once a retry succeeds.
 
-A failed startup load also leaves the game running, with empty storage and a
-`Failed` status. On the web this includes a browser that does not answer
-within 10 seconds; the game then keeps its changes in memory only, so it
-cannot overwrite data it never loaded.
+If the startup read returns an error, the game starts with empty storage
+and a `Failed` status. Check that status before treating an empty store
+as a new game.
+
+A read that never finishes is different. After ten seconds desktop,
+Android, iOS and libretro fail startup. The browser starts the game
+with empty storage, reports failure and keeps changes in memory only,
+so it cannot overwrite data it never loaded.
 
 ## Where Each Host Keeps It
 

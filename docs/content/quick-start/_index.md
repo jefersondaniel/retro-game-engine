@@ -292,8 +292,8 @@ Then build and serve the game:
 cargo rge web --serve
 ```
 
-The first time, the command stops before building and asks you to install
-`wasm-bindgen`, the tool that connects WebAssembly to the page's JavaScript.
+If the matching `wasm-bindgen` is missing, the command stops before building
+and asks you to install it. This tool connects WebAssembly to the page's JavaScript.
 It prints the line to run, for example:
 
 ```text
@@ -335,8 +335,9 @@ web server needs.
   `native = ["engine/native"]` line.
 - **The browser page stays blank:** open the developer console; it says
   which file failed to load.
-- **No sound in the browser:** browsers start sound only after a click or key
-  press on the page.
+- **No sound in the browser:** click, tap or press a key on the page, then
+  try the sound again. A one-shot effect requested before audio is unlocked
+  is dropped.
 
 ## Continue
 

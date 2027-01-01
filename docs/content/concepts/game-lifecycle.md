@@ -25,12 +25,15 @@ the engine has started, so they only describe what to set up.
 
 ## A Complete Small Game
 
-A game that counts the seconds it has been running and shows them:
+This game counts the seconds of game time and shows them. Use the
+[Quick Start](@/quick-start/_index.md) project and asset pack. Put the
+code in `src/lib.rs` and change the type in the `src/main.rs` launcher
+to `SecondsGame`.
 
 ```rust
 use engine::prelude::*;
 
-struct SecondsGame {
+pub struct SecondsGame {
     elapsed: f32,
     label: ItemId,
 }
@@ -46,7 +49,7 @@ impl Game for SecondsGame {
 
     fn new(ctx: &mut FrameContext<'_>) -> anyhow::Result<Self> {
         ctx.renderer.set_clear_color(Color::rgb(0.04, 0.06, 0.10));
-        let font = ctx.assets.load_ttf("game/fonts/ui.ttf");
+        let font = ctx.assets.load_ttf("assets/fonts/kenney_pixel.ttf");
         let hud = ctx.renderer.create_layer(LayerConfig::default())?;
         let label = ctx.renderer.create_text(
             TextInit::new(font, hud).text("0 s").position(vec2(8.0, 8.0)),
@@ -69,9 +72,9 @@ impl Game for SecondsGame {
 engine::run!(SecondsGame);
 ```
 
-`engine::run!(SecondsGame)` tells the engine which type is your game. It
-creates whatever start-up code each platform needs, so the game never
-contains platform code.
+`engine::run!(SecondsGame)` supplies the library entry points. Desktop
+and iOS also need the small `src/main.rs` launcher from the Quick Start.
+It names the public game type through your library crate.
 
 ## What Belongs In Your Game Struct
 

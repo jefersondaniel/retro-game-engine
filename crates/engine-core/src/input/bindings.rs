@@ -97,7 +97,8 @@ impl InputBindings {
         Ok(())
     }
 
-    /// Restore controller slot N driving player N.
+    /// Restore slot 0 driving P1, slot 1 driving P2, and so on up to
+    /// the declared player count. Leave extra slots unassigned.
     pub fn reset_controller_players(&mut self) {
         self.controller_players = default_controller_players(self.player_count);
         self.controller_generation += 1;

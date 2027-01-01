@@ -8,14 +8,25 @@ A font keeps its smoothing for life, set with `TtfFontData::smoothing` before th
 
 ## Use it
 
-Create a label with a pending TTF handle, then update its string. A font loaded this way is smoothed.
+Give this helper the bytes of a TrueType file, for example from
+`ctx.assets.take_binary(handle)?` after the file is ready. Use the
+returned font in `TextInit`. Leave out `.smoothing(FontSmoothing::None)`
+for the default smoothed edges.
 
 The checked example uses `use engine::prelude::*;`. Functions receiving
 `FrameContext`, layers or handles run inside an initialized game callback; the
 parameters identify setup supplied by the caller.
 
-<!-- BEGIN COMPILED: reference-text -->
-<!-- END COMPILED: reference-text -->
+<!-- BEGIN COMPILED: reference-font-smoothing -->
+
+```rust
+/// Create a TrueType font with hard edges from the file's bytes.
+pub fn hard_edged_font(ctx: &mut FrameContext<'_>, bytes: &[u8]) -> anyhow::Result<Font> {
+    let data = TtfFontData::from_bytes(bytes)?.smoothing(FontSmoothing::None);
+    ctx.renderer.create_ttf_font(data)
+}
+```
+<!-- END COMPILED: reference-font-smoothing -->
 
 <!-- API: engine::FontSmoothing -->
 

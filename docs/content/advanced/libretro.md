@@ -4,7 +4,7 @@ weight = 120
 +++
 
 RetroArch and other libretro **frontends** play games packaged as
-**cores**: libraries the frontend loads and calls 60 times per second,
+**cores**: libraries the frontend loads and calls once per emulated frame,
 handing them controller input and taking their picture and sound. Your game
 becomes a core without code changes; the engine's libretro host connects
 the frontend's calls to your `Game`.
@@ -17,11 +17,11 @@ what to check when a core does not start.
 
 | | In a core |
 |---|---|
-| Frame rate | Exactly 60 calls per second, constant `dt`; `ctx.time.pacing()` is `Fixed { hz: 60 }`. Fast-forward and slow motion call the game more or less often. |
+| Frame rate | 60 calls per emulated second, each with the same `dt`. `ctx.time.pacing()` is `Fixed { hz: 60 }`. Fast-forward and slow motion change the number of calls per real second. |
 | Controls | The RetroPad only; no keyboard (`ctx.input.capabilities().has_keyboard()` is false). The frontend maps the player's real devices onto it, so hide your own controls screen. |
 | Window and scaling | The frontend's. The core draws your game at its game resolution, or with fewer pixels on a smaller screen (see [Output size](#output-size)), and the frontend scales it; fullscreen, cursor, and keep-screen-on requests do nothing. |
 | Screen orientation | The frontend's. A core cannot turn a phone's screen; RetroArch for Android follows the way the phone is held (with the phone's auto-rotate on) unless the player sets otherwise. See [Phones and screen orientation](#phones-and-screen-orientation). |
-| Saves | `ctx.storage` writes to the frontend's save folder. |
+| Saves | `ctx.storage` uses the frontend's save folder, falling back to the content folder when none is supplied. |
 | Save states and rewind | Not supported by the core. |
 
 ## Packaging And Game Files
@@ -209,18 +209,22 @@ rebuilds everything it drew with; your sprites, images, and fonts keep
 working, and `Game::on_graphics_reset` runs in case your game made anything
 of its own.
 
-**Soft reset** (Restart in RetroArch's menu) starts your game over: the old
-game value is dropped, pending `ctx.storage` writes are saved first, and
-`Game::new` runs again. Saved data lives in the frontend's save folder, or
-next to the `.rge` file when the frontend has none.
+**Soft reset** (Restart in RetroArch's menu) starts your game over.
+The host drops the old runtime, tries to finish pending storage writes
+for up to five seconds, and starts the game again. A failed or timed-out
+write can lose recent changes. Check important saves during play.
+Saved data uses the frontend's save folder or, without one, the content
+folder.
 
 **Save states, rewind, and run-ahead** in RetroArch's menu need a core that
 can copy its whole state, which the engine does not do. They will not work
 with your game; to offer saving, use [`ctx.storage`](@/concepts/saving-data.md).
 
-**Workers.** [Workers](@/concepts/background-work.md) are threads. Unloading
-the game or a soft reset waits for each worker to finish the message it is
-working on, so keep each message's work short.
+**Workers.** [Workers](@/concepts/background-work.md) are threads. Unload
+and soft reset wait up to thirty seconds for worker shutdown. A thread
+can still process queued messages, so keep requests short and limit how
+many you send. A thread still running when the frontend unloads the core
+can crash the frontend.
 
 ## Input and audio
 
@@ -246,11 +250,12 @@ motors off itself when the frame clock passes the end of the rumble. If the
 frontend pauses the core in the middle of one, the motors keep their level
 until the core runs again; RetroArch stops them when it opens its menu.
 
-The core runs at 60 frames per second and mixes your sounds at the game's
+The core runs at 60 frames per emulated second and mixes your sounds at the game's
 sample rate, mono or stereo, into the frontend's audio.
 
-Sounds play as on desktop: short WAV, OGG, and MP3 files are loaded whole,
-and long OGG and MP3 music streams. Streaming uses threads, so the core needs
+Sounds use the desktop mixer. WAV files must fit the resident limits of
+30 seconds and 8 MiB of decoded samples. Long OGG and MP3 music can
+stream. Streaming uses threads, so the core needs
 a frontend on an operating system with threads (any PC, phone, or Linux
 handheld), not a bare-metal console.
 

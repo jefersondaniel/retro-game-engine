@@ -19,7 +19,7 @@ parameters identify setup supplied by the caller.
 ```rust
 /// Builds a level menu from the packs players put in `user://levels/`:
 /// one folder per pack, each with a `level.pak` whose first 64 bytes hold
-/// its title and author. Reads only those bytes, not the whole pack.
+/// its title and author. Requests those bytes. Some sources read the whole pack.
 pub struct LevelMenuScan {
     listing: Option<Handle<AssetListing>>,
     headers: Vec<BinaryAsset>,

@@ -652,6 +652,27 @@ pub fn resize_logical(ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
 }
 // ANCHOR_END: reference-viewport
 
+// ANCHOR: reference-font-metrics
+/// Baseline of an unscaled 16-pixel label whose top is at `top`.
+pub fn label_baseline(ctx: &FrameContext<'_>, font: Font, top: f32) -> anyhow::Result<Option<f32>> {
+    if let Some(error) = ctx.renderer.font_error(font)? {
+        anyhow::bail!("font failed to load: {error}");
+    }
+    Ok(ctx
+        .renderer
+        .font_metrics(font, 16)?
+        .map(|metrics| top + metrics.ascent))
+}
+// ANCHOR_END: reference-font-metrics
+
+// ANCHOR: reference-font-smoothing
+/// Create a TrueType font with hard edges from the file's bytes.
+pub fn hard_edged_font(ctx: &mut FrameContext<'_>, bytes: &[u8]) -> anyhow::Result<Font> {
+    let data = TtfFontData::from_bytes(bytes)?.smoothing(FontSmoothing::None);
+    ctx.renderer.create_ttf_font(data)
+}
+// ANCHOR_END: reference-font-smoothing
+
 // ANCHOR: reference-text
 pub struct LabelResources {
     pub font: Font,
@@ -726,10 +747,10 @@ pub fn set_pixel_perfect(ctx: &mut FrameContext<'_>, pixel_perfect: bool) {
 // ANCHOR_END: reference-render-resolution
 
 // ANCHOR: reference-asset-source
-/// Files the game already holds in memory, for example unpacked from its
-/// own archive format at startup.
+/// Normalized, case-sensitive paths and their file contents.
+/// A directory exists when it contains at least one file.
 pub struct MemoryPack {
-    files: std::collections::HashMap<String, Vec<u8>>,
+    pub files: std::collections::HashMap<String, Vec<u8>>,
 }
 
 impl AssetSource for MemoryPack {
@@ -737,22 +758,46 @@ impl AssetSource for MemoryPack {
         self.files
             .get(path)
             .cloned()
-            .ok_or_else(|| anyhow::anyhow!("{path:?} is not in the pack"))
+            .ok_or_else(|| AssetNotFound::new(path).into())
     }
 
     fn probe(&self, path: &str) -> anyhow::Result<Option<AssetEntry>> {
-        Ok(self
-            .files
-            .get(path)
-            .map(|bytes| AssetEntry::file(path, bytes.len() as u64)))
+        let name = path.rsplit('/').next().unwrap_or(path);
+        if let Some(bytes) = self.files.get(path) {
+            return Ok(Some(AssetEntry::file(name, bytes.len() as u64)));
+        }
+        let prefix = format!("{path}/");
+        let exists = path.is_empty() || self.files.keys().any(|key| key.starts_with(&prefix));
+        Ok(exists.then(|| AssetEntry::directory(name)))
     }
 
-    fn list(&self, _directory: &str) -> anyhow::Result<Vec<AssetEntry>> {
-        Ok(self
-            .files
-            .iter()
-            .map(|(name, bytes)| AssetEntry::file(name.clone(), bytes.len() as u64))
-            .collect())
+    fn list(&self, directory: &str) -> anyhow::Result<Vec<AssetEntry>> {
+        if !self
+            .probe(directory)?
+            .is_some_and(|entry| entry.is_directory())
+        {
+            return Err(AssetNotFound::new(directory).into());
+        }
+        let prefix = if directory.is_empty() {
+            String::new()
+        } else {
+            format!("{directory}/")
+        };
+        let mut entries = Vec::new();
+        let mut folders = std::collections::HashSet::new();
+        for (path, bytes) in &self.files {
+            let Some(rest) = path.strip_prefix(&prefix) else {
+                continue;
+            };
+            match rest.split_once('/') {
+                Some((folder, _)) if folders.insert(folder) => {
+                    entries.push(AssetEntry::directory(folder));
+                }
+                Some(_) => {}
+                None => entries.push(AssetEntry::file(rest, bytes.len() as u64)),
+            }
+        }
+        Ok(entries)
     }
 }
 
@@ -763,10 +808,36 @@ pub fn load_from_pack(ctx: &mut FrameContext<'_>, pack: MemoryPack) -> anyhow::R
 }
 // ANCHOR_END: reference-asset-source
 
+#[test]
+fn memory_pack_lists_children_and_reports_missing_paths() -> anyhow::Result<()> {
+    let pack = MemoryPack {
+        files: [
+            ("title.png".to_owned(), vec![1]),
+            ("ui/title.png".to_owned(), vec![2, 3]),
+            ("ui/icons/start.png".to_owned(), vec![4]),
+            ("ui/icons/back.png".to_owned(), vec![5]),
+        ]
+        .into_iter()
+        .collect(),
+    };
+    let root = pack.list("")?;
+    assert_eq!(root.len(), 2);
+    assert!(root.iter().any(|e| e.name == "ui" && e.is_directory()));
+    let ui = pack.list("ui")?;
+    assert_eq!(ui.len(), 2);
+    assert!(ui.iter().any(|e| e.name == "icons" && e.is_directory()));
+    assert!(ui.iter().any(|e| e.name == "title.png" && e.size == 2));
+    assert_eq!(pack.read("ui/title.png")?, vec![2, 3]);
+    assert!(pack.probe("absent")?.is_none());
+    assert!(pack.read("absent").unwrap_err().is::<AssetNotFound>());
+    assert!(pack.list("absent").unwrap_err().is::<AssetNotFound>());
+    Ok(())
+}
+
 // ANCHOR: reference-asset-queries
 /// Builds a level menu from the packs players put in `user://levels/`:
 /// one folder per pack, each with a `level.pak` whose first 64 bytes hold
-/// its title and author. Reads only those bytes, not the whole pack.
+/// its title and author. Requests those bytes. Some sources read the whole pack.
 pub struct LevelMenuScan {
     listing: Option<Handle<AssetListing>>,
     headers: Vec<BinaryAsset>,

@@ -75,7 +75,7 @@ at once to catch up; after it, the game simply continues from where it was.
 
 ## On RetroArch: One Step Per Frame
 
-RetroArch calls the game exactly 60 times per second with a constant `dt`,
+RetroArch calls the game 60 times per emulated second with a constant `dt`,
 and implements fast-forward, slow motion, and frame stepping by calling it
 more or less often. There, run exactly one step per call:
 

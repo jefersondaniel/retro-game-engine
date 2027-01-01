@@ -46,8 +46,9 @@ impl LoopRegion {
     /// through the end of the sound. An omitted start is 0.
     ///
     /// Bounds must be finite, `start` must be non-negative, and `start` must
-    /// be less than `end`. Checks against the sound's duration happen when the
-    /// voice starts, since the duration is known only then.
+    /// be less than `end`. The constructor does not know the duration.
+    /// Keep the bounds inside the sound. A streaming backend may not
+    /// reject a region outside it.
     pub fn seconds(range: impl RangeBounds<f32>) -> Result<Self> {
         let start = match range.start_bound() {
             Bound::Included(start) | Bound::Excluded(start) => *start,

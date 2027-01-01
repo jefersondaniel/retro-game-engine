@@ -33,7 +33,7 @@ const RESERVED_SOURCES: &[&str] = &[
 impl Assets {
     /// Serve `name://...` paths from `source`, replacing an earlier mount of
     /// the same name. Names are two or more lowercase letters, digits, or
-    /// `-`; `user` and URL schemes are reserved. Loads already started keep
+    /// `-`. `user`, `app` and URL schemes are reserved. Loads already started keep
     /// the source they started with.
     pub fn mount(&mut self, name: &str, source: impl AssetSource) -> Result<()> {
         anyhow::ensure!(

@@ -24,9 +24,10 @@ use crate::{
 /// `AssetLoadFailed`, with `path` as the game wrote it (including any
 /// `user://` or `name://` prefix), so a game can tell "not there" from "there
 /// but broken": `error.is::<AssetNotFound>()`. Network errors, server errors
-/// and permission errors are ordinary failures. A missing file that a loader
-/// asked for as a dependency fails the asset that needed it with
-/// `AssetLoadFailed`, since that asset itself exists.
+/// and permission errors are ordinary failures. A dependency requested
+/// through `LoadDeps` has its own handle and can fail independently.
+/// A loader returning this error for a different path fails the parent
+/// with `AssetLoadFailed`.
 ///
 /// `AssetSource`s return it for a missing path from `read`, `read_range` and
 /// `list`; anything else they return is a failure.
@@ -106,7 +107,8 @@ fn describe_length(file_length: Option<u64>) -> String {
 }
 
 /// Bytes of a file as a ranged read fetched them (ADR 0048): at least what
-/// was asked for, up to the whole file. `Assets::take_binary_range` returns
+/// was asked for up to the end of the file, possibly the whole file.
+/// `Assets::take_binary_range` returns
 /// one, and `AssetSource::read_range` builds one.
 ///
 /// A source that cannot read part of a file, or a web server that ignores

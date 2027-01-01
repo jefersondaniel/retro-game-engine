@@ -61,9 +61,9 @@ Two rules keep `dt` safe to use:
 - **It is never more than 250 ms.** After a slow frame or a debugger pause,
   a character moves at most a quarter of a second's distance, instead of
   jumping through walls.
-- **It is zero on the first frame** and on the frame after the game was
-  hidden, paused, or in the background, so nothing jumps when the player comes
-  back.
+- **On variable-rate hosts it starts at zero.** The host also resets
+  `dt` after a hidden or suspended gap. Losing focus alone need not reset
+  it. Libretro uses a fixed step of 1/60 second even on its first frame.
 
 ## Time, Dates, And Frame Pacing
 
@@ -81,7 +81,7 @@ a browser.
 - `FramePacing::Variable` (desktop, phones, browsers): frames follow the
   screen, and `dt` varies.
 - `FramePacing::Fixed { hz: 60 }` (RetroArch): exactly one call per frame,
-  60 times per second, with a constant `dt`. RetroArch's fast-forward, pause,
+  60 times per emulated second, with a constant `dt`. RetroArch's fast-forward, pause,
   and frame stepping work by calling the game more or less often.
 
 A game that runs fixed simulation steps does one step per call on

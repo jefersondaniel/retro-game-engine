@@ -4,7 +4,7 @@ title = "LoopRegion"
 
 Describe music with an introduction followed by a repeating section. Playback begins at the start of the sound, reaches the region end, then returns to the region start. Bounds are seconds or sample frames from the beginning of the sound; frames count at the sound's own sample rate, the way music tools and loop tags report loop points. An open end (`start..`) loops through the end of the sound.
 
-Choose the region in the original `Audio::play` request. The constructors reject empty or reversed ranges, and seconds that are non-finite or negative; the backend checks the range against the decoded duration. Regions work on resident and streamed sounds; streamed browser media follows the region once per frame, so its seam is accurate to about a frame.
+Choose the region in the original `Audio::play` request. The constructors reject empty or reversed ranges, and seconds that are non-finite or negative; keep the region inside the sound, since streamed playback may not reject an out-of-range end. Regions work on resident and streamed sounds. The browser checks streamed media once per frame and may take longer to seek. Use seconds for a URL-backed MP3 whose source rate is unknown, and a resident sound for a precise seam.
 
 ## Example
 

@@ -78,6 +78,11 @@ Host reports go to stderr; to see them, relaunch with:
 
 ## Run on a device
 
+The current `cargo rge ios` command has launched an app in the Simulator.
+An earlier packaging script signed and launched an app on an iPhone.
+Signing, installing and launching through `cargo rge ios --device` still
+need a physical-device check.
+
 `--device` builds for `aarch64-apple-ios` instead. A device only runs apps
 signed by a team it trusts:
 
@@ -191,5 +196,9 @@ and launching with `ios-deploy` work over SSH.
 - **Touch controls.** There is no on-screen gamepad. Design for the pointer, or
   draw your own touch buttons and read the pointer position.
 
-Not covered yet: game controllers, multi-touch, app icons, and App Store
-packaging.
+The host reads `GCController` pads with an extended gamepad profile.
+This code has been type-checked only. It has not been linked or tried
+in the Simulator or on a device. Controller rumble is unavailable.
+Hardware keyboard input also needs a device check.
+
+Multi-touch, app icons and App Store packaging are not covered yet.
