@@ -3,9 +3,9 @@ title = "Read ordered input"
 weight = 45
 +++
 
-Make a counter go up when player one presses Left, A, Left within half
-a second. Even if all three presses arrive in one frame, you can tell
-which came first and count both Left presses.
+Make a counter go up when the engine reports Left, A, Left for player
+one within half a second. Even if all three events arrive in one frame,
+you can count both Left presses and tell which event came first.
 
 Start with the [keyboard bindings](@/concepts/input.md#declare-controls-before-startup)
 in your game. Left Arrow means Left and Space means A.
@@ -15,7 +15,7 @@ in your game. Left Arrow means Left and Space means A.
 For a single jump, keep using `p1.a().pressed()`. If a key goes down
 and up between samples and the host records both changes, `pressed()`
 and `released()` can both be true while `is_down()` is false. To count
-two jumps or tell which button came first, read the events.
+two jumps or tell which press the engine reported first, read the events.
 
 Choose the list that matches your question.
 
@@ -37,8 +37,14 @@ Pressing Right Arrow and then F1 gives this order.
 ```
 
 Read across both lists by sequence number if you need to reconstruct
-the order. Equal times are possible. Counting both #41 and #42 as moves
+the reported order. Equal times are possible. Counting both #41 and #42 as moves
 would count the same press twice.
+
+Event order can differ from physical press order. When a controller
+poll finds several player buttons newly down, the engine reports them
+in `PlayerButton::ALL` order. If one poll first detects both a down-right
+diagonal and A, it reports Down, Right, then A. A game looking for that
+sequence could trigger a move even if the player pressed all three together.
 
 ## Match three presses
 
