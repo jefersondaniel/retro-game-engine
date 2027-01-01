@@ -12,7 +12,9 @@ it reaches a wall.
 
 Start with [the complete file from lesson 01](@/tutorials/move-a-sprite.md#the-complete-game).
 Keep the bindings, `direction`, `move_x`, `image_ready` and `config`.
-All the changes are in `src/lib.rs`.
+All the changes are in `src/lib.rs`. From here through lesson 05,
+some edits depend on later ones. Finish the changes up to the next
+“Run It” or “Stop here and play” heading before trying to compile.
 
 ## The Plan
 
