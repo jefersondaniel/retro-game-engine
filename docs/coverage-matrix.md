@@ -20,7 +20,8 @@ Evidence describes what readers can inspect: a `compiled tutorial` is exercised 
 | guide §3.9 | Meshes and texture sources | [/concepts/meshes/](content/concepts/meshes.md) | mesh-basics / example source | documented API + published example |
 | guide §3.10 | Text and font loading | [/concepts/text-fonts/](content/concepts/text-fonts.md) | text-hud / course/00/examples/score_menu.rs::score-menu | compiled tutorial + published example |
 | guide §3.10 | Text layout and measurement | [/concepts/text-layout/](content/concepts/text-layout.md) | concept docs / reference-core/src/text.rs::wrap-hint | compiled tutorial + documented API |
-| guide §3.11, §6 Audio | Audio playback, groups, pause/resume, PCM streams | [/concepts/audio/](content/concepts/audio.md) | platform-scene, pcm-stream / example source | documented API + published example |
+| guide §3.11, §6 Audio | Sound effects, music, pause and browser unlock | [/concepts/audio/](content/concepts/audio.md) | platform-scene, pcm-stream / course/00/examples/volume.rs::music-keys | compiled tutorial + documented API |
+| guide §3.11, §6 Audio | Volume groups and saved settings | [/concepts/audio-settings/](content/concepts/audio-settings.md) | concept docs / course/00/examples/volume.rs::volume-menu | compiled tutorial + documented API |
 | guide §6 Inputs | Input, keyboard bindings, controllers, pointer | [/concepts/input/](content/concepts/input.md) | bouncing-sprite, logical-viewport / example source | documented API + published example |
 | guide §3.12, §6 Errors | Resource release and stale handles | [/concepts/resource-lifetime/](content/concepts/resource-lifetime.md) | concept docs / illustrative | documented API |
 | guide §1, Appendix B | Host targets and packaging boundaries | [/concepts/host-targets/](content/concepts/host-targets.md) | all examples / course-00::game | compiled tutorial + documented API |

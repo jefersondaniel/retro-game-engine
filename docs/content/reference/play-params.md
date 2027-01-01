@@ -4,7 +4,7 @@ title = "PlayParams"
 generated_by = "docs-generator"
 +++
 
-Choose the volume, stereo position, pitch, looping, and group for one playback. Start with `PlayParams::default()` and use fluent methods to express the differences you want. These values describe a voice, not the underlying `Sound` asset.
+Choose the volume, stereo position, pitch, looping, and group for one playback. Start with `PlayParams::default()` and set only the values you want to change. These values describe a voice, not the underlying `Sound` asset.
 
 Defaults are volume 1, centered pan 0, pitch 1, one-shot playback, no loop region, and no group. Pan conventionally runs from −1 at the left to +1 at the right; pitch 2 plays at twice the source rate. Prefer finite values and positive pitch for portable playback.
 
@@ -16,7 +16,7 @@ request without guaranteeing identical audible effects on every backend. See the
 
 ## Example
 
-The example uses `engine::prelude::*`; explicit `engine::` paths name types outside the prelude. Functions accepting `FrameContext` are helpers called from your game callback.
+Use this helper with `use engine::prelude::*;` in `src/lib.rs`.
 
 <!-- BEGIN COMPILED: play_params -->
 

@@ -4,16 +4,16 @@ title = "PlaybackHandle"
 
 Control one occurrence of a sound. Each call to `Audio::play` returns a playback handle, so overlapping plays of the same `Sound` can be paused or stopped independently. Keep it in game state when a sound must follow a screen or interaction.
 
-A playback handle is not a sound resource and cannot start playback by itself. Stopping the voice does not unload the sound. Once a voice has stopped, finished, failed, or been suppressed by the host, transport calls are accepted no-ops; resuming it does not start a new voice. `Audio::playback_status` reports `Stopped` for all these cases. Check the sound's load error separately ([PlaybackStatus](@/reference/playback-status.md)).
+A playback handle is not a sound resource and cannot start playback by itself. Stopping the voice does not unload the sound. Once a voice has stopped, finished, failed, or been suppressed by the host, pause and resume do nothing. Call `play` again to start over. `Audio::playback_status` reports `Stopped` for all these cases. Check the sound's load error separately ([PlaybackStatus](@/reference/playback-status.md)).
 
 ## Example
 
-The example uses `engine::prelude::*`; explicit `engine::` paths name types outside the prelude. Functions accepting `FrameContext` are helpers called from your game callback.
+Use this helper with `use engine::prelude::*;` in `src/lib.rs`.
 
 <!-- BEGIN COMPILED: playback_handle -->
 
 ```rust
-pub fn pause_voice(ctx: &mut FrameContext<'_>, voice: PlaybackHandle) -> anyhow::Result<()> {
+pub fn pause_voice(ctx: &mut FrameContext<'_>, voice: PlaybackHandle) -> engine::Result<()> {
     ctx.audio.pause(voice)?;
     Ok(())
 }

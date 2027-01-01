@@ -6,16 +6,16 @@ generated_by = "docs-generator"
 
 Describe music with an introduction followed by a repeating section. Playback begins at the start of the sound, reaches the region end, then returns to the region start. Bounds are seconds or sample frames from the beginning of the sound; frames count at the sound's own sample rate, the way music tools and loop tags report loop points. An open end (`start..`) loops through the end of the sound.
 
-Choose the region in the original `Audio::play` request. The constructors reject empty or reversed ranges, and seconds that are non-finite or negative; keep the region inside the sound, since streamed playback may not reject an out-of-range end. Regions work on resident and streamed sounds. The browser checks streamed media once per frame and may take longer to seek. Use seconds for a URL-backed MP3 whose source rate is unknown, and a resident sound for a precise seam.
+Choose the region in the original `Audio::play` request. The constructors reject empty or reversed ranges, and seconds that are non-finite or negative; keep the region inside the sound, since streamed playback may not reject an out-of-range end. Regions work on resident and streamed sounds. The browser checks streamed media once per frame and may take longer to seek. For an MP3 streamed from a URL, use seconds if the source rate is unknown. For a precise seam, choose a sound that fits in memory and is decoded in full.
 
 ## Example
 
-The example uses `engine::prelude::*`; explicit `engine::` paths name types outside the prelude. Functions accepting `FrameContext` are helpers called from your game callback.
+Use this helper with `use engine::prelude::*;` in `src/lib.rs`.
 
 <!-- BEGIN COMPILED: loop_region -->
 
 ```rust
-pub fn loop_region() -> anyhow::Result<PlayParams> {
+pub fn loop_region() -> engine::Result<PlayParams> {
     // Loop points in sample frames; `LoopRegion::seconds(4.2..38.6)` is the
     // same region in seconds for a 44.1 kHz sound, and `185_220..` would loop
     // through the end of the sound.

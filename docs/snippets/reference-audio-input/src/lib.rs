@@ -4,7 +4,7 @@
 use engine::prelude::*;
 
 // ANCHOR: audio_voice
-pub fn audio_voice(ctx: &mut FrameContext<'_>, sound: Sound) -> anyhow::Result<PlaybackHandle> {
+pub fn audio_voice(ctx: &mut FrameContext<'_>, sound: Sound) -> engine::Result<PlaybackHandle> {
     ctx.audio.play(sound, PlayParams::default().volume(0.7))
 }
 // ANCHOR_END: audio_voice
@@ -19,8 +19,9 @@ pub fn audio_config() -> AudioConfig {
 // ANCHOR_END: audio_config
 
 // ANCHOR: audio_group
-pub fn audio_group(ctx: &mut FrameContext<'_>, sound: Sound) -> anyhow::Result<AudioGroupId> {
+pub fn audio_group(ctx: &mut FrameContext<'_>, sound: Sound) -> engine::Result<AudioGroupId> {
     let group = ctx.audio.create_group()?;
+    ctx.audio.set_group_volume(group, 0.5)?;
     ctx.audio.play(sound, PlayParams::default().group(group))?;
     Ok(group)
 }
@@ -34,7 +35,7 @@ pub fn decoded_pcm() -> anyhow::Result<DecodedPcm> {
 // ANCHOR_END: decoded_pcm
 
 // ANCHOR: loop_region
-pub fn loop_region() -> anyhow::Result<PlayParams> {
+pub fn loop_region() -> engine::Result<PlayParams> {
     // Loop points in sample frames; `LoopRegion::seconds(4.2..38.6)` is the
     // same region in seconds for a 44.1 kHz sound, and `185_220..` would loop
     // through the end of the sound.
@@ -50,20 +51,19 @@ pub fn play_params() -> PlayParams {
 // ANCHOR_END: play_params
 
 // ANCHOR: playback_handle
-pub fn pause_voice(ctx: &mut FrameContext<'_>, voice: PlaybackHandle) -> anyhow::Result<()> {
+pub fn pause_voice(ctx: &mut FrameContext<'_>, voice: PlaybackHandle) -> engine::Result<()> {
     ctx.audio.pause(voice)?;
     Ok(())
 }
 // ANCHOR_END: playback_handle
 
 // ANCHOR: playback_status
-/// A voice slot that never cuts its own sound short: a new request waits
-/// until the previous voice has finished.
+/// Ignore another press while the previous request is still alive.
 pub fn play_unless_busy(
     ctx: &mut FrameContext<'_>,
     slot: &mut Option<PlaybackHandle>,
     sound: Sound,
-) -> anyhow::Result<()> {
+) -> engine::Result<()> {
     if slot.is_some_and(|voice| ctx.audio.playback_status(voice).is_alive()) {
         return Ok(());
     }
@@ -102,7 +102,7 @@ pub fn start_tone(ctx: &mut FrameContext<'_>) -> anyhow::Result<Sound> {
 // ANCHOR: sound
 /// Whether the sound has loaded. A failed load is an error, so a loading
 /// screen does not wait for it forever.
-pub fn sound_ready(ctx: &mut FrameContext<'_>, sound: Sound) -> anyhow::Result<bool> {
+pub fn sound_ready(ctx: &mut FrameContext<'_>, sound: Sound) -> engine::Result<bool> {
     if let Some(error) = ctx.audio.sound_error(sound)? {
         anyhow::bail!("sound failed to load: {error}");
     }
