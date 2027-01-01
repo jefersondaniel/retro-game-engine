@@ -142,6 +142,11 @@ nav a {
   vertical-align: top;
 }
 
+.doc img {
+  max-width: 100%;
+  height: auto;
+}
+
 .doc pre {
   overflow-wrap: normal;
   overflow-x: auto;

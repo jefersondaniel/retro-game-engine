@@ -60,6 +60,13 @@ into every later one. Run one from the repository root with:
 cargo run -p course-03 --features native -- --content docs/tutorial-assets
 ```
 
+The course's pictures are in `static/course/`, named by step: PNG captures of
+those packages running, 640 x 360 or the page around it, and SVG drawings
+made from the asset pack's art. They need retaking when the code they show
+changes. A page links them relative to its own address, so they work under a
+subpath: `../../course/01-walk.png` from a tutorial, `../course/00-window.png`
+from the quick start.
+
 The quick start's `Cargo.toml` names the engine's current version between
 release-please's `x-release-please-start-version` and `x-release-please-end`
 comments, which `release-please-config.json` lists, so each release updates

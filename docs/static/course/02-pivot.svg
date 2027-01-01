@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 720 428" width="720" height="428" role="img" aria-labelledby="t d" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="15">
+<title id="t">Where the origin is when the character turns around</title>
+<desc id="d">With the origin in the middle of the picture, the flipped picture covers the same place. With the origin at the left edge, the flipped picture lands 128 pixels to the left.</desc>
+<defs><image id="w" width="128" height="128" href="data:image/png;base64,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"/><marker id="a" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L8 4L0 8z" fill="#cdd6f4"/></marker></defs>
+<rect x="0.5" y="0.5" width="719" height="427" rx="8" fill="#181825" stroke="#45475a"/>
+<text x="180" y="34" fill="#a6e3a1" text-anchor="middle" font-size="16" font-weight="700">.origin(vec2(64.0, 0.0))</text>
+<line x1="180" y1="54" x2="180" y2="186" stroke="#a6e3a1" stroke-width="1.5" stroke-dasharray="5 4"/>
+<rect x="116" y="54" width="128" height="128" fill="#313244" stroke="#a6adc8"/><use href="#w" x="116" y="54"/>
+<line x1="180" y1="54" x2="180" y2="186" stroke="#a6e3a1" stroke-width="1.5" stroke-dasharray="5 4"/>
+<circle cx="180" cy="54" r="6" fill="#a6e3a1"/>
+<text x="19" y="124" fill="#a6adc8" text-anchor="start" font-size="13">walking</text>
+<text x="19" y="141" fill="#a6adc8" text-anchor="start" font-size="13">right</text>
+<line x1="180" y1="210" x2="180" y2="342" stroke="#a6e3a1" stroke-width="1.5" stroke-dasharray="5 4"/>
+<g transform="translate(360 0) scale(-1 1)"><rect x="116" y="210" width="128" height="128" fill="#313244" stroke="#a6adc8"/><use href="#w" x="116" y="210"/></g>
+<line x1="180" y1="210" x2="180" y2="342" stroke="#a6e3a1" stroke-width="1.5" stroke-dasharray="5 4"/>
+<circle cx="180" cy="210" r="6" fill="#a6e3a1"/>
+<text x="19" y="280" fill="#a6adc8" text-anchor="start" font-size="13">walking</text>
+<text x="19" y="297" fill="#a6adc8" text-anchor="start" font-size="13">left</text>
+<text x="180" y="376" fill="#cdd6f4" text-anchor="middle" font-size="14">The character turns around on the spot.</text>
+<line x1="360" y1="20" x2="360" y2="380" stroke="#45475a" stroke-width="1.5"/>
+<text x="540" y="34" fill="#f38ba8" text-anchor="middle" font-size="16" font-weight="700">.origin(vec2(0.0, 0.0))</text>
+<line x1="540" y1="54" x2="540" y2="186" stroke="#f38ba8" stroke-width="1.5" stroke-dasharray="5 4"/>
+<rect x="540" y="54" width="128" height="128" fill="#313244" stroke="#a6adc8"/><use href="#w" x="540" y="54"/>
+<line x1="540" y1="54" x2="540" y2="186" stroke="#f38ba8" stroke-width="1.5" stroke-dasharray="5 4"/>
+<circle cx="540" cy="54" r="6" fill="#f38ba8"/>
+<text x="379" y="124" fill="#a6adc8" text-anchor="start" font-size="13">walking</text>
+<text x="379" y="141" fill="#a6adc8" text-anchor="start" font-size="13">right</text>
+<line x1="540" y1="210" x2="540" y2="342" stroke="#f38ba8" stroke-width="1.5" stroke-dasharray="5 4"/>
+<g transform="translate(1080 0) scale(-1 1)"><rect x="540" y="210" width="128" height="128" fill="#313244" stroke="#a6adc8"/><use href="#w" x="540" y="210"/></g>
+<line x1="540" y1="210" x2="540" y2="342" stroke="#f38ba8" stroke-width="1.5" stroke-dasharray="5 4"/>
+<circle cx="540" cy="210" r="6" fill="#f38ba8"/>
+<text x="701" y="280" fill="#a6adc8" text-anchor="end" font-size="13">walking</text>
+<text x="701" y="297" fill="#a6adc8" text-anchor="end" font-size="13">left</text>
+<text x="540" y="376" fill="#cdd6f4" text-anchor="middle" font-size="14">The character jumps 128 pixels to the left.</text>
+<text x="360" y="408" fill="#a6adc8" text-anchor="middle" font-size="13">The dot is the sprite’s position. flip_h mirrors the picture about the dashed line through it.</text>
+</svg>
