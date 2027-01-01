@@ -11,17 +11,18 @@ So far it was tested on one computer: Linux programs, Chrome, Firefox and the Vi
 emulator. It was **not yet tried** between two computers, over the Internet, on
 phones, in Safari or on a console.
 
-It is **new and not on crates.io yet**. It gives you the connection and nothing
-else: how your game keeps both players in step, and how players find each other,
+The crate is in **beta**: its API can still change. It gives you the connection and
+nothing else: how your game keeps both players in step, and how players find each other,
 is up to you.
 
-Add it from the repository, at the same revision as the engine:
+Add it beside the engine, in the version of your `rge-engine`:
 
+<!-- x-release-please-start-version -->
 ```toml
 [dependencies]
-rge-engine = { git = "https://github.com/jefersondaniel/retro-game-engine" }
-rge-net = { git = "https://github.com/jefersondaniel/retro-game-engine" }
+rge-net = "0.13.0"
 ```
+<!-- x-release-please-end -->
 
 ## Introducing The Players
 

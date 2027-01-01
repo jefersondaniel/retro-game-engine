@@ -2,6 +2,7 @@
 """Builds a game outside this workspace against the crates as they would be published.
 
     python3 scripts/check_standalone_game.py
+    RUSTUP_TOOLCHAIN=nightly-… python3 scripts/check_standalone_game.py --vita
 
 Inside the workspace every crate builds with the workspace's Cargo.lock and
 with features that other members turn on. A game made with `cargo new`
@@ -14,10 +15,15 @@ This packages the publishable crates (`cargo package`, the files crates.io
 would receive), unpacks them, and builds the quick start's game
 (docs/snippets/minimal-game) as its own project. Each `rge-*` dependency is
 patched to its unpacked package, and there is no lockfile, so dependencies
-resolve fresh. It checks the desktop host, the browser (wasm32) and a
+resolve fresh. It depends on `rge-net` too, which no other published crate
+brings in. It checks the desktop host, the browser (wasm32) and a
 libretro core. Then it installs the packaged `rge-cli` the way
 `cargo install rge-cli --locked` would (a debug build, to keep CI short) and
 runs it once. Network access is needed to resolve dependencies.
+
+--vita checks the game with `rge-vita` for the console instead, where alone that crate
+is not empty. It needs a nightly Rust with `rust-src`, and no VitaSDK as nothing is
+linked. `rge-net` stays out: it needs the Vita build's changed libraries.
 
 CI runs it on every pull request, and the Release workflow before it
 uploads anything (in a job without publishing rights, through
@@ -50,6 +56,11 @@ CHECKS = [
     ["check", "--target", "wasm32-unknown-unknown", "--lib"],
     ["check", "--features", "libretro", "--lib"],
 ]
+# The flag is explained in scripts/vita/build.sh.
+VITA = "armv7-sony-vita-newlibeabihf"
+VITA_FLAG = "-Zcrate-attr=feature(stdarch_arm_neon_intrinsics)"
+VITA_CHECK = ["check", "--lib", "--target", VITA, "-Zbuild-std=std,panic_abort",
+              "--config", f'target.{VITA}.rustflags=["{VITA_FLAG}"]']  # fmt: skip
 
 
 def run(command, cwd):
@@ -144,6 +155,12 @@ crate-type = ["cdylib", "rlib"]
 anyhow = "1"
 engine = {{ package = "{FACADE}", version = "={versions[FACADE]}" }}
 
+[target.'cfg(not(target_os = "vita"))'.dependencies]
+rge-net = "={versions["rge-net"]}"
+
+[target.'cfg(target_os = "vita")'.dependencies]
+rge-vita = "={versions["rge-vita"]}"
+
 [patch.crates-io]
 {patches}
 """,
@@ -153,9 +170,12 @@ engine = {{ package = "{FACADE}", version = "={versions[FACADE]}" }}
     # and its own target directory, so nothing built here is reused.
     with open(game / "Cargo.toml", "a", encoding="utf-8") as manifest:
         manifest.write("\n[workspace]\n")
-    for check in CHECKS:
+    vita = sys.argv[1:] == ["--vita"]
+    for check in [VITA_CHECK] if vita else CHECKS:
         run(["cargo", *check, "--target-dir", str(work / "target")], game)
     print("the published crates build a standalone game")
+    if vita:
+        return 0
     check_cli(unpacked, work, versions["rge-cli"])
     print("the packaged rge-cli installs and runs")
     return 0

@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-29
+- Amended by: [0114](0114-vita-games-outside-the-engine.md) (games outside the repository) and [0115](0115-new-crates-are-published-in-beta.md) (the crate is published)
 
 ## Context
 

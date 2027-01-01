@@ -107,22 +107,29 @@ label = "My Game"        # the name on the home screen
 [workspace]
 ```
 
-It depends on your game and on `rge-vita`. That crate is not on crates.io, so it comes
-from the engine's repository, at the release your game uses. `rge-engine` has to come
-from there with it, for this program only: Cargo takes a crate from two places for two
-different crates.
+It depends on your game and on `rge-vita`, in the version of your `rge-engine`. The
+crate is in **beta**: its API can still change.
 
 <!-- x-release-please-start-version -->
 ```toml
 [dependencies]
 anyhow = "1"
 my-game = { path = ".." }
-rge-vita = { git = "https://github.com/jefersondaniel/retro-game-engine", tag = "v0.13.0" }
-
-[patch.crates-io]
-rge-engine = { git = "https://github.com/jefersondaniel/retro-game-engine", tag = "v0.13.0" }
+rge-vita = "0.13.0"
 ```
 <!-- x-release-please-end -->
+
+If your game uses [`rge-net`](@/concepts/networking.md), add two more lines there. These
+libraries under it need a change to build for the Vita, and the engine has that change for
+one version of each:
+
+```toml
+ring = "=0.17.14"
+rtc-shared = "=0.21.5"
+```
+
+With any other version the build script stops and says which to write. After a change to
+`[dependencies]`, run `cargo update` in `vita`, so that the lock file has it too.
 
 and in `vita/src/main.rs`:
 
@@ -165,17 +172,17 @@ retro-game-engine/scripts/vita/build.sh --game my-game/vita
 
 It prints where the `.vpk` file is. If the program is a package of a larger workspace,
 give the workspace's folder and the package: `--game my-game -p my-game-vita`. What
-follows `--` goes to Cargo, such as `-- --features cheats`.
+follows `--` goes to every Cargo command the script runs, so only options that choose
+features or configuration belong there, such as `-- --features cheats`. For fewer build
+jobs, set `CARGO_BUILD_JOBS`.
 
 Your release profile may strip symbols: the script keeps them until the console's format is made. It may also say
 `panic = "abort"`, but the script builds with `unwind`, which the
 [error screen](#when-the-game-ends-with-an-error) needs.
 
-Two libraries under `rge-net`, `ring` and `rtc-shared`, need a change to build for the
-Vita, and the engine has it for one version of each. If your lock file has another, the
-script stops and prints the `cargo update` command that chooses the right one. A
-long warning from Cargo about their changed dependencies is expected: it is about later
-versions of Cargo, and the script always builds with the same nightly.
+If your game uses `rge-net`, expect a long warning from Cargo about the changed
+dependencies of `ring` and `rtc-shared`. It is about later versions of Cargo, and the
+script always builds with the same nightly.
 
 ### Pick a size that fits the screen
 
@@ -261,7 +268,7 @@ A Vita program has two memories, and space in one is of no use to the other:
 | Video | 112 MiB | Large images on the GPU, and 6 MiB of screen |
 
 Programs usually get 256 MiB of main memory. The package asks for the larger amount, as many
-do. According to [Unity's documentation](https://docs.unity3d.com/es/550/ScriptReference/PlayerSettings.PSVita.PSVitaMemoryExpansionMode.ExpandBy109MB.html),
+do. According to [Unity's documentation](https://docs.unity3d.com/550/Documentation/ScriptReference/PlayerSettings.PSVita.PSVitaMemoryExpansionMode.ExpandBy109MB.html),
 no other application can then run beside the game, and the web browser and the store
 cannot open over it. We have not seen either amount on a console, only in the emulator.
 
@@ -294,7 +301,7 @@ each one on its memory card. We have not measured it for this engine. To be safe
   is no keyboard, no rumble and no rear touch panel.
 - Two players can be [connected over a network](@/concepts/networking.md), which has only
   been tried in the emulator. The link ends when the console sleeps. In Vita3K 0.2.1 the
-  Two-Player Link example can stop after some minutes, because it runs both players'
+  Two-Player Link example can stop after some seconds or minutes, because it runs both players'
   links in one program. We have not seen it with one link.
 - `user://` and `app://` files are not available.
 - `ctx.focused` is always true: the system stops the whole game while its menu

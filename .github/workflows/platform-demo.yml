@@ -26,6 +26,7 @@ on:
       - crates/engine-net/**
       - examples/platform-scene/**
       - examples/two-player-link/**
+      - scripts/check_standalone_game.py
       - scripts/licences/**
       - scripts/package_demo.py
       - scripts/third_party_notices.py
@@ -127,6 +128,11 @@ jobs:
           echo "VITASDK=$HOME/vitasdk" >> "$GITHUB_ENV"
       # The second is not released: it shows that the network code still builds.
       - run: scripts/vita/build.sh platform-scene two-player-link
+      # rge-vita as crates.io would have it. Elsewhere the crate is empty.
+      - run: python3 scripts/check_standalone_game.py --vita
+        if: github.event_name == 'pull_request'
+        env:
+          RUSTUP_TOOLCHAIN: nightly-2026-09-01
       - name: Name the packages
         run: |
           version="$(cargo metadata --no-deps --format-version 1 --locked \

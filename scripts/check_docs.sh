@@ -22,6 +22,13 @@ cargo test -p minimal-game-snippet -p learning-paths-snippet \
 echo "checking the prose the production verifier asserts on"
 bash scripts/tests/production_source_checks.sh
 
+echo "checking the versions the Vita guide names against the patches"
+for patch in scripts/vita/patches/*.patch; do
+  crate="$(basename "$patch" .patch)"
+  grep -qxF "${crate%-*} = \"=${crate##*-}\"" docs/content/advanced/playstation-vita.md \
+    || { echo "docs/content/advanced/playstation-vita.md does not name $crate" >&2; exit 1; }
+done
+
 echo "building Zola docs"
 zola --root docs build
 cargo run -p docs-generator -- reference-stage

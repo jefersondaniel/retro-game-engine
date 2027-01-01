@@ -54,6 +54,24 @@ jobs:
     outputs:
       tag: ${{ steps.tag.outputs.tag }}
     steps:
+      # Before the tag: a new crate has to be published by hand once, and without it the
+      # release would stop halfway. After that, run this job again. Every run that could make
+      # the tag looks, as release-please takes any release that was merged and has none.
+      - uses: actions/checkout@v4
+        if: inputs.tag == '' && !inputs.demo_only
+        with:
+          persist-credentials: false
+          ref: main # where release-please looks, also when an older run is started again
+          fetch-depth: 0 # to name the release's commit
+      - name: Check crates.io has the name of every crate of a release without a tag
+        if: inputs.tag == '' && !inputs.demo_only
+        run: |
+          version="$(jq -er '."."' .release-please-manifest.json)"
+          if git ls-remote --exit-code origin "refs/tags/v$version" >/dev/null; then
+            echo "v$version has its tag"
+          else
+            python3 scripts/publish_crates.py --names-only
+          fi
       # A manual run with a tag finishes that release and nothing else: a
       # release-please run could create a newer release and publish it instead.
       - id: release

@@ -6,7 +6,9 @@ web (wasm) and libretro frontends such as RetroArch.
 
 This is the crate a game depends on. Its library is called `engine`, so code
 says `engine::…`. The other `rge-*` crates are its parts: hosts, renderers and
-audio, pulled in as needed.
+audio, pulled in as needed. Two are in beta and a game adds them itself:
+[rge-net](https://crates.io/crates/rge-net) connects two players, and
+[rge-vita](https://crates.io/crates/rge-vita) runs a game on the PlayStation Vita.
 
 <!-- x-release-please-start-version -->
 ```toml
