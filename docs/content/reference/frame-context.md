@@ -63,7 +63,7 @@ Available in the checked configurations: libretro, native, wasm.
 | [engine::FrameContext::field::assets](#api-engine-3a-3aFrameContext-3a-3afield-3a-3aassets) | <code>assets: &amp;'a mut engine::Assets</code> | Mutable asset owner for submitting loads, checking pure-data readiness and releasing generic/binary entries. Retain returned handles, not this borrowed facade. |
 | [engine::FrameContext::field::audio](#api-engine-3a-3aFrameContext-3a-3afield-3a-3aaudio) | <code>audio: &amp;'a mut engine::Audio</code> | Mutable direct-call audio facade. Sound resources and individual playback handles have different lifetimes; loading can remain pending after a play request. |
 | [engine::FrameContext::field::available_heap_bytes](#api-engine-3a-3aFrameContext-3a-3afield-3a-3aavailable-5fheap-5fbytes) | <code>available_heap_bytes: core::option::Option&lt;u64&gt;</code> | How many bytes of memory the game could allocate when it was built, on a host whose memory for that has a fixed size; `None` elsewhere. It is the same in every call, for planning caches and what to load, and leaves nothing aside: keep some for what the plan does not count. Images on the GPU are not part of it. |
-| [engine::FrameContext::field::dt](#api-engine-3a-3aFrameContext-3a-3afield-3a-3adt) | <code>dt: core::time::Duration</code> | Frame step, capped at `host::MAX_FRAME_DT`. Variable-rate hosts start at zero and reset after a hidden or suspended gap. Fixed-rate hosts supply their fixed step, including on the first frame. |
+| [engine::FrameContext::field::dt](#api-engine-3a-3aFrameContext-3a-3afield-3a-3adt) | <code>dt: core::time::Duration</code> | Frame step, capped at `host::MAX_FRAME_DT`. Variable-rate hosts reset after a hidden or suspended gap. The first game frame can have a nonzero step in a browser while startup waits for storage. Fixed-rate hosts supply their fixed step from the first frame. |
 | [engine::FrameContext::field::focused](#api-engine-3a-3aFrameContext-3a-3afield-3a-3afocused) | <code>focused: bool</code> | True while the game's window or page has focus and is visible. Libretro is always focused. The engine never pauses on focus loss; the game decides. |
 | [engine::FrameContext::field::frame](#api-engine-3a-3aFrameContext-3a-3afield-3a-3aframe) | <code>frame: u64</code> | Host frame counter for this callback. It identifies runtime progression, not a serialized simulation tick or deterministic replay contract. |
 | [engine::FrameContext::field::host_effects](#api-engine-3a-3aFrameContext-3a-3afield-3a-3ahost-5feffects) | <code>host_effects: &amp;'a mut alloc::vec::Vec&lt;engine::HostEffect&gt;</code> | Requests emitted during `frame` or `on_graphics_reset` for the host to apply. Requests emitted during `new` are not supported; use `GameConfig` for initial configuration and return an error to reject startup. |
@@ -86,7 +86,7 @@ assets: &'a mut engine::Assets
 
 Mutable asset owner for submitting loads, checking pure-data readiness and releasing generic/binary entries. Retain returned handles, not this borrowed facade.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L132)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L133)
 
 <a id="api-engine-3a-3aFrameContext-3a-3afield-3a-3aaudio"></a>
 
@@ -98,7 +98,7 @@ audio: &'a mut engine::Audio
 
 Mutable direct-call audio facade. Sound resources and individual playback handles have different lifetimes; loading can remain pending after a play request.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L134)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L135)
 
 <a id="api-engine-3a-3aFrameContext-3a-3afield-3a-3aavailable-5fheap-5fbytes"></a>
 
@@ -114,7 +114,7 @@ the same in every call, for planning caches and what to load, and leaves
 nothing aside: keep some for what the plan does not count. Images on the
 GPU are not part of it.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L123)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L124)
 
 <a id="api-engine-3a-3aFrameContext-3a-3afield-3a-3adt"></a>
 
@@ -125,12 +125,13 @@ dt: core::time::Duration
 ```
 
 Frame step, capped at `host::MAX_FRAME_DT`. Variable-rate hosts
-start at zero and reset after a hidden or suspended gap. Fixed-rate
-hosts supply their fixed step, including on the first frame.
+reset after a hidden or suspended gap. The first game frame can
+have a nonzero step in a browser while startup waits for storage.
+Fixed-rate hosts supply their fixed step from the first frame.
 
 Frame step capped at 250 ms. Variable-rate hosts reset it after a hidden or suspended gap. Libretro supplies 1/60 second on every frame. Convert it explicitly to seconds for velocity integration; implement any fixed-step accumulator in game code.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L111)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L112)
 
 <a id="api-engine-3a-3aFrameContext-3a-3afield-3a-3afocused"></a>
 
@@ -144,7 +145,7 @@ True while the game's window or page has focus and is visible.
 Libretro is always focused. The engine never pauses on focus loss;
 the game decides.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L117)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L118)
 
 <a id="api-engine-3a-3aFrameContext-3a-3afield-3a-3aframe"></a>
 
@@ -170,7 +171,7 @@ Requests emitted during `frame` or `on_graphics_reset` for the host to
 apply. Requests emitted during `new` are not supported; use `GameConfig`
 for initial configuration and return an error to reject startup.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L142)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L143)
 
 <a id="api-engine-3a-3aFrameContext-3a-3afield-3a-3ainput"></a>
 
@@ -182,7 +183,7 @@ input: &'a engine::SampledInputs
 
 Immutable input sampled before this callback: system, players, pointer, actions, keyboard and controllers, with separate control_events and device_events lists. A viewport or binding change now affects later samples, not this value.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L124)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L125)
 
 <a id="api-engine-3a-3aFrameContext-3a-3afield-3a-3ainput-5fbindings"></a>
 
@@ -195,7 +196,7 @@ input_bindings: &'a mut engine::InputBindings
 Keyboard bindings and controller assignment; changes apply from the
 next frame's input.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L127)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L128)
 
 <a id="api-engine-3a-3aFrameContext-3a-3afield-3a-3arender-5fstats"></a>
 
@@ -207,7 +208,7 @@ render_stats: engine::RenderStats
 
 Read-only observations from the previous host render attempt. Skipped output may report zero; these fields do not control batching.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L131)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L132)
 
 <a id="api-engine-3a-3aFrameContext-3a-3afield-3a-3arenderer"></a>
 
@@ -219,7 +220,7 @@ renderer: &'a mut engine::Renderer
 
 Mutable retained renderer owner. Create resources/items once and patch them as game state changes; host extraction occurs outside the callback.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L133)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L134)
 
 <a id="api-engine-3a-3aFrameContext-3a-3afield-3a-3arumble"></a>
 
@@ -232,7 +233,7 @@ rumble: &'a mut engine::Rumble
 Controller rumble requests, applied after the frame; the last request
 for a slot in a frame wins.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L130)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L131)
 
 <a id="api-engine-3a-3aFrameContext-3a-3afield-3a-3astorage"></a>
 
@@ -244,7 +245,7 @@ storage: &'a mut engine::Storage
 
 Saved game data, loaded before `Game::new`.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L136)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L137)
 
 <a id="api-engine-3a-3aFrameContext-3a-3afield-3a-3atime"></a>
 
@@ -256,7 +257,7 @@ time: engine::FrameTime
 
 Monotonic and wall-clock time, and how the host paces frames.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L113)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L114)
 
 <a id="api-engine-3a-3aFrameContext-3a-3afield-3a-3aworkers"></a>
 
@@ -268,7 +269,7 @@ workers: &'a mut engine::Workers
 
 Background workers registered in `Game::workers`.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L138)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L139)
 
 ### Trait implementation inventory
 

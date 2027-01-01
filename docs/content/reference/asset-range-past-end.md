@@ -6,7 +6,7 @@ generated_by = "docs-generator"
 
 `AssetRangePastEnd` is the error of a `load_binary_range` that starts past the end of its file. It tells a bad offset apart from a network error, so a game can treat a damaged file the same way wherever it runs.
 
-A failed handle holds it in place of `AssetLoadFailed`, with `path` as the game wrote it. Recognize it by downcasting: `error.is::<AssetRangePastEnd>()`. Only a range that starts past the end fails. One that runs past the end is shortened, and one that starts exactly at the end reads as empty, on every platform. So a read-ahead that reaches the end of a file is not an error.
+A failed handle holds it in place of `AssetLoadFailed`, with `path` as the game wrote it. Recognize it by downcasting: `error.is::<AssetRangePastEnd>()`. When the file size is known, a range that starts past the end fails, one that runs past it is shortened, and one that starts exactly at the end reads as empty. So a read-ahead that reaches the end of a file is not an error.
 
 `file_length` is the file's size when the source could tell. On the web it can be `None`: a cross-origin server may hide the size, and with no other way to learn it, a range starting exactly at the end also reports this error.
 

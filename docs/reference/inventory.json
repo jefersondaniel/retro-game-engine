@@ -137,7 +137,7 @@
       "kind": "struct",
       "signature": "struct ActionInputSnapshot",
       "docs": "",
-      "source": "crates/engine-core/src/input/snapshot.rs#L404",
+      "source": "crates/engine-core/src/input/snapshot.rs#L405",
       "dependency": false,
       "members": [
         {
@@ -147,7 +147,7 @@
           "kind": "function",
           "signature": "fn action(&self, name: &str) -> engine::ButtonState",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L415",
+          "source": "crates/engine-core/src/input/snapshot.rs#L416",
           "links": {}
         }
       ],
@@ -1918,7 +1918,7 @@
           "kind": "function",
           "signature": "fn list(&mut self, path: &str) -> engine::Handle<engine::AssetListing>",
           "docs": "List the entries directly inside directory `path` (`\"\"` or\n`\"user://\"` for a source's root), sorted by name. Each call is a\nfresh query; a missing directory fails the handle.",
-          "source": "crates/engine-core/src/assets/sources.rs#L66",
+          "source": "crates/engine-core/src/assets/sources.rs#L68",
           "links": {}
         },
         {
@@ -1971,7 +1971,7 @@
           "kind": "function",
           "signature": "fn load_binary_range(&mut self, path: &str, range: core::ops::Range<u64>) -> engine::BinaryAsset",
           "docs": "Read bytes `range` of the file at `path`, for formats that keep an\nindex of their contents (read the header, then the parts needed). A\nrange past the end of the file is shortened, and one starting exactly\nat the end is empty; one starting past it fails with\n`AssetRangePastEnd`. Requests for the same path and range share a\nhandle.\n\n`take_binary` returns exactly the range. Some sources must fetch the\nwhole file to answer (a web server that ignores `Range`, a mounted\nsource with no `read_range` of its own); `take_binary_range` hands\nover everything that was fetched, so the next range need not fetch\nthe file again.",
-          "source": "crates/engine-core/src/assets/sources.rs#L82",
+          "source": "crates/engine-core/src/assets/sources.rs#L84",
           "links": {}
         },
         {
@@ -2049,7 +2049,7 @@
           "kind": "function",
           "signature": "fn load_optional_binary_range(&mut self, path: &str, range: core::ops::Range<u64>) -> engine::BinaryAsset",
           "docs": "[`load_binary_range`](Self::load_binary_range) for one place a search\nlooks in: a missing file is not a warning. See\n[`load_optional`](Self::load_optional).",
-          "source": "crates/engine-core/src/assets/sources.rs#L89",
+          "source": "crates/engine-core/src/assets/sources.rs#L91",
           "links": {
             "Self::load_binary_range": "engine::Assets::load_binary_range",
             "Self::load_optional": "engine::Assets::load_optional"
@@ -2082,7 +2082,7 @@
           "kind": "function",
           "signature": "fn note_user_content_changed(&mut self)",
           "docs": "",
-          "source": "crates/engine-core/src/assets/sources.rs#L132",
+          "source": "crates/engine-core/src/assets/sources.rs#L134",
           "links": {}
         },
         {
@@ -2092,7 +2092,7 @@
           "kind": "function",
           "signature": "fn path_case(&self) -> engine::AssetPathCase",
           "docs": "How hosts match path case (`GameConfig::asset_path_case`).",
-          "source": "crates/engine-core/src/assets/sources.rs#L113",
+          "source": "crates/engine-core/src/assets/sources.rs#L115",
           "links": {}
         },
         {
@@ -2132,7 +2132,7 @@
           "kind": "function",
           "signature": "fn probe(&mut self, path: &str) -> engine::Handle<engine::AssetProbe>",
           "docs": "Ask whether a file or directory exists at `path`, and its size. Each\ncall is a fresh query; `unload` the handle once read.",
-          "source": "crates/engine-core/src/assets/sources.rs#L59",
+          "source": "crates/engine-core/src/assets/sources.rs#L61",
           "links": {}
         },
         {
@@ -2174,7 +2174,7 @@
           "kind": "function",
           "signature": "fn set_path_case(&mut self, case: engine::AssetPathCase)",
           "docs": "",
-          "source": "crates/engine-core/src/assets/sources.rs#L127",
+          "source": "crates/engine-core/src/assets/sources.rs#L129",
           "links": {}
         },
         {
@@ -2243,8 +2243,8 @@
           "symbol": "engine::Assets::unmount",
           "kind": "function",
           "signature": "fn unmount(&mut self, name: &str) -> bool",
-          "docs": "Stop serving `name://`. Later loads from it fail; handles already\nloaded stay. Returns whether a source was mounted under that name.",
-          "source": "crates/engine-core/src/assets/sources.rs#L53",
+          "docs": "Stop serving new requests for `name://`. Existing handles stay\nvalid, and another load of a cached path can return the same handle.\nUnload those entries before loading replacement content under the\nsame name. Returns whether a source was mounted under that name.",
+          "source": "crates/engine-core/src/assets/sources.rs#L55",
           "links": {}
         },
         {
@@ -2254,7 +2254,7 @@
           "kind": "function",
           "signature": "fn user_content_revision(&self) -> u64",
           "docs": "A counter that goes up each time new player content reaches\n`user://`: a browser import (`HostEffect::ImportUserContent`) or files\ndropped on the game. Keep the last value you saw and list `user://`\nagain when it differs. It starts at 0 and never changes on hosts\nwhere players copy files into a folder themselves.",
-          "source": "crates/engine-core/src/assets/sources.rs#L122",
+          "source": "crates/engine-core/src/assets/sources.rs#L124",
           "links": {}
         }
       ],
@@ -6351,8 +6351,8 @@
       "symbol": "engine::ButtonState",
       "kind": "struct",
       "signature": "struct ButtonState",
-      "docs": "One control's state this frame. `pressed` and `released` report the\nchanges observed since the previous frame. An observed tap reads as\npressed and released while not down. An observed release and re-press\nreads as both while down. Polling can miss a change between samples.",
-      "source": "crates/engine-core/src/input/snapshot.rs#L138",
+      "docs": "One control's state this frame. Keyboard, controller, player and\nsystem buttons retain observed edges between frames. Pointer buttons\ncompare consecutive samples. Named actions combine their controls\nand can lose a release and re-press while the action stays down.\nPolling can miss a change between samples.",
+      "source": "crates/engine-core/src/input/snapshot.rs#L139",
       "dependency": false,
       "members": [
         {
@@ -6362,7 +6362,7 @@
           "kind": "function",
           "signature": "const fn from_down_transition(previous_down: bool, current_down: bool) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L145",
+          "source": "crates/engine-core/src/input/snapshot.rs#L146",
           "links": {}
         },
         {
@@ -6372,7 +6372,7 @@
           "kind": "function",
           "signature": "fn is_down(self) -> bool",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L153",
+          "source": "crates/engine-core/src/input/snapshot.rs#L154",
           "links": {}
         },
         {
@@ -6382,7 +6382,7 @@
           "kind": "function",
           "signature": "fn pressed(self) -> bool",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L157",
+          "source": "crates/engine-core/src/input/snapshot.rs#L158",
           "links": {}
         },
         {
@@ -6392,7 +6392,7 @@
           "kind": "function",
           "signature": "fn released(self) -> bool",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L161",
+          "source": "crates/engine-core/src/input/snapshot.rs#L162",
           "links": {}
         }
       ],
@@ -9329,7 +9329,7 @@
           "kind": "field",
           "signature": "assets: &'a mut engine::Assets",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L132",
+          "source": "crates/engine-core/src/game.rs#L133",
           "links": {}
         },
         {
@@ -9339,7 +9339,7 @@
           "kind": "field",
           "signature": "audio: &'a mut engine::Audio",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L134",
+          "source": "crates/engine-core/src/game.rs#L135",
           "links": {}
         },
         {
@@ -9349,7 +9349,7 @@
           "kind": "field",
           "signature": "available_heap_bytes: core::option::Option<u64>",
           "docs": "How many bytes of memory the game could allocate when it was built, on a\nhost whose memory for that has a fixed size; `None` elsewhere. It is\nthe same in every call, for planning caches and what to load, and leaves\nnothing aside: keep some for what the plan does not count. Images on the\nGPU are not part of it.",
-          "source": "crates/engine-core/src/game.rs#L123",
+          "source": "crates/engine-core/src/game.rs#L124",
           "links": {}
         },
         {
@@ -9358,8 +9358,8 @@
           "symbol": "engine::FrameContext::field::dt",
           "kind": "field",
           "signature": "dt: core::time::Duration",
-          "docs": "Frame step, capped at `host::MAX_FRAME_DT`. Variable-rate hosts\nstart at zero and reset after a hidden or suspended gap. Fixed-rate\nhosts supply their fixed step, including on the first frame.",
-          "source": "crates/engine-core/src/game.rs#L111",
+          "docs": "Frame step, capped at `host::MAX_FRAME_DT`. Variable-rate hosts\nreset after a hidden or suspended gap. The first game frame can\nhave a nonzero step in a browser while startup waits for storage.\nFixed-rate hosts supply their fixed step from the first frame.",
+          "source": "crates/engine-core/src/game.rs#L112",
           "links": {}
         },
         {
@@ -9369,7 +9369,7 @@
           "kind": "field",
           "signature": "focused: bool",
           "docs": "True while the game's window or page has focus and is visible.\nLibretro is always focused. The engine never pauses on focus loss;\nthe game decides.",
-          "source": "crates/engine-core/src/game.rs#L117",
+          "source": "crates/engine-core/src/game.rs#L118",
           "links": {}
         },
         {
@@ -9389,7 +9389,7 @@
           "kind": "field",
           "signature": "host_effects: &'a mut alloc::vec::Vec<engine::HostEffect>",
           "docs": "Requests emitted during `frame` or `on_graphics_reset` for the host to\napply. Requests emitted during `new` are not supported; use `GameConfig`\nfor initial configuration and return an error to reject startup.",
-          "source": "crates/engine-core/src/game.rs#L142",
+          "source": "crates/engine-core/src/game.rs#L143",
           "links": {}
         },
         {
@@ -9399,7 +9399,7 @@
           "kind": "field",
           "signature": "input: &'a engine::SampledInputs",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L124",
+          "source": "crates/engine-core/src/game.rs#L125",
           "links": {}
         },
         {
@@ -9409,7 +9409,7 @@
           "kind": "field",
           "signature": "input_bindings: &'a mut engine::InputBindings",
           "docs": "Keyboard bindings and controller assignment; changes apply from the\nnext frame's input.",
-          "source": "crates/engine-core/src/game.rs#L127",
+          "source": "crates/engine-core/src/game.rs#L128",
           "links": {}
         },
         {
@@ -9419,7 +9419,7 @@
           "kind": "field",
           "signature": "render_stats: engine::RenderStats",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L131",
+          "source": "crates/engine-core/src/game.rs#L132",
           "links": {}
         },
         {
@@ -9429,7 +9429,7 @@
           "kind": "field",
           "signature": "renderer: &'a mut engine::Renderer",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L133",
+          "source": "crates/engine-core/src/game.rs#L134",
           "links": {}
         },
         {
@@ -9439,7 +9439,7 @@
           "kind": "field",
           "signature": "rumble: &'a mut engine::Rumble",
           "docs": "Controller rumble requests, applied after the frame; the last request\nfor a slot in a frame wins.",
-          "source": "crates/engine-core/src/game.rs#L130",
+          "source": "crates/engine-core/src/game.rs#L131",
           "links": {}
         },
         {
@@ -9449,7 +9449,7 @@
           "kind": "field",
           "signature": "storage: &'a mut engine::Storage",
           "docs": "Saved game data, loaded before `Game::new`.",
-          "source": "crates/engine-core/src/game.rs#L136",
+          "source": "crates/engine-core/src/game.rs#L137",
           "links": {}
         },
         {
@@ -9459,7 +9459,7 @@
           "kind": "field",
           "signature": "time: engine::FrameTime",
           "docs": "Monotonic and wall-clock time, and how the host paces frames.",
-          "source": "crates/engine-core/src/game.rs#L113",
+          "source": "crates/engine-core/src/game.rs#L114",
           "links": {}
         },
         {
@@ -9469,7 +9469,7 @@
           "kind": "field",
           "signature": "workers: &'a mut engine::Workers",
           "docs": "Background workers registered in `Game::workers`.",
-          "source": "crates/engine-core/src/game.rs#L138",
+          "source": "crates/engine-core/src/game.rs#L139",
           "links": {}
         }
       ],
@@ -12393,7 +12393,7 @@
           "symbol": "engine::InputBindings::for_host_config",
           "kind": "function",
           "signature": "fn for_host_config(config: &engine::ValidatedInputConfig) -> Self",
-          "docs": "The bindings a game starts with: `InputConfig`'s keyboard bindings and\ncontroller slot N driving player N.",
+          "docs": "The bindings a game starts with: `InputConfig`'s keyboard bindings and\nslot 0 driving P1, slot 1 P2, and so on up to the declared players.",
           "source": "crates/engine-core/src/input/bindings.rs#L33",
           "links": {}
         },
@@ -16504,7 +16504,7 @@
           "kind": "function",
           "signature": "fn end_frame(self, sample_rate: u32) -> core::option::Option<u64>",
           "docs": "The loop end as a sample frame at `sample_rate`, or `None` when the\nloop runs through the end of the sound.",
-          "source": "crates/engine-core/src/audio/loop_region.rs#L108",
+          "source": "crates/engine-core/src/audio/loop_region.rs#L110",
           "links": {}
         },
         {
@@ -16514,7 +16514,7 @@
           "kind": "function",
           "signature": "fn end_seconds(self, sample_rate: u32) -> core::option::Option<f64>",
           "docs": "The loop end in seconds, for a sound at `sample_rate`, or `None` when\nthe loop runs through the end of the sound.",
-          "source": "crates/engine-core/src/audio/loop_region.rs#L125",
+          "source": "crates/engine-core/src/audio/loop_region.rs#L127",
           "links": {}
         },
         {
@@ -16524,7 +16524,7 @@
           "kind": "function",
           "signature": "fn frame_range(self, sample_rate: u32, total_frames: u64) -> engine::Result<core::ops::Range<u64>>",
           "docs": "Resolves the region against a sound of `total_frames` at\n`sample_rate`: an open end becomes `total_frames`. Fails when the\nregion is empty or reaches past the sound. Seconds compare with the\nsound's duration at `f32` precision, so an end written as the duration\n(such as `0.1` for a 0.1 s sound) is the end of the sound.",
-          "source": "crates/engine-core/src/audio/loop_region.rs#L137",
+          "source": "crates/engine-core/src/audio/loop_region.rs#L139",
           "links": {}
         },
         {
@@ -16533,8 +16533,8 @@
           "symbol": "engine::LoopRegion::frames",
           "kind": "function",
           "signature": "fn frames(range: impl core::ops::RangeBounds<u64>) -> engine::Result<Self>",
-          "docs": "Builds a loop region from sample frames at the sound's own sample\nrate: `start..end` (end exclusive), `start..=last`, or `start..` to\nloop through the end of the sound. An omitted start is frame 0.",
-          "source": "crates/engine-core/src/audio/loop_region.rs#L78",
+          "docs": "Builds a loop region from sample frames: `start..end` (end exclusive),\n`start..=last`, or `start..` through the end of the sound. An omitted\nstart is frame 0. Frames use the sound's sample rate when known.\nFor a URL-backed browser MP3, use `seconds` to avoid interpreting\nframes at the audio context's rate.",
+          "source": "crates/engine-core/src/audio/loop_region.rs#L80",
           "links": {}
         },
         {
@@ -16554,7 +16554,7 @@
           "kind": "function",
           "signature": "fn start_frame(self, sample_rate: u32) -> u64",
           "docs": "The loop start as a sample frame at `sample_rate` (seconds round to\nthe nearest frame).",
-          "source": "crates/engine-core/src/audio/loop_region.rs#L99",
+          "source": "crates/engine-core/src/audio/loop_region.rs#L101",
           "links": {}
         },
         {
@@ -16564,7 +16564,7 @@
           "kind": "function",
           "signature": "fn start_seconds(self, sample_rate: u32) -> f64",
           "docs": "The loop start in seconds, for a sound at `sample_rate`.",
-          "source": "crates/engine-core/src/audio/loop_region.rs#L116",
+          "source": "crates/engine-core/src/audio/loop_region.rs#L118",
           "links": {}
         }
       ],
@@ -20045,7 +20045,7 @@
       "kind": "struct",
       "signature": "struct PlayerInputSet",
       "docs": "",
-      "source": "crates/engine-core/src/input/snapshot.rs#L202",
+      "source": "crates/engine-core/src/input/snapshot.rs#L203",
       "dependency": false,
       "members": [
         {
@@ -20055,7 +20055,7 @@
           "kind": "function",
           "signature": "fn empty_for_host_config(input_config: &engine::ValidatedInputConfig) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L217",
+          "source": "crates/engine-core/src/input/snapshot.rs#L218",
           "links": {}
         },
         {
@@ -20065,7 +20065,7 @@
           "kind": "trait_function",
           "signature": "fn default() -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L207",
+          "source": "crates/engine-core/src/input/snapshot.rs#L208",
           "links": {}
         },
         {
@@ -20075,7 +20075,7 @@
           "kind": "function",
           "signature": "fn iter(&self) -> impl core::iter::Iterator<Item = (engine::PlayerId, &engine::PlayerInputSnapshot)>",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L247",
+          "source": "crates/engine-core/src/input/snapshot.rs#L248",
           "links": {}
         },
         {
@@ -20085,7 +20085,7 @@
           "kind": "function",
           "signature": "fn len(&self) -> usize",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L243",
+          "source": "crates/engine-core/src/input/snapshot.rs#L244",
           "links": {}
         },
         {
@@ -20095,7 +20095,7 @@
           "kind": "function",
           "signature": "fn p1(&self) -> &engine::PlayerInputSnapshot",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L227",
+          "source": "crates/engine-core/src/input/snapshot.rs#L228",
           "links": {}
         },
         {
@@ -20105,7 +20105,7 @@
           "kind": "function",
           "signature": "fn p2(&self) -> core::option::Option<&engine::PlayerInputSnapshot>",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L231",
+          "source": "crates/engine-core/src/input/snapshot.rs#L232",
           "links": {}
         },
         {
@@ -20115,7 +20115,7 @@
           "kind": "function",
           "signature": "fn p3(&self) -> core::option::Option<&engine::PlayerInputSnapshot>",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L235",
+          "source": "crates/engine-core/src/input/snapshot.rs#L236",
           "links": {}
         },
         {
@@ -20125,7 +20125,7 @@
           "kind": "function",
           "signature": "fn p4(&self) -> core::option::Option<&engine::PlayerInputSnapshot>",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L239",
+          "source": "crates/engine-core/src/input/snapshot.rs#L240",
           "links": {}
         },
         {
@@ -20135,7 +20135,7 @@
           "kind": "function",
           "signature": "fn player(&self, player: engine::PlayerId) -> core::option::Option<&engine::PlayerInputSnapshot>",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L223",
+          "source": "crates/engine-core/src/input/snapshot.rs#L224",
           "links": {}
         }
       ],
@@ -20200,7 +20200,7 @@
       "kind": "struct",
       "signature": "struct PlayerInputSnapshot",
       "docs": "",
-      "source": "crates/engine-core/src/input/snapshot.rs#L263",
+      "source": "crates/engine-core/src/input/snapshot.rs#L264",
       "dependency": false,
       "members": [
         {
@@ -20210,7 +20210,7 @@
           "kind": "function",
           "signature": "fn a(&self) -> engine::ButtonState",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L331",
+          "source": "crates/engine-core/src/input/snapshot.rs#L332",
           "links": {}
         },
         {
@@ -20220,7 +20220,7 @@
           "kind": "function",
           "signature": "fn b(&self) -> engine::ButtonState",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L334",
+          "source": "crates/engine-core/src/input/snapshot.rs#L335",
           "links": {}
         },
         {
@@ -20230,7 +20230,7 @@
           "kind": "function",
           "signature": "fn button(&self, button: engine::PlayerButton) -> engine::ButtonState",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L302",
+          "source": "crates/engine-core/src/input/snapshot.rs#L303",
           "links": {}
         },
         {
@@ -20240,7 +20240,7 @@
           "kind": "function",
           "signature": "fn c(&self) -> engine::ButtonState",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L337",
+          "source": "crates/engine-core/src/input/snapshot.rs#L338",
           "links": {}
         },
         {
@@ -20250,7 +20250,7 @@
           "kind": "function",
           "signature": "fn down(&self) -> engine::ButtonState",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L322",
+          "source": "crates/engine-core/src/input/snapshot.rs#L323",
           "links": {}
         },
         {
@@ -20260,7 +20260,7 @@
           "kind": "function",
           "signature": "fn left(&self) -> engine::ButtonState",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L325",
+          "source": "crates/engine-core/src/input/snapshot.rs#L326",
           "links": {}
         },
         {
@@ -20270,7 +20270,7 @@
           "kind": "function",
           "signature": "fn right(&self) -> engine::ButtonState",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L328",
+          "source": "crates/engine-core/src/input/snapshot.rs#L329",
           "links": {}
         },
         {
@@ -20280,7 +20280,7 @@
           "kind": "function",
           "signature": "fn select(&self) -> engine::ButtonState",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L352",
+          "source": "crates/engine-core/src/input/snapshot.rs#L353",
           "links": {}
         },
         {
@@ -20290,7 +20290,7 @@
           "kind": "function",
           "signature": "fn start(&self) -> engine::ButtonState",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L349",
+          "source": "crates/engine-core/src/input/snapshot.rs#L350",
           "links": {}
         },
         {
@@ -20300,7 +20300,7 @@
           "kind": "function",
           "signature": "fn up(&self) -> engine::ButtonState",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L319",
+          "source": "crates/engine-core/src/input/snapshot.rs#L320",
           "links": {}
         },
         {
@@ -20310,7 +20310,7 @@
           "kind": "function",
           "signature": "fn x(&self) -> engine::ButtonState",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L340",
+          "source": "crates/engine-core/src/input/snapshot.rs#L341",
           "links": {}
         },
         {
@@ -20320,7 +20320,7 @@
           "kind": "function",
           "signature": "fn y(&self) -> engine::ButtonState",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L343",
+          "source": "crates/engine-core/src/input/snapshot.rs#L344",
           "links": {}
         },
         {
@@ -20330,7 +20330,7 @@
           "kind": "function",
           "signature": "fn z(&self) -> engine::ButtonState",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L346",
+          "source": "crates/engine-core/src/input/snapshot.rs#L347",
           "links": {}
         }
       ],
@@ -20480,7 +20480,7 @@
       "kind": "struct",
       "signature": "struct PointerInputSnapshot",
       "docs": "",
-      "source": "crates/engine-core/src/input/snapshot.rs#L358",
+      "source": "crates/engine-core/src/input/snapshot.rs#L359",
       "dependency": false,
       "members": [
         {
@@ -20490,7 +20490,7 @@
           "kind": "function",
           "signature": "fn button(&self, button: engine::PointerButton) -> engine::ButtonState",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L396",
+          "source": "crates/engine-core/src/input/snapshot.rs#L397",
           "links": {}
         },
         {
@@ -20500,7 +20500,7 @@
           "kind": "function",
           "signature": "fn delta(&self) -> engine::Vec2",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L388",
+          "source": "crates/engine-core/src/input/snapshot.rs#L389",
           "links": {}
         },
         {
@@ -20510,7 +20510,7 @@
           "kind": "function",
           "signature": "fn from_state_for_host(is_inside: bool, position: core::option::Option<engine::Vec2>, delta: engine::Vec2, primary: engine::ButtonState) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L366",
+          "source": "crates/engine-core/src/input/snapshot.rs#L367",
           "links": {}
         },
         {
@@ -20520,7 +20520,7 @@
           "kind": "function",
           "signature": "fn is_inside(&self) -> bool",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L380",
+          "source": "crates/engine-core/src/input/snapshot.rs#L381",
           "links": {}
         },
         {
@@ -20530,7 +20530,7 @@
           "kind": "function",
           "signature": "fn position(&self) -> core::option::Option<engine::Vec2>",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L384",
+          "source": "crates/engine-core/src/input/snapshot.rs#L385",
           "links": {}
         },
         {
@@ -20540,7 +20540,7 @@
           "kind": "function",
           "signature": "fn primary(&self) -> engine::ButtonState",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L392",
+          "source": "crates/engine-core/src/input/snapshot.rs#L393",
           "links": {}
         }
       ],
@@ -28127,7 +28127,7 @@
       "kind": "struct",
       "signature": "struct SystemInputSnapshot",
       "docs": "",
-      "source": "crates/engine-core/src/input/snapshot.rs#L175",
+      "source": "crates/engine-core/src/input/snapshot.rs#L176",
       "dependency": false,
       "members": [
         {
@@ -28137,7 +28137,7 @@
           "kind": "function",
           "signature": "fn back(&self) -> engine::ButtonState",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L192",
+          "source": "crates/engine-core/src/input/snapshot.rs#L193",
           "links": {}
         },
         {
@@ -28147,7 +28147,7 @@
           "kind": "function",
           "signature": "fn button(&self, button: engine::SystemButton) -> engine::ButtonState",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L185",
+          "source": "crates/engine-core/src/input/snapshot.rs#L186",
           "links": {}
         },
         {
@@ -28157,7 +28157,7 @@
           "kind": "function",
           "signature": "fn menu(&self) -> engine::ButtonState",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L196",
+          "source": "crates/engine-core/src/input/snapshot.rs#L197",
           "links": {}
         }
       ],

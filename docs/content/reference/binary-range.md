@@ -28,7 +28,7 @@ parameters identify setup supplied by the caller.
 /// bytes.
 pub struct PartReader {
     path: String,
-    loading: Option<BinaryAsset>,
+    loading: Option<(std::ops::Range<u64>, BinaryAsset)>,
     fetched: Option<BinaryRange>,
 }
 
@@ -54,15 +54,27 @@ impl PartReader {
         if let Some(bytes) = held {
             return Ok(Some(bytes.to_vec()));
         }
-        let loading = *self
+        let (asked, loading) = self
             .loading
-            .get_or_insert_with(|| ctx.assets.load_binary_range(&self.path, part));
+            .get_or_insert_with(|| {
+                let loading = ctx.assets.load_binary_range(&self.path, part.clone());
+                (part.clone(), loading)
+            })
+            .clone();
         match ctx.assets.binary_status(loading)? {
             ResourceStatus::Ready => {
-                self.fetched = Some(ctx.assets.take_binary_range(loading)?);
+                let read = ctx.assets.take_binary_range(loading)?;
                 ctx.assets.unload_binary(loading)?;
                 self.loading = None;
-                Ok(None) // the next call finds the part in `fetched`
+                // When the file's size is unknown, `get` cannot tell a part
+                // that the end of the file cut short. This is all there is.
+                let cut_short = asked == part
+                    && read.start == part.start
+                    && read.file_length.is_none()
+                    && read.get(part).is_none();
+                let bytes = cut_short.then(|| read.bytes.clone());
+                self.fetched = Some(read);
+                Ok(bytes) // on `None`, the next call finds the part in `fetched`
             }
             ResourceStatus::Failed => {
                 let error = ctx.assets.binary_error(loading)?;

@@ -83,7 +83,7 @@ Available in the checked configurations: libretro, native, wasm.
 | [engine::Assets::take_binary_range](#api-engine-3a-3aAssets-3a-3atake-5fbinary-5frange) | <code>fn take_binary_range(&amp;self, binary: engine::BinaryAsset) -&gt; engine::Result&lt;engine::BinaryRange&gt;</code> | The fetched bytes and their position in the file. Like `take_binary`, this consumes the asset's bytes. A range ends at the end of the file if it is shorter than requested. The result can be the whole file when the source could not read just part of it. Keep them to serve later ranges without fetching the file again (ADR 0048). |
 | [engine::Assets::unload](#api-engine-3a-3aAssets-3a-3aunload) | <code>fn unload&lt;T: engine::Asset&gt;(&amp;mut self, handle: engine::Handle&lt;T&gt;) -&gt; engine::Result&lt;()&gt;</code> | Releases this owner's generic entry and invalidates its copied handles. Repeated or foreign cleanup is idempotent; a later load of the path reserves a fresh entry. |
 | [engine::Assets::unload_binary](#api-engine-3a-3aAssets-3a-3aunload-5fbinary) | <code>fn unload_binary(&amp;mut self, binary: engine::BinaryAsset) -&gt; engine::Result&lt;()&gt;</code> | Release a binary asset, including pending, failed, or already taken data. Copied handles become stale; unloading stale or foreign handles is a no-op. |
-| [engine::Assets::unmount](#api-engine-3a-3aAssets-3a-3aunmount) | <code>fn unmount(&amp;mut self, name: &amp;str) -&gt; bool</code> | Stop serving `name://`. Later loads from it fail; handles already loaded stay. Returns whether a source was mounted under that name. |
+| [engine::Assets::unmount](#api-engine-3a-3aAssets-3a-3aunmount) | <code>fn unmount(&amp;mut self, name: &amp;str) -&gt; bool</code> | Stop serving new requests for `name://`. Existing handles stay valid, and another load of a cached path can return the same handle. Unload those entries before loading replacement content under the same name. Returns whether a source was mounted under that name. |
 | [engine::Assets::user_content_revision](#api-engine-3a-3aAssets-3a-3auser-5fcontent-5frevision) | <code>fn user_content_revision(&amp;self) -&gt; u64</code> | A counter that goes up each time new player content reaches `user://`: a browser import (`HostEffect::ImportUserContent`) or files dropped on the game. Keep the last value you saw and list `user://` again when it differs. It starts at 0 and never changes on hosts where players copy files into a folder themselves. |
 
 <a id="api-engine-3a-3aAssets-3a-3abinary-5ferror"></a>
@@ -176,7 +176,7 @@ List the entries directly inside directory `path` (`""` or
 `"user://"` for a source's root), sorted by name. Each call is a
 fresh query; a missing directory fails the handle.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/assets/sources.rs#L66)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/assets/sources.rs#L68)
 
 <a id="api-engine-3a-3aAssets-3a-3aload"></a>
 
@@ -290,7 +290,7 @@ source with no `read_range` of its own); `take_binary_range` hands
 over everything that was fetched, so the next range need not fetch
 the file again.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/assets/sources.rs#L82)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/assets/sources.rs#L84)
 
 <a id="api-engine-3a-3aAssets-3a-3aload-5fimage"></a>
 
@@ -416,7 +416,7 @@ impl engine::Assets
 looks in: a missing file is not a warning. See
 [`load_optional`](@/reference/assets.md#api-engine-3a-3aAssets-3a-3aload-5foptional).
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/assets/sources.rs#L89)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/assets/sources.rs#L91)
 
 <a id="api-engine-3a-3aAssets-3a-3aload-5fttf"></a>
 
@@ -473,7 +473,7 @@ impl engine::Assets
 
 How hosts match path case (`GameConfig::asset_path_case`).
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/assets/sources.rs#L113)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/assets/sources.rs#L115)
 
 <a id="api-engine-3a-3aAssets-3a-3aprobe"></a>
 
@@ -492,7 +492,7 @@ impl engine::Assets
 Ask whether a file or directory exists at `path`, and its size. Each
 call is a fresh query; `unload` the handle once read.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/assets/sources.rs#L59)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/assets/sources.rs#L61)
 
 <a id="api-engine-3a-3aAssets-3a-3areadiness"></a>
 
@@ -695,10 +695,12 @@ Implementation bounds:
 impl engine::Assets
 ```
 
-Stop serving `name://`. Later loads from it fail; handles already
-loaded stay. Returns whether a source was mounted under that name.
+Stop serving new requests for `name://`. Existing handles stay
+valid, and another load of a cached path can return the same handle.
+Unload those entries before loading replacement content under the
+same name. Returns whether a source was mounted under that name.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/assets/sources.rs#L53)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/assets/sources.rs#L55)
 
 <a id="api-engine-3a-3aAssets-3a-3auser-5fcontent-5frevision"></a>
 
@@ -720,7 +722,7 @@ dropped on the game. Keep the last value you saw and list `user://`
 again when it differs. It starts at 0 and never changes on hosts
 where players copy files into a folder themselves.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/assets/sources.rs#L122)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/assets/sources.rs#L124)
 
 ### Engine trait implementations
 

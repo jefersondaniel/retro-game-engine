@@ -64,7 +64,7 @@ while it runs.
 | Member | Signature | Description |
 | --- | --- | --- |
 | [engine::InputBindings::controller_player](#api-engine-3a-3aInputBindings-3a-3acontroller-5fplayer) | <code>fn controller_player(&amp;self, slot: engine::ControllerSlot) -&gt; core::option::Option&lt;engine::PlayerId&gt;</code> | The player a controller slot drives through the default controller mapping, if any. |
-| [engine::InputBindings::for_host_config](#api-engine-3a-3aInputBindings-3a-3afor-5fhost-5fconfig) | <code>fn for_host_config(config: &amp;engine::ValidatedInputConfig) -&gt; Self</code> | The bindings a game starts with: `InputConfig`'s keyboard bindings and controller slot N driving player N. |
+| [engine::InputBindings::for_host_config](#api-engine-3a-3aInputBindings-3a-3afor-5fhost-5fconfig) | <code>fn for_host_config(config: &amp;engine::ValidatedInputConfig) -&gt; Self</code> | The bindings a game starts with: `InputConfig`'s keyboard bindings and slot 0 driving P1, slot 1 P2, and so on up to the declared players. |
 | [engine::InputBindings::keyboard](#api-engine-3a-3aInputBindings-3a-3akeyboard) | <code>fn keyboard(&amp;self) -&gt; &amp;[engine::KeyboardBinding]</code> | The keyboard bindings in use. |
 | [engine::InputBindings::reset_controller_players](#api-engine-3a-3aInputBindings-3a-3areset-5fcontroller-5fplayers) | <code>fn reset_controller_players(&amp;mut self)</code> | Restore slot 0 driving P1, slot 1 driving P2, and so on up to the declared player count. Leave extra slots unassigned. |
 | [engine::InputBindings::reset_keyboard](#api-engine-3a-3aInputBindings-3a-3areset-5fkeyboard) | <code>fn reset_keyboard(&amp;mut self)</code> | Restore the keyboard bindings declared in `InputConfig`. |
@@ -105,7 +105,7 @@ impl engine::InputBindings
 ```
 
 The bindings a game starts with: `InputConfig`'s keyboard bindings and
-controller slot N driving player N.
+slot 0 driving P1, slot 1 P2, and so on up to the declared players.
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/bindings.rs#L33)
 

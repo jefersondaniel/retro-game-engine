@@ -39,9 +39,13 @@ impl LevelMenuScan {
         let Some(listing) = self.listing else {
             return Ok(());
         };
-        let packs: Vec<String> = match ctx.assets.get(listing)? {
-            Some(listing) => listing.directories().map(|dir| dir.name.clone()).collect(),
-            None => return Ok(()), // still listing (or failed: see ctx.assets.error)
+        let packs: Vec<String> = match ctx.assets.readiness(listing)? {
+            AssetReadiness::Loading => return Ok(()),
+            AssetReadiness::Ready(entries) => {
+                entries.directories().map(|dir| dir.name.clone()).collect()
+            }
+            AssetReadiness::Failed(error) if error.is::<AssetNotFound>() => Vec::new(),
+            AssetReadiness::Failed(error) => anyhow::bail!("listing levels: {error:#}"),
         };
         for pack in packs {
             let level = format!("user://levels/{pack}/level.pak");

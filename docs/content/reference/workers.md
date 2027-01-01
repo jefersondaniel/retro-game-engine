@@ -10,6 +10,9 @@ Worker and job names use letters, digits, `.`, `-`, and `_`, start with a letter
 
 ## Register And Start
 
+The example uses `PhysicsServer`, `Body` and `Step` from
+[Worker](@/reference/worker.md#define-a-worker).
+
 <!-- BEGIN COMPILED: worker-use -->
 
 ```rust
