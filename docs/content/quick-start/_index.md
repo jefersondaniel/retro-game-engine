@@ -341,10 +341,9 @@ web server needs.
 
 ## Continue
 
-Follow the [tutorials](@/tutorials/_index.md) next: they grow this game into
-one where a character walks, animates, collects coins with a score and a
-sound, and switches between a title screen and a level.
+[Move the character](@/tutorials/move-a-sprite.md) with the arrow keys,
+or [see the whole course](@/tutorials/_index.md).
 
-To run your game on a phone, see [Run on Android](@/tutorials/run-on-android.md)
-or [iOS](@/advanced/ios.md). To read finished games, try the engine's own
-[examples](@/examples/_index.md) in your browser.
+If you already know what you want to add, [find a task](@/concepts/_index.md).
+To try another platform, [choose a build](@/advanced/_index.md#run-and-ship).
+You can also [play the examples](@/examples/_index.md) in your browser.

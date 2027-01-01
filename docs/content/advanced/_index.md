@@ -1,35 +1,78 @@
 +++
-title = "Advanced"
+title = "Go further"
 template = "index.html"
 sort_by = "weight"
 +++
 
-These pages solve problems that appear as a game grows. Read them when you
-recognize the problem; none of them is needed for a first game. They assume
-you know the [Concepts](@/concepts/_index.md).
+Use these guides when you have a particular problem to solve.
+
+- [Organize a larger game](#game-systems).
+- [Improve speed or change how a game looks and sounds](#speed-and-quality).
+- [Run and ship on another platform](#run-and-ship).
+- [Extend the engine](#extend-the-engine).
+
+For everyday tasks, start with [How do I…](@/concepts/_index.md).
 
 ## Game Systems
 
-1. [Fixed-step simulation](@/advanced/time-and-simulation.md): your jump height or physics changes with the frame rate, or you want replays.
-2. [Data-driven games](@/advanced/content-driven-games.md): levels, characters, or items are described in data files rather than code.
-3. [Your own file formats](@/advanced/custom-asset-pipelines.md): load your level files or sprite sheet metadata the same way the engine loads images.
-4. [Quick-save and rewind](@/advanced/state-snapshots.md): save the exact game state and restore it later.
-5. [Keeping two games in step](@/advanced/networked-games.md): two players share one world over a network, and both must see the same thing happen.
+| Problem | Guide |
+| --- | --- |
+| Movement or simulation changes with the frame rate | [Fixed simulation steps](@/advanced/time-and-simulation.md) |
+| Levels or characters should come from data files | [Data-driven games](@/advanced/content-driven-games.md) |
+| I need to restore a game to an earlier state | [Quick-save and rewind](@/advanced/state-snapshots.md) |
+| A calculation takes too long for one frame | [Background work](@/concepts/background-work.md) |
+| Two players need to see the same world | [Keeping two games in step](@/advanced/networked-games.md) |
+
+For a first connection, read [Networking](@/concepts/networking.md).
+For servers and connection failures, see
+[Playing over the Internet](@/concepts/network-internet.md) and
+[Connection problems](@/concepts/network-trouble.md).
+Networking is in beta.
 
 ## Speed And Quality
 
-6. [Performance](@/advanced/batching-performance.md): the game slows down with many sprites, or you target slow phones.
-7. [Advanced audio](@/advanced/advanced-audio.md): which audio formats to use, long music files, and limits on overlapping sounds.
-8. [Advanced text](@/advanced/advanced-text.md): large character sets, pixel fonts drawn by an artist, and what text can and cannot do.
+- [Performance](@/advanced/batching-performance.md) covers drawing work,
+  grouping pictures and finding expensive changes.
+- [CPU rendering](@/advanced/cpu-renderer.md) explains the software
+  renderer and where you can use it.
+- [Advanced audio](@/advanced/advanced-audio.md) covers audio formats,
+  longer sounds and limits on simultaneous playback.
+- [Advanced text](@/advanced/advanced-text.md) covers bitmap fonts,
+  character coverage and text limitations.
 
-## Shipping On More Platforms
+## Run And Ship
 
-9. [Portable games](@/advanced/portability.md): keep one game that behaves well everywhere.
-10. [Browser games](@/advanced/web.md): what `cargo rge web` builds, your own web page, and putting the game online.
-11. [Android](@/advanced/android.md): app packaging, the phone lifecycle, touch, and the Back button.
-12. [iOS](@/advanced/ios.md): app bundles, the Simulator, signing for a device, and the iOS lifecycle.
-13. [Windows](@/advanced/windows.md): building on Windows or from Linux and macOS, and release builds without a console window.
-14. [Libretro](@/advanced/libretro.md): ship the game as a core for RetroArch and other frontends.
-15. [PlayStation Vita](@/advanced/playstation-vita.md): the experimental host, installing the demo on a console or an emulator, and building your own package.
-16. [The CPU renderer](@/advanced/cpu-renderer.md): draw without a graphics driver, on machines where OpenGL does not work, and to try a game for a device with no graphics chip.
-17. [Project layout](@/advanced/host-integration.md): how a game project is organized, where each platform reads its files, and what to commit.
+Begin with [the platform comparison](@/concepts/host-targets.md).
+Check the tools you need and which parts have been tried on your target.
+
+[Your game's files and folders](@/advanced/host-integration.md) explains
+what belongs in the package. [Portable games](@/advanced/portability.md)
+covers choices that affect more than one host.
+
+### Shipping On More Platforms
+
+| Target | First step | More detail |
+| --- | --- | --- |
+| Desktop | [Run a native game](@/quick-start/_index.md) | [Windows builds](@/advanced/windows.md) |
+| Web | [Open the first browser build](@/quick-start/_index.md#3-run-your-game-in-a-browser) | [Export and hosting](@/advanced/web.md) |
+| Android | [Install on a phone](@/tutorials/run-on-android.md) | [Packaging and lifecycle](@/advanced/android.md) |
+| iOS | [Build for iOS](@/advanced/ios.md) | [Platform differences](@/concepts/host-targets.md) |
+| RetroArch | [Open a game as a core](@/tutorials/create-a-libretro-core.md) | [Core settings and behavior](@/advanced/libretro.md) |
+| PlayStation Vita | [Experimental host](@/advanced/playstation-vita.md) | [Platform differences](@/concepts/host-targets.md) |
+
+A successful build establishes that the code compiled. Check the guide
+for what has run on a device, in a simulator or in an emulator.
+
+## Extend The Engine
+
+If your game needs to read a file format of its own, start with
+[writing an asset loader](@/advanced/custom-asset-pipelines.md).
+
+If you are working on a host, first read
+[the game lifecycle](@/concepts/game-lifecycle.md),
+[the frame context](@/concepts/frame-context.md) and
+[the platform comparison](@/concepts/host-targets.md).
+The [API index](@/reference/_index.md) lists the public types.
+
+These pages cover the game side of a host. There is no complete
+host-writing tutorial here yet.

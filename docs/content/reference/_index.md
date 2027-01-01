@@ -5,7 +5,7 @@ template = "index.html"
 generated_by = "docs-generator"
 +++
 
-Look up a construct by name or subsystem. Each page explains its purpose and use before the compiler-derived member tables. Use your browser's Find command to search type and member names on this index.
+Use your browser's Find command to locate a type or member name. You can also [browse by subsystem](#by-subsystem). Each page begins with a guide and examples. The member tables combine information from the code with additional explanations. If you know what you want to do but do not know the API name, [find a task](@/concepts/_index.md).
 
 ## Alphabetical index
 
