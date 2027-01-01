@@ -479,7 +479,7 @@ fn menu(ctx: &mut FrameContext<'_>, font: Font, heading: &str) -> anyhow::Result
         ctx,
         font,
         layer,
-        "Escape or B for the title",
+        "Escape or right face button for title",
         vec2(320.0, 276.0),
         24,
     )?;

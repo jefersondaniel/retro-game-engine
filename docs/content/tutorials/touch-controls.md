@@ -141,8 +141,9 @@ could start another game without a new tap.
 is at least 140 and below 240. It accepts the whole width of the
 menu. You do not have to hit an individual letter.
 
-The top right corner acts like Escape or B. The Back check in
-`frame` already comes before the check for Start. Keep that order.
+The top right corner acts like Escape or the right-hand face
+button. The Back check in `frame` already comes before the check for
+Start. Keep that order.
 
 You can also tap that corner on a result to return to the title.
 The corner has a label during play.

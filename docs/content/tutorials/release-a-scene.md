@@ -253,7 +253,7 @@ fn menu(ctx: &mut FrameContext<'_>, font: Font, heading: &str) -> anyhow::Result
         ctx,
         font,
         layer,
-        "Escape or B for the title",
+        "Escape or right face button for title",
         vec2(320.0, 276.0),
         24,
     )?;
@@ -301,8 +301,9 @@ one action when the button goes down.
 `pressed()` gives you that action. Keeping Enter held after a win
 should not start another round until you press it again.
 
-The controller's B button and the system Back button both return
-to the title.
+The system Back button returns to the title. So does the right-hand
+face button on a controller. The engine calls that button `B`. Its
+printed letter can differ. On the RetroPad it is A.
 
 ### Replace the current screen
 
@@ -429,8 +430,8 @@ The level music stops. The last coin sound can finish because the
 game kept that sound loaded.
 
 Press Enter. The new round should start at zero. Collect one coin,
-press Escape or B and start again. The unfinished score should be
-gone too.
+press Escape or the right-hand face button and start again. The
+unfinished score should be gone too.
 
 **If the first screen is still the level**, check the `new` inside
 `impl Game for Course`. There is also a `Level::new`. You need
@@ -862,7 +863,7 @@ fn menu(ctx: &mut FrameContext<'_>, font: Font, heading: &str) -> anyhow::Result
         ctx,
         font,
         layer,
-        "Escape or B for the title",
+        "Escape or right face button for title",
         vec2(320.0, 276.0),
         24,
     )?;
