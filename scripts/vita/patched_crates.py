@@ -1,19 +1,29 @@
 #!/usr/bin/env python3
 """Prepare the libraries that need a change to build for the Vita.
 
-    scripts/vita/patched_crates.py target/vita-crates
+    scripts/vita/patched_crates.py --out target/vita-crates -p rge-vita --dev
+    scripts/vita/patched_crates.py --out out --workspace ../my-game -p my-game
 
-Copies each crate that has a patch in scripts/vita/patches/ out of Cargo's
-sources, applies the patch, and writes a lock file that takes the copies. Both
-come from the workspace's Cargo.lock, so there are no versions to keep in step,
-and no other build sees any of it. Prints the arguments that make Cargo use them.
+Copies each crate that has a patch in scripts/vita/patches/, and that the packages
+link, out of Cargo's sources and applies the patch. The versions are those of the
+workspace's Cargo.lock, so there are none to keep in step, and no other build sees any
+of it. Prints the arguments that make Cargo use the copies: nothing for a game that
+links none of these crates.
+
+The arguments are Cargo's path overrides, which leave the lock file as it is. `[patch]`
+needs another lock file, and `-Z build-std` then takes the standard library's crates
+from that one too, in versions the library does not build with. Cargo warns that a
+changed copy has another list of dependencies: rtc-shared's leaves out one that does not
+exist for the Vita.
 
 A patch is named after the crate and the version it was made for. When the
-workspace has moved on this stops, as the change has to be looked at again.
+workspace has another version this stops and says how to choose that one, as the
+change has to be looked at again for any other.
+What follows `--` goes to Cargo.
 """
 
+import argparse
 import json
-import re
 import shutil
 import subprocess
 import sys
@@ -21,16 +31,28 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 PATCHES = ROOT / "scripts/vita/patches"
+TARGET = "armv7-sony-vita-newlibeabihf"
 
 
-def sources() -> dict[str, Path]:
-    """The folder of every crate in Cargo.lock, by `name-version`."""
-    command = ["cargo", "metadata", "--locked", "--format-version", "1"]
-    listed = subprocess.run(command, cwd=ROOT, check=True, stdout=subprocess.PIPE).stdout
-    return {
-        f"{package['name']}-{package['version']}": Path(package["manifest_path"]).parent
-        for package in json.loads(listed)["packages"]
-    }
+def cargo(args: argparse.Namespace, *command: str) -> str:
+    run = subprocess.run(
+        ["cargo", *command, "--locked", *args.cargo],
+        cwd=args.workspace,
+        stdout=subprocess.PIPE,
+        encoding="utf-8",
+    )
+    if run.returncode:
+        sys.exit(f"patched_crates: cargo {command[0]} failed")
+    return run.stdout
+
+
+def linked(args: argparse.Namespace) -> set[tuple[str, str]]:
+    """(name, version) of every crate the packages link."""
+    edges = "normal,dev" if args.dev else "normal"
+    packages = [argument for name in args.package for argument in ("-p", name)]
+    options = ["--target", TARGET, "--edges", edges, "--prefix", "none", "--format", "{p}"]
+    lines = [line.split() for line in cargo(args, "tree", *packages, *options).splitlines() if line]
+    return {(name, version.removeprefix("v")) for name, version, *_ in lines}
 
 
 def prepare(crate: str, patch: Path, source: Path, out: Path) -> Path:
@@ -54,28 +76,42 @@ def prepare(crate: str, patch: Path, source: Path, out: Path) -> Path:
 
 
 def main() -> None:
-    out = Path(sys.argv[1]).resolve()
-    out.mkdir(parents=True, exist_ok=True)
-    lock = (ROOT / "Cargo.lock").read_text()
-    known = sources()
-    arguments = []
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--workspace", type=Path, default=ROOT)
+    parser.add_argument("-p", "--package", action="append", required=True)
+    parser.add_argument("--dev", action="store_true", help="their examples are built too")
+    parser.add_argument("cargo", nargs="*")
+    args = parser.parse_args()
+
+    crates = linked(args)
+    patches = []
     for patch in sorted(PATCHES.glob("*.patch")):
-        crate = patch.stem
-        name, version = crate.rsplit("-", 1)
-        # A crate from a folder has no source and no checksum in a lock file.
-        entry = f'name = "{name}"\nversion = "{version}"\n'
-        lock, found = re.subn(
-            re.escape(entry) + r'source = "registry[^\n]*\nchecksum = [^\n]*\n', entry, lock
-        )
-        if found != 1 or crate not in known:
-            sys.exit(f"{patch}: the workspace does not use {crate}; make the patch for its version")
-        folder = prepare(crate, patch, known[crate], out)
-        arguments += ["--config", f"patch.crates-io.{name}.path={json.dumps(str(folder))}"]
-    lock_file = out / "Cargo.lock"
-    if not lock_file.is_file() or lock_file.read_text() != lock:
-        lock_file.write_text(lock)
-    arguments += ["--config", f"resolver.lockfile-path={json.dumps(str(lock_file))}"]
-    print("\n".join(arguments))
+        name, version = patch.stem.rsplit("-", 1)
+        versions = [linked for crate, linked in crates if crate == name]
+        if versions and versions != [version]:
+            sys.exit(
+                f"The game links {name} {', '.join(versions)}. Building it for the Vita needs a changed copy, "
+                f"and the engine has that change for {version} only. In {args.workspace}, run\n"
+                f"    cargo update -p {name} --precise {version}"
+            )
+        if versions:
+            patches.append((name, version, patch))
+    if not patches:
+        return
+
+    metadata = json.loads(cargo(args, "metadata", "--format-version", "1"))
+    packages = {(package["name"], package["version"]): package for package in metadata["packages"]}
+    out = args.out.resolve()
+    out.mkdir(parents=True, exist_ok=True)
+    folders = []
+    for name, version, patch in patches:
+        package = packages[name, version]
+        if not (package["source"] or "").startswith("registry"):
+            sys.exit(f"{patch}: {name} {version} is not from crates.io")
+        folders.append(str(prepare(patch.stem, patch, Path(package["manifest_path"]).parent, out)))
+    # No spaces, so that a shell can pass it on without quotes.
+    print(f"--config\npaths={json.dumps(folders, separators=(',', ':'))}")
 
 
 main()

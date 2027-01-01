@@ -61,8 +61,10 @@ scripts/vita/build.sh platform-scene
 The package is in `target/vita/`, for a console and for an emulator. Vita3K 0.2.1
 skips two instructions that the engine uses, so test with
 [this corrected one](https://github.com/jefersondaniel/Vita3K/tree/dynarmic-vqadd-vqsub-64).
-[ADR 0106](spec/adr/0106-playstation-vita-host.md) has the decisions, and
-[PlayStation Vita](docs/content/advanced/playstation-vita.md) how to install one.
+ADRs [0106](spec/adr/0106-playstation-vita-host.md) and
+[0114](spec/adr/0114-vita-games-outside-the-engine.md) have the decisions, and
+[PlayStation Vita](docs/content/advanced/playstation-vita.md) how to install one and
+how to package a game that is not in this repository.
 
 ## The Demo On The Releases Page
 

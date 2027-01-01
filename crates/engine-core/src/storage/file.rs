@@ -116,8 +116,13 @@ fn read_entries(dir: &Path) -> anyhow::Result<StoredEntries> {
     let mut entries = StoredEntries::new();
     let listing = match fs::read_dir(dir) {
         Ok(listing) => listing,
-        // First run: nothing saved yet.
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(entries),
+        // First run: nothing saved yet. The PlayStation Vita's C library says "not a
+        // directory" of a folder that isn't there, so the folder itself is asked for too.
+        Err(error)
+            if error.kind() == io::ErrorKind::NotFound || matches!(dir.try_exists(), Ok(false)) =>
+        {
+            return Ok(entries)
+        }
         Err(error) => return Err(anyhow::anyhow!("reading {}: {error}", dir.display())),
     };
     for entry in listing {

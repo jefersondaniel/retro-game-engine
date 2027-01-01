@@ -72,6 +72,8 @@ Open an [issue](https://github.com/jefersondaniel/retro-game-engine/issues)
 with the model of your console, its system version, the name of the file, and:
 
 - **It does not install:** the code VitaShell shows, such as `0x8010113D`.
+- **It shows an error text:** the file `ux0:data/rge/last-error.txt`, which has
+  the same text if the screen names it, or else a photo.
 - **It closes with an error, such as C2-12828-1:** what you were doing. The
   console leaves a file in `ux0:data/` whose name starts with `psp2core-`.
   It can contain information from your console, so say that you have it rather
@@ -80,12 +82,100 @@ with the model of your console, its system version, the name of the file, and:
 
 ## Build your own
 
-`cargo rge` cannot package for the Vita yet, and the host is not on crates.io.
-For now, a package can only be built inside a clone of the engine's
-repository, on x86_64 Linux: its
-[contributing guide](https://github.com/jefersondaniel/retro-game-engine/blob/main/CONTRIBUTING.md#running-the-examples)
-has the commands. The build uses [VitaSDK](https://vitasdk.org), the community's
-open development kit. Your game's code does not change.
+You need x86_64 Linux and Python 3.11. The build uses
+[VitaSDK](https://vitasdk.org), the community's open development kit. Your game's
+code does not change: the Vita gets a small program of its own beside it.
+
+### Make the program
+
+Put a package in your game's folder, for example in `vita/`:
+
+```toml
+[package]
+name = "my-game-vita"
+version = "0.1.0"
+edition = "2021"
+repository = "https://github.com/me/my-game"
+
+[package.metadata.rge]
+content-root = ".."      # the folder your asset paths start from
+
+[package.metadata.rge.vita]
+title-id = "MYGM00001"   # four capital letters and five digits
+label = "My Game"        # the name on the home screen
+
+[workspace]
+```
+
+It depends on your game and on `rge-vita`. That crate is not on crates.io, so it comes
+from the engine's repository, at the release your game uses. `rge-engine` has to come
+from there with it, for this program only: Cargo takes a crate from two places for two
+different crates.
+
+<!-- x-release-please-start-version -->
+```toml
+[dependencies]
+anyhow = "1"
+my-game = { path = ".." }
+rge-vita = { git = "https://github.com/jefersondaniel/retro-game-engine", tag = "v0.13.0" }
+
+[patch.crates-io]
+rge-engine = { git = "https://github.com/jefersondaniel/retro-game-engine", tag = "v0.13.0" }
+```
+<!-- x-release-please-end -->
+
+and in `vita/src/main.rs`:
+
+```rust
+#[cfg(target_os = "vita")]
+fn main() -> anyhow::Result<()> {
+    engine_vita::run::<my_game::MyGame>()
+}
+
+#[cfg(not(target_os = "vita"))]
+fn main() {
+    eprintln!("this program is for the PlayStation Vita");
+}
+```
+
+Choose a `title-id` no other program has, and keep it. The console takes a package with
+the same one for a new version of the same program, and replaces it. The version
+shown there is the first two numbers of the package's.
+
+The `assets` folder of the content root goes into the package. If your game uses other
+folders, list them as `cargo rge` has it:
+`assets = ["assets", "levels"]` in `[package.metadata.rge]`. Hidden files stay out.
+
+### Build the package
+
+`cargo rge` does not package for the Vita yet. A script in the engine's repository
+does. Take it from the release with the same version:
+
+<!-- x-release-please-start-version -->
+```bash
+git clone --branch v0.13.0 https://github.com/jefersondaniel/retro-game-engine
+retro-game-engine/scripts/vita/install_sdk.sh ~/vitasdk
+export VITASDK=~/vitasdk
+rustup toolchain install nightly-2026-09-01 --component rust-src
+
+cargo generate-lockfile --manifest-path my-game/vita/Cargo.toml
+retro-game-engine/scripts/vita/build.sh --game my-game/vita
+```
+<!-- x-release-please-end -->
+
+It prints where the `.vpk` file is. If the program is a package of a larger workspace,
+give the workspace's folder and the package: `--game my-game -p my-game-vita`. What
+follows `--` goes to Cargo, such as `-- --features cheats`.
+
+Your release profile may strip symbols: the script keeps them until the console's format is made. It may also say
+`panic = "abort"`, but the script builds with `unwind`, which the
+[error screen](#when-the-game-ends-with-an-error) needs.
+
+Two libraries under `rge-net`, `ring` and `rtc-shared`, need a change to build for the
+Vita, and the engine has it for one version of each. If your lock file has another, the
+script stops and prints the `cargo update` command that chooses the right one. A
+long warning from Cargo about their changed dependencies is expected: it is about later
+versions of Cargo, and the script always builds with the same nightly.
 
 ### Pick a size that fits the screen
 
@@ -104,7 +194,7 @@ the setting that keeps the scale whole.
 
 ### Give it an icon
 
-Name a picture in the game's `Cargo.toml`, relative to its folder:
+Name a picture in the Vita program's `Cargo.toml`, relative to its folder:
 
 ```toml
 [package.metadata.rge.vita]
@@ -114,6 +204,78 @@ icon = "vita-icon.png"
 It must be a 128×128 PNG with an 8-bit palette and no transparency, the only
 kind the console takes. The build refuses any other and prints the command
 that converts it. Without an icon, the system shows its own.
+
+### Files the player copies
+
+A game's files are normally in its package. If the player brings them instead,
+for example because they are large or are the player's own, name a folder on the
+memory card in the Vita program's `main`:
+
+```rust
+fn main() -> anyhow::Result<()> {
+    engine_vita::run_from::<MyGame>("ux0:data/my-game")
+}
+```
+
+It takes the place of the package: `assets/player.png` is then
+`ux0:data/my-game/assets/player.png`, and nothing is read from the package. The
+player copies the files with VitaShell, as they copied the package.
+
+That folder holds everything the game loads, so your own assets have to be in it too, beside
+the player's files: `user://`, which keeps the two apart on other hosts, is not available
+on the Vita yet.
+
+An `assets` folder in the content root still goes into the package. Set `assets = []` in
+`[package.metadata.rge]` to leave it out, above all when the files are not yours to give away.
+
+### When the game ends with an error
+
+An error that `new` or `frame` returns, or a panic in them, is shown on the screen in
+place of the game, until the player presses a button. For the first two seconds buttons
+do nothing, as someone who is playing presses them all the time. The text begins with the game's
+title, says whether it could not start or stopped, and gives your error with its
+causes, so write errors the player can act on. With `run_from` it names the folder the
+files are read from, and when that folder is missing it says so. The same text goes to
+`ux0:data/rge/last-error.txt`, which the next error replaces. The screen names that file
+only when it could be written.
+
+A panic somewhere else does what it does on the other hosts: the engine logs it, and a
+[worker](@/concepts/background-work.md#limits-and-failure) that panics is reported to
+the game, which goes on.
+
+After an error or a panic, also while the game starts, the changes to saved data are written.
+
+The text of a panic names a source file. The build script keeps the folders of your
+computer out of the program, so it is a path such as `src/level.rs`.
+
+A program that runs out of memory can still close without a word: Rust ends it at an
+allocation that does not fit.
+
+### Plan with the memory there is
+
+A Vita program has two memories, and space in one is of no use to the other:
+
+| Memory | Size | Holds |
+|---|---|---|
+| Main | 365 MiB | The heap, 160 MiB, for all your game and the engine allocate: files, decoded images and sounds, game data. Beside it, small images on the GPU, and large ones once video memory is full |
+| Video | 112 MiB | Large images on the GPU, and 6 MiB of screen |
+
+Programs usually get 256 MiB of main memory. The package asks for the larger amount, as many
+do. According to [Unity's documentation](https://docs.unity3d.com/es/550/ScriptReference/PlayerSettings.PSVita.PSVitaMemoryExpansionMode.ExpandBy109MB.html),
+no other application can then run beside the game, and the web browser and the store
+cannot open over it. We have not seen either amount on a console, only in the emulator.
+
+The heap does not grow. When it is full the game ends, so a game that keeps much in
+memory should ask how much there is. `ctx.available_heap_bytes` is `Some` on the
+Vita, almost all of those 160 MiB, and the same for the whole run:
+
+```rust
+// Leave a quarter for what the plan does not count.
+let cache = ctx.available_heap_bytes.map_or(DEFAULT_CACHE, |bytes| bytes / 4 * 3);
+```
+
+Reading a big file whole takes its size on top of what it is decoded into.
+[Read a part of it](@/concepts/assets-loading.md#reading-part-of-a-big-file) instead.
 
 ### Keep loading short
 
@@ -144,4 +306,9 @@ each one on its memory card. We have not measured it for this engine. To be safe
 A Vita program contains a thread library, pthread-embedded, under the GNU
 LGPL. If you give your game to others, you must meet that licence. The
 packages the build makes have a `THIRD-PARTY-NOTICES.txt` that names every
-library inside, with its licence.
+library inside, with its licence. For the LGPL it tells players how to build the program
+with another version of that library, so it needs the address of your source:
+`repository` in the program's `Cargo.toml`. If the source is not public, you must
+give players what they need for that in another way. Your game's own licence is not in
+the file, and neither is that of a crate you take from a folder of your own, such as a
+changed copy: add those yourself.

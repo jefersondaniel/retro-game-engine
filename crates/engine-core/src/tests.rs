@@ -200,6 +200,7 @@ fn adapter_constructs_and_frames_game() -> Result<()> {
         dt: Duration::ZERO,
         time: crate::FrameTime::default(),
         focused: true,
+        available_heap_bytes: None,
         input: &input,
         input_bindings: &mut input_bindings,
         rumble: &mut crate::Rumble::default(),

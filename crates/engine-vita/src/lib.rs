@@ -4,7 +4,8 @@
 //! A device host beside the engine's five, as `engine-sunxi` is (ADR 0092,
 //! ADR 0106). It has run in the Vita3K emulator only, never on a console.
 //!
-//! Entry point: `run`, called from a `main` with the game's type; the
+//! Entry points: `run`, or `run_from` for a game whose files are not in its
+//! package, called from a `main` with the game's type; the
 //! launchers under `examples/` do that for every example game. It is not
 //! wired into `engine::run!`. `scripts/vita/build.sh` builds and packages
 //! them, and is the only thing here that needs VitaSDK: for every other
@@ -18,10 +19,12 @@
 //! - `audio.rs`: the engine's mix to `sceAudioOut`.
 //! - `input.rs`, `touch.rs`: the buttons, sticks and front touch panel.
 //! - `session.rs`: the engine's state and the order of a frame.
-//! - `logging.rs`: `engine::log` records and panics to the debug output.
+//! - `logging.rs`: `engine::log` records to the debug output.
+//! - `failure.rs`: an error or panic that ends the game, shown until a button is pressed.
 //! - `sys.rs`: the system calls all of that makes.
 //!
-//! Assets are read from the package (`app0:`) under the paths the game uses.
+//! Assets are read from the content folder, under the paths the game uses: the
+//! package (`app0:`), or the folder on the memory card given to `run_from`.
 //! Saved data goes to `ux0:data/rge/`, in a folder named by the game's
 //! `storage_id`.
 //!
@@ -54,6 +57,8 @@
 #[cfg(target_os = "vita")]
 mod audio;
 #[cfg(any(target_os = "vita", test))]
+mod failure;
+#[cfg(any(target_os = "vita", test))]
 mod geometry;
 #[cfg(target_os = "vita")]
 mod gxm;
@@ -72,6 +77,12 @@ mod texels;
 #[cfg(any(target_os = "vita", test))]
 mod touch;
 
+#[cfg(target_os = "vita")]
+use std::panic::{catch_unwind, resume_unwind, AssertUnwindSafe};
+
+#[cfg(target_os = "vita")]
+use anyhow::Context;
+
 /// Where the package's files are.
 #[cfg(target_os = "vita")]
 const CONTENT_ROOT: &str = "app0:";
@@ -80,8 +91,9 @@ const CONTENT_ROOT: &str = "app0:";
 const SAVE_ROOT: &str = "ux0:data/rge";
 
 /// Bytes of the C heap, which Rust allocates from too. The C library reads
-/// this symbol at start. A game has 256 MiB of main memory for this, thread
-/// stacks and the GPU's small textures.
+/// this symbol at start, takes it all then and never asks for more. A program
+/// has 365 MiB of main memory, which its package asks for (ADR 0114), for this,
+/// thread stacks, the GPU's small textures and those video memory has no room for.
 #[cfg(target_os = "vita")]
 #[used]
 #[no_mangle]
@@ -94,14 +106,33 @@ pub static _newlib_heap_size_user: u32 = 160 * 1024 * 1024;
 #[no_mangle]
 pub static sceUserMainThreadStackSize: u32 = 2 * 1024 * 1024;
 
-/// Run `G` until it asks to quit.
+/// Run `G`, whose files are in its package, until it asks to quit. An error or panic
+/// that ends it is shown on the screen until the player presses a button, and then
+/// goes to the caller.
 #[cfg(target_os = "vita")]
 pub fn run<G: engine_core::Game>() -> anyhow::Result<()> {
+    run_from::<G>(CONTENT_ROOT)
+}
+
+/// Run `G`, whose files are in the folder `content_root`, such as
+/// `ux0:data/my-game`, until it asks to quit. The player puts them there, so a
+/// missing folder is an error that names it.
+#[cfg(target_os = "vita")]
+pub fn run_from<G: engine_core::Game>(content_root: &str) -> anyhow::Result<()> {
     // Before the game is built, so what it logs while starting is seen.
     logging::install();
+    failure::watch_panics();
     ask_for_full_speed();
     sys::set_priority(sys::PRIORITY_GAME);
-    play::<G>().inspect_err(|error| logging::print(&format!("the game stopped: {error:?}")))
+    let played = catch_unwind(AssertUnwindSafe(|| play::<G>(content_root)));
+    // The session is gone by now, and has given back its memory and the screen.
+    match played {
+        Ok(result) => result.inspect_err(failure::report),
+        Err(panic) => {
+            failure::report_panic();
+            resume_unwind(panic)
+        }
+    }
 }
 
 /// A program that asks for nothing gets a slower processor. The system may refuse, and
@@ -130,11 +161,20 @@ fn ask_for_full_speed() {
 }
 
 #[cfg(target_os = "vita")]
-fn play<G: engine_core::Game>() -> anyhow::Result<()> {
-    let mut session =
-        session::Session::<G>::new(G::config(), CONTENT_ROOT.into(), SAVE_ROOT.into())?;
+fn play<G: engine_core::Game>(content_root: &str) -> anyhow::Result<()> {
+    let config = G::config();
+    // The package's own folder is always there.
+    let folder = (content_root != CONTENT_ROOT).then_some(content_root);
+    failure::set_game(config.title, folder);
+    let mut session = match folder {
+        Some(folder) if !std::path::Path::new(folder).is_dir() => Err(anyhow::anyhow!(
+            "The folder with its files is missing: {folder}"
+        )),
+        _ => session::Session::<G>::new(config, content_root.into(), SAVE_ROOT.into()),
+    }
+    .context("The game could not start.")?;
     while !session.wants_quit() {
-        session.tick()?;
+        session.tick().context("The game stopped.")?;
     }
     Ok(())
 }

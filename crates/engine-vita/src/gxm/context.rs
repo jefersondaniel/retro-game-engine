@@ -128,14 +128,7 @@ pub(crate) struct Gxm {
 extern "C" fn show_frame(data: *const c_void) {
     // SAFETY: the queue passes a copy of the `Shown` given to it.
     let shown = unsafe { &*data.cast::<Shown>() };
-    let frame = sys::DisplayFrame {
-        size: size_of::<sys::DisplayFrame>() as u32,
-        base: shown.base,
-        pitch_in_pixels: sys::SCREEN_WIDTH,
-        pixel_format: 0,
-        width: sys::SCREEN_WIDTH,
-        height: sys::SCREEN_HEIGHT,
-    };
+    let frame = sys::DisplayFrame::whole_screen(shown.base);
     // SAFETY: the buffer lives as long as the context; the wait keeps the
     // buffer it replaces from being drawn into while still on screen.
     unsafe {
