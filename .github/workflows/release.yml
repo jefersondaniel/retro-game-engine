@@ -54,6 +54,15 @@ jobs:
     outputs:
       tag: ${{ steps.tag.outputs.tag }}
     steps:
+      # Before the tag: a new crate has to be published by hand once, and without it the
+      # release would stop halfway. After that, run this job again.
+      - uses: actions/checkout@v4
+        if: startsWith(github.event.head_commit.message, 'chore(main)')
+        with:
+          persist-credentials: false
+      - name: Check crates.io has every crate's name
+        if: startsWith(github.event.head_commit.message, 'chore(main)')
+        run: python3 scripts/publish_crates.py --names-only
       # A manual run with a tag finishes that release and nothing else: a
       # release-please run could create a newer release and publish it instead.
       - id: release

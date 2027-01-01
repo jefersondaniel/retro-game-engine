@@ -8,6 +8,11 @@ The crates are the workspace members without `publish = false`: the engine's
 `rge-*` crates and the `rge-cli` tool (ADR 0103). Examples, docs snippets and
 the other tools are never published.
 
+Trusted publishing works only for a crate that exists, so a name that crates.io does not
+have yet would stop a release between two batches of uploads. This looks first, uploads
+nothing then, and says how to publish by hand. The Release workflow looks before it makes
+the tag too (`--names-only`).
+
 A crate whose version is already on crates.io is left out, so running this
 again after a release that stopped halfway publishes only what is missing,
 and a release with nothing new to publish does nothing. The remaining crates
@@ -113,14 +118,32 @@ def main():
         action="store_true",
         help="when something is pending, only build a standalone game against it",
     )
+    parser.add_argument(
+        "--names-only", action="store_true", help="only check that crates.io has every name"
+    )
     args = parser.parse_args()
 
-    pending = []
+    pending, new = [], []
     for name, version in publishable_crates():
-        if version in published_versions(name):
+        published = published_versions(name)
+        if version in published:
             print(f"{name} {version}: already on crates.io")
-        else:
-            pending.append(name)
+            continue
+        pending.append(name)
+        if not published:
+            new.append(name)
+    if new:
+        print(
+            f"Not on crates.io yet: {', '.join(new)}. Nothing is published.\n"
+            "Trusted publishing needs a crate that exists. By hand, with a token that may\n"
+            "publish new crates:\n"
+            f"    cargo publish --locked {' '.join(f'-p {name}' for name in pending)}\n"
+            "Then add this repository and release.yml as the trusted publisher of each new\n"
+            "crate on crates.io, and run this again."
+        )
+        return 1
+    if args.names_only:
+        return 0
     if not pending:
         print("nothing to publish")
         return 0

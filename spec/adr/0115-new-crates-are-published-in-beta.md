@@ -28,4 +28,5 @@ cannot follow the releases as others do.
   a program is still built with the scripts of the tag of that version.
 - `scripts/check_standalone_game.py` builds a game with `rge-net`, which no other
   published crate brings in.
-- The first publish of a name needs a token, and trusted publishing set up after it.
+- The first publish of a name needs a token, and trusted publishing set up after it. The
+  Release workflow stops before the tag while a name is missing on crates.io.
