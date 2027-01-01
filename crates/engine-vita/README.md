@@ -27,8 +27,11 @@ The crate is empty for every other target. Building for the console takes
 [VitaSDK](https://vitasdk.org), a nightly Rust and a script from the engine's
 repository, which also makes the package: the
 [PlayStation Vita guide](https://jefersondaniel.com/retro-game-engine/advanced/playstation-vita/)
-has the steps. The script packages games of your own from the release after 0.13.0 on:
-use this crate from that release too.
+has the steps.
+
+**Use the release after 0.13.0.** From it on, the script packages games of your own. With
+0.13.0 a game that saves is also told, until its first save, that loading its saved data
+failed, although there is none yet.
 
 ## Licence
 
