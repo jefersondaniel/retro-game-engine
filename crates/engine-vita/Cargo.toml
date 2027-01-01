@@ -6,6 +6,8 @@ license.workspace = true
 version.workspace = true
 repository.workspace = true
 homepage.workspace = true
+# docs.rs builds for Linux, where the crate is empty.
+documentation = "https://jefersondaniel.com/retro-game-engine/advanced/playstation-vita/"
 readme = "README.md"
 keywords = ["gamedev", "game-engine", "2d", "vita", "homebrew"]
 categories = ["game-engines", "game-development"]

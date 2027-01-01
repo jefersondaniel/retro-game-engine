@@ -132,6 +132,15 @@ def main():
         pending.append(name)
         if not published:
             new.append(name)
+    if new and new == pending:
+        # As the others are there, this version is released, and its commit doesn't publish these.
+        print(
+            f"Not on crates.io yet: {', '.join(new)}. Nothing is published.\n"
+            "The release of this version didn't have them. Don't upload them from here under its\n"
+            "number: what they need of the other crates may be newer. Publish them from a branch of\n"
+            "that release's tag, or by hand with the next release."
+        )
+        return 1
     if new:
         # The release's own commit, which gets the tag, and not what was merged after it.
         commit = subprocess.run(
