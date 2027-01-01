@@ -100,7 +100,12 @@ pub fn start_tone(ctx: &mut FrameContext<'_>) -> anyhow::Result<Sound> {
 // ANCHOR_END: pcm_stream_config
 
 // ANCHOR: sound
+/// Whether the sound has loaded. A failed load is an error, so a loading
+/// screen does not wait for it forever.
 pub fn sound_ready(ctx: &mut FrameContext<'_>, sound: Sound) -> anyhow::Result<bool> {
+    if let Some(error) = ctx.audio.sound_error(sound)? {
+        anyhow::bail!("sound failed to load: {error}");
+    }
     Ok(ctx.audio.sound_status(sound)? == ResourceStatus::Ready)
 }
 // ANCHOR_END: sound

@@ -60,6 +60,9 @@ pub fn centered_title(
     font: Font,
     layer: LayerId,
 ) -> anyhow::Result<Option<ItemId>> {
+    if let Some(error) = ctx.renderer.font_error(font)? {
+        anyhow::bail!("font failed to load: {error}");
+    }
     let Some(size) = ctx.renderer.measure_text(font, 16, "ROUND 1")? else {
         return Ok(None); // the font is still loading
     };

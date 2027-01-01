@@ -10,7 +10,7 @@ A game can run at most 8 workers at once, counting every member of every job poo
 
 ```rust
 pub fn worker_limits() -> (usize, usize) {
-    (MAX_WORKERS, WORKER_MAILBOX_CAPACITY)
+    (engine::MAX_WORKERS, engine::WORKER_MAILBOX_CAPACITY)
 }
 ```
 <!-- END COMPILED: worker-limits -->

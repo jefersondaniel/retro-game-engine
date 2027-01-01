@@ -130,10 +130,11 @@ impl Default for SampledInputs {
     }
 }
 
-/// One control's state this frame. `pressed` and `released` report the
-/// changes observed since the previous frame. An observed tap reads as
-/// pressed and released while not down. An observed release and re-press
-/// reads as both while down. Polling can miss a change between samples.
+/// One control's state this frame. Keyboard, controller, player and
+/// system buttons retain observed edges between frames. Pointer buttons
+/// compare consecutive samples. Named actions combine their controls
+/// and can lose a release and re-press while the action stays down.
+/// Polling can miss a change between samples.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub struct ButtonState {
     is_down: bool,

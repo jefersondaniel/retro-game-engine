@@ -33,9 +33,10 @@ the engine a question, never by checking which platform it is:
 - **Sound starts after the first click in a browser.** Check
   `ctx.audio.is_unlocked()` and show "click to enable sound" while it is
   false.
-- **Some players have no keyboard.** Check
-  `ctx.input.capabilities().has_keyboard()` before showing key names in
-  hints; show button names instead.
+- **Some hosts provide no keyboard input.** Hide keyboard hints when
+  `ctx.input.capabilities().has_keyboard()` is false. A true result
+  does not mean a keyboard is attached. Keep touch or pad controls
+  usable without one.
 - **RetroArch has its own controls menu.** Hide yours when
   `ctx.input.capabilities().host_remaps_controls()` is true.
 - **RetroArch runs 60 frames per emulated second.** Check
@@ -53,8 +54,8 @@ the engine a question, never by checking which platform it is:
 - **Requests may be ignored.** Fullscreen on a phone, a cursor on a
   touchscreen: each platform does what it can.
 
-Asking questions like these keeps working as platforms change: a phone with
-a keyboard attached simply answers "yes, there is a keyboard".
+A phone reports keyboard support with or without a keyboard attached.
+Use observed input to choose which control hints to show.
 
 ## Threads
 

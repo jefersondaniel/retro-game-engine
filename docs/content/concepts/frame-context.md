@@ -61,9 +61,11 @@ Two rules keep `dt` safe to use:
 - **It is never more than 250 ms.** After a slow frame or a debugger pause,
   a character moves at most a quarter of a second's distance, instead of
   jumping through walls.
-- **On variable-rate hosts it starts at zero.** The host also resets
-  `dt` after a hidden or suspended gap. Losing focus alone need not reset
-  it. Libretro uses a fixed step of 1/60 second even on its first frame.
+- **Do not rely on the first `dt` being zero.** Desktop and phone hosts
+  start at zero. In a browser the frame clock can already be running
+  while saved data loads. Libretro uses 1/60 second from its first frame.
+  Variable-rate hosts reset the clock after a hidden or suspended gap.
+  Losing focus alone need not reset it.
 
 ## Time, Dates, And Frame Pacing
 

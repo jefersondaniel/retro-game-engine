@@ -40,7 +40,11 @@ impl Game for SpaceDodge {
     // config as above
 
     fn new(ctx: &mut FrameContext<'_>) -> anyhow::Result<Self> {
-        // The saved value is 4 bytes; if there is none yet (first run), start at 0.
+        // Avoid overwriting a score we could not read.
+        if let StorageStatus::Failed(reason) = ctx.storage.status() {
+            anyhow::bail!("could not load saved scores: {reason}");
+        }
+        // The saved value is 4 bytes. Start at 0 on the first run.
         let high_score = ctx
             .storage
             .get("high-score")
@@ -141,10 +145,11 @@ If the startup read returns an error, the game starts with empty storage
 and a `Failed` status. Check that status before treating an empty store
 as a new game.
 
-A read that never finishes is different. After ten seconds desktop,
-Android, iOS and libretro fail startup. The browser starts the game
-with empty storage, reports failure and keeps changes in memory only,
-so it cannot overwrite data it never loaded.
+If a backend keeps reporting that the startup load is pending for ten
+seconds, desktop, Android, iOS and libretro fail startup. This timeout
+does not interrupt a synchronous read by the default file backend.
+The browser instead starts with empty storage, reports failure and
+keeps changes in memory only, so it cannot overwrite data it never loaded.
 
 ## Where Each Host Keeps It
 

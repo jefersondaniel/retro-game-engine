@@ -15,9 +15,9 @@ Values loaded at startup that break a limit, for example files edited by hand, a
 ```rust
 pub fn storage_limits() -> (usize, usize, usize) {
     (
-        MAX_STORAGE_KEY_LEN,
-        MAX_STORAGE_VALUE_BYTES,
-        MAX_STORAGE_TOTAL_BYTES,
+        engine::MAX_STORAGE_KEY_LEN,
+        engine::MAX_STORAGE_VALUE_BYTES,
+        engine::MAX_STORAGE_TOTAL_BYTES,
     )
 }
 ```

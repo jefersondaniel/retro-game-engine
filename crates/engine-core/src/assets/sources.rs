@@ -48,8 +48,10 @@ impl Assets {
         Ok(())
     }
 
-    /// Stop serving `name://`. Later loads from it fail; handles already
-    /// loaded stay. Returns whether a source was mounted under that name.
+    /// Stop serving new requests for `name://`. Existing handles stay
+    /// valid, and another load of a cached path can return the same handle.
+    /// Unload those entries before loading replacement content under the
+    /// same name. Returns whether a source was mounted under that name.
     pub fn unmount(&mut self, name: &str) -> bool {
         self.shared.unmount(name)
     }

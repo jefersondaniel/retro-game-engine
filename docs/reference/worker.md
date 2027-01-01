@@ -17,18 +17,18 @@ Messages are any `serde` types that are `Send + 'static` ([`WorkerMessage`](#api
 <!-- BEGIN COMPILED: worker-define -->
 
 ```rust
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct Body {
     pub position: Vec2,
     pub velocity: Vec2,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct Step {
     pub dt: f32,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct Snapshot {
     pub bodies: Vec<Body>,
 }

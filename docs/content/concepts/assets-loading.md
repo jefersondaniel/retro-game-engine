@@ -84,10 +84,10 @@ prewarm uploads over several frames:
    false. Check that the required files loaded successfully before
    starting the scene. A failed file counts as finished.
 
-An [off-screen item](@/advanced/batching-performance.md#off-screen-items-cost-nothing)
-does not cause a draw upload. Another item or a prewarm request can still
-upload its texture. Prewarm a large picture before it scrolls into view
-to avoid doing the work on that frame.
+A culled item does not cause a draw upload. The renderer can keep
+items up to half a screen beyond a camera's view, so an off-screen
+picture can upload before it becomes visible. Prewarm large pictures
+during loading to keep that work off gameplay frames.
 
 ```rust
 // Every frame while the loading screen shows:
@@ -383,10 +383,11 @@ and Android packaging write it for you).
 
 ### When A File Is Missing
 
-You do not need to probe before loading: a load of a file that does not
-exist fails with an `AssetNotFound` error, and every other failure (a file
-that does not decode, a network or server error on the web, a file the game
-may not read) fails with something else. That lets a game look for a file
+For binary and generic loads, you can distinguish a missing file from
+other failures without probing first. Check the stored error for
+`AssetNotFound`. The dedicated image, font and sound error queries
+return messages, so use a binary or generic load when your fallback
+depends on that distinction. That lets a game look for a file
 in several places, such as the player's mods first and its own files
 second, and move on only when the file is not there:
 
@@ -534,8 +535,10 @@ Files you always load whole are better left compressed.
 
 ### At the end of a file
 
-Reading ahead near the end of a file is normal, so it is not an error. These
-rules are the same on every platform:
+Reading ahead near the end of a file normally follows these rules.
+In a browser, an HTTP 416 response can also produce `AssetRangePastEnd`
+at exactly EOF when the file's size is unknown. Expose `Content-Range`
+on a cross-origin server to let the engine distinguish these cases.
 
 | The range | Result |
 |---|---|
@@ -579,10 +582,22 @@ the file still has them. They don't count as your game's memory.
 self.archive = ctx.assets.load_binary_mapped("levels/castle.pak");
 
 // Later frames: the bytes, once they are there.
-if ctx.assets.binary_status(self.archive)? == ResourceStatus::Ready {
-    let bytes = ctx.assets.take_binary_mapped(self.archive)?; // FileBytes
-    let header = &bytes[..64]; // read it as a &[u8]
-    self.pack = Some(bytes);   // keep it, or clone it: clones share the bytes
+if self.pack.is_none() {
+    match ctx.assets.binary_status(self.archive)? {
+        ResourceStatus::Ready => {
+            let bytes = ctx.assets.take_binary_mapped(self.archive)?;
+            let header = bytes.get(..64)
+                .ok_or_else(|| anyhow::anyhow!("short archive header"))?;
+            // Read the header here.
+            ctx.assets.unload_binary(self.archive)?;
+            self.pack = Some(bytes);
+        }
+        ResourceStatus::Failed => {
+            let error = ctx.assets.binary_error(self.archive)?;
+            anyhow::bail!("loading archive: {error:?}");
+        }
+        _ => {}
+    }
 }
 ```
 

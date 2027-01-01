@@ -166,9 +166,9 @@ half a screen, the engine rebuilds the layer once for the new view.
 
 Two things follow:
 
-- A picture used only off screen uploads when it first comes into view, in
-  that frame, which makes the frame slower for a large one. Prewarm pictures
-  that must not slow the frame they scroll in on
+- A picture uploads when the renderer first keeps a draw that needs it.
+  On a camera layer this can happen before it enters the screen.
+  Prewarm large pictures during loading
   ([Loading screens](@/concepts/assets-loading.md#loading-screens)).
 - Hiding an item (`visible(false)`) is still how to take an item out of
   view on purpose; `culled_items` counts only what the camera cannot see.

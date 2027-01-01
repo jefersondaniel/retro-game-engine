@@ -4,9 +4,6 @@
 //! Games with larger state usually encode it with their own format.
 
 use engine::prelude::*;
-use engine::{
-    MemoryStorage, MAX_STORAGE_KEY_LEN, MAX_STORAGE_TOTAL_BYTES, MAX_STORAGE_VALUE_BYTES,
-};
 
 // ANCHOR: storage-config
 pub struct SavingGame {
@@ -24,7 +21,9 @@ impl Game for SavingGame {
     }
 
     fn new(ctx: &mut FrameContext<'_>) -> anyhow::Result<Self> {
-        // Saved data is already loaded when the game is constructed.
+        if let StorageStatus::Failed(reason) = ctx.storage.status() {
+            anyhow::bail!("could not load saved scores: {reason}");
+        }
         let high_score = ctx
             .storage
             .get("high_score")
@@ -41,12 +40,10 @@ impl Game for SavingGame {
 // ANCHOR_END: storage-config
 
 // ANCHOR: storage-save
-pub fn save_high_score(storage: &mut Storage, score: u32) -> Result<(), StorageError> {
+pub fn save_high_score(storage: &mut Storage, score: u32) -> Result<StorageFlush, StorageError> {
     storage.set("high_score", score.to_le_bytes())?;
-    // Ask for an early write. Success here only means the change was
-    // accepted. Keep the flush request to check the write on later frames.
-    storage.flush();
-    Ok(())
+    // Keep the returned request and check flush_status on later frames.
+    Ok(storage.flush())
 }
 // ANCHOR_END: storage-save
 
@@ -96,9 +93,9 @@ pub const STORAGE_ID: StorageId = StorageId::new("com.example.space-dodge");
 // ANCHOR: storage-limits
 pub fn storage_limits() -> (usize, usize, usize) {
     (
-        MAX_STORAGE_KEY_LEN,
-        MAX_STORAGE_VALUE_BYTES,
-        MAX_STORAGE_TOTAL_BYTES,
+        engine::MAX_STORAGE_KEY_LEN,
+        engine::MAX_STORAGE_VALUE_BYTES,
+        engine::MAX_STORAGE_TOTAL_BYTES,
     )
 }
 // ANCHOR_END: storage-limits
@@ -117,7 +114,7 @@ impl Game for DemoGame {
 
     // A kiosk build keeps progress only until the game closes.
     fn storage() -> Option<Box<dyn StorageBackend>> {
-        Some(Box::new(MemoryStorage::new()))
+        Some(Box::new(engine::MemoryStorage::new()))
     }
 
     fn new(_ctx: &mut FrameContext<'_>) -> anyhow::Result<Self> {

@@ -106,8 +106,9 @@ impl Default for GameConfig {
 pub struct FrameContext<'a> {
     pub frame: u64,
     /// Frame step, capped at `host::MAX_FRAME_DT`. Variable-rate hosts
-    /// start at zero and reset after a hidden or suspended gap. Fixed-rate
-    /// hosts supply their fixed step, including on the first frame.
+    /// reset after a hidden or suspended gap. The first game frame can
+    /// have a nonzero step in a browser while startup waits for storage.
+    /// Fixed-rate hosts supply their fixed step from the first frame.
     pub dt: Duration,
     /// Monotonic and wall-clock time, and how the host paces frames.
     pub time: FrameTime,

@@ -28,7 +28,9 @@ impl Game for SavingGame {
     }
 
     fn new(ctx: &mut FrameContext<'_>) -> anyhow::Result<Self> {
-        // Saved data is already loaded when the game is constructed.
+        if let StorageStatus::Failed(reason) = ctx.storage.status() {
+            anyhow::bail!("could not load saved scores: {reason}");
+        }
         let high_score = ctx
             .storage
             .get("high_score")
@@ -50,12 +52,10 @@ impl Game for SavingGame {
 <!-- BEGIN COMPILED: storage-save -->
 
 ```rust
-pub fn save_high_score(storage: &mut Storage, score: u32) -> Result<(), StorageError> {
+pub fn save_high_score(storage: &mut Storage, score: u32) -> Result<StorageFlush, StorageError> {
     storage.set("high_score", score.to_le_bytes())?;
-    // Ask for an early write. Success here only means the change was
-    // accepted. Keep the flush request to check the write on later frames.
-    storage.flush();
-    Ok(())
+    // Keep the returned request and check flush_status on later frames.
+    Ok(storage.flush())
 }
 ```
 <!-- END COMPILED: storage-save -->

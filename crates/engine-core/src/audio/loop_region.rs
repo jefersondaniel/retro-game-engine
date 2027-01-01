@@ -72,9 +72,11 @@ impl LoopRegion {
         })
     }
 
-    /// Builds a loop region from sample frames at the sound's own sample
-    /// rate: `start..end` (end exclusive), `start..=last`, or `start..` to
-    /// loop through the end of the sound. An omitted start is frame 0.
+    /// Builds a loop region from sample frames: `start..end` (end exclusive),
+    /// `start..=last`, or `start..` through the end of the sound. An omitted
+    /// start is frame 0. Frames use the sound's sample rate when known.
+    /// For a URL-backed browser MP3, use `seconds` to avoid interpreting
+    /// frames at the audio context's rate.
     pub fn frames(range: impl RangeBounds<u64>) -> Result<Self> {
         let start = match range.start_bound() {
             Bound::Included(start) => *start,

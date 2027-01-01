@@ -153,7 +153,8 @@ build step by step.
   held until that finger lifts. The Back and Menu keys arrive as
   `SystemButton::Back` and `SystemButton::Menu`.
 - **Controllers:** each pad takes the first free slot and keeps it while
-  connected, so slot 0 drives player 1 and slot 1 player 2, as on desktop.
+  connected. By default slot 0 drives player 1, slot 1 drives player 2
+  if declared, and so on. Extra slots start unassigned.
   Plugging a pad in or out shows in `ctx.input.controllers()` within a second,
   with its name. A pad's Back button is `ControllerButton::Select` there and
   doesn't reach `SystemButton::Back`, so B or Back on a pad never closes your

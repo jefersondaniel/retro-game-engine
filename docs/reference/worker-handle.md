@@ -13,6 +13,9 @@ A worker answers in a later frame than the one that sent the message. A common p
 
 ## Send And Read
 
+The example uses `PhysicsServer`, `Body` and `Step` from
+[Worker](@/reference/worker.md#define-a-worker).
+
 <!-- BEGIN COMPILED: worker-use -->
 
 ```rust

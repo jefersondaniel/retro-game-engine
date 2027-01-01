@@ -136,8 +136,8 @@ adb logcat -s engine
       ctx.host_effects.push(engine::HostEffect::RequestQuit);
   }
   ```
-- **Gamepads:** buttons and the D-pad drive player 1 through the usual
-  controller mapping.
+- **Gamepads:** with the default one-player configuration, the pad in
+  slot 0 drives player 1. Assign other slots through `ctx.input_bindings`.
 - **Saving:** `ctx.storage` writes into the app's private data directory.
 
 Continue with [Android app support](@/advanced/android.md) for lifecycle, graphics,

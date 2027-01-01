@@ -26,7 +26,7 @@ impl Game for DemoGame {
 
     // A kiosk build keeps progress only until the game closes.
     fn storage() -> Option<Box<dyn StorageBackend>> {
-        Some(Box::new(MemoryStorage::new()))
+        Some(Box::new(engine::MemoryStorage::new()))
     }
 
     fn new(_ctx: &mut FrameContext<'_>) -> anyhow::Result<Self> {
