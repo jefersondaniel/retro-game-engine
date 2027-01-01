@@ -219,8 +219,10 @@ Here is the reading end.
 `read_exact` waits for all the requested bytes or an error. That
 is why it runs on the reading thread.
 
-`from_be_bytes` reads a number with its biggest byte first.
-The writer uses `to_be_bytes` to agree on that order.
+`from_be_bytes` reads a number with its most significant byte
+first. For example, 300 is stored as `[1, 44]`, because
+1 × 256 + 44 is 300. The writer uses `to_be_bytes` to agree on
+that order.
 
 `SIGNAL_LIMIT` is the largest signal the networking crate accepts.
 We check the length before reserving memory. `String::from_utf8`
@@ -325,8 +327,9 @@ fn place(round: u32, number: u32, x: f32) -> [u8; 10] {
 ```
 <!-- END COMPILED: friends-place -->
 
-Here we put the smallest byte first. The lobby's lengths and
-the game's positions are separate formats.
+Here we put the least significant byte first. For example, 300 as
+a `u16` becomes `[44, 1]`. The lobby's lengths and the game's
+positions are separate formats.
 
 `read_place` checks the length, round and position before using
 an update. It also remembers which update arrived last.

@@ -283,8 +283,12 @@ For example, send steps 120 through 123 together. Next time send
 121 through 124. A single lost datagram then need not lose an
 input.
 
-Store inputs by player and step. Ignore a second copy of the same
-input. An older datagram can still fill a hole.
+Store inputs by player and step. If step numbers start over each
+round, include the round number in every input datagram and every
+request for a missing input. Ignore inputs from other rounds.
+
+Ignore a second copy of the same input. An older datagram from the
+current round can still fill a hole.
 
 If all four copies of an input get lost, later datagrams in
 this example no longer contain it.
