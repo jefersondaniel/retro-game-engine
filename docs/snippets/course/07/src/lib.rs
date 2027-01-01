@@ -16,6 +16,7 @@ const KEYS: &[KeyboardBinding] = &[
 const SPEED: f32 = 300.0;
 
 fn direction(ctx: &FrameContext<'_>) -> f32 {
+    // ANCHOR: touch-walk
     let pointer = ctx.input.pointer();
 
     if pointer.primary().is_down() {
@@ -25,6 +26,7 @@ fn direction(ctx: &FrameContext<'_>) -> f32 {
             }
         }
     }
+    // ANCHOR_END: touch-walk
 
     let player = ctx.input.players().p1();
     let mut direction = 0.0;
@@ -399,12 +401,14 @@ impl Level {
 
 // ANCHOR: level-touch
 impl Level {
+    // ANCHOR: touch-labels
     fn controls(&self, ctx: &mut FrameContext<'_>, font: Font) -> anyhow::Result<()> {
         label(ctx, font, self.hud, "MENU", vec2(570.0, 14.0), 26)?;
         label(ctx, font, self.hud, "LEFT", vec2(160.0, 322.0), 30)?;
         label(ctx, font, self.hud, "RIGHT", vec2(480.0, 322.0), 30)?;
         Ok(())
     }
+    // ANCHOR_END: touch-labels
 
     fn follow(&self, ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
         let left = camera_left(self.run.x);

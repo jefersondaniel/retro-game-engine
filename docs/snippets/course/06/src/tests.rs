@@ -100,6 +100,34 @@ fn following_the_hints_can_finish_the_route() {
 }
 
 #[test]
+fn the_countdown_keeps_the_last_fraction_visible() {
+    let mut run = Run::new();
+    assert_eq!(run.seconds_left(), 25);
+
+    run.elapsed = 6.25;
+    assert_eq!(run.seconds_left(), 19);
+
+    run.elapsed = 24.95;
+    assert_eq!(run.seconds_left(), 1);
+    assert_eq!(run.tenths(), 250);
+    assert_eq!(time_text(run.tenths()), "25.0 s");
+    assert!(!run.lost());
+
+    run.elapsed = LIMIT;
+    assert_eq!(run.seconds_left(), 0);
+    assert!(run.lost());
+}
+
+#[test]
+fn a_finish_is_rounded_up_to_a_whole_tenth() {
+    let mut run = Run::new();
+    run.taken = COINS.len();
+    run.elapsed = 19.36;
+    assert_eq!(run.tenths(), 194);
+    assert_eq!(time_text(run.tenths()), "19.4 s");
+}
+
+#[test]
 fn a_lower_time_is_better_and_a_tie_is_not() {
     assert!(faster(None, 200));
     assert!(faster(Some(200), 199));
@@ -194,7 +222,7 @@ fn a_new_record_keeps_the_unreadable_one() -> anyhow::Result<()> {
     Ok(())
 }
 
-fn with_game(
+pub(super) fn with_game(
     check: impl FnOnce(&mut Course, &mut FrameContext<'_>) -> anyhow::Result<()>,
 ) -> anyhow::Result<()> {
     let config = Course::config();

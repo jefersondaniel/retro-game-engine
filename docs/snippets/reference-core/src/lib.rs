@@ -11,6 +11,29 @@ mod workers;
 pub use storage::*;
 pub use workers::*;
 
+// ANCHOR: scrolling-frame-cost
+pub fn show_frame_cost(
+    ctx: &mut FrameContext<'_>,
+    text: ItemId,
+    elapsed: &mut f32,
+) -> anyhow::Result<()> {
+    *elapsed += ctx.dt.as_secs_f32();
+    if *elapsed < 0.5 {
+        return Ok(());
+    }
+    *elapsed %= 0.5;
+
+    let stats = ctx.render_stats;
+    let line = format!(
+        "Draw {}   Kept {}   Built {}   Culled {}",
+        stats.draw_calls, stats.layers_reused, stats.layers_rebuilt, stats.culled_items,
+    );
+
+    ctx.renderer
+        .update_text(text, TextMutation::new().text(line))
+}
+// ANCHOR_END: scrolling-frame-cost
+
 // ANCHOR: reference-lifecycle
 pub struct ReferenceGame;
 impl Game for ReferenceGame {

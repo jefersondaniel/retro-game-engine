@@ -231,6 +231,7 @@ impl Run {
 // ANCHOR_END: run-short
 
 // ANCHOR: art-large
+// ANCHOR: scenery
 const COIN: &str = "assets/tiles/coin_gold.png";
 const GRASS: &str = "assets/tiles/terrain_grass_block_top.png";
 const BUSH: &str = "assets/tiles/bush.png";
@@ -282,9 +283,12 @@ impl Art {
     }
 }
 
+// ANCHOR_END: scenery
+// ANCHOR: camera-left
 fn camera_left(x: f32) -> f32 {
     (x - 320.0).clamp(0.0, WIDTH - 640.0)
 }
+// ANCHOR_END: camera-left
 // ANCHOR_END: art-large
 
 // ANCHOR: level

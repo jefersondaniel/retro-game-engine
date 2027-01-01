@@ -538,6 +538,7 @@ fn back_pressed(ctx: &FrameContext<'_>) -> bool {
 // ANCHOR_END: menu-controls
 
 // ANCHOR: record
+// ANCHOR: record-files
 const BEST_KEY: &str = "best-time";
 
 fn read_time(bytes: &[u8]) -> Option<u32> {
@@ -567,14 +568,18 @@ fn faster(best: Option<u32>, time: u32) -> bool {
     }
 }
 
+// ANCHOR_END: record-files
+// ANCHOR: record-state
 struct Record {
     best: Option<u32>,
     writable: bool,
     request: Option<StorageFlush>,
     message: &'static str,
 }
+// ANCHOR_END: record-state
 
 impl Record {
+    // ANCHOR: record-load
     fn load(storage: &Storage) -> Self {
         let bytes = storage.get(BEST_KEY);
         let best = bytes.and_then(read_time);
@@ -592,6 +597,8 @@ impl Record {
         }
     }
 
+    // ANCHOR_END: record-load
+    // ANCHOR: record-finish
     fn finish(&mut self, storage: &mut Storage, run: Run) {
         if !run.won() || !faster(self.best, run.tenths()) {
             return;
@@ -617,6 +624,8 @@ impl Record {
         }
     }
 
+    // ANCHOR_END: record-finish
+    // ANCHOR: record-poll
     fn poll(&mut self, storage: &Storage) -> bool {
         let Some(request) = self.request else {
             return false;
@@ -641,6 +650,7 @@ impl Record {
         };
         format!("Best {best}    {}", self.message)
     }
+    // ANCHOR_END: record-poll
 }
 // ANCHOR_END: record
 
@@ -773,5 +783,7 @@ impl Game for Course {
 engine::run!(Course);
 // ANCHOR_END: game
 
+#[cfg(test)]
+mod clock;
 #[cfg(test)]
 mod tests;

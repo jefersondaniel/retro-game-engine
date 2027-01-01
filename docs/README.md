@@ -60,10 +60,23 @@ into every later one. Run one from the repository root with:
 cargo run -p course-03 --features native -- --content docs/tutorial-assets
 ```
 
-Checkpoint 03 also has `src/silent.rs`, compiled in its test build.
-It supplies the intermediate listing where the reader can play with
-coins and a score before adding sound. When changing the rules or the
-level, check both that intermediate stop and the finished checkpoint.
+Two lessons have an intermediate game in the test build.
+
+- `course/03/src/silent.rs` lets the reader collect coins and see the
+  score before adding sound.
+- `course/06/src/clock.rs` lets the reader win, lose and start another
+  round before adding saved records.
+
+When changing a shared rule, screen or level, check both the intermediate
+stop and the finished checkpoint. Also assemble the reader's file at
+each stop and try it with the normal desktop launcher.
+
+Lesson 08 exports the finished game from 07. Keep its release tree in
+step with the actual output of `cargo rge web --release`.
+
+The optional counter in the performance guide comes from the
+`scrolling-frame-cost` anchor in `snippets/reference-core/src/lib.rs`.
+Try the experiment against the complete listing from 05.
 
 The course's pictures are in `static/course/`, named by step: PNG captures of
 those packages running, 640 x 360 or the page around it, and SVG drawings
