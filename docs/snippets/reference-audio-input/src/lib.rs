@@ -151,18 +151,50 @@ pub fn two_player_config() -> GameConfig {
 }
 // ANCHOR_END: two-player-config
 
-// ANCHOR: join-player-two
-pub fn join_player_two(ctx: &mut FrameContext<'_>) -> anyhow::Result<Option<ControllerSlot>> {
-    for (slot, pad) in ctx.input.controllers().connected() {
-        if pad.button(ControllerButton::Start).pressed() {
-            ctx.input_bindings
-                .set_controller_player(slot, Some(PlayerId::P2))?;
-            return Ok(Some(slot));
+// ANCHOR: read-buttons
+pub fn read_buttons(ctx: &FrameContext<'_>, x: &mut f32, jumps: &mut u32) {
+    let p1 = ctx.input.players().p1();
+    if p1.left().is_down() {
+        *x -= 100.0 * ctx.dt.as_secs_f32();
+    }
+    if p1.a().pressed() {
+        *jumps += 1;
+    }
+    if p1.a().released() {
+        engine::log::info!("P1 released Jump");
+    }
+    if ctx.input.action(JUMP).pressed() {
+        engine::log::info!("Shared jump");
+    }
+}
+// ANCHOR_END: read-buttons
+
+// ANCHOR: sequence-check
+pub fn fireball(
+    ctx: &FrameContext<'_>,
+    recent: &mut Vec<(PlayerButton, std::time::Duration)>,
+) -> bool {
+    use std::time::Duration;
+    const MOVE: [PlayerButton; 3] = [PlayerButton::Down, PlayerButton::Right, PlayerButton::A];
+    for event in ctx.input.control_events() {
+        if let ControlEventKind::Player {
+            player: PlayerId::P1,
+            button,
+            down: true,
+        } = event.kind
+        {
+            recent.push((button, event.time));
         }
     }
-    Ok(None)
+    let now = ctx.input.sample_time();
+    recent.retain(|(_, time)| now.saturating_sub(*time) < Duration::from_millis(300));
+    if recent.iter().map(|(button, _)| *button).eq(MOVE) {
+        recent.clear();
+        return true;
+    }
+    false
 }
-// ANCHOR_END: join-player-two
+// ANCHOR_END: sequence-check
 
 // ANCHOR: input_config
 pub fn input_config() -> InputConfig {
@@ -230,6 +262,17 @@ pub fn player_input_snapshot(ctx: &FrameContext<'_>) -> f32 {
     f32::from(player.right().is_down()) - f32::from(player.left().is_down())
 }
 // ANCHOR_END: player_input_snapshot
+
+// ANCHOR: held-pointer
+pub fn held_pointer(ctx: &FrameContext<'_>) -> Option<Vec2> {
+    let pointer = ctx.input.pointer();
+    if pointer.primary().is_down() {
+        pointer.position()
+    } else {
+        None
+    }
+}
+// ANCHOR_END: held-pointer
 
 // ANCHOR: pointer_input_snapshot
 pub fn pointer_input_snapshot(ctx: &FrameContext<'_>) -> Option<Vec2> {
