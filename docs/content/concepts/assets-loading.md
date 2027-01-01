@@ -368,8 +368,16 @@ self.listing = Some(ctx.assets.list("user://levels"));
 
 // Later frames: read the answer when it is ready.
 if let Some(handle) = self.listing {
-    if let Some(listing) = ctx.assets.get(handle)? {
-        self.packs = listing.directories().map(|dir| dir.name.clone()).collect();
+    let packs = match ctx.assets.readiness(handle)? {
+        AssetReadiness::Loading => None,
+        AssetReadiness::Ready(listing) => {
+            Some(listing.directories().map(|dir| dir.name.clone()).collect())
+        }
+        AssetReadiness::Failed(error) if error.is::<AssetNotFound>() => Some(Vec::new()),
+        AssetReadiness::Failed(error) => anyhow::bail!("listing levels: {error:#}"),
+    };
+    if let Some(packs) = packs {
+        self.packs = packs;
         ctx.assets.unload(handle)?;
         self.listing = None;
     }
@@ -451,13 +459,25 @@ is. For those, `load_binary_range` asks for the bytes you name. A menu can
 usually read the title of each level pack without fetching the whole pack:
 
 ```rust
-// Frame 1: ask for the first 64 bytes.
-self.header = ctx.assets.load_binary_range("levels/castle.pak", 0..64);
+// Frame 1: ask for the first 64 bytes. Keep an Option<BinaryAsset>.
+self.header = Some(ctx.assets.load_binary_range("levels/castle.pak", 0..64));
 
-// Later frames: the requested bytes, shortened at the end of the file.
-if ctx.assets.binary_status(self.header)? == ResourceStatus::Ready {
-    let bytes = ctx.assets.take_binary(self.header)?;
-    ctx.assets.unload_binary(self.header)?;
+// Later frames: read the header once.
+if let Some(header) = self.header {
+    match ctx.assets.binary_status(header)? {
+        ResourceStatus::Ready => {
+            let bytes = ctx.assets.take_binary(header)?;
+            ctx.assets.unload_binary(header)?;
+            self.header = None;
+            anyhow::ensure!(bytes.len() == 64, "short level header");
+            // Read the header here.
+        }
+        ResourceStatus::Failed => {
+            let error = ctx.assets.binary_error(header)?;
+            anyhow::bail!("loading level header: {error:?}");
+        }
+        _ => {}
+    }
 }
 ```
 
@@ -491,7 +511,9 @@ If you are about to read other parts of the same file, ask for everything with
 `take_binary_range` instead:
 
 ```rust
-let read = ctx.assets.take_binary_range(self.header)?; // a BinaryRange
+// In the Ready arm above, in place of take_binary:
+let read = ctx.assets.take_binary_range(header)?; // a BinaryRange
+let bytes = read.get(0..64).unwrap_or_default();
 if let Some(entry) = read.get(1_000..1_064) {
     // Already here: this source fetched more than the header.
 }
@@ -663,13 +685,21 @@ self.zip = Some(ctx.assets.load_binary("user://castle.zip"));
 
 // 2. On a later frame, once it has loaded, take its bytes, open it, and mount it.
 if let Some(zip) = self.zip {
-    if ctx.assets.binary_status(zip)? == ResourceStatus::Ready {
-        let bytes = ctx.assets.take_binary(zip)?;
-        ctx.assets.mount("castle", ZipPack::open(bytes)?)?;
-        self.zip = None;
+    match ctx.assets.binary_status(zip)? {
+        ResourceStatus::Ready => {
+            let bytes = ctx.assets.take_binary(zip)?;
+            ctx.assets.unload_binary(zip)?;
+            self.zip = None;
+            ctx.assets.mount("castle", ZipPack::open(bytes)?)?;
 
-        // 3. Load from it like from anywhere else.
-        self.level = Some(ctx.assets.load::<Level>("castle://level.json"));
+            // 3. Load from it like from anywhere else.
+            self.level = Some(ctx.assets.load::<Level>("castle://level.json"));
+        }
+        ResourceStatus::Failed => {
+            let error = ctx.assets.binary_error(zip)?;
+            anyhow::bail!("loading castle.zip: {error:?}");
+        }
+        _ => {}
     }
 }
 ```

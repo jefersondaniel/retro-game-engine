@@ -24,12 +24,16 @@ impl Game for SavingGame {
         if let StorageStatus::Failed(reason) = ctx.storage.status() {
             anyhow::bail!("could not load saved scores: {reason}");
         }
-        let high_score = ctx
-            .storage
-            .get("high_score")
-            .and_then(|bytes| bytes.try_into().ok())
-            .map(u32::from_le_bytes)
-            .unwrap_or(0);
+        let high_score = match ctx.storage.get("high_score") {
+            None => 0,
+            Some(bytes) => match bytes.try_into() {
+                Ok(score) => u32::from_le_bytes(score),
+                Err(_) => {
+                    engine::log::warn!("Unreadable high score. Starting at zero.");
+                    0
+                }
+            },
+        };
         Ok(Self { high_score })
     }
 
@@ -41,6 +45,9 @@ impl Game for SavingGame {
 
 // ANCHOR: storage-save
 pub fn save_high_score(storage: &mut Storage, score: u32) -> Result<StorageFlush, StorageError> {
+    if let Some(old) = storage.get("high_score").filter(|bytes| bytes.len() != 4) {
+        storage.set("backup-high_score", old.to_vec())?;
+    }
     storage.set("high_score", score.to_le_bytes())?;
     // Keep the returned request and check flush_status on later frames.
     Ok(storage.flush())

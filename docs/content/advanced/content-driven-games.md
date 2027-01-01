@@ -119,10 +119,18 @@ self.listing = Some(ctx.assets.list("user://levels"));
 
 // Later frames: each folder is one level.
 if let Some(handle) = self.listing {
-    if let Some(listing) = ctx.assets.get(handle)? {
-        for folder in listing.directories() {
-            self.menu.push(format!("user://levels/{}/level.json", folder.name));
+    let done = match ctx.assets.readiness(handle)? {
+        AssetReadiness::Loading => false,
+        AssetReadiness::Ready(listing) => {
+            for folder in listing.directories() {
+                self.menu.push(format!("user://levels/{}/level.json", folder.name));
+            }
+            true
         }
+        AssetReadiness::Failed(error) if error.is::<AssetNotFound>() => true,
+        AssetReadiness::Failed(error) => anyhow::bail!("listing levels: {error:#}"),
+    };
+    if done {
         ctx.assets.unload(handle)?;
         self.listing = None;
     }

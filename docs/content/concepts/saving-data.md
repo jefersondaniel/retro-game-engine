@@ -44,13 +44,16 @@ impl Game for SpaceDodge {
         if let StorageStatus::Failed(reason) = ctx.storage.status() {
             anyhow::bail!("could not load saved scores: {reason}");
         }
-        // The saved value is 4 bytes. Start at 0 on the first run.
-        let high_score = ctx
-            .storage
-            .get("high-score")
-            .and_then(|bytes| bytes.try_into().ok())
-            .map(u32::from_le_bytes)
-            .unwrap_or(0);
+        let high_score = match ctx.storage.get("high-score") {
+            None => 0,
+            Some(bytes) => match bytes.try_into() {
+                Ok(score) => u32::from_le_bytes(score),
+                Err(_) => {
+                    engine::log::warn!("Unreadable high score. Starting at zero.");
+                    0
+                }
+            },
+        };
         Ok(Self { score: 0, high_score })
     }
 
@@ -58,12 +61,27 @@ impl Game for SpaceDodge {
         // ... gameplay increases self.score ...
         if self.score > self.high_score {
             self.high_score = self.score;
-            ctx.storage.set("high-score", self.high_score.to_le_bytes())?;
+            if let Err(error) = save_score(ctx.storage, self.high_score) {
+                engine::log::warn!("Could not save the high score: {error}");
+            }
         }
         Ok(())
     }
 }
+
+fn save_score(storage: &mut Storage, score: u32) -> Result<(), StorageError> {
+    if let Some(old) = storage.get("high-score").filter(|bytes| bytes.len() != 4) {
+        storage.set("backup-high-score", old.to_vec())?;
+    }
+    storage.set("high-score", score.to_le_bytes())
+}
 ```
+
+If the store failed to load, stop before writing anything. If just the
+score is unreadable, let the player play. Keep its bytes under a backup
+key before replacing it. If the backup is refused, the old score stays
+where it was. The backup key comes first alphabetically because the
+engine writes changes in key order.
 
 Keys use letters, digits, `.`, `-`, and `_`, start with a letter or digit,
 and are at most 64 characters, so they work as file names everywhere.
@@ -77,26 +95,46 @@ For settings or a save slot with many fields, turn a struct into bytes with
 
 ```rust
 #[derive(serde::Serialize, serde::Deserialize, Default)]
+#[serde(default)]
 struct Settings {
     music_volume: f32,
     effects_volume: f32,
     fullscreen: bool,
 }
 
-// Loading, in new: fall back to defaults if missing or unreadable.
-let settings: Settings = ctx
-    .storage
-    .get("settings")
-    .and_then(|bytes| serde_json::from_slice(bytes).ok())
-    .unwrap_or_default();
+// Loading, in new.
+if let StorageStatus::Failed(reason) = ctx.storage.status() {
+    anyhow::bail!("could not load settings: {reason}");
+}
+let settings: Settings = match ctx.storage.get("settings") {
+    None => Settings::default(),
+    Some(bytes) => serde_json::from_slice(bytes).unwrap_or_else(|error| {
+        engine::log::warn!("Unreadable settings. Using defaults: {error}");
+        Settings::default()
+    }),
+};
 
 // Saving, when the player leaves the settings menu.
-ctx.storage.set("settings", serde_json::to_vec(&settings)?)?;
+if let Err(error) = save_settings(ctx.storage, &settings) {
+    engine::log::warn!("Could not save settings: {error}");
+}
+
+fn save_settings(storage: &mut Storage, settings: &Settings) -> anyhow::Result<()> {
+    if let Some(old) = storage.get("settings") {
+        if serde_json::from_slice::<Settings>(old).is_err() {
+            storage.set("backup-settings", old.to_vec())?;
+        }
+    }
+    storage.set("settings", serde_json::to_vec(settings)?)?;
+    Ok(())
+}
 ```
 
-When a save format changes between versions of your game, keep reading old
-saves: add new fields with `#[serde(default)]` instead of renaming or
-removing fields.
+`#[serde(default)]` fills in fields that an older version of the game
+did not save. The player's other settings survive. If the settings
+cannot be decoded, use defaults and keep the unreadable bytes before
+saving new settings. Renaming a field or changing its type can require
+reading the old format yourself.
 
 ## Never Wait On A Disk
 
