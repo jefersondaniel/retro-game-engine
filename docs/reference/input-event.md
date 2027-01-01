@@ -9,7 +9,7 @@ There are two lists, at the same two levels as snapshots:
 - `ctx.input.control_events()` returns `ControlEvent`s: `Player` and `System` button changes after keyboard bindings, controller assignment, and the default controller mapping. Gameplay and menus read these; they do not depend on which key or pad moved the button.
 - `ctx.input.device_events()` returns `DeviceEvent`s: `Key`, `ControllerButton`, and `ControllerConnected` changes before any binding. Controls screens ("press a key for Jump") and developer shortcuts read these.
 
-Each event has a `sequence` number, a host `time`, and a `kind`. Both lists draw `sequence` from one counter that grows for the whole run, and a device event is numbered just before the control events it caused, so code that needs both can merge them by `sequence`.
+Each event has a `sequence` number, a host `time`, and a `kind`. Both lists draw `sequence` from one counter that grows for the whole run. Merge the lists by `sequence` to recover the reported order. A device event precedes any control events it causes. Other device events can come between them because a controller poll reports all changed buttons before updating controls.
 
 A tap appears as a press followed by a release when the host observes both. A polled device can miss a tap between samples. Event times share a clock with `ctx.input.sample_time()`, so a game can place events between its own ticks; only differences between times are meaningful. Hosts that poll stamp changes with the sample time: browser gamepads use the pad's own timestamp, and libretro uses frame time. A stick crossing the deadzone moves a player direction without a raw button event.
 

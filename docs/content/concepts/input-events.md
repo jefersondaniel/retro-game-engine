@@ -26,18 +26,21 @@ Choose the list that matches your question.
   one.
 
 Each event has a `time` on the clock of `ctx.input.sample_time()` and a
-`sequence` number from one counter shared by both lists. A device event is
-numbered just before the control events it caused. Suppose you also bind Right Arrow to P1 Right and leave F1 unbound.
-Pressing Right Arrow and then F1 gives this order.
+`sequence` number from one counter shared by both lists. A device event
+comes before any control events it causes. A controller poll reports
+all changed buttons before updating controls. For example, suppose one
+poll finds South and East newly down on P1’s pad with the default mapping.
 
 ```text
-#41  device    Right Arrow down
-#42  control   P1 Right down, caused by #41
-#43  device    F1 down
+#41  device    South down
+#42  device    East down
+#43  control   P1 A down, caused by #41
+#44  control   P1 B down, caused by #42
 ```
 
-Read across both lists by sequence number if you need to reconstruct
-the reported order. Equal times are possible. Counting both #41 and #42 as moves
+Merge the lists by sequence number to recover the reported order even
+when times are equal. Don’t pair adjacent numbers. Here #42 comes right
+before #43, but South caused A. Counting both #41 and #43 as moves
 would count the same press twice.
 
 Event order can differ from physical press order. When a controller
