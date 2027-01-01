@@ -147,7 +147,7 @@ impl Game for TwoPlayerLink {
             self.hello_waits = true;
         } else if leave {
             // The other game still gets a hello that is on its way.
-            self.games[0].link.finish(Duration::from_secs(2));
+            self.games[0].link.finish(Duration::from_secs(5));
         }
 
         // A message is refused before the link is up, and while too many wait to be sent.

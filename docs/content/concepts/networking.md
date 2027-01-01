@@ -83,7 +83,7 @@ game answer.
 When a player leaves, end the link with `finish`:
 
 ```rust
-link.finish(Duration::from_secs(2));
+link.finish(Duration::from_secs(5));
 ```
 
 It ends once the other game has every message you sent, or after the time you give. It ends
@@ -93,6 +93,9 @@ comes, and only then let go of it or end your program.
 The other game gets your last messages and then `PeerLeft`, which ends the link there at
 once. A message it sent just before may not reach you. If both games call `finish` at about the
 same time, for example when a match ends, each waits for the other and no message is lost.
+
+Five seconds leave time to send lost packets again. Usually it takes a fraction of a
+second.
 
 `Event::Closed` doesn't say whether your last message arrived. If your game has to know,
 wait for the other game's answer before you call `finish`.

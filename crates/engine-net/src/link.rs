@@ -139,8 +139,9 @@ impl Link {
     /// Ends the link once the other side has every message that was sent. It ends earlier
     /// when the other side ends it, and after `longest` at the latest. The game can send
     /// nothing more, and has to keep the link and poll it until [`Event::Closed`]. That
-    /// says [`CloseReason::Closed`] in all three cases, so a game that has to know whether
-    /// a message arrived needs an answer from the other game.
+    /// says [`CloseReason::Closed`] in all three cases, unless the link had already ended for
+    /// another reason. So a game that has to know whether a message arrived needs an answer
+    /// from the other game.
     ///
     /// The other side gets every message and then [`CloseReason::PeerLeft`], which ends it at
     /// once: what it sent shortly before may be lost. When it has called this too, by the
