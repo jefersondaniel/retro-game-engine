@@ -1,28 +1,17 @@
-# Scrolling and networking examples
+# Networking examples
 
-This package supplies the separate scrolling example and the desktop
-networking tutorial. `internet.rs` supplies the server configuration in
-`/concepts/network-internet/`.
+This package supplies compiled source blocks for the desktop networking
+tutorial and the guide to playing over the Internet.
 
-The continuous first game now lives in `docs/snippets/course/`.
+The first game course lives in `docs/snippets/course/`.
 
-Keep game logic in the named modules, using the public engine prelude.
-The desktop networking launcher also supplies the tutorial's TCP lobby
-client, behind the `Lobby` trait. Keep socket handling out of the shared
-game. Source anchors and `docs/snippets/manifest.json` connect prose to
+Keep the shared game in `src/friends.rs` and the Internet configuration
+in `src/internet.rs`. The desktop networking launcher supplies the TCP
+lobby client behind the `Lobby` trait. Keep socket handling out of the
+shared game.
+
+Source anchors and `docs/snippets/manifest.json` connect the pages to
 compiled Rust. Update them together.
-
-They load files by the paths a reader's game uses once the tutorial asset
-pack is unzipped in it (`assets/...`). The pack's source is
-`docs/tutorial-assets/`, so run from the repository root with that folder as
-the content root, for example:
-
-```sh
-cargo run -p learning-paths-snippet --features native --bin scroll-a-level -- --content docs/tutorial-assets
-```
-
-The library entry point starts the scrolling example. The networking
-tutorial has separate desktop programs.
 
 ## Networking tutorial
 

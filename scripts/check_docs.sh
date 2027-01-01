@@ -10,8 +10,8 @@ cargo run -p docs-generator -- check
 
 echo "testing docs tooling and compiled snippets"
 cargo test -p docs-generator
-# Check the reference examples and the separate networking and scrolling
-# tutorials, including their desktop launchers.
+# Check the reference examples and the networking snippets, including
+# both desktop networking launchers.
 cargo check -p learning-paths-snippet \
   -p reference-core-snippet -p reference-audio-input-snippet
 cargo check -p learning-paths-snippet --features native --all-targets

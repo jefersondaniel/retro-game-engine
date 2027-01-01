@@ -1,17 +1,9 @@
-//! Checked examples for the separate scrolling and networking lessons.
-//! The networking programs have their own desktop launchers.
+//! Checked networking examples for the desktop tutorial and Internet guide.
+//!
+//! The shared game and its lobby interface live in friends. The desktop
+//! launchers supply the sockets. Internet configuration lives in internet.
 
 // ANCHOR: friends-module
 pub mod friends;
 // ANCHOR_END: friends-module
 pub mod internet;
-mod scrolling;
-
-pub use scrolling::ScrollingLevelGame;
-
-#[cfg(any(target_arch = "wasm32", feature = "native", feature = "libretro"))]
-mod host_entry {
-    use super::ScrollingLevelGame;
-
-    engine::run!(ScrollingLevelGame);
-}

@@ -8,15 +8,6 @@ version.workspace = true
 [features]
 default = []
 native = ["engine/native"]
-libretro = ["engine/libretro"]
-
-[lib]
-crate-type = ["cdylib", "rlib"]
-
-[[bin]]
-name = "scroll-a-level"
-path = "src/bin/scroll-a-level.rs"
-required-features = ["native"]
 
 [[bin]]
 name = "room"
