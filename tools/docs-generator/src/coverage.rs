@@ -19,7 +19,7 @@ pub fn rows() -> &'static [CoverageRow] {
             feature: "Engine ownership model and data flow",
             page: "/concepts/engine-model/",
             example: "clear-color",
-            snippet: "minimal-game::game",
+            snippet: "course-00::game",
             status: "compiled snippet + prose/API checked",
         },
         CoverageRow {
@@ -27,7 +27,7 @@ pub fn rows() -> &'static [CoverageRow] {
             feature: "Game lifecycle and engine::run!",
             page: "/concepts/game-lifecycle/",
             example: "clear-color",
-            snippet: "minimal-game::game",
+            snippet: "course-00::game",
             status: "compiled snippet + source example checked",
         },
         CoverageRow {
@@ -35,7 +35,7 @@ pub fn rows() -> &'static [CoverageRow] {
             feature: "FrameContext and per-frame services",
             page: "/concepts/frame-context/",
             example: "platform-scene",
-            snippet: "minimal-game::frame",
+            snippet: "course-00::frame-still",
             status: "compiled snippet + source example checked",
         },
         CoverageRow {
@@ -147,7 +147,7 @@ pub fn rows() -> &'static [CoverageRow] {
             feature: "Host targets and packaging boundaries",
             page: "/concepts/host-targets/",
             example: "all examples",
-            snippet: "minimal-game::game",
+            snippet: "course-00::game",
             status: "compiled snippet + prose/API checked",
         },
         CoverageRow {
@@ -211,7 +211,7 @@ pub fn rows() -> &'static [CoverageRow] {
             feature: "Portability guidance",
             page: "/advanced/portability/",
             example: "all examples",
-            snippet: "minimal-game::game",
+            snippet: "course-00::game",
             status: "compiled snippet + prose/API checked",
         },
         CoverageRow {

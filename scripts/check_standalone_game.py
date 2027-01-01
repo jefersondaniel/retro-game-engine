@@ -13,7 +13,7 @@ game on crates.io.
 
 This packages the publishable crates (`cargo package`, the files crates.io
 would receive), unpacks them, and builds the quick start's game
-(docs/snippets/minimal-game) as its own project. Each `rge-*` dependency is
+(docs/snippets/course/00) as its own project. Each `rge-*` dependency is
 patched to its unpacked package, and there is no lockfile, so dependencies
 resolve fresh. It depends on `rge-net` too, which no other published crate
 brings in. It checks the desktop host, the browser (wasm32) and a
@@ -43,9 +43,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from publish_crates import publishable_crates  # noqa: E402
 
 REPO = Path(__file__).resolve().parent.parent
-GAME_SOURCES = REPO / "docs/snippets/minimal-game/src"
-# The snippet's own package name: its `main.rs` refers to the library by it.
-GAME_PACKAGE = "minimal-game-snippet"
+GAME_SOURCES = REPO / "docs/snippets/course/00/src"
+# The checkpoint's launcher refers to the library by this package name.
+GAME_PACKAGE = "course-00"
 FACADE = "rge-engine"
 # Publishable host tools: packaged with the rest, so their archives are
 # checked too, but never a game's dependency, so never patched in.

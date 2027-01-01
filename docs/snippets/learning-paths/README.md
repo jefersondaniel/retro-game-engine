@@ -1,7 +1,10 @@
-# Learning Path Checkpoints
+# Scrolling and networking examples
 
-These tutorial games supply compiled source blocks in `/tutorials/`.
-`internet.rs` supplies the server configuration in `/concepts/network-internet/`.
+This package supplies the separate scrolling example and the desktop
+networking tutorial. `internet.rs` supplies the server configuration in
+`/concepts/network-internet/`.
+
+The continuous first game now lives in `docs/snippets/course/`.
 
 Keep game logic in the named modules, using the public engine prelude.
 The desktop networking launcher also supplies the tutorial's TCP lobby
@@ -15,22 +18,17 @@ pack is unzipped in it (`assets/...`). The pack's source is
 the content root, for example:
 
 ```sh
-cargo run -p learning-paths-snippet --features native --bin move-a-sprite -- --content docs/tutorial-assets
+cargo run -p learning-paths-snippet --features native --bin scroll-a-level -- --content docs/tutorial-assets
 ```
 
-The other binaries are `animate-a-spritesheet`, `add-text-and-sound`,
-`release-a-scene`, and `scroll-a-level`. The wasm library defaults to the
-moving sprite game; features `tutorial-animation`, `tutorial-feedback`,
-`tutorial-scene`, or `tutorial-scrolling` select the other games. Select one
-tutorial feature at a time. Feature precedence for aggregate compile checks is
-scene, feedback, animation, scrolling, then moving sprite.
+The library entry point starts the scrolling example. The networking
+tutorial has separate desktop programs.
 
 ## Networking tutorial
 
 `friends.rs` holds the game and the lobby interface. The desktop binaries
 `room` and `friends` supply the one-room server and its client. They require
-the native feature. The TCP client is desktop-only, so the networking
-tutorial is outside the wasm launcher selection.
+the native feature. The TCP client is desktop-only.
 
 From the repository root, start the room in one terminal.
 

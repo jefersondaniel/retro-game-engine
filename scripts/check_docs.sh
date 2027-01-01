@@ -10,18 +10,18 @@ cargo run -p docs-generator -- check
 
 echo "testing docs tooling and compiled snippets"
 cargo test -p docs-generator
-# Check every crate that supplies published Rust blocks, then compile both
-# runnable snippet packages with their native launchers (including all tutorials).
-cargo check -p minimal-game-snippet -p learning-paths-snippet \
+# Check the reference examples and the separate networking and scrolling
+# tutorials, including their desktop launchers.
+cargo check -p learning-paths-snippet \
   -p reference-core-snippet -p reference-audio-input-snippet
-cargo check -p minimal-game-snippet -p learning-paths-snippet --features native --all-targets
+cargo check -p learning-paths-snippet --features native --all-targets
 # The course's checkpoints (docs/snippets/course/): desktop with the launcher,
 # the browser library, and each checkpoint's own tests.
 cargo check -p 'course-*' --features native --all-targets
 cargo check -p 'course-*' --target wasm32-unknown-unknown --lib
 cargo test -p 'course-*' --lib
 # The snippets' own tests (the reference snippets check runtime results).
-cargo test -p minimal-game-snippet -p learning-paths-snippet \
+cargo test -p learning-paths-snippet \
   -p reference-core-snippet -p reference-audio-input-snippet
 
 echo "checking the prose the production verifier asserts on"

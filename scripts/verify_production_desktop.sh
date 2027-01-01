@@ -406,7 +406,8 @@ run_source_check \
     "$log_dir/source_desktop_user_docs.log" \
     '
 set -euo pipefail
-rg -n -F "engine::run!(MinimalGame)" README.md
+rg -n -F "engine::run!(Course)" README.md
+rg -n -F "engine::run!(my_game::Course)" README.md
 rg -n -F "cargo run --features native" README.md
 rg -n "CONTRIBUTING.md" README.md
 rg -n "cargo run -p clear-color --features native" CONTRIBUTING.md
