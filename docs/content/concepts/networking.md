@@ -20,7 +20,7 @@ Add it beside the engine, in the version of your `rge-engine`:
 <!-- x-release-please-start-version -->
 ```toml
 [dependencies]
-rge-net = "0.13.0"
+rge-net = "0.14.0"
 ```
 <!-- x-release-please-end -->
 

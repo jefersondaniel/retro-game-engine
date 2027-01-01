@@ -115,7 +115,7 @@ crate is in **beta**: its API can still change.
 [dependencies]
 anyhow = "1"
 my-game = { path = ".." }
-rge-vita = "0.13.0"
+rge-vita = "0.14.0"
 ```
 <!-- x-release-please-end -->
 
@@ -160,7 +160,7 @@ does. Take it from the release with the same version:
 
 <!-- x-release-please-start-version -->
 ```bash
-git clone --branch v0.13.0 https://github.com/jefersondaniel/retro-game-engine
+git clone --branch v0.14.0 https://github.com/jefersondaniel/retro-game-engine
 retro-game-engine/scripts/vita/install_sdk.sh ~/vitasdk
 export VITASDK=~/vitasdk
 rustup toolchain install nightly-2026-09-01 --component rust-src
