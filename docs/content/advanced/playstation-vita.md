@@ -119,6 +119,18 @@ rge-vita = "0.13.0"
 ```
 <!-- x-release-please-end -->
 
+If your game uses [`rge-net`](@/concepts/networking.md), add two more lines there. These
+libraries under it need a change to build for the Vita, and the engine has that change for
+one version of each:
+
+```toml
+ring = "=0.17.14"
+rtc-shared = "=0.21.5"
+```
+
+With any other version the build script stops and says which to write. After a change to
+`[dependencies]`, run `cargo update` in `vita`, so that the lock file has it too.
+
 and in `vita/src/main.rs`:
 
 ```rust
@@ -168,18 +180,9 @@ Your release profile may strip symbols: the script keeps them until the console'
 `panic = "abort"`, but the script builds with `unwind`, which the
 [error screen](#when-the-game-ends-with-an-error) needs.
 
-Two libraries under `rge-net` need a change to build for the Vita, and the engine has it
-for one version of each. If your game uses `rge-net`, name those versions in the Vita
-program's `[dependencies]`:
-
-```toml
-ring = "=0.17.14"
-rtc-shared = "=0.21.5"
-```
-
-With any other version the script stops and says which to write. A
-long warning from Cargo about their changed dependencies is expected: it is about later
-versions of Cargo, and the script always builds with the same nightly.
+If your game uses `rge-net`, expect a long warning from Cargo about the changed
+dependencies of `ring` and `rtc-shared`. It is about later versions of Cargo, and the
+script always builds with the same nightly.
 
 ### Pick a size that fits the screen
 
@@ -298,7 +301,7 @@ each one on its memory card. We have not measured it for this engine. To be safe
   is no keyboard, no rumble and no rear touch panel.
 - Two players can be [connected over a network](@/concepts/networking.md), which has only
   been tried in the emulator. The link ends when the console sleeps. In Vita3K 0.2.1 the
-  Two-Player Link example can stop after some minutes, because it runs both players'
+  Two-Player Link example can stop after some seconds or minutes, because it runs both players'
   links in one program. We have not seen it with one link.
 - `user://` and `app://` files are not available.
 - `ctx.focused` is always true: the system stops the whole game while its menu

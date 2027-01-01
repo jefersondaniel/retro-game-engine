@@ -15,12 +15,11 @@ The crate is in **beta**: its API can still change. It gives you the connection 
 nothing else: how your game keeps both players in step, and how players find each other,
 is up to you.
 
-Add it beside the engine, in the same version:
+Add it beside the engine, in the version of your `rge-engine`:
 
 <!-- x-release-please-start-version -->
 ```toml
 [dependencies]
-engine = { package = "rge-engine", version = "0.13.0" }
 rge-net = "0.13.0"
 ```
 <!-- x-release-please-end -->

@@ -144,13 +144,17 @@ def main():
     if new:
         # The release's own commit, which gets the tag, and not what was merged after it.
         commit = subprocess.run(
-            ["git", "log", "-1", "--format=%H", "--", ".release-please-manifest.json"], stdout=subprocess.PIPE, text=True, check=True
+            ["git", "log", "-1", "--format=%H", "--", ".release-please-manifest.json"],
+            stdout=subprocess.PIPE,
+            text=True,
+            check=True,
         ).stdout.strip()
         print(
             f"Not on crates.io yet: {', '.join(new)}. Nothing is published.\n"
             "Trusted publishing needs a crate that exists. By hand, at the release's commit, with a\n"
-            "token that may publish new crates and update the others:\n"
+            "token that may publish new crates and update the others, and only if the check passes:\n"
             f"    git checkout {commit}\n"
+            "    python3 scripts/check_standalone_game.py\n"
             f"    cargo publish --locked {' '.join(f'-p {name}' for name in pending)}\n"
             "Then add this repository and release.yml as the trusted publisher of each new\n"
             "crate on crates.io, and run this again."

@@ -1,7 +1,7 @@
 //! Waiting with the C library's `poll`, which nothing but a socket can end.
 //!
 //! Vita3K 0.2.1 numbers the objects under `poll` without a lock. There, two links in one
-//! program can fail or hang after some minutes. One link has one thread that waits.
+//! program can fail or hang after a while. One link has one thread that waits.
 
 use std::ffi::{c_int, c_short, c_uint};
 use std::io;
