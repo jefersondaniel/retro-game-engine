@@ -9,7 +9,9 @@ is the same as on the desktop; `cargo rge web`, from
 any web server can serve. This page covers what that folder holds, how to
 use your own page, and how to put the game online. The
 [Quick Start](@/quick-start/_index.md#3-run-your-game-in-a-browser) covers
-the first build.
+the first build. [Share your game](@/tutorials/share-your-game.md#try-a-copy)
+walks through testing a release outside the game folder and under
+a subfolder of a site.
 
 ## What `cargo rge web` Makes
 

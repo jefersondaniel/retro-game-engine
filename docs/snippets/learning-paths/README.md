@@ -1,36 +1,23 @@
-# Learning Path Checkpoints
+# Networking examples
 
-These tutorial games supply compiled source blocks in `/tutorials/`.
-`internet.rs` supplies the server configuration in `/concepts/network-internet/`.
+This package supplies compiled source blocks for the desktop networking
+tutorial and the guide to playing over the Internet.
 
-Keep game logic in the named modules, using the public engine prelude.
-The desktop networking launcher also supplies the tutorial's TCP lobby
-client, behind the `Lobby` trait. Keep socket handling out of the shared
-game. Source anchors and `docs/snippets/manifest.json` connect prose to
+The first game course lives in `docs/snippets/course/`.
+
+Keep the shared game in `src/friends.rs` and the Internet configuration
+in `src/internet.rs`. The desktop networking launcher supplies the TCP
+lobby client behind the `Lobby` trait. Keep socket handling out of the
+shared game.
+
+Source anchors and `docs/snippets/manifest.json` connect the pages to
 compiled Rust. Update them together.
-
-They load files by the paths a reader's game uses once the tutorial asset
-pack is unzipped in it (`assets/...`). The pack's source is
-`docs/tutorial-assets/`, so run from the repository root with that folder as
-the content root, for example:
-
-```sh
-cargo run -p learning-paths-snippet --features native --bin move-a-sprite -- --content docs/tutorial-assets
-```
-
-The other binaries are `animate-a-spritesheet`, `add-text-and-sound`,
-`release-a-scene`, and `scroll-a-level`. The wasm library defaults to the
-moving sprite game; features `tutorial-animation`, `tutorial-feedback`,
-`tutorial-scene`, or `tutorial-scrolling` select the other games. Select one
-tutorial feature at a time. Feature precedence for aggregate compile checks is
-scene, feedback, animation, scrolling, then moving sprite.
 
 ## Networking tutorial
 
 `friends.rs` holds the game and the lobby interface. The desktop binaries
 `room` and `friends` supply the one-room server and its client. They require
-the native feature. The TCP client is desktop-only, so the networking
-tutorial is outside the wasm launcher selection.
+the native feature. The TCP client is desktop-only.
 
 From the repository root, start the room in one terminal.
 

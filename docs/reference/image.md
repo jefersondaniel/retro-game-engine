@@ -44,4 +44,4 @@ pub fn create_flag(ctx: &mut FrameContext<'_>) -> anyhow::Result<FlagResources> 
 
 Related types: [ImageData](@/reference/image-data.md), [IndexedImage](@/reference/indexed-image.md), [Palette](@/reference/palette.md), [PaletteVariant](@/reference/palette-variant.md).
 
-[Images and palettes](@/concepts/images-palettes.md) explains image routes and indexed conversion. [Release a scene](@/tutorials/release-a-scene.md) demonstrates explicit resource cleanup.
+[Images and palettes](@/concepts/images-palettes.md) explains image routes and indexed conversion. [Change screens](@/tutorials/release-a-scene.md) demonstrates explicit resource cleanup.

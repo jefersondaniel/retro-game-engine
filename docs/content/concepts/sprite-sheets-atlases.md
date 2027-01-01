@@ -164,5 +164,7 @@ batch per texture change. Grouping has costs too:
 
 **Next:** [Images and palettes](@/concepts/images-palettes.md) shows how to
 recolor sprites with palettes. The
-[Scroll a bigger level](@/tutorials/scroll-a-level.md) tutorial puts a level's
-pictures in an atlas and shows the draw calls it saves.
+[scrolling lesson](@/tutorials/scroll-a-level.md#group-the-level-s-pictures)
+puts the ground, bushes and coin in an atlas.
+[Watch a scrolling level](@/advanced/batching-performance.md#watch-a-scrolling-level)
+shows how to compare the draw calls with and without it.

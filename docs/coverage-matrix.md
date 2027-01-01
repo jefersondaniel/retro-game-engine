@@ -6,9 +6,9 @@ Evidence describes what readers can inspect: a `compiled tutorial` is exercised 
 
 | Guide/API group | Feature | Public page | Example/snippet | Verification |
 |---|---|---|---|---|
-| guide §1-§2 | Engine ownership model and data flow | [/concepts/engine-model/](content/concepts/engine-model.md) | clear-color / minimal-game::game | compiled tutorial + documented API |
-| guide §1, §6 Core Game trait | Game lifecycle and engine::run! | [/concepts/game-lifecycle/](content/concepts/game-lifecycle.md) | clear-color / minimal-game::game | compiled tutorial + published example |
-| guide §1 FrameContext, §6 FrameContext | FrameContext and per-frame services | [/concepts/frame-context/](content/concepts/frame-context.md) | platform-scene / minimal-game::frame | compiled tutorial + published example |
+| guide §1-§2 | Engine ownership model and data flow | [/concepts/engine-model/](content/concepts/engine-model.md) | clear-color / course-00::game | compiled tutorial + documented API |
+| guide §1, §6 Core Game trait | Game lifecycle and engine::run! | [/concepts/game-lifecycle/](content/concepts/game-lifecycle.md) | clear-color / course-00::game | compiled tutorial + published example |
+| guide §1 FrameContext, §6 FrameContext | FrameContext and per-frame services | [/concepts/frame-context/](content/concepts/frame-context.md) | platform-scene / course-00::frame-still | compiled tutorial + published example |
 | guide §3.1, §6 Assets | Assets, loading, loaders, images | [/concepts/assets-loading/](content/concepts/assets-loading.md) | bouncing-sprite / quick-start existing example | documented API + published example |
 | guide §3.1, §6 Asset handles | Indexed images, palettes, palette variants | [/concepts/images-palettes/](content/concepts/images-palettes.md) | palette-sprite / example source | documented API + published example |
 | guide §3.3 | Sprite sheets and sprite regions | [/concepts/atlases-sprites/](content/concepts/atlases-sprites.md) | sprite-animation / example source | documented API + published example |
@@ -22,7 +22,7 @@ Evidence describes what readers can inspect: a `compiled tutorial` is exercised 
 | guide §3.11, §6 Audio | Audio playback, groups, pause/resume, PCM streams | [/concepts/audio/](content/concepts/audio.md) | platform-scene, pcm-stream / example source | documented API + published example |
 | guide §6 Inputs | Input, keyboard bindings, controllers, pointer | [/concepts/input/](content/concepts/input.md) | bouncing-sprite, logical-viewport / example source | documented API + published example |
 | guide §3.12, §6 Errors | Resource release and stale handles | [/concepts/resource-lifetime/](content/concepts/resource-lifetime.md) | concept docs / illustrative | documented API |
-| guide §1, Appendix B | Host targets and packaging boundaries | [/concepts/host-targets/](content/concepts/host-targets.md) | all examples / minimal-game::game | compiled tutorial + documented API |
+| guide §1, Appendix B | Host targets and packaging boundaries | [/concepts/host-targets/](content/concepts/host-targets.md) | all examples / course-00::game | compiled tutorial + documented API |
 | guide §2, §6 Renderer | Batching and performance model | [/advanced/batching-performance/](content/advanced/batching-performance.md) | mesh-basics / example source | documented API + published example |
 | guide §6 Loaders | Custom asset pipelines | [/advanced/custom-asset-pipelines/](content/advanced/custom-asset-pipelines.md) | custom-loader-sprite-sheet / example source | documented API + published example |
 | guide §1, §3, §6 | Content-driven game architecture | [/advanced/content-driven-games/](content/advanced/content-driven-games.md) | custom-loader-sprite-sheet, palette-sprite, platform-scene / example source | documented API + published example |
@@ -30,5 +30,5 @@ Evidence describes what readers can inspect: a `compiled tutorial` is exercised 
 | guide §1 Resource lifetime, §3.12 | State snapshots and live-resource reconstruction | [/advanced/state-snapshots/](content/advanced/state-snapshots.md) | concept docs / illustrative | documented API |
 | guide §3.11 | Advanced audio guidance | [/advanced/advanced-audio/](content/advanced/advanced-audio.md) | platform-scene / example source | documented API + published example |
 | guide §3.10 | Advanced text guidance | [/advanced/advanced-text/](content/advanced/advanced-text.md) | text-hud / example source | documented API + published example |
-| guide §1, Appendix B | Portability guidance | [/advanced/portability/](content/advanced/portability.md) | all examples / minimal-game::game | compiled tutorial + documented API |
+| guide §1, Appendix B | Portability guidance | [/advanced/portability/](content/advanced/portability.md) | all examples / course-00::game | compiled tutorial + documented API |
 | guide Appendix B | Host integration and packaging boundaries | [/advanced/host-integration/](content/advanced/host-integration.md) | host target docs / illustrative | documented API |

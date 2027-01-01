@@ -1,336 +1,504 @@
 +++
-title = "Animate it"
+title = "Animate the walk"
 weight = 2
 template = "page.html"
 +++
 
-The character from [Move a character](@/tutorials/move-a-sprite.md) slides
-along the ground with its legs still. In this tutorial it plays a walk
-animation while it moves, stands still when you let go, and turns to face the
-way it walks.
+The character can already cross the window. Now its legs will move,
+it will turn when you change direction and it will stand still when
+it reaches a wall.
+
+![The character faces left with its legs apart in a walking pose.](../../course/02-left.png)
+
+Start with [the complete file from lesson 01](@/tutorials/move-a-sprite.md#the-complete-game).
+Keep the bindings, `direction`, `move_x`, `image_ready` and `config`.
+All the changes are in `src/lib.rs`. From here through lesson 05,
+some edits depend on later ones. Finish the changes up to the next
+“Run It” or “Stop here and play” heading before trying to compile.
 
 ## The Plan
 
-An animation is a few pictures shown one after the other. Game art usually
-keeps them in one image called a **sprite sheet**: every pose of a character,
-side by side. Showing one pose means showing one rectangle of that image.
+An animation is a few pictures shown one after another.
 
-So the game:
+Here are the three pictures you need. Look at the feet.
 
-1. loads the sprite sheet once and cuts it into the rectangles it needs: one
-   standing pose and two walking poses;
-2. every frame, picks which rectangle the sprite shows: the standing pose
-   when still, the walking poses in turn when moving;
-3. mirrors the sprite when walking left.
+![Three pictures of the character side by side. Standing still, both feet are under the body. In the first walking pose the feet are apart. In the second they are close together and the body is slightly higher.](../../course/02-poses.png)
 
-The engine does not run animations for you; your game decides which picture
-to show and when. That keeps animation rules, such as "only animate while
-walking", in plain Rust you control.
+All three are in one image, a **sprite sheet**. You will choose
+which rectangle of the sheet the sprite shows. The game decides when
+to change rectangles.
 
 ## Cut The Sprite sheet Into Pictures
 
-<!-- BEGIN COMPILED: animation-create -->
+Open `assets/characters/spritesheet-characters-default.png` from the
+asset pack. The poses sit side by side.
+
+![Top rows of the sprite sheet. The standing picture begins at 645,0. The two walking pictures begin at 0,129 and 129,129. Each is 128 pixels square.](../../course/02-sheet.svg)
+
+How do you find those numbers? Open the `.xml` file next to the PNG.
+One entry reads:
+
+```xml
+<SubTexture name="character_beige_walk_a" x="0" y="129" width="128" height="128"/>
+```
+
+The first two numbers give the top-left corner, in the sheet's own
+pixels. The next two give the size.
+
+The first walking picture is 128 pixels wide. The next starts at 129
+because there is a one-pixel gap. Cutting at 128 would include part
+of that gap.
+
+### Keep the pictures together
+
+Above `pub struct Course`, add these lines.
+
+<!-- BEGIN COMPILED: course-02-state -->
+
+```rust
+const SHEET: &str = "assets/characters/spritesheet-characters-default.png";
+
+struct Walker {
+    image: Image,
+    item: ItemId,
+    idle: SpriteRegion,
+    steps: [SpriteRegion; 2],
+    phase: f32,
+}
+```
+<!-- END COMPILED: course-02-state -->
+
+`Walker` keeps everything needed to show one walking character.
+
+`SpriteRegion` is a handle for a rectangle on the sheet. `steps`
+is an array. Rust's `[SpriteRegion; 2]` means exactly two regions.
+You reach them as `steps[0]` and `steps[1]`.
+
+`phase` will tell us how far through a step we are.
+
+### Make the sprite
+
+Under `struct Walker`, add an empty implementation.
+
+```rust
+impl Walker {
+}
+```
+
+Put the next three functions inside those braces, in order.
+First add `new`.
+
+<!-- BEGIN COMPILED: course-02-new -->
+
+```rust
+    fn new(ctx: &mut FrameContext<'_>, layer: LayerId) -> anyhow::Result<Self> {
+        let image = ctx.assets.load_image(SHEET);
+        let sheet = ctx.renderer.create_sprite_sheet(image)?;
+
+        let mut cut = |x, y| -> anyhow::Result<SpriteRegion> {
+            ctx.renderer
+                .sprite_region(&sheet, SpriteRegionRect::new(x, y, 128, 128)?)
+        };
+
+        let idle = cut(645, 0)?;
+        let steps = [cut(0, 129)?, cut(129, 129)?];
+
+        let item = ctx.renderer.create_sprite(
+            SpriteSource::SpriteRegion(idle),
+            SpriteInit::new(layer)
+                .position(vec2(96.0, 168.0))
+                .origin(vec2(64.0, 0.0))
+                .z(1),
+        )?;
+
+        Ok(Self {
+            image,
+            item,
+            idle,
+            steps,
+            phase: 0.0,
+        })
+    }
+```
+<!-- END COMPILED: course-02-new -->
+
+`Walker::new` is a function you wrote yourself. It takes the layer
+where the character should appear and returns a ready-to-use set
+of handles. The image itself can still be loading.
+
+The small function beginning `|x, y|` is a **closure**. It can use
+the nearby `sheet` and `ctx`. We call it three times, giving it only
+the coordinates that differ. Each call asks the renderer for a
+128 by 128 region.
+
+`cut` needs `mut` because it uses the renderer through a mutable
+borrow. The `?` after each call passes on an error.
+
+The sprite begins with `SpriteSource::SpriteRegion(idle)`. It
+shows one rectangle of the sheet. `.z(1)` will put it above a coin
+on the same layer when we add coins.
+
+### Wait for the pictures you need
+
+After `Walker::new`, add `ready`.
+
+<!-- BEGIN COMPILED: course-02-ready -->
+
+```rust
+    fn ready(&self, ctx: &FrameContext<'_>) -> anyhow::Result<bool> {
+        if !image_ready(ctx, self.image, SHEET)? {
+            return Ok(false);
+        }
+        for picture in [self.idle, self.steps[0], self.steps[1]] {
+            if let Some(error) = ctx.renderer.sprite_region_error(picture)? {
+                anyhow::bail!("Could not cut a walking picture from {SHEET}: {error}");
+            }
+            if ctx.renderer.sprite_region_status(picture)? != ResourceStatus::Ready {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }
+```
+<!-- END COMPILED: course-02-ready -->
+
+Why check each rectangle after checking the image?
+
+The file can be a perfectly good picture while a rectangle points
+past its edge. The renderer can discover that once it knows the
+image's size.
+
+The loop checks the standing picture and both steps. A loading
+picture gives `false`. A bad rectangle gives an error with the
+sheet's name.
+
+## Pick The Picture Each Frame
+
+Now add `draw`, the last function inside `impl Walker`.
+
+<!-- BEGIN COMPILED: course-02-draw -->
+
+```rust
+    fn draw(
+        &mut self,
+        ctx: &mut FrameContext<'_>,
+        old_x: f32,
+        x: f32,
+        seconds: f32,
+    ) -> anyhow::Result<()> {
+        let picture = if x == old_x {
+            self.phase = 0.0;
+            self.idle
+        } else {
+            self.phase = (self.phase + seconds) % 0.30;
+            if self.phase < 0.15 {
+                self.steps[0]
+            } else {
+                self.steps[1]
+            }
+        };
+
+        let mut change = SpriteMutation::new()
+            .position(vec2(x, 168.0))
+            .source(SpriteSource::SpriteRegion(picture));
+
+        if x != old_x {
+            change = change.flip_h(x < old_x);
+        }
+        ctx.renderer.update_sprite(self.item, change)
+    }
+```
+<!-- END COMPILED: course-02-draw -->
+
+### Walk only when the position changes
+
+Imagine holding Right against the right edge of the window. The
+button is down. The character cannot go any farther.
+
+That is why `draw` compares the old and new positions. If they
+are equal, it chooses `idle` and starts the animation clock over.
+
+When the character moves, one full cycle lasts 0.30 seconds.
+
+| Time within the cycle | Picture |
+| --- | --- |
+| From 0 up to 0.15 seconds | `steps[0]` |
+| From 0.15 up to 0.30 seconds | `steps[1]` |
+
+`% 0.30` keeps the part left over after a complete cycle. If the
+clock reaches 0.32 seconds, the next cycle has already used 0.02
+seconds. Keeping that little bit avoids slowing the walk.
+
+### Turn without jumping sideways
+
+![With the origin at the middle of the top edge, flipping leaves the picture in place. With the origin at the left edge, the picture moves a whole width to the left.](../../course/02-pivot.svg)
+
+The origin you chose in Quick Start does a second job. The sprite
+flips around it.
+
+At `(64, 0)` the origin is halfway across the 128-pixel picture.
+Both halves trade places when you turn. At `(0, 0)` the whole
+picture would swing across its left edge.
+
+The art faces right. `flip_h(true)` mirrors it for a walk to the
+left. When you stop, the code leaves `flip_h` out of the change.
+The sprite keeps facing the way you last walked.
+
+### Put the walker in your game
+
+Replace the `Course` struct with:
+
+<!-- BEGIN COMPILED: course-02-course -->
+
+```rust
+pub struct Course {
+    walker: Walker,
+    x: f32,
+}
+```
+<!-- END COMPILED: course-02-course -->
+
+`Walker` now keeps the image and sprite ID. The game still decides
+where the character is.
+
+Inside `impl Game for Course`, replace `new` with:
+
+<!-- BEGIN COMPILED: course-02-game-new -->
 
 ```rust
     fn new(ctx: &mut FrameContext<'_>) -> anyhow::Result<Self> {
         ctx.renderer.set_clear_color(Color::rgb(0.55, 0.78, 0.95));
-
-        // One image holds every character picture; a sprite sheet lets us cut it up.
-        let sheet = ctx
-            .assets
-            .load_image("assets/characters/spritesheet-characters-default.png");
-        let sprite_sheet = ctx.renderer.create_sprite_sheet(sheet)?;
-        // Each picture is a 128 x 128 rectangle of the sheet. The positions
-        // come from the XML file that ships next to it.
-        let mut picture = |x, y| -> anyhow::Result<SpriteRegion> {
-            ctx.renderer
-                .sprite_region(&sprite_sheet, SpriteRegionRect::new(x, y, 128, 128)?)
-        };
-        let idle = picture(645, 0)?; // character_beige_idle
-        let walk = [picture(0, 129)?, picture(129, 129)?]; // character_beige_walk_a, _b
-
         let world = ctx.renderer.create_layer(LayerConfig { priority: 0 })?;
-        // The position is now the middle of the character's top edge (see the
-        // origin below), so the middle of the screen is simply SCREEN.x / 2.
-        let position = vec2(SCREEN.x / 2.0, GROUND_Y);
-        let character = ctx.renderer.create_sprite(
-            SpriteSource::SpriteRegion(idle),
-            SpriteInit::new(world)
-                .position(position)
-                // Flipping mirrors a sprite around its origin, which starts at
-                // the top-left corner. Moving the origin to the middle of the
-                // top edge makes the character flip in place.
-                .origin(vec2(CHARACTER_SIZE / 2.0, 0.0)),
-        )?;
         Ok(Self {
-            character,
-            position,
-            idle,
-            walk,
-            walk_frame: 0,
-            frame_timer: 0.0,
+            walker: Walker::new(ctx, world)?,
+            x: 96.0,
         })
     }
 ```
-<!-- END COMPILED: animation-create -->
+<!-- END COMPILED: course-02-game-new -->
 
-- **The sprite sheet** is one PNG holding every pose of five characters. Open
-  `assets/characters/spritesheet-characters-default.png` in your game's folder
-  to see it.
-- **`create_sprite_sheet`** marks that image as a sheet to cut up. A sheet can be
-  made while the image is still loading.
-- **`sprite_region`** names one rectangle of it: x, y, width, and height in
-  the image's pixels. The numbers come from the `.xml` file next to the PNG,
-  which the art's author ships with it:
-  `<SubTexture name="character_beige_walk_a" x="0" y="129" width="128" height="128"/>`.
-  Art tools such as TexturePacker and Aseprite write similar files. A game
-  with many animations reads that file instead of typing numbers;
-  [Your own file formats](@/advanced/custom-asset-pipelines.md) shows how.
-- **The sprite starts on the standing pose**:
-  `SpriteSource::SpriteRegion(idle)` instead of a whole image.
-- **The origin moves to the middle.** A sprite's origin is the point of the
-  picture that sits at its position, and the point it flips and rotates
-  around. It starts at the top-left corner, so a flipped sprite would mirror
-  around its left edge and jump a whole width to the left. Setting the origin
-  to the middle of the top edge, `vec2(CHARACTER_SIZE / 2.0, 0.0)`, makes it
-  flip in place. The position now means "the middle of the character's top
-  edge", which is why the start position is simply `SCREEN.x / 2.0` and the
-  clamp keeps half a character away from each edge.
+Finally replace `frame` with:
 
-## Pick The Picture Each Frame
-
-The walking code is the same as in the first tutorial. What is new is
-choosing the picture:
-
-<!-- BEGIN COMPILED: animation-update -->
+<!-- BEGIN COMPILED: course-02-frame -->
 
 ```rust
     fn frame(&mut self, ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
-        let p1 = ctx.input.players().p1();
-        let mut direction = 0.0;
-        if p1.left().is_down() {
-            direction -= 1.0;
+        if !self.walker.ready(ctx)? || !ctx.focused {
+            return Ok(());
         }
-        if p1.right().is_down() {
-            direction += 1.0;
-        }
+
         let seconds = ctx.dt.as_secs_f32();
-        self.position.x += direction * WALK_SPEED * seconds;
-        self.position.x = self
-            .position
-            .x
-            .clamp(CHARACTER_SIZE / 2.0, SCREEN.x - CHARACTER_SIZE / 2.0);
-
-        // Pick the picture: standing still shows the idle picture; walking
-        // switches between the two walk pictures every FRAME_TIME seconds.
-        let picture = if direction == 0.0 {
-            self.frame_timer = 0.0;
-            self.idle
-        } else {
-            self.frame_timer += seconds;
-            if self.frame_timer >= FRAME_TIME {
-                self.frame_timer -= FRAME_TIME;
-                self.walk_frame = (self.walk_frame + 1) % self.walk.len();
-            }
-            self.walk[self.walk_frame]
-        };
-
-        let mut change = SpriteMutation::new()
-            .position(self.position)
-            .source(SpriteSource::SpriteRegion(picture));
-        // The art faces right; mirror it while walking left. When standing
-        // still, keep facing the way the character last walked.
-        if direction != 0.0 {
-            change = change.flip_h(direction < 0.0);
-        }
-        ctx.renderer.update_sprite(self.character, change)
+        let old_x = self.x;
+        self.x = move_x(self.x, direction(ctx), seconds, 640.0);
+        self.walker.draw(ctx, old_x, self.x, seconds)
     }
 ```
-<!-- END COMPILED: animation-update -->
+<!-- END COMPILED: course-02-frame -->
 
-- **`frame_timer`** adds up the time since the walk picture last changed.
-  Every `FRAME_TIME` (0.15 seconds) it switches to the other walk picture.
-  Counting real time with `ctx.dt`, rather than counting frames, keeps the
-  animation speed the same on any screen.
-- **Standing still** shows the idle picture and resets the timer, so the next
-  walk starts from its first picture.
-- **One `update_sprite` call** changes the position, the picture
-  (`.source`), and the facing (`.flip_h`) together.
-- **`flip_h(true)`** mirrors the picture left to right. The art faces right,
-  so the sprite is mirrored while walking left. When the character stops,
-  the code sends no flip change, so it keeps facing the way it last walked.
+Keep `old_x` before moving. After moving, give both positions to
+`draw`. That one call chooses the pose, facing and position.
 
 ## Run It
 
-Put the game together in your `my-game` folder from the
-[Quick Start](@/quick-start/_index.md). Replace `src/lib.rs` with
-[the complete game](#the-complete-game) at the end of this page, and add the
-line that names it as your game at the end of the file:
-
-```rust
-engine::run!(SpriteAnimationGame);
-```
-
-Change `src/main.rs` to name the same type:
-
-```rust
-engine::run!(my_game::SpriteAnimationGame);
-```
-
-Then run it from your game's folder, on the desktop or in the browser:
-
-```bash
+```sh
 cargo run --features native
-cargo rge web --serve
 ```
 
-The character stands still, then walks with moving legs while you hold an
-arrow key, facing the way it goes.
+Walk right, turn left and release the key. The feet should come
+together and the character should keep facing left. Walk into an
+edge and keep holding the arrow. The feet should stop there too.
 
-Things to try:
+**If you see the whole sheet**, check the source passed to
+`create_sprite`. It should use `SpriteRegion(idle)`.
 
-- Change `FRAME_TIME` to `0.08` for a hurried walk.
-- Show `character_beige_jump` (x 774, y 0 in the XML) while the Up arrow is
-  held.
-- Use another character: the XML lists green, pink, purple, and yellow
-  versions of every pose.
+**If a turn moves the character sideways**, check the origin.
+Both the standing and walking pictures use the same `(64, 0)`.
+
+**If the legs keep moving at a wall**, check that you saved `old_x`
+before calling `move_x` and compared the two positions in `draw`.
 
 ## What You Learned
 
-- A sprite sheet is one image; a sprite region is one picture in it.
-- Animating means switching the sprite's picture over time, with your own
-  timer.
-- `flip_h` makes one set of pictures serve both directions; a centered
-  origin makes the sprite flip in place.
-- All the pictures of a sheet share one texture on the graphics chip, so
-  sprites showing them can be drawn together. That is why game art comes in
-  sheets ([Sprite sheets and atlases](@/concepts/sprite-sheets-atlases.md)).
+You can change a sprite's picture without replacing the sprite.
+You can also give movement and animation different speeds.
 
-Next, [Score and sound](@/tutorials/add-text-and-sound.md) adds coins to
-collect. For more, see
-[Sprites and sprite sheets](@/concepts/atlases-sprites.md).
+Try these changes one at a time.
+
+1. Make a cycle last 0.20 seconds. Change the halfway point to
+   0.10 as well. Does the character cross the window any sooner?
+2. Remove the condition around `flip_h`. Walk left and stop.
+   Which way does the character face now?
+3. **A little harder.** Find another character in the XML file.
+   Replace the coordinates of all three poses. Keep the timing
+   and movement code.
+
+Restore the original pictures and timing, then
+[add something to collect](@/tutorials/add-text-and-sound.md).
+
+For larger sheets, see [Sprites and sprite sheets](@/concepts/atlases-sprites.md)
+and [Writing a loader](@/advanced/custom-asset-pipelines.md).
 
 ## The Complete Game
 
-<!-- BEGIN COMPILED: animation-game -->
+This is the complete `src/lib.rs`. Keep `src/main.rs` unchanged.
+
+<!-- BEGIN COMPILED: course-02-game -->
 
 ```rust
 use engine::prelude::*;
 
-const SCREEN: Vec2 = Vec2::new(640.0, 360.0);
-const CHARACTER_SIZE: f32 = 128.0;
-const GROUND_Y: f32 = SCREEN.y - CHARACTER_SIZE - 40.0;
-const WALK_SPEED: f32 = 200.0;
-/// How long each walk frame stays on screen, in seconds.
-const FRAME_TIME: f32 = 0.15;
-
-const KEYBOARD_BINDINGS: &[KeyboardBinding] = &[
+const KEYS: &[KeyboardBinding] = &[
     KeyboardBinding::player(KeyboardKey::ArrowLeft, PlayerId::P1, PlayerButton::Left),
     KeyboardBinding::player(KeyboardKey::ArrowRight, PlayerId::P1, PlayerButton::Right),
 ];
 
-pub struct SpriteAnimationGame {
-    character: ItemId,
-    position: Vec2,
-    /// The standing picture, shown when the character is not walking.
-    idle: SpriteRegion,
-    /// The two walking pictures, shown one after the other.
-    walk: [SpriteRegion; 2],
-    /// Which walk picture is showing, and for how long it has been.
-    walk_frame: usize,
-    frame_timer: f32,
+const SPEED: f32 = 300.0;
+
+fn direction(ctx: &FrameContext<'_>) -> f32 {
+    let player = ctx.input.players().p1();
+    let mut direction = 0.0;
+    if player.left().is_down() {
+        direction -= 1.0;
+    }
+    if player.right().is_down() {
+        direction += 1.0;
+    }
+    direction
 }
 
-impl Game for SpriteAnimationGame {
+fn move_x(x: f32, direction: f32, seconds: f32, width: f32) -> f32 {
+    (x + direction * SPEED * seconds).clamp(64.0, width - 64.0)
+}
+
+fn image_ready(ctx: &FrameContext<'_>, image: Image, path: &str) -> anyhow::Result<bool> {
+    if let Some(error) = ctx.renderer.image_error(image)? {
+        anyhow::bail!("Could not load {path}: {error}");
+    }
+    Ok(ctx.renderer.image_status(image)? == ResourceStatus::Ready)
+}
+
+const SHEET: &str = "assets/characters/spritesheet-characters-default.png";
+
+struct Walker {
+    image: Image,
+    item: ItemId,
+    idle: SpriteRegion,
+    steps: [SpriteRegion; 2],
+    phase: f32,
+}
+
+impl Walker {
+    fn new(ctx: &mut FrameContext<'_>, layer: LayerId) -> anyhow::Result<Self> {
+        let image = ctx.assets.load_image(SHEET);
+        let sheet = ctx.renderer.create_sprite_sheet(image)?;
+
+        let mut cut = |x, y| -> anyhow::Result<SpriteRegion> {
+            ctx.renderer
+                .sprite_region(&sheet, SpriteRegionRect::new(x, y, 128, 128)?)
+        };
+
+        let idle = cut(645, 0)?;
+        let steps = [cut(0, 129)?, cut(129, 129)?];
+
+        let item = ctx.renderer.create_sprite(
+            SpriteSource::SpriteRegion(idle),
+            SpriteInit::new(layer)
+                .position(vec2(96.0, 168.0))
+                .origin(vec2(64.0, 0.0))
+                .z(1),
+        )?;
+
+        Ok(Self {
+            image,
+            item,
+            idle,
+            steps,
+            phase: 0.0,
+        })
+    }
+
+    fn ready(&self, ctx: &FrameContext<'_>) -> anyhow::Result<bool> {
+        if !image_ready(ctx, self.image, SHEET)? {
+            return Ok(false);
+        }
+        for picture in [self.idle, self.steps[0], self.steps[1]] {
+            if let Some(error) = ctx.renderer.sprite_region_error(picture)? {
+                anyhow::bail!("Could not cut a walking picture from {SHEET}: {error}");
+            }
+            if ctx.renderer.sprite_region_status(picture)? != ResourceStatus::Ready {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }
+
+    fn draw(
+        &mut self,
+        ctx: &mut FrameContext<'_>,
+        old_x: f32,
+        x: f32,
+        seconds: f32,
+    ) -> anyhow::Result<()> {
+        let picture = if x == old_x {
+            self.phase = 0.0;
+            self.idle
+        } else {
+            self.phase = (self.phase + seconds) % 0.30;
+            if self.phase < 0.15 {
+                self.steps[0]
+            } else {
+                self.steps[1]
+            }
+        };
+
+        let mut change = SpriteMutation::new()
+            .position(vec2(x, 168.0))
+            .source(SpriteSource::SpriteRegion(picture));
+
+        if x != old_x {
+            change = change.flip_h(x < old_x);
+        }
+        ctx.renderer.update_sprite(self.item, change)
+    }
+}
+
+pub struct Course {
+    walker: Walker,
+    x: f32,
+}
+
+impl Game for Course {
     fn config() -> GameConfig {
         GameConfig {
-            title: "Animate it",
+            title: "Collect the coins",
             internal_resolution: uvec2(640, 360),
-            input: InputConfig::default().with_keyboard(KEYBOARD_BINDINGS),
+            render_resolution: RenderResolution::Logical,
+            input: InputConfig::default().with_keyboard(KEYS),
             ..GameConfig::default()
         }
     }
 
     fn new(ctx: &mut FrameContext<'_>) -> anyhow::Result<Self> {
         ctx.renderer.set_clear_color(Color::rgb(0.55, 0.78, 0.95));
-
-        // One image holds every character picture; a sprite sheet lets us cut it up.
-        let sheet = ctx
-            .assets
-            .load_image("assets/characters/spritesheet-characters-default.png");
-        let sprite_sheet = ctx.renderer.create_sprite_sheet(sheet)?;
-        // Each picture is a 128 x 128 rectangle of the sheet. The positions
-        // come from the XML file that ships next to it.
-        let mut picture = |x, y| -> anyhow::Result<SpriteRegion> {
-            ctx.renderer
-                .sprite_region(&sprite_sheet, SpriteRegionRect::new(x, y, 128, 128)?)
-        };
-        let idle = picture(645, 0)?; // character_beige_idle
-        let walk = [picture(0, 129)?, picture(129, 129)?]; // character_beige_walk_a, _b
-
         let world = ctx.renderer.create_layer(LayerConfig { priority: 0 })?;
-        // The position is now the middle of the character's top edge (see the
-        // origin below), so the middle of the screen is simply SCREEN.x / 2.
-        let position = vec2(SCREEN.x / 2.0, GROUND_Y);
-        let character = ctx.renderer.create_sprite(
-            SpriteSource::SpriteRegion(idle),
-            SpriteInit::new(world)
-                .position(position)
-                // Flipping mirrors a sprite around its origin, which starts at
-                // the top-left corner. Moving the origin to the middle of the
-                // top edge makes the character flip in place.
-                .origin(vec2(CHARACTER_SIZE / 2.0, 0.0)),
-        )?;
         Ok(Self {
-            character,
-            position,
-            idle,
-            walk,
-            walk_frame: 0,
-            frame_timer: 0.0,
+            walker: Walker::new(ctx, world)?,
+            x: 96.0,
         })
     }
 
     fn frame(&mut self, ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
-        let p1 = ctx.input.players().p1();
-        let mut direction = 0.0;
-        if p1.left().is_down() {
-            direction -= 1.0;
+        if !self.walker.ready(ctx)? || !ctx.focused {
+            return Ok(());
         }
-        if p1.right().is_down() {
-            direction += 1.0;
-        }
+
         let seconds = ctx.dt.as_secs_f32();
-        self.position.x += direction * WALK_SPEED * seconds;
-        self.position.x = self
-            .position
-            .x
-            .clamp(CHARACTER_SIZE / 2.0, SCREEN.x - CHARACTER_SIZE / 2.0);
-
-        // Pick the picture: standing still shows the idle picture; walking
-        // switches between the two walk pictures every FRAME_TIME seconds.
-        let picture = if direction == 0.0 {
-            self.frame_timer = 0.0;
-            self.idle
-        } else {
-            self.frame_timer += seconds;
-            if self.frame_timer >= FRAME_TIME {
-                self.frame_timer -= FRAME_TIME;
-                self.walk_frame = (self.walk_frame + 1) % self.walk.len();
-            }
-            self.walk[self.walk_frame]
-        };
-
-        let mut change = SpriteMutation::new()
-            .position(self.position)
-            .source(SpriteSource::SpriteRegion(picture));
-        // The art faces right; mirror it while walking left. When standing
-        // still, keep facing the way the character last walked.
-        if direction != 0.0 {
-            change = change.flip_h(direction < 0.0);
-        }
-        ctx.renderer.update_sprite(self.character, change)
+        let old_x = self.x;
+        self.x = move_x(self.x, direction(ctx), seconds, 640.0);
+        self.walker.draw(ctx, old_x, self.x, seconds)
     }
 }
+
+engine::run!(Course);
 ```
-<!-- END COMPILED: animation-game -->
+<!-- END COMPILED: course-02-game -->

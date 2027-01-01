@@ -114,8 +114,8 @@ plain Rust or with a crate:
 
 | Need | Simple start | When it grows |
 |---|---|---|
-| Collision | A rectangle overlap test ([tutorial 3](@/tutorials/add-text-and-sound.md)) | [rapier2d](https://rapier.rs) for physics |
-| Screens (title, level, game over) | An `enum` ([tutorial 4](@/tutorials/release-a-scene.md)) | A stack of screens for menus over gameplay |
+| Collision | A distance check for a character and coins in one lane ([Collect coins](@/tutorials/add-text-and-sound.md#detect-a-pickup)) | [rapier2d](https://rapier.rs) for physics |
+| Screens (title, level, result) | An `enum` holding the current screen ([Change screens](@/tutorials/release-a-scene.md#model-the-screens)) | A stack of screens for menus over gameplay |
 | Many enemies or bullets | A `Vec` of structs | An entity crate such as [hecs](https://docs.rs/hecs) |
 | Random numbers | The [rand](https://docs.rs/rand) crate, seeded from `ctx.time.unix_time()` | |
 | Saving | `ctx.storage` for small values ([Saving data](@/concepts/saving-data.md)) | [serde](https://serde.rs) for whole structs |

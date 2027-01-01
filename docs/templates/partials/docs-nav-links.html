@@ -1,66 +1,78 @@
-  <p class="sidebar-title">Start</p>
-  <a href="{{ get_url(path='@/quick-start/_index.md') }}">Quick Start</a>
-  <a href="{{ get_url(path='@/examples/_index.md') }}">Examples</a>
+  <p class="sidebar-title">Start here</p>
+  <a href="{{ get_url(path='@/quick-start/_index.md') }}">Your first game window</a>
+  <a href="{{ get_url(path='@/advanced/host-integration.md') }}">Your game's files and folders</a>
   <a href="{{ get_url(path='@/concepts/glossary.md') }}">Glossary</a>
 
-  <p class="sidebar-title">Tutorials</p>
+  <p class="sidebar-title">Make a game</p>
+  <a href="{{ get_url(path='@/tutorials/_index.md') }}">Course overview</a>
   <ol>
-    <li><a href="{{ get_url(path='@/tutorials/_index.md') }}">Tutorial overview</a></li>
     <li><a href="{{ get_url(path='@/tutorials/move-a-sprite.md') }}">Move a character</a></li>
-    <li><a href="{{ get_url(path='@/tutorials/animate-a-spritesheet.md') }}">Animate it</a></li>
-    <li><a href="{{ get_url(path='@/tutorials/add-text-and-sound.md') }}">Score and sound</a></li>
+    <li><a href="{{ get_url(path='@/tutorials/animate-a-spritesheet.md') }}">Animate the walk</a></li>
+    <li><a href="{{ get_url(path='@/tutorials/add-text-and-sound.md') }}">Collect coins</a></li>
     <li><a href="{{ get_url(path='@/tutorials/release-a-scene.md') }}">Change screens</a></li>
-    <li><a href="{{ get_url(path='@/tutorials/scroll-a-level.md') }}">Scroll a bigger level</a></li>
-    <li><a href="{{ get_url(path='@/tutorials/play-with-a-friend.md') }}">Play with a friend</a></li>
-    <li><a href="{{ get_url(path='@/tutorials/run-on-android.md') }}">Run on Android</a></li>
-    <li><a href="{{ get_url(path='@/tutorials/create-a-libretro-core.md') }}">Make a libretro core</a></li>
+    <li><a href="{{ get_url(path='@/tutorials/scroll-a-level.md') }}">Scroll a larger level</a></li>
+    <li><a href="{{ get_url(path='@/tutorials/finish-the-game.md') }}">Finish the game</a></li>
+    <li><a href="{{ get_url(path='@/tutorials/touch-controls.md') }}">Add touch controls</a></li>
+    <li><a href="{{ get_url(path='@/tutorials/share-your-game.md') }}">Share your game</a></li>
   </ol>
-  <p class="sidebar-title">Look up an API</p>
-  <a href="{{ get_url(path='@/reference/_index.md') }}">Complete reference</a>
-  <p class="sidebar-title">Concepts</p>
-  <ol>
-    <li><a href="{{ get_url(path='@/concepts/engine-model.md') }}">How the engine works</a></li>
-    <li><a href="{{ get_url(path='@/concepts/game-lifecycle.md') }}">Game lifecycle</a></li>
-    <li><a href="{{ get_url(path='@/concepts/frame-context.md') }}">The frame context</a></li>
-    <li><a href="{{ get_url(path='@/concepts/input.md') }}">Input</a></li>
-    <li><a href="{{ get_url(path='@/concepts/atlases-sprites.md') }}">Sprites and sprite sheets</a></li>
-    <li><a href="{{ get_url(path='@/concepts/images-palettes.md') }}">Images and palettes</a></li>
-    <li><a href="{{ get_url(path='@/concepts/sprite-sheets-atlases.md') }}">Sprite sheets and atlases</a></li>
-    <li><a href="{{ get_url(path='@/concepts/layers-transforms.md') }}">Layers and camera</a></li>
-    <li><a href="{{ get_url(path='@/concepts/typed-mutations-diagnostics.md') }}">Changing items</a></li>
-    <li><a href="{{ get_url(path='@/concepts/text-fonts.md') }}">Text and fonts</a></li>
-    <li><a href="{{ get_url(path='@/concepts/audio.md') }}">Audio</a></li>
-    <li><a href="{{ get_url(path='@/concepts/assets-loading.md') }}">Assets and loading</a></li>
-    <li><a href="{{ get_url(path='@/concepts/saving-data.md') }}">Saving data</a></li>
-    <li><a href="{{ get_url(path='@/concepts/viewport-projection.md') }}">Screen size and scaling</a></li>
-    <li><a href="{{ get_url(path='@/concepts/blending-clipping.md') }}">Blending, clipping, color effects</a></li>
-    <li><a href="{{ get_url(path='@/concepts/meshes.md') }}">Meshes</a></li>
-    <li><a href="{{ get_url(path='@/concepts/resource-lifetime.md') }}">Freeing resources</a></li>
-    <li><a href="{{ get_url(path='@/concepts/background-work.md') }}">Background work</a></li>
-    <li><a href="{{ get_url(path='@/concepts/networking.md') }}">Playing over a network</a></li>
-    <li><a href="{{ get_url(path='@/concepts/network-internet.md') }}">Playing over the Internet</a></li>
-    <li><a href="{{ get_url(path='@/concepts/network-trouble.md') }}">When it doesn't connect</a></li>
-    <li><a href="{{ get_url(path='@/concepts/host-targets.md') }}">Platforms</a></li>
-  </ol>
+  <a href="{{ get_url(path='@/tutorials/play-with-a-friend.md') }}">Optional: Play with a friend</a>
 
-  <p class="sidebar-title">Advanced</p>
-  <ol>
-    <li><a href="{{ get_url(path='@/advanced/_index.md') }}">Advanced overview</a></li>
-    <li><a href="{{ get_url(path='@/advanced/time-and-simulation.md') }}">Fixed-step simulation</a></li>
-    <li><a href="{{ get_url(path='@/advanced/content-driven-games.md') }}">Data-driven games</a></li>
-    <li><a href="{{ get_url(path='@/advanced/custom-asset-pipelines.md') }}">Your own file formats</a></li>
-    <li><a href="{{ get_url(path='@/advanced/state-snapshots.md') }}">Quick-save and rewind</a></li>
-    <li><a href="{{ get_url(path='@/advanced/networked-games.md') }}">Keeping two games in step</a></li>
-    <li><a href="{{ get_url(path='@/advanced/batching-performance.md') }}">Performance</a></li>
-    <li><a href="{{ get_url(path='@/advanced/advanced-audio.md') }}">Advanced audio</a></li>
-    <li><a href="{{ get_url(path='@/advanced/advanced-text.md') }}">Advanced text</a></li>
-    <li><a href="{{ get_url(path='@/advanced/cpu-renderer.md') }}">The CPU renderer</a></li>
-    <li><a href="{{ get_url(path='@/advanced/portability.md') }}">Portable games</a></li>
-    <li><a href="{{ get_url(path='@/advanced/web.md') }}">Browser games</a></li>
-    <li><a href="{{ get_url(path='@/advanced/android.md') }}">Android</a></li>
-    <li><a href="{{ get_url(path='@/advanced/ios.md') }}">iOS</a></li>
-    <li><a href="{{ get_url(path='@/advanced/windows.md') }}">Windows</a></li>
-    <li><a href="{{ get_url(path='@/advanced/libretro.md') }}">Libretro</a></li>
-    <li><a href="{{ get_url(path='@/advanced/playstation-vita.md') }}">PlayStation Vita (experimental)</a></li>
-    <li><a href="{{ get_url(path='@/advanced/host-integration.md') }}">Project layout</a></li>
-  </ol>
+  <p class="sidebar-title">How do I…</p>
+  <a href="{{ get_url(path='@/concepts/_index.md') }}">Find a task</a>
+  <a href="{{ get_url(path='@/concepts/engine-model.md') }}">Understand a frame</a>
+  <a href="{{ get_url(path='@/concepts/game-lifecycle.md') }}">Start and update a game</a>
+  <a href="{{ get_url(path='@/concepts/frame-context.md') }}">Use the frame context</a>
+  <a href="{{ get_url(path='@/concepts/input.md') }}">Read input</a>
+  <a href="{{ get_url(path='@/concepts/atlases-sprites.md') }}">Draw sprites</a>
+  <a href="{{ get_url(path='@/concepts/sprite-sheets-atlases.md') }}">Use sheets and atlases</a>
+  <a href="{{ get_url(path='@/concepts/images-palettes.md') }}">Change an image's colors</a>
+  <a href="{{ get_url(path='@/concepts/layers-transforms.md') }}">Move a camera</a>
+  <a href="{{ get_url(path='@/concepts/typed-mutations-diagnostics.md') }}">Change or hide an item</a>
+  <a href="{{ get_url(path='@/concepts/text-fonts.md') }}">Draw text</a>
+  <a href="{{ get_url(path='@/concepts/audio.md') }}">Play sound and music</a>
+  <a href="{{ get_url(path='@/concepts/assets-loading.md') }}">Load files</a>
+  <a href="{{ get_url(path='@/concepts/saving-data.md') }}">Save progress</a>
+  <a href="{{ get_url(path='@/concepts/viewport-projection.md') }}">Fit the screen</a>
+  <a href="{{ get_url(path='@/concepts/blending-clipping.md') }}">Blend and clip pictures</a>
+  <a href="{{ get_url(path='@/concepts/meshes.md') }}">Draw a mesh</a>
+  <a href="{{ get_url(path='@/concepts/resource-lifetime.md') }}">Free a level's resources</a>
+  <a href="{{ get_url(path='@/concepts/background-work.md') }}">Do work in the background</a>
+
+  <p class="sidebar-title">Run and ship</p>
+  <a href="{{ get_url(path='@/advanced/_index.md') }}#run-and-ship">Choose a build</a>
+  <a href="{{ get_url(path='@/concepts/host-targets.md') }}">Compare platforms</a>
+  <a href="{{ get_url(path='@/advanced/portability.md') }}">Keep a game portable</a>
+  <a href="{{ get_url(path='@/advanced/windows.md') }}">Windows</a>
+  <a href="{{ get_url(path='@/tutorials/share-your-game.md') }}">Share a first game</a>
+  <a href="{{ get_url(path='@/advanced/web.md') }}">Web</a>
+  <a href="{{ get_url(path='@/tutorials/run-on-android.md') }}">Install on Android</a>
+  <a href="{{ get_url(path='@/advanced/android.md') }}">Android packaging</a>
+  <a href="{{ get_url(path='@/advanced/ios.md') }}">iOS</a>
+  <a href="{{ get_url(path='@/tutorials/create-a-libretro-core.md') }}">Open in RetroArch</a>
+  <a href="{{ get_url(path='@/advanced/libretro.md') }}">Configure a libretro core</a>
+  <a href="{{ get_url(path='@/advanced/playstation-vita.md') }}">PlayStation Vita (experimental)</a>
+  <a href="{{ get_url(path='@/advanced/cpu-renderer.md') }}">CPU rendering</a>
+
+  <p class="sidebar-title">Examples</p>
+  <a href="{{ get_url(path='@/examples/_index.md') }}">Play and read the examples</a>
+
+  <p class="sidebar-title">API</p>
+  <a href="{{ get_url(path='@/reference/_index.md') }}">Type and member index</a>
+  <a href="{{ get_url(path='@/reference/_index.md') }}#by-subsystem">Browse by subsystem</a>
+
+  <p class="sidebar-title">Go further</p>
+  <a href="{{ get_url(path='@/advanced/_index.md') }}">Advanced guides</a>
+  <a href="{{ get_url(path='@/advanced/time-and-simulation.md') }}">Fixed simulation steps</a>
+  <a href="{{ get_url(path='@/advanced/content-driven-games.md') }}">Levels described in data</a>
+  <a href="{{ get_url(path='@/advanced/state-snapshots.md') }}">Quick-save and rewind</a>
+  <a href="{{ get_url(path='@/advanced/batching-performance.md') }}">Performance</a>
+  <a href="{{ get_url(path='@/advanced/advanced-audio.md') }}">Advanced audio</a>
+  <a href="{{ get_url(path='@/advanced/advanced-text.md') }}">Advanced text</a>
+  <a href="{{ get_url(path='@/concepts/networking.md') }}">Networking (beta)</a>
+  <a href="{{ get_url(path='@/concepts/network-internet.md') }}">Playing over the Internet</a>
+  <a href="{{ get_url(path='@/concepts/network-trouble.md') }}">Connection problems</a>
+  <a href="{{ get_url(path='@/advanced/networked-games.md') }}">Keep two games in step</a>
+
+  <p class="sidebar-title">Extend the engine</p>
+  <a href="{{ get_url(path='@/advanced/_index.md') }}#extend-the-engine">Where to start</a>
+  <a href="{{ get_url(path='@/advanced/custom-asset-pipelines.md') }}">Write a loader</a>

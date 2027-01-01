@@ -1,57 +1,71 @@
 +++
-title = "Quick Start"
+title = "Your first game window"
 template = "index.html"
 +++
 
-By the end of this page you will have made a game in its own folder, put a
-picture on its screen, and seen the same game running in a web browser. It
-takes about 20 minutes, most of it waiting for the first build.
+Start with an empty folder. By the end of this page you will have a
+character on screen, first in a desktop window and then in a browser.
 
-You need basic Rust: structs, traits, and returning errors with `Result` and
-`?`.
+![A small character in a round helmet stands near the left of a blue sky.](../course/00-window.png)
+
+You will use this same folder through the
+[course](@/tutorials/_index.md). Next you will make the character walk,
+give it coins to collect and add a title screen.
+
+You need a little Rust. If you can read a struct and a function, you
+can start here.
 
 ## Install The Tools
 
-Install Rust with [rustup](https://rustup.rs) and check it works:
+Install Rust with [rustup](https://rustup.rs). Open a terminal and check
+that both commands work.
 
-```bash
+```sh
 rustc --version
 cargo --version
 ```
 
-On Linux, also install a C compiler, `pkg-config`, and the sound and gamepad
-libraries the desktop build links against:
+Use Rust 1.91 or newer. If you already have an older installation from
+rustup, run `rustup update`.
 
-```bash
-sudo apt install build-essential pkg-config libasound2-dev libudev-dev   # Debian, Ubuntu
-sudo dnf install gcc pkgconf-pkg-config alsa-lib-devel systemd-devel      # Fedora
+You also need the tools your computer uses to build a native program.
+
+**Linux.** Install a C compiler, `pkg-config` and the development files
+for sound and controllers. Choose the command for your distribution.
+
+Debian or Ubuntu:
+
+```sh
+sudo apt install build-essential pkg-config libasound2-dev libudev-dev
 ```
 
-On Windows, rustup's installer also offers Microsoft's C++ build tools;
-accept them. On macOS, run `xcode-select --install` if Apple's Command Line
-Tools are not installed yet. If a build stops with a message about
-a missing system library, install the package it names.
+Fedora:
 
-Then install `rge-cli`, the engine's build tool. It adds a `cargo rge`
-command that builds your game for the browser and packages it for phones:
-
-```bash
-cargo install rge-cli --locked
+```sh
+sudo dnf install gcc pkgconf-pkg-config alsa-lib-devel systemd-devel
 ```
 
-It needs Rust 1.91 or newer; if the install says your Rust is too old, run
-`rustup update` and try again.
+**Windows.** Accept the Microsoft C++ build tools offered by the Rust
+installer.
+
+**macOS.** If Apple's Command Line Tools are missing, run
+`xcode-select --install`.
+
+The desktop game also needs a working display and an audio output
+device, even before you add sounds.
 
 ## 1. Create Your Game
 
-Make a new library package for your game and go into its folder:
+Make a Rust library package and enter its folder.
 
-```bash
+```sh
 cargo new --lib my-game
 cd my-game
 ```
 
-Every command from here on runs in this folder. Replace `Cargo.toml` with:
+Run the rest of the commands from this folder.
+
+Replace the contents of `Cargo.toml` with the following.
 
 <!-- x-release-please-start-version -->
 ```toml
@@ -72,106 +86,27 @@ engine = { package = "rge-engine", version = "0.14.0" }
 ```
 <!-- x-release-please-end -->
 
-Some lines need a word:
+Cargo downloads the engine from [crates.io](https://crates.io/crates/rge-engine).
+The package is published as `rge-engine`. Your Rust code calls it `engine`.
 
-- `engine = { package = "rge-engine", … }` adds the engine from
-  [crates.io](https://crates.io/crates/rge-engine), where it is published as
-  `rge-engine`, under the shorter name `engine` that your code uses.
-  `cargo add rge-engine --rename engine` writes the same line with the newest
-  version.
-- `anyhow` is the error type every game function returns.
-- `native = ["engine/native"]` adds the desktop window code only when you ask
-  for it with `--features native`. Browser builds leave it out, and
-  `libretro` is for [RetroArch](@/tutorials/create-a-libretro-core.md).
-- `crate-type = ["cdylib", "rlib"]` builds your game as a library in two
-  forms. The browser, Android and RetroArch load the `cdylib` form directly.
-  The desktop and iOS run a program instead, `src/main.rs` in the next step,
-  which links the `rlib` form.
+Why start with a library? The browser loads your game as a library.
+The desktop runs a small program that starts the same library. The
+two entries under `crate-type` let Cargo build both forms.
 
-Replace `src/lib.rs` with:
-
-<!-- BEGIN COMPILED: minimal-game::game -->
-
-```rust
-use engine::prelude::*;
-
-pub struct MinimalGame;
-
-impl Game for MinimalGame {
-    fn config() -> GameConfig {
-        GameConfig {
-            title: "Minimal Game",
-            internal_resolution: uvec2(320, 240),
-            ..GameConfig::default()
-        }
-    }
-
-    fn new(ctx: &mut FrameContext<'_>) -> anyhow::Result<Self> {
-        ctx.renderer.set_clear_color(Color::rgb(0.08, 0.10, 0.14));
-        Ok(Self)
-    }
-
-    fn frame(&mut self, _ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
-        Ok(())
-    }
-}
-
-engine::run!(MinimalGame);
-```
-<!-- END COMPILED: minimal-game::game -->
-
-Every game has these three functions:
-
-- **`config`** runs first, before anything exists. It returns settings such
-  as the window title and the game's resolution: 320 x 240 pixels here, which
-  the engine scales up to fill the window. `..GameConfig::default()` fills
-  every setting you did not name with its default. `uvec2(320, 240)` builds a
-  pair of whole numbers.
-- **`new`** runs once, at startup. It sets the game up and returns your
-  game's state. `MinimalGame` has no state yet.
-- **`frame`** runs every frame, about 60 times per second. It is empty for
-  now.
-
-`ctx` is the frame context: everything the game can use, such as the
-renderer, input, and sounds. `engine::run!(MinimalGame)` tells the engine
-which type is your game; for the browser, Android and RetroArch it creates the
-entry points they call.
-
-The desktop and iOS run your game as a program, which needs a `main`
-function. Create `src/main.rs` with one line:
-
-<!-- BEGIN COMPILED: minimal-game::native-main -->
-
-```rust
-engine::run!(my_game::MinimalGame);
-```
-<!-- END COMPILED: minimal-game::native-main -->
-
-It is the same macro, this time creating `main`. It names the type through
-your library (`my_game::`, with an underscore, since Rust turns the package's
-dash into one). The game itself stays in `lib.rs`; `main.rs` never needs more
-than this line. Keep it even if you only aim at the browser for now: it is
-what `cargo run` and the iOS app start.
-
-Run it:
-
-```bash
-cargo run --features native
-```
-
-The first build takes a few minutes. Then a window titled **Minimal Game**
-opens, filled with dark blue-gray. If no window appears, the terminal shows
-why.
+`native` selects the desktop and mobile host. Keep `libretro` for
+[RetroArch](@/tutorials/create-a-libretro-core.md). You will use only
+`native` for the first run.
 
 ## 2. Put A Picture On Screen
 
-Games load their pictures, sounds and fonts from files. Download the
-[tutorial asset pack](https://jefersondaniel.com/retro-game-engine/downloads/rge-tutorial-assets.zip),
-which has the pictures, sounds and font that this page and the
-[tutorials](@/tutorials/_index.md) use, and unzip it in your game's folder.
-From a terminal on Linux or macOS:
+Download the
+[tutorial asset pack](https://jefersondaniel.com/retro-game-engine/downloads/rge-tutorial-assets.zip)
+and unzip it beside `Cargo.toml`. The pack contains all the pictures,
+sounds and fonts you will need.
 
-```bash
+On Linux or macOS you can do this in the terminal.
+
+```sh
 curl -LO https://jefersondaniel.com/retro-game-engine/downloads/rge-tutorial-assets.zip
 unzip rge-tutorial-assets.zip
 ```
@@ -183,168 +118,352 @@ Invoke-WebRequest https://jefersondaniel.com/retro-game-engine/downloads/rge-tut
 Expand-Archive rge-tutorial-assets.zip -DestinationPath .
 ```
 
-Your game's folder now looks like this (you can delete the `.zip`):
+Check that you can open `assets/characters/beige_idle.png`. It is
+128 pixels wide and 128 pixels high.
+
+Your folder should look like this after you make the two Rust files.
 
 ```text
 my-game/
 ├── Cargo.toml
 ├── assets/
-│   ├── CREDITS.txt      # where each file comes from; all are free to use
-│   ├── characters/      # beige_front.png and more
-│   ├── fonts/  music/  sounds/  tiles/
-│   └── licenses/
+│   ├── characters/
+│   │   └── beige_idle.png
+│   ├── fonts/
+│   ├── music/
+│   ├── sounds/
+│   └── tiles/
 └── src/
     ├── lib.rs
     └── main.rs
 ```
 
-Now replace everything above the `engine::run!(MinimalGame);` line in
-`src/lib.rs` with this version, which loads a character picture, shows it,
-and moves it every frame:
+### Give the game something to remember
 
-<!-- BEGIN COMPILED: minimal-game::sprite-game -->
+Open `src/lib.rs`. Delete the sample code Cargo put there.
+
+Start with these lines.
 
 ```rust
 use engine::prelude::*;
 
-pub struct MinimalGame {
-    /// The sprite on screen; we keep its ID to move it later.
-    player: ItemId,
-    /// Where the sprite is, in game pixels from the top-left corner.
-    position: Vec2,
+pub struct Course {
+    image: Image,
 }
+```
 
-impl Game for MinimalGame {
+`use engine::prelude::*` brings the common engine names into scope.
+
+`Course` is your game. Its fields are what it remembers between
+frames. `pub` lets the desktop program name the type.
+
+`Image` is a **handle**, a small value that refers to a picture the
+engine manages. Keeping it lets you ask later whether the picture
+loaded.
+
+### Choose the size of the picture
+
+Below the struct, add this block.
+
+```rust
+impl Game for Course {
     fn config() -> GameConfig {
         GameConfig {
-            title: "Minimal Game",
-            internal_resolution: uvec2(320, 240),
+            title: "Collect the coins",
+            internal_resolution: uvec2(640, 360),
+            render_resolution: RenderResolution::Logical,
+            ..GameConfig::default()
+        }
+    }
+}
+```
+
+`Game` is a Rust trait. It describes the functions the engine can
+call on your game. `impl Game for Course` supplies those functions
+for your type.
+
+`config` supplies the settings. `uvec2(640, 360)` is a pair of whole
+numbers. Your game has 640 pixels across and 360 down.
+
+`Logical` asks the engine to draw at that size and scale the result
+to the window. A bigger window gives you a bigger view of the same
+picture. It does not give the character more room to walk.
+
+`..GameConfig::default()` fills in every setting you left out.
+
+### Set up the first frame
+
+Inside `impl Game for Course`, after `config` and before the last
+closing brace, add `new`.
+
+<!-- BEGIN COMPILED: course-00-new -->
+
+```rust
+    fn new(ctx: &mut FrameContext<'_>) -> anyhow::Result<Self> {
+        ctx.renderer.set_clear_color(Color::rgb(0.55, 0.78, 0.95));
+
+        let image = ctx.assets.load_image("assets/characters/beige_idle.png");
+        let world = ctx.renderer.create_layer(LayerConfig { priority: 0 })?;
+
+        ctx.renderer.create_sprite(
+            SpriteSource::Image(image),
+            SpriteInit::new(world)
+                .position(vec2(96.0, 168.0))
+                .origin(vec2(64.0, 0.0)),
+        )?;
+
+        Ok(Self { image })
+    }
+```
+<!-- END COMPILED: course-00-new -->
+
+The engine calls `new` once when the game starts.
+
+`ctx` is the **frame context**. It gives your game access to the
+renderer, files, input and other services. `&mut` means you borrow
+it and can make changes through it. The `'_` lets Rust work out how
+long that borrow lasts.
+
+The first line chooses the sky color. The three numbers are red,
+green and blue, each from zero to one.
+
+`load_image` asks for a file. You get a handle immediately. The
+picture can still be loading when the next line runs.
+
+A **layer** holds things you put on screen. A **sprite** is one of
+those things. It shows a picture at a position.
+
+Here the sprite's source is the image you requested. The renderer
+keeps the sprite between frames. Once the picture is ready, you can
+see it without creating the sprite again.
+
+Positions start at the top left. Moving right increases `x`. Moving
+down increases `y`.
+
+The sprite's **origin** is the point in its picture that sits at
+its position. We put the middle of its top edge, `(64, 0)`, at
+`(96, 168)`. Its left edge is therefore at `96 - 64`, or 32.
+
+### Check that the file arrived
+
+A missing file is easy to mistake for a mistake in your drawing
+code. Ask the engine which happened.
+
+Put this function above `pub struct Course`, outside the `impl`.
+
+<!-- BEGIN COMPILED: course-00-ready -->
+
+```rust
+fn image_ready(ctx: &FrameContext<'_>, image: Image, path: &str) -> anyhow::Result<bool> {
+    if let Some(error) = ctx.renderer.image_error(image)? {
+        anyhow::bail!("Could not load {path}: {error}");
+    }
+    Ok(ctx.renderer.image_status(image)? == ResourceStatus::Ready)
+}
+```
+<!-- END COMPILED: course-00-ready -->
+
+`anyhow::Result<bool>` means the function can return a yes or no
+answer, or an error.
+
+`if let Some(error)` enters the block only when the engine has an
+error to report. `bail!` returns that error with the filename.
+
+The `?` after a call passes an error back to the caller. When the
+call succeeds, you get its value and continue.
+
+Now add `frame` inside `impl Game for Course`, after `new`.
+
+<!-- BEGIN COMPILED: course-00-frame -->
+
+```rust
+    fn frame(&mut self, ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
+        image_ready(ctx, self.image, "assets/characters/beige_idle.png")?;
+        Ok(())
+    }
+```
+<!-- END COMPILED: course-00-frame -->
+
+The engine calls `frame` repeatedly. For now the character has
+nothing to do. We check for a loading error and let the renderer
+keep showing the sprite.
+
+`Ok(())` means the work succeeded and there is no value to return.
+In `new`, `Ok(Self { image })` returned the game itself. Inside this
+implementation, `Self` means `Course`.
+
+### Tell the engine which game to start
+
+After the closing brace of `impl Game for Course`, add this line.
+
+```rust
+engine::run!(Course);
+```
+
+The `!` marks a Rust macro. This one gives the library the entry
+points its hosts need.
+
+Create `src/main.rs` with just this line.
+
+<!-- BEGIN COMPILED: course-launcher -->
+
+```rust
+engine::run!(my_game::Course);
+```
+<!-- END COMPILED: course-launcher -->
+
+Here the same macro creates the desktop program's `main` function.
+It names your game through its library. Rust turns the dash in
+`my-game` into the underscore in `my_game`.
+
+Keep this file as it is throughout the course.
+
+### Open the window
+
+Save both files and run:
+
+```sh
+cargo run --features native
+```
+
+The first build can take a few minutes. Cargo downloads and compiles
+the dependencies. Later builds can reuse that work.
+
+Look for the character near the left edge of a blue window. It stands
+still. Make the window taller and then wider. The character should
+keep its shape.
+
+If your file got tangled, replace `src/lib.rs` with the
+[complete file](#the-complete-game) below.
+
+## 3. Run Your Game In A Browser
+
+Close the desktop window. Install the engine's build tool and Rust's
+WebAssembly target. You only need to install them once.
+
+```sh
+cargo install rge-cli --locked
+rustup target add wasm32-unknown-unknown
+```
+
+Build the browser version and start a local web server.
+
+```sh
+cargo rge web --serve
+```
+
+The command checks for a matching `wasm-bindgen` tool. It connects
+the WebAssembly program to the page's JavaScript.
+
+If the command stops and prints an install command, run the exact
+line it gives you. It can look like this:
+
+```text
+cargo install wasm-bindgen-cli --version 0.2.130 --locked
+```
+
+The number on your computer can differ. It must match the version
+your game uses. Then run `cargo rge web --serve` again.
+
+Open <http://127.0.0.1:3000/>.
+
+![The browser shows the same blue picture and the character in the same place.](../course/00-browser.png)
+
+The build produced a page, the game and a copy of its assets in
+`target/rge-web/my-game/`. The server lets the browser fetch those
+files. Press Ctrl+C in the terminal to stop it.
+
+[Browser games](@/advanced/web.md) explains how to serve the folder
+elsewhere.
+
+## When Something Goes Wrong
+
+Start with the first error in the terminal. For a game that built
+but does not appear in a browser, open the browser's developer
+console too.
+
+| What you see | What to check |
+| --- | --- |
+| `cargo` or `rustc` is missing | Finish installing Rust. Open a new terminal and try the version commands again. |
+| A missing linker, C compiler, `pkg-config`, ALSA or udev | Check [the build tools for your system](#install-the-tools). On Linux you need the development packages. |
+| `native audio startup failed` | The desktop host needs an audio output device even for this silent game. Check that your system can play sound and has an output selected. If this computer has no audio device, try the browser build. |
+| No window opens | Read the terminal. Check that you have a graphical desktop, that `src/main.rs` exists and that you included `--features native`. The audio error above can also stop startup. |
+| `Could not load` or a file was not found | Check the full path in the message. Run from the folder containing `Cargo.toml`. Check spelling and capitals. The path should be `assets/characters/beige_idle.png`, with only one `assets` folder. |
+| `no such command: rge` | Run `cargo install rge-cli --locked`. Check that Cargo's `bin` directory is on your `PATH`. |
+| Two different `wasm-bindgen` versions | Run the install line printed by `cargo rge web --serve`, even if you already have the tool. Then repeat the build. |
+| The browser shows only the sky | Check the console for a failed file request. Rebuild after adding a missing file. A missing `favicon.ico` alone does not prevent the game from running. |
+
+For your own messages, use `engine::log::info!("started")`. You can
+read them in the desktop terminal and the browser console.
+[Logging](@/concepts/frame-context.md#logging) covers the other platforms.
+
+## Continue
+
+Try these changes one at a time. Run the game after each one.
+
+1. Change the sky color. What do you get with `Color::rgb(0.1, 0.1, 0.2)`?
+2. Move the character to `vec2(320.0, 168.0)`. Which part of the picture is centered?
+3. **A little harder.** Put a second sprite on the same layer at
+   `vec2(480.0, 168.0)`. Use the image handle you already have.
+   How many files did you have to load?
+
+Undo the experiments before continuing.
+
+Next, [walk with the arrow keys or a controller](@/tutorials/move-a-sprite.md).
+
+## The Complete Game
+
+This is all of `src/lib.rs`. It includes the final `engine::run!`
+line. Keep the one-line `src/main.rs` you made above.
+
+<!-- BEGIN COMPILED: course-00-game -->
+
+```rust
+use engine::prelude::*;
+
+fn image_ready(ctx: &FrameContext<'_>, image: Image, path: &str) -> anyhow::Result<bool> {
+    if let Some(error) = ctx.renderer.image_error(image)? {
+        anyhow::bail!("Could not load {path}: {error}");
+    }
+    Ok(ctx.renderer.image_status(image)? == ResourceStatus::Ready)
+}
+
+pub struct Course {
+    image: Image,
+}
+
+impl Game for Course {
+    fn config() -> GameConfig {
+        GameConfig {
+            title: "Collect the coins",
+            internal_resolution: uvec2(640, 360),
+            render_resolution: RenderResolution::Logical,
             ..GameConfig::default()
         }
     }
 
     fn new(ctx: &mut FrameContext<'_>) -> anyhow::Result<Self> {
-        ctx.renderer.set_clear_color(Color::rgb(0.08, 0.10, 0.14));
+        ctx.renderer.set_clear_color(Color::rgb(0.55, 0.78, 0.95));
 
-        // Ask for the picture. This returns at once; the file loads in the
-        // background, and the sprite appears as soon as it is ready.
-        let image = ctx.assets.load_image("assets/characters/beige_front.png");
+        let image = ctx.assets.load_image("assets/characters/beige_idle.png");
+        let world = ctx.renderer.create_layer(LayerConfig { priority: 0 })?;
 
-        // Items are drawn on layers; one layer is enough for now.
-        let layer = ctx.renderer.create_layer(LayerConfig::default())?;
-
-        // Put the picture on screen. The file is 128 x 128 pixels, so show it
-        // at half size on our 320 x 240 screen.
-        let position = vec2(128.0, 88.0);
-        let player = ctx.renderer.create_sprite(
+        ctx.renderer.create_sprite(
             SpriteSource::Image(image),
-            SpriteInit::new(layer).position(position).scale_uniform(0.5),
+            SpriteInit::new(world)
+                .position(vec2(96.0, 168.0))
+                .origin(vec2(64.0, 0.0)),
         )?;
 
-        Ok(Self { player, position })
+        Ok(Self { image })
     }
 
     fn frame(&mut self, ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
-        // Drift right at 40 pixels per second, wrapping back to the left edge.
-        let seconds = ctx.dt.as_secs_f32();
-        self.position.x = (self.position.x + 40.0 * seconds) % 320.0;
-
-        // Tell the engine where the sprite is now.
-        ctx.renderer
-            .update_sprite(self.player, SpriteMutation::new().position(self.position))?;
+        image_ready(ctx, self.image, "assets/characters/beige_idle.png")?;
         Ok(())
     }
 }
+
+engine::run!(Course);
 ```
-<!-- END COMPILED: minimal-game::sprite-game -->
-
-Run it again with `cargo run --features native`. The character drifts across
-the window.
-
-Some things to notice:
-
-- **The path** `assets/characters/beige_front.png` starts from your game's
-  folder, because that is where you run the game from. Every platform finds
-  the file by the same path: the browser build and the Android and iOS apps
-  carry a copy of your `assets` folder, and a RetroArch core reads it from
-  your game's folder.
-- **Loading does not wait.** `load_image` returns a handle right away, and
-  the sprite shows the picture as soon as the file has loaded.
-- **You create the sprite once**, in `new`, and keep its ID in your struct.
-  Each frame you only tell the engine its new position. The sprite stays on
-  screen until you destroy it.
-- **`ctx.dt`** is how long the last frame took. Multiplying the speed by it
-  moves the character 40 pixels per second, whatever the frame rate.
-- **Positions** are in game pixels, counted from the top-left corner of the
-  320 x 240 screen. `vec2(x, y)` builds a position.
-
-## 3. Run Your Game In A Browser
-
-Browsers run WebAssembly, so add Rust's WebAssembly target once:
-
-```bash
-rustup target add wasm32-unknown-unknown
-```
-
-Then build and serve the game:
-
-```bash
-cargo rge web --serve
-```
-
-If the matching `wasm-bindgen` is missing, the command stops before building
-and asks you to install it. This tool connects WebAssembly to the page's JavaScript.
-It prints the line to run, for example:
-
-```text
-Install it with:
-    cargo install wasm-bindgen-cli --version 0.2.130 --locked
-```
-
-Run the line your terminal shows rather than this one. Its version must be
-exactly the one your game uses, which Cargo chose when it first built the game
-and wrote into `Cargo.lock`, so it can differ from the example. When you later
-update your dependencies, the command tells you again if you need another
-`wasm-bindgen`. Then run `cargo rge web --serve` again.
-
-Open <http://127.0.0.1:3000/>: your character drifts across the page. Stop the
-server with Ctrl+C when you are done.
-
-The command builds the browser version of your game into one folder,
-`target/rge-web/my-game/`: a web page, the game itself, and a copy of your
-`assets` folder. To put the game online, upload that folder to any web host;
-it works at any address, including a subfolder of a site.
-[Browser games](@/advanced/web.md) shows how to use your own page and what a
-web server needs.
-
-## When Something Goes Wrong
-
-- **Printing debug messages:** `println!` output is lost in the browser and on
-  Android. Use `engine::log::info!("x = {}", self.position.x)` instead; it
-  prints to the terminal on desktop and to the developer console in a browser.
-  See [Logging](@/concepts/frame-context.md#logging).
-- **The picture does not appear:** check the terminal (or the browser
-  console) for a "not found" message. Paths are case-sensitive and start from
-  your game's folder, so run `cargo run --features native` there, where
-  `Cargo.toml` is.
-- **`no such command: rge`:** install the tool with
-  `cargo install rge-cli --locked`, and check that Cargo's `bin` folder
-  (`~/.cargo/bin`, on Windows `%USERPROFILE%\.cargo\bin`) is on your `PATH`.
-- **The desktop build says there is no window or `main`:** add
-  `--features native`, and check `Cargo.toml` has the
-  `native = ["engine/native"]` line.
-- **The browser page stays blank:** open the developer console; it says
-  which file failed to load.
-- **No sound in the browser:** click, tap or press a key on the page, then
-  try the sound again. A one-shot effect requested before audio is unlocked
-  is dropped.
-
-## Continue
-
-Follow the [tutorials](@/tutorials/_index.md) next: they grow this game into
-one where a character walks, animates, collects coins with a score and a
-sound, and switches between a title screen and a level.
-
-To run your game on a phone, see [Run on Android](@/tutorials/run-on-android.md)
-or [iOS](@/advanced/ios.md). To read finished games, try the engine's own
-[examples](@/examples/_index.md) in your browser.
+<!-- END COMPILED: course-00-game -->

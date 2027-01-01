@@ -26,4 +26,4 @@ Call `resume` when the game should continue this voice, or `stop` to end it. An 
 
 ## Learn More
 
-Read the [audio guide](@/concepts/audio.md) for the complete workflow. Follow [Add text and sound](@/tutorials/add-text-and-sound.md) to connect playback to game input.
+Read the [audio guide](@/concepts/audio.md) for the complete workflow. Follow [Collect coins](@/tutorials/add-text-and-sound.md) to connect playback to game input.

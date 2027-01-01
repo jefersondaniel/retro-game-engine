@@ -314,8 +314,12 @@ if pointer.primary().is_down() {
 }
 ```
 
-On Android and iOS, the first finger down is the pointer: its position
+On Android and iOS, the first finger down is the pointer. Its position
 follows that finger and its primary button is held until the finger lifts.
+
+[Add touch controls](@/tutorials/touch-controls.md#walk-while-a-finger-is-down)
+uses a hold for walking and a new press for changing screens.
+It also shows how to keep the keyboard and controller working.
 
 Letterbox bars and positions outside the canvas have no logical position,
 `is_inside()` is false, and delta is zero. Browser blur/visibility transitions

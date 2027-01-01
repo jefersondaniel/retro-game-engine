@@ -52,4 +52,4 @@ arrives, and load a large fallback only when some of it needs one.
 
 Related types: [Font](@/reference/font.md), [TextInit](@/reference/text-init.md), [BitmapFontData](@/reference/bitmap-font-data.md).
 
-[Text and fonts](@/concepts/text-fonts.md) connects fonts to retained labels. [Add text and sound](@/tutorials/add-text-and-sound.md) builds a changing score display.
+[Text and fonts](@/concepts/text-fonts.md) connects fonts to retained labels. [Collect coins](@/tutorials/add-text-and-sound.md) builds a changing score display.

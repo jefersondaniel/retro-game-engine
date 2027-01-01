@@ -720,6 +720,70 @@ dependencies = [
 ]
 
 [[package]]
+name = "course-00"
+version = "0.14.0"
+dependencies = [
+ "anyhow",
+ "rge-engine",
+]
+
+[[package]]
+name = "course-01"
+version = "0.14.0"
+dependencies = [
+ "anyhow",
+ "rge-engine",
+]
+
+[[package]]
+name = "course-02"
+version = "0.14.0"
+dependencies = [
+ "anyhow",
+ "rge-engine",
+]
+
+[[package]]
+name = "course-03"
+version = "0.14.0"
+dependencies = [
+ "anyhow",
+ "rge-engine",
+]
+
+[[package]]
+name = "course-04"
+version = "0.14.0"
+dependencies = [
+ "anyhow",
+ "rge-engine",
+]
+
+[[package]]
+name = "course-05"
+version = "0.14.0"
+dependencies = [
+ "anyhow",
+ "rge-engine",
+]
+
+[[package]]
+name = "course-06"
+version = "0.14.0"
+dependencies = [
+ "anyhow",
+ "rge-engine",
+]
+
+[[package]]
+name = "course-07"
+version = "0.14.0"
+dependencies = [
+ "anyhow",
+ "rge-engine",
+]
+
+[[package]]
 name = "cpal"
 version = "0.18.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1886,14 +1950,6 @@ checksum = "f7c44f8e672c00fe5308fa235f821cb4198414e1c77935c1ab6948d3fd78550e"
 dependencies = [
  "mime",
  "unicase",
-]
-
-[[package]]
-name = "minimal-game-snippet"
-version = "0.14.0"
-dependencies = [
- "anyhow",
- "rge-engine",
 ]
 
 [[package]]

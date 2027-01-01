@@ -179,6 +179,11 @@ what `flush` returns and ask `flush_status(request)` each frame. It reads
 then `Saved` or `Failed`; an older failure doesn't count against it, and a
 failed request turns `Saved` once a retry succeeds.
 
+[Keep the best time](@/tutorials/finish-the-game.md#keep-the-best-time)
+shows a complete game that keeps playing while a save finishes.
+It also checks a record before using it and keeps the old bytes
+when the record cannot be read as a time.
+
 If the startup read returns an error, the game starts with empty storage
 and a `Failed` status. Check that status before treating an empty store
 as a new game.

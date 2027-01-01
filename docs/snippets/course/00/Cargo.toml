@@ -1,0 +1,22 @@
+[package]
+name = "course-00"
+publish = false
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[features]
+default = []
+native = ["engine/native"]
+libretro = ["engine/libretro"]
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+anyhow.workspace = true
+engine = { package = "rge-engine", path = "../../../../crates/engine" }
+
+[package.metadata.rge]
+content-root = "../../../tutorial-assets"
+assets = ["assets"]

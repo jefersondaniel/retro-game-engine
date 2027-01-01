@@ -48,9 +48,9 @@ platform decides where that is:
 | RetroArch | The folder holding the `.rge` file |
 | PlayStation Vita (experimental) | The package, or a folder on the memory card that the game names ([PlayStation Vita](@/advanced/playstation-vita.md#files-the-player-copies)) |
 
-Games usually keep their files in `assets/` next to `Cargo.toml` and load
-`assets/images/player.png` when run with `cargo run` from the game's folder,
-as the [quick start](@/quick-start/_index.md) does. `cargo rge` bundles
+Games usually keep their files in `assets/` next to `Cargo.toml`.
+The [Quick Start](@/quick-start/_index.md) loads
+`assets/characters/beige_idle.png` from the game's folder. `cargo rge` bundles
 `assets/` for the browser, Android and iOS without being told; a game that
 loads from other folders lists them:
 

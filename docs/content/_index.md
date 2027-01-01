@@ -1,105 +1,86 @@
 +++
-title = "Retro Game Engine Documentation"
+title = "Make a 2D game in Rust"
 template = "index.html"
 +++
 
-Retro Game Engine is a Rust library for making 2D games: platformers,
-fighting games, shoot-'em-ups, puzzle and arcade games, especially ones with a
-pixel-art or retro look. You write one game in Rust, and the same code runs as
-a desktop app (Linux, Windows, macOS), in a web browser, on Android and iOS
-phones, and inside RetroArch.
+Retro Game Engine is a library for making 2D games in Rust. You write the
+rules. The engine puts pictures on screen, plays sound, reads input and
+helps you run the same game on different platforms.
+
+- **Making your first game?** [Open a window and put a character in it](@/quick-start/_index.md).
+- **Already working on a game?** [Find the task you need](@/concepts/_index.md).
+- **Deciding whether to use the engine?** [See what it provides](#what-the-engine-gives-you) and [where it runs](@/concepts/host-targets.md).
+- **Writing a loader, tool or host?** [Start with the extension points](@/advanced/_index.md#extend-the-engine).
 
 ## What The Engine Gives You
 
-- **Drawing:** sprites, sprite sheet animation, layers with a camera, text with
-  TrueType or pixel fonts, palette recoloring, glow and shadow blending, and
-  color effects such as hit flashes.
-- **Sound:** sound effects, music that loops after an intro, volume settings,
-  and sound your game generates itself.
-- **Input:** keyboard, gamepads, mouse, and touch, for several players, with
-  key rebinding and exact timing for button combinations.
-- **Files and saves:** loading that never freezes the game, loading screens,
-  files players add themselves, and saved settings and progress.
-- **Scaling:** pick a fixed game resolution such as 320 x 180 and the engine
-  fits it to any window or phone, with crisp pixels if you want them.
+- Sprites, sprite sheets, layers, cameras, text and color effects.
+- Sound effects, music, volume controls and audio your game supplies.
+- Keyboard, controller, mouse and touch input.
+- File loading and saved data.
+- A choice of picture sizes and ways to fit the picture to a screen.
+
+[Try the examples](@/examples/_index.md) to see these features in a browser
+and read the Rust that uses them.
 
 ## What You Write Yourself
 
-The engine has no editor, physics engine, collision system, entity system, or
-UI widgets. Your game is plain Rust: positions, speeds, and scores are fields
-on your own struct, and the rules are your own functions. Small games need
-nothing more; bigger ones can add crates such as
-[rapier2d](https://rapier.rs) for physics or
-[hecs](https://docs.rs/hecs) for entities.
+You decide how a character moves, what counts as a collision, when a player
+wins and what a save contains.
+
+There is no built-in level editor, physics engine, entity system or set of
+menu widgets. A small game can use ordinary Rust structs and functions.
+You can bring in other libraries when you need them.
 
 ## How You Build A Game
 
-Your game is a Rust type that implements the `Game` trait. Its `new` function
-sets the game up once. Its `frame` function runs about 60 times per second: it
-reads input, updates your state, and tells the engine what changed on screen.
+Your game is a Rust type that implements `Game`. The engine calls `new`
+to set it up and `frame` to advance it. You can keep a sprite on screen
+and change its position as the player moves.
 
-```rust
-fn frame(&mut self, ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
-    if ctx.input.players().p1().right().is_down() {
-        self.x += 120.0 * ctx.dt.as_secs_f32(); // 120 pixels per second
-    }
-    ctx.renderer.update_sprite(self.player, SpriteMutation::new().position(vec2(self.x, 100.0)))?;
-    Ok(())
-}
-```
-
-Things on screen stay there between frames: you create a sprite once, then
-only send it changes, like the new position above. Files load in the
-background: asking for an image returns a handle at once, and you can build a
-sprite from it before the file has finished loading.
+[See how a frame works](@/concepts/engine-model.md) or
+[look up an API](@/reference/_index.md).
 
 ## Start Here
 
-1. **[Quick Start](@/quick-start/_index.md):** install the engine's tools, create your own
-   game in a folder of its own, and see it on desktop and in the browser. You
-   need basic Rust: structs, traits, and `Result` with `?`.
-2. **[Tutorials](@/tutorials/_index.md):** grow that game step by step: a walking,
-   animated character, coins with a score and sound, and a title screen.
-3. **[Concepts](@/concepts/_index.md):** how each part works and when you need it, in
-   order. The [Glossary](@/concepts/glossary.md) explains the words.
-4. **[Examples](@/examples/_index.md):** the engine's own small example games, to play in
-   the browser and read.
-5. **[Reference](@/reference/_index.md):** every type and function, with examples.
+The [Quick Start](@/quick-start/_index.md) makes a game in its own folder.
+You need a little Rust. The instructions cover the development tools and
+include a pack of pictures, sounds and a font.
+
+Then [make a game you can give to a friend](@/tutorials/_index.md).
+Collect eight coins in 25 seconds. Follow the character through a
+scrolling level and try to beat your best time.
+
+![A character walking across grass toward a gold coin. The score stays at the top as the level scrolls.](course/05-middle.png)
+
+You will add walking, sound, a title and a result, then a clock,
+saved records and touch controls. The last lesson shows how to
+[make a browser release and a desktop copy](@/tutorials/share-your-game.md).
+
+Already know some Rust?
+[Read the finished game](@/tutorials/touch-controls.md#the-complete-game).
 
 ## Find A Task
 
-| I want to… | Read this | See it working |
-|---|---|---|
-| Show a picture and move it | [Move a character](@/tutorials/move-a-sprite.md) | [Bouncing Sprite](@/examples/bouncing-sprite.md) |
-| Animate a character | [Animate it](@/tutorials/animate-a-spritesheet.md) | [Sprite Animation](@/examples/sprite-animation.md) |
-| Show a score or a menu | [Text and fonts](@/concepts/text-fonts.md) | [Text HUD](@/examples/text-hud.md) |
-| Play sound effects and music | [Audio](@/concepts/audio.md) | [Platform Scene](@/examples/platform-scene.md) |
-| Scroll a level with a camera | [Layers and camera](@/concepts/layers-transforms.md) | [Platform Scene](@/examples/platform-scene.md) |
-| Switch between title, level, and game over | [Change screens](@/tutorials/release-a-scene.md) | |
-| Let players rebind keys or use gamepads | [Input](@/concepts/input.md) | |
-| Save settings or a high score | [Saving data](@/concepts/saving-data.md) | |
-| Let a friend join my game | [Playing over a network (beta)](@/concepts/networking.md) | [Play with a friend](@/tutorials/play-with-a-friend.md) |
-| Reach a friend in another home | [Playing over the Internet](@/concepts/network-internet.md) | |
-| Find out why a connection fails | [When it doesn't connect](@/concepts/network-trouble.md) | |
-| Keep two players in step | [Sending states or inputs](@/advanced/networked-games.md) | |
-| Show a loading screen | [Assets and loading](@/concepts/assets-loading.md#loading-screens) | |
-| Make glows, shadows, and hit flashes | [Blending, clipping, color effects](@/concepts/blending-clipping.md) | [Blend and Clip](@/examples/blend-clip.md) |
-| Fit the game to any screen size | [Screen size and scaling](@/concepts/viewport-projection.md) | [Logical Viewport](@/examples/logical-viewport.md) |
-| Print debug messages | [Logging](@/concepts/frame-context.md#logging) | |
-| Run heavy work without slowing the game | [Background work](@/concepts/background-work.md) | [Background Worker](@/examples/background-worker.md) |
+- [Put a score on screen](@/concepts/text-fonts.md).
+- [Play a sound](@/concepts/audio.md).
+- [Read a controller or a finger on the screen](@/concepts/input.md).
+- [Keep a score between visits](@/concepts/saving-data.md).
+- [Find out why a file did not load](@/concepts/assets-loading.md).
+- [Improve a slow scene](@/advanced/batching-performance.md).
+- [Connect two players](@/concepts/networking.md). Networking is in beta.
+
+[Browse all tasks](@/concepts/_index.md) or
+[go further](@/advanced/_index.md).
 
 ## Where It Runs
 
-| Platform | How you build it |
-|---|---|
-| Desktop (Linux, Windows, macOS) | `cargo run --features native`; see the [Quick Start](@/quick-start/_index.md) and [Windows](@/advanced/windows.md) |
-| Web browser | `cargo rge web`; see the [Quick Start](@/quick-start/_index.md#3-run-your-game-in-a-browser) and [Browser games](@/advanced/web.md) |
-| Android | `cargo rge apk`; see [Run on Android](@/tutorials/run-on-android.md) |
-| iOS | `cargo rge ios`; see [iOS](@/advanced/ios.md) |
-| RetroArch and other libretro frontends | `cargo build --features libretro --lib`; see [Make a libretro core](@/tutorials/create-a-libretro-core.md) |
+There are hosts for desktop computers, web browsers, Android, iOS and
+libretro frontends such as RetroArch. There is also an experimental
+PlayStation Vita host.
 
-There is also an [experimental PlayStation Vita host](@/advanced/playstation-vita.md).
-It has been tried in an emulator only. It uses separate packaging tools.
+The tools you need, the available features and the checks made on each
+platform differ. Read the [platform guide](@/concepts/host-targets.md)
+before choosing a target.
 
-[Platforms](@/concepts/host-targets.md) lists what behaves differently on each,
-such as browsers needing a click before playing sound.
+[Run and ship your game](@/advanced/_index.md#run-and-ship).

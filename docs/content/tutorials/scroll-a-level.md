@@ -1,650 +1,946 @@
 +++
-title = "Scroll a bigger level"
+title = "Scroll a larger level"
 weight = 5
 template = "page.html"
 +++
 
-So far the whole game fit on one screen. Most games don't: a platformer
-level is many screens wide, and a camera follows the character through it.
-In this tutorial you build a level six screens wide, with a camera, coins to
-collect, and a line on screen that shows what each frame costs.
+The third coin is somewhere beyond the right edge of the window.
+Walk toward it. The ground starts to move under your feet. The
+character stays near the middle and the score stays at the top.
 
-Bigger scenes are also where **how** you use the engine starts to matter.
-The engine draws a hundred sprites without effort, but a few habits decide
-whether it does that cheaply or wastes work every frame. This tutorial uses
-each habit and lets you watch its effect:
+![The character walks across grass toward a coin on the right. Two of eight coins have been collected. The score stays above the character.](../../course/05-middle.png)
 
-| Habit | Why |
-|---|---|
-| Group a level's small pictures in an **atlas** | The GPU draws them all together, instead of one picture at a time |
-| Move the **layer** for a camera, not every item | Moving a layer costs the same whether it holds 1 item or 1000 |
-| Give what moves every frame a **layer of its own** | A layer where nothing changed is reused as it is |
-| **Hide** items instead of destroying them | Showing them again is one call, and hidden items cost nothing |
+You will make a level six screens wide, with eight coins to collect.
 
-You don't need to do anything for items that are off screen: the engine
-skips them on its own.
+Start with [the complete file from lesson 04](@/tutorials/release-a-scene.md#the-complete-game).
+Keep the title, the music, the result and the launcher. All the
+changes are in `src/lib.rs`.
 
 ## The Plan
 
-The level is built once, when the game starts, in **level coordinates**: the
-first ground tile is at x = 0 and the last one at x = 3776, far past the
-right edge of the 640-pixel screen. Nothing in the level ever moves. The
-camera decides which part of it you see.
+There are two different positions to think about.
 
-Three layers, from back to front:
+- The character has a position **in the level**. It can walk from
+  one end of the level to the other.
+- The camera chooses which part of the level fits **on the screen**.
 
-- `world`: the ground, bushes and coins, about a hundred items;
-- `actors`: only the character;
-- `hud`: the score and the cost line, fixed on screen.
+Imagine looking through a window cut in a long piece of paper.
+Slide the paper to the left and you see farther to the right.
 
-<!-- BEGIN COMPILED: scroll-layers -->
+![A long level with the eight coins numbered in collection order. When the character is at 96, 1504 and 3776, the left edge of the view is at 0, 1184 and 3200.](../../course/05-camera.svg)
 
-```rust
-        let world = ctx.renderer.create_layer(LayerConfig { priority: 0 })?;
-        let actors = ctx.renderer.create_layer(LayerConfig { priority: 1 })?;
-        let hud = ctx.renderer.create_layer(LayerConfig { priority: 100 })?;
-```
-<!-- END COMPILED: scroll-layers -->
+The level is 3,840 pixels wide. The window still shows 640 pixels
+at a time.
 
-The game keeps the IDs it needs later:
+Find `WIDTH` and `COINS`. Replace both constants with these.
 
-<!-- BEGIN COMPILED: scroll-state -->
+<!-- BEGIN COMPILED: course-05-route -->
 
 ```rust
-pub struct ScrollingLevelGame {
-    /// The level's ground, bush and coin pictures, packed together.
-    pictures: Atlas,
-    /// The scenery and the coins: about a hundred items that never move.
-    world: LayerId,
-    /// Only the character, because it changes every frame.
-    actors: LayerId,
-    /// Text that stays in place on screen.
-    hud: LayerId,
-    character: ItemId,
-    position: Vec2,
-    idle: SpriteRegion,
-    walk: [SpriteRegion; 2],
-    walk_frame: usize,
-    frame_timer: f32,
-    coins: Vec<Coin>,
-    score: u32,
-    score_text: ItemId,
-    stats_text: ItemId,
-    stats_timer: f32,
-}
-
-struct Coin {
-    item: ItemId,
-    position: Vec2,
-    collected: bool,
-}
+const WIDTH: f32 = 3840.0;
+const COINS: &[f32] = &[480.0, 192.0, 1216.0, 1792.0, 1408.0, 2688.0, 3680.0, 3328.0];
 ```
-<!-- END COMPILED: scroll-state -->
+<!-- END COMPILED: course-05-route -->
+
+The numbers give the positions in the order you must visit them.
+The first two are familiar. The third is at 1216.
+
+Sometimes the next coin is farther along in the same direction.
+Sometimes you have to turn around. That gives the direction beside
+the score a job to do.
+
+Leave `move_x`, `touching` and `Run` alone. They already use the
+width and the list of coins.
 
 ## Group The Level's Pictures
 
-The level uses three small pictures: a ground tile, a bush and a coin. Each
-picture loaded with `load_image` gets a **texture** of its own, a picture
-stored on the graphics chip (the GPU). The GPU draws one texture at a time,
-so a row of ground, bush, ground, bush would switch textures at every step:
-each switch is another **draw call**, and draw calls are what makes drawing
-slow on phones.
+Open the `assets/tiles/` folder. You will use three pictures from it.
 
-An **atlas** packs pictures into shared textures. Load the pictures *into*
-the atlas, and the GPU draws every ground tile, bush and coin together:
+| File | Where it goes |
+| --- | --- |
+| `terrain_grass_block_top.png` | Along the bottom of the level |
+| `bush.png` | On the grass |
+| `coin_gold.png` | At the next place to visit |
 
-<!-- BEGIN COMPILED: scroll-atlas -->
+The ground and bushes appear together, over and over. They come
+from separate files.
 
-```rust
-        // The level's small pictures go into one atlas, so the GPU can draw
-        // all the ground, bushes and coins in one go.
-        let pictures = ctx.renderer.create_atlas()?;
-        let ground = ctx
-            .assets
-            .load_image_in(pictures, &format!("{TILES}/terrain_grass_block_top.png"));
-        let bush = ctx
-            .assets
-            .load_image_in(pictures, &format!("{TILES}/bush.png"));
-        let coin_image = ctx
-            .assets
-            .load_image_in(pictures, &format!("{TILES}/coin_gold.png"));
-```
-<!-- END COMPILED: scroll-atlas -->
+An **atlas** lets the engine pack small pictures into shared
+textures. A texture is a picture the graphics chip can draw from.
+Several neighboring sprites can then be drawn together without
+switching textures.
 
-`load_image_in` works like `load_image` and returns an ordinary `Image`;
-sprites use it the same way. The character keeps its sprite sheet from
-[Animate it](@/tutorials/animate-a-spritesheet.md): a sprite sheet is already
-one picture, so it needs no atlas. [Sprite sheets and
-atlases](@/concepts/sprite-sheets-atlases.md) explains when to use which.
+The character already has a whole sheet of pictures. Keep loading
+that sheet as before.
 
-## Build The Level Once
+Find the `COIN` constant just above `struct Level`. Replace that
+one constant with the following block.
 
-<!-- BEGIN COMPILED: scroll-world -->
+<!-- BEGIN COMPILED: course-05-scenery -->
 
 ```rust
-        // The whole level is created once, in level coordinates: the first
-        // tile is at x = 0, the last one at x = 3776, far off screen.
-        for column in 0..LEVEL_TILES {
-            let x = column as f32 * TILE;
+const COIN: &str = "assets/tiles/coin_gold.png";
+const GRASS: &str = "assets/tiles/terrain_grass_block_top.png";
+const BUSH: &str = "assets/tiles/bush.png";
+
+struct Art {
+    atlas: Atlas,
+    world: LayerId,
+    coin: Image,
+    grass: Image,
+    bush: Image,
+}
+
+impl Art {
+    fn new(ctx: &mut FrameContext<'_>) -> anyhow::Result<Self> {
+        let atlas = ctx.renderer.create_atlas()?;
+        let grass = ctx.assets.load_image_in(atlas, GRASS);
+        let bush = ctx.assets.load_image_in(atlas, BUSH);
+        let coin = ctx.assets.load_image_in(atlas, COIN);
+        let world = ctx.renderer.create_layer(LayerConfig { priority: 0 })?;
+
+        for column in 0..60 {
+            let x = column as f32 * 64.0;
             ctx.renderer.create_sprite(
-                SpriteSource::Image(ground),
-                SpriteInit::new(world).position(vec2(x, GROUND_Y)),
+                SpriteSource::Image(grass),
+                SpriteInit::new(world).position(vec2(x, 296.0)),
             )?;
+
             if column % 4 == 1 {
                 ctx.renderer.create_sprite(
                     SpriteSource::Image(bush),
-                    SpriteInit::new(world).position(vec2(x, GROUND_Y - TILE)),
+                    SpriteInit::new(world).position(vec2(x, 232.0)),
                 )?;
             }
         }
-        let mut coins = Vec::new();
-        for index in 0..12 {
-            let position = vec2(400.0 + index as f32 * 290.0, COIN_Y);
-            let item = ctx.renderer.create_sprite(
-                SpriteSource::Image(coin_image),
-                SpriteInit::new(world).position(position),
-            )?;
-            coins.push(Coin {
-                item,
-                position,
-                collected: false,
-            });
-        }
-```
-<!-- END COMPILED: scroll-world -->
 
-Sixty ground tiles, fifteen bushes and twelve coins, created once. Most of
-them are off screen at any moment; that is fine. The engine **culls** them:
-anything that cannot show is skipped before it reaches the GPU, so items
-far away cost almost nothing.
+        Ok(Self {
+            atlas,
+            world,
+            coin,
+            grass,
+            bush,
+        })
+    }
+
+    fn ready(&self, ctx: &FrameContext<'_>) -> anyhow::Result<bool> {
+        Ok(image_ready(ctx, self.coin, COIN)?
+            && image_ready(ctx, self.grass, GRASS)?
+            && image_ready(ctx, self.bush, BUSH)?)
+    }
+}
+```
+<!-- END COMPILED: course-05-scenery -->
+
+`Art` keeps the pictures and the layer for the ground and bushes.
+They all belong to one visit to the level.
+
+`load_image_in` gives you an `Image` just as `load_image` did.
+You can use it in an ordinary sprite. The extra argument tells the
+engine which atlas to put it in.
+
+Keep the image handles. In `ready` you check the three files by
+name, so a missing bush is as easy to find as a missing coin.
+
+## Build The Level Once
+
+Look at the loop in `Art::new`.
+
+`0..60` starts at zero and stops before 60. That gives you 60
+columns. Each is 64 pixels wide.
+
+| Column | Left edge | What goes there |
+| --- | --- | --- |
+| 0 | 0 | Grass |
+| 1 | 64 | Grass and a bush |
+| 2 | 128 | Grass |
+| 5 | 320 | Grass and a bush |
+| 59 | 3776 | Grass |
+
+`column % 4` is the remainder after dividing by four. It is 1 for
+columns 1, 5, 9 and so on. That puts a bush in every fourth column.
+
+The ground starts at y = 296. A bush is 64 pixels high, so it
+starts at y = 232 and sits on the ground.
+
+You have made 60 ground tiles and 15 bushes. Most of them are
+outside the window. Leave them there. The renderer can skip things
+far outside the view.
+
+Now put `Art` in the level.
+
+In `struct Level`, replace this field:
+
+```rust
+coin_image: Image,
+```
+
+with:
+
+```rust
+art: Art,
+```
+
+In `Level::new`, replace:
+
+```rust
+let coin_image = ctx.assets.load_image(COIN);
+```
+
+with:
+
+```rust
+let art = Art::new(ctx)?;
+```
+
+In the call that creates the coin sprite, replace:
+
+```rust
+SpriteSource::Image(coin_image),
+```
+
+with:
+
+```rust
+SpriteSource::Image(art.coin),
+```
+
+In the `Ok(Self {` at the end of `Level::new`, replace `coin_image,`
+with `art,`.
+
+Finally, replace the body of `Level::ready` with:
+
+```rust
+Ok(font_ready(ctx, font)? && self.walker.ready(ctx)? && self.art.ready(ctx)?)
+```
+
+The level now has three layers.
+
+| Layer | Priority | What it holds |
+| --- | --- | --- |
+| `art.world` | 0 | The ground and bushes |
+| `actors` | 1 | The character and the coin |
+| `hud` | 100 | The score |
+
+Why separate the character from the ground?
+
+Every walking step changes the character. The grass is still the
+same grass. With separate layers, the renderer can keep the work
+it did for the scenery while it changes the two sprites in front.
 
 ## Follow With A Camera
 
-A camera is a layer offset ([Layers and
-transforms](@/concepts/layers-transforms.md#a-camera-is-a-layer-offset)): to
-show the part of the level around the character, move the layers the other
-way.
+Add this function just above `struct Level`.
 
-<!-- BEGIN COMPILED: scroll-camera -->
+<!-- BEGIN COMPILED: course-05-left -->
 
 ```rust
-    /// Keep the character in the middle of the screen, and stop at the
-    /// level's ends so the camera never shows past them.
-    fn follow_with_camera(&mut self, ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
-        let left = (self.position.x - SCREEN.x / 2.0).clamp(0.0, LEVEL_WIDTH - SCREEN.x);
+fn camera_left(x: f32) -> f32 {
+    (x - 320.0).clamp(0.0, WIDTH - 640.0)
+}
+```
+<!-- END COMPILED: course-05-left -->
+
+`camera_left` returns the level position that should appear at the
+left edge of the screen.
+
+The middle of the picture is at x = 320. If the character is at
+1504, the left edge should be at 1504 − 320 = 1184.
+
+There are two places where that rule would show empty space.
+
+- At the start, the camera cannot go left of zero.
+- At the end, it cannot go past 3840 − 640 = 3200.
+
+`clamp` keeps it between those limits.
+
+![At the start of the level the character stands near the left edge. The first coin is visible on the right and the score reads zero out of eight.](../../course/05-left-edge.png)
+
+Now add this `impl Level` before the one containing `update`.
+
+<!-- BEGIN COMPILED: course-05-camera -->
+
+```rust
+impl Level {
+    fn follow(&self, ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
+        let left = camera_left(self.run.x);
         let camera = Transform2D::translation(vec2(-left, 0.0));
-        // Move the layers, not the items on them.
-        ctx.renderer.set_layer_transform(self.world, camera)?;
+        ctx.renderer.set_layer_transform(self.art.world, camera)?;
         ctx.renderer.set_layer_transform(self.actors, camera)
     }
+}
 ```
-<!-- END COMPILED: scroll-camera -->
+<!-- END COMPILED: course-05-camera -->
 
-- `left` is the level x shown at the screen's left edge. It follows the
-  character, and `clamp` stops it at both ends of the level.
-- Both `world` and `actors` move by the same offset, so the character stays
-  on the ground it walks on. The `hud` layer does not move.
-- The character's own position stays in level coordinates: walking right
-  adds to `position.x` exactly as before, only up to `LEVEL_WIDTH` instead of
-  the screen width.
+Rust lets you put methods for the same type in several `impl`
+blocks. Here it keeps the camera code together.
 
-**Why move the layer?** You could instead subtract the camera from every
-item's position each frame. On screen it looks the same, but then the
-engine has to rebuild a hundred sprites every frame. A layer's offset is
-applied by the GPU, so moving it costs the same for one item or a thousand.
+`Transform2D::translation` moves everything on a layer by the same
+amount. The minus sign matters. To see 100 pixels farther right,
+move the scenery and the actors 100 pixels left.
 
-**Why a layer for the character?** The engine keeps what it built for a
-layer and reuses it while nothing on that layer changes. The character
-changes every frame it walks; on the `world` layer, it would make the whole
-level rebuild every frame. On a layer of its own, only that one sprite is
-rebuilt, and the hundred items of `world` are reused.
+Give both layers the same transform. Leave the score alone.
+
+Find the **last** `Ok(())` in `Level::update`. Replace it with:
+
+```rust
+self.follow(ctx)
+```
+
+Keep the early returns that wait for loading and focus.
+
+The character's `x` still means its position in the level.
+The coin uses level positions too. That is why the collision
+test still works.
+
+For example, put the character at 1160 and the coin at 1216.
+They are 56 pixels apart. The camera subtracts 840 from both
+positions. On screen they are at 320 and 376, still 56 pixels apart.
+
+If you change the positions in `Run` to make the camera follow,
+you lose that simple rule.
 
 ## Collect Coins By Hiding Them
 
-<!-- BEGIN COMPILED: scroll-collect -->
+Look at `pickup` again. You can keep it exactly as it is.
+
+The player sees eight coins over the course of a round. The game
+needs only one coin sprite. After a pickup, move it to the next
+position. After the last one, `visible(false)` hides it.
+
+A hidden sprite keeps its place in the drawing order. You can
+bring it back with `visible(true)` if you need it again on the
+same screen.
+
+Here the last coin ends the round. The result replaces the level,
+so the next round will create a fresh sprite.
+
+There is one change to make when leaving the level. The level
+owns a whole atlas now.
+
+Replace the `impl Level` containing just `release` with this one.
+
+<!-- BEGIN COMPILED: course-05-release -->
 
 ```rust
-    fn collect_coins(&mut self, ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
-        let body = self.position - vec2(32.0, 0.0);
-        for coin in &mut self.coins {
-            let touching = overlaps(
-                body,
-                vec2(64.0, CHARACTER_SIZE),
-                coin.position,
-                Vec2::splat(COIN_SIZE),
-            );
-            if coin.collected || !touching {
-                continue;
-            }
-            coin.collected = true;
-            // Hide the coin rather than destroy it: the level can show it
-            // again with one call.
-            ctx.renderer
-                .update_sprite(coin.item, SpriteMutation::new().visible(false))?;
-            self.score += 1;
-            ctx.renderer.update_text(
-                self.score_text,
-                TextMutation::new().text(format!(
-                    "Coins: {}   (Enter: put the coins back)",
-                    self.score
-                )),
-            )?;
-        }
-        Ok(())
+impl Level {
+    fn release(&self, ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
+        ctx.renderer.destroy_layer(self.art.world)?;
+        ctx.renderer.destroy_layer(self.actors)?;
+        ctx.renderer.destroy_layer(self.hud)?;
+        ctx.renderer.unload_image(self.walker.image)?;
+        ctx.renderer.destroy_atlas(self.art.atlas)
     }
-
-    fn put_coins_back(&mut self, ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
-        for coin in &mut self.coins {
-            coin.collected = false;
-            ctx.renderer
-                .update_sprite(coin.item, SpriteMutation::new().visible(true))?;
-        }
-        Ok(())
-    }
+}
 ```
-<!-- END COMPILED: scroll-collect -->
+<!-- END COMPILED: course-05-release -->
 
-A collected coin is hidden with `visible(false)`, not destroyed. A hidden
-item keeps its place and costs nothing to draw, and `visible(true)` brings it
-back: pressing Enter puts every coin back without creating anything.
-Hiding is the tool for anything that comes and goes: collected items,
-bullets and particles from a pool, a blinking prompt.
+Destroy the three layers first. That removes their sprites and
+text. Unload the walking sheet separately. Destroying the atlas
+frees the three pictures you loaded into it.
+
+The title still owns its own picture. The game still owns the font
+and the coin sound.
 
 ## Watch What A Frame Costs
 
-`ctx.render_stats` describes the last frame drawn. Twice a second, the game
-shows four of its numbers:
+You have left the renderer two useful choices. It can draw
+neighboring tiles together, and it can reuse scenery it has
+already prepared.
 
-<!-- BEGIN COMPILED: scroll-stats -->
+You can see both effects in the numbers from the last frame.
+[Put a live counter on this level](@/advanced/batching-performance.md#watch-a-scrolling-level)
+if you want to try it. The experiment also shows what changes when
+you take the pictures out of the atlas.
 
-```rust
-    /// Twice a second, show what the last frame cost.
-    fn show_stats(&mut self, ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
-        self.stats_timer += ctx.dt.as_secs_f32();
-        if self.stats_timer < 0.5 {
-            return Ok(());
-        }
-        self.stats_timer = 0.0;
-        let stats = ctx.render_stats;
-        let line = format!(
-            "draw calls {}   layers reused {} rebuilt {}   culled {}",
-            stats.draw_calls, stats.layers_reused, stats.layers_rebuilt, stats.culled_items
-        );
-        ctx.renderer
-            .update_text(self.stats_text, TextMutation::new().text(line))
-    }
-```
-<!-- END COMPILED: scroll-stats -->
-
-| Number | What it counts | What you should see |
-|---|---|---|
-| `draw_calls` | Times the GPU was told to draw | About 3: the level's atlas, the character, the text |
-| `layers_reused` | Layers drawn from what an earlier frame built | All three while nothing moves |
-| `layers_rebuilt` | Layers built again this frame | 1 while walking (the character's layer), 0 while standing |
-| `culled_items` | Items skipped because they are off screen | Most of the level |
-
-Updating the cost line itself changes the `hud` layer twice a second, so you
-may catch it rebuilding too. Changing text is cheap; it only rebuilds that
-layer.
+You can finish the game without adding that counter.
 
 ## Run It
 
-Put the game together in your `my-game` folder from the
-[Quick Start](@/quick-start/_index.md). Replace `src/lib.rs` with
-[the complete game](#the-complete-game) at the end of this page, and add the
-line that names it as your game at the end of the file:
-
-```rust
-engine::run!(ScrollingLevelGame);
-```
-
-Change `src/main.rs` to name the same type:
-
-```rust
-engine::run!(my_game::ScrollingLevelGame);
-```
-
-Then run it from your game's folder, on the desktop or in the browser:
-
-```bash
+```sh
 cargo run --features native
-cargo rge web --serve
 ```
 
-Walk with the arrow keys. The camera follows you to the end of the level and
-stops there. Collect coins, then press Enter to put them back. Watch the
-cost line while you walk and while you stand still.
+1. Press Enter or Start. Walk right to the first coin.
+2. Walk left to the second. The hint now says RIGHT, but you cannot
+   see the next coin.
+3. Walk right again. Watch the character reach the middle of the
+   screen. Keep walking. The bushes pass behind you.
+4. Follow the hints. Near the far end the camera stops. The
+   character can still walk toward the edge.
+5. Turn back for the last coin. Start another round from the result.
 
-Things to try, one at a time:
+![At the far end the character has moved to the right of center. Seven coins have been collected. The last coin is to the left.](../../course/05-right-edge.png)
 
-- **Without the atlas:** change the three `load_image_in(pictures, ...)` to
-  `load_image(...)`. The level looks the same, but `draw_calls` goes from 3
-  to about 12: the GPU now switches pictures between ground and bushes.
-  Twelve is still fine; a level with ten kinds of tiles and a few hundred
-  on screen would reach hundreds.
-- **Make the level longer:** set `LEVEL_TILES` to 600. `culled_items` grows,
-  `draw_calls` stays the same.
+If something looks wrong, try these checks.
+
+| What you see | What to check |
+| --- | --- |
+| The character stops at the old edge | `WIDTH` is 3840. `move_x` still receives `WIDTH`. |
+| The character walks out of sight | The last line of `update` calls `follow`. Check the minus sign in the translation. |
+| The character slides past a coin without collecting it | Apply the camera to both `world` and `actors`. Keep `Run` and `COINS` in level coordinates. |
+| The score moves away | Leave the `hud` layer out of `follow`. |
+| The ground ends before the level does | Check the number of columns and the width of each tile. |
+| A round ends with a file error | Check the three names under `assets/tiles/`, including their capitals. |
+
+In a window wider than the game, the sky can continue beyond the
+ends of the grass. That extra space is outside the 640-pixel picture.
 
 ## What You Learned
 
-- Build a level once, in level coordinates, and move layers for the camera.
-- Items off screen are skipped for you.
-- An atlas lets the GPU draw many small pictures together.
-- Keep what changes every frame on its own layer, so the rest is reused.
-- Hide items you will show again, instead of destroying them.
-- `ctx.render_stats` shows what each habit saves.
+A level can be much larger than the screen. Give everything a place
+in the level, then move the view. You can use the same positions
+for walking, collecting coins and deciding which way to go.
 
-To free the level, destroy its layers and its atlas:
-`destroy_atlas` frees every picture in it at once.
+Try these changes one at a time.
 
-<!-- BEGIN COMPILED: scroll-release -->
+1. Put a bush in every third column.
+2. Change the 320 in `camera_left` to 200. When you walk right,
+   how much more of the path can you see ahead?
+3. **A little harder.** Make the level eight screens wide. Extend
+   the ground and add a coin near the new end. Make sure the
+   camera still stops before it shows empty ground.
 
-```rust
-    /// Free the level: its layers, and every picture in its atlas at once.
-    pub fn release(&self, ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
-        ctx.renderer.destroy_layer(self.world)?;
-        ctx.renderer.destroy_layer(self.actors)?;
-        ctx.renderer.destroy_layer(self.hud)?;
-        ctx.renderer.destroy_atlas(self.pictures)
-    }
-```
-<!-- END COMPILED: scroll-release -->
+Undo the experiments before continuing.
 
-[Performance](@/advanced/batching-performance.md) explains each of these costs
-in more depth, with more numbers to watch. Next, put your game on a phone with
-[Run on Android](@/tutorials/run-on-android.md).
+Next, [give the player 25 seconds and remember the fastest finish](@/tutorials/finish-the-game.md).
 
 ## The Complete Game
 
-<!-- BEGIN COMPILED: scroll-game -->
+This is all of `src/lib.rs`. Keep the launcher from Quick Start.
+
+<!-- BEGIN COMPILED: course-05-game -->
 
 ```rust
 use engine::prelude::*;
 
-const SCREEN: Vec2 = Vec2::new(640.0, 360.0);
-const TILE: f32 = 64.0;
-/// Ground tiles across the level: 60 x 64 = 3840 pixels, six screens.
-const LEVEL_TILES: u32 = 60;
-const LEVEL_WIDTH: f32 = LEVEL_TILES as f32 * TILE;
-const GROUND_Y: f32 = SCREEN.y - TILE;
-const CHARACTER_SIZE: f32 = 128.0;
-const CHARACTER_Y: f32 = GROUND_Y - CHARACTER_SIZE;
-const WALK_SPEED: f32 = 320.0;
-const FRAME_TIME: f32 = 0.15;
-const COIN_SIZE: f32 = 64.0;
-const COIN_Y: f32 = GROUND_Y - 150.0;
-
-const TILES: &str = "assets/tiles";
-
-const KEYBOARD_BINDINGS: &[KeyboardBinding] = &[
+const KEYS: &[KeyboardBinding] = &[
     KeyboardBinding::player(KeyboardKey::ArrowLeft, PlayerId::P1, PlayerButton::Left),
     KeyboardBinding::player(KeyboardKey::ArrowRight, PlayerId::P1, PlayerButton::Right),
     KeyboardBinding::player(KeyboardKey::Enter, PlayerId::P1, PlayerButton::Start),
+    KeyboardBinding::system(KeyboardKey::Escape, SystemButton::Back),
 ];
 
-pub struct ScrollingLevelGame {
-    /// The level's ground, bush and coin pictures, packed together.
-    pictures: Atlas,
-    /// The scenery and the coins: about a hundred items that never move.
-    world: LayerId,
-    /// Only the character, because it changes every frame.
-    actors: LayerId,
-    /// Text that stays in place on screen.
-    hud: LayerId,
-    character: ItemId,
-    position: Vec2,
-    idle: SpriteRegion,
-    walk: [SpriteRegion; 2],
-    walk_frame: usize,
-    frame_timer: f32,
-    coins: Vec<Coin>,
-    score: u32,
-    score_text: ItemId,
-    stats_text: ItemId,
-    stats_timer: f32,
+const SPEED: f32 = 300.0;
+
+fn direction(ctx: &FrameContext<'_>) -> f32 {
+    let player = ctx.input.players().p1();
+    let mut direction = 0.0;
+    if player.left().is_down() {
+        direction -= 1.0;
+    }
+    if player.right().is_down() {
+        direction += 1.0;
+    }
+    direction
 }
 
-struct Coin {
+fn move_x(x: f32, direction: f32, seconds: f32, width: f32) -> f32 {
+    (x + direction * SPEED * seconds).clamp(64.0, width - 64.0)
+}
+
+fn image_ready(ctx: &FrameContext<'_>, image: Image, path: &str) -> anyhow::Result<bool> {
+    if let Some(error) = ctx.renderer.image_error(image)? {
+        anyhow::bail!("Could not load {path}: {error}");
+    }
+    Ok(ctx.renderer.image_status(image)? == ResourceStatus::Ready)
+}
+
+const SHEET: &str = "assets/characters/spritesheet-characters-default.png";
+
+struct Walker {
+    image: Image,
     item: ItemId,
-    position: Vec2,
-    collected: bool,
+    idle: SpriteRegion,
+    steps: [SpriteRegion; 2],
+    phase: f32,
 }
 
-impl Game for ScrollingLevelGame {
+impl Walker {
+    fn new(ctx: &mut FrameContext<'_>, layer: LayerId) -> anyhow::Result<Self> {
+        let image = ctx.assets.load_image(SHEET);
+        let sheet = ctx.renderer.create_sprite_sheet(image)?;
+
+        let mut cut = |x, y| -> anyhow::Result<SpriteRegion> {
+            ctx.renderer
+                .sprite_region(&sheet, SpriteRegionRect::new(x, y, 128, 128)?)
+        };
+
+        let idle = cut(645, 0)?;
+        let steps = [cut(0, 129)?, cut(129, 129)?];
+
+        let item = ctx.renderer.create_sprite(
+            SpriteSource::SpriteRegion(idle),
+            SpriteInit::new(layer)
+                .position(vec2(96.0, 168.0))
+                .origin(vec2(64.0, 0.0))
+                .z(1),
+        )?;
+
+        Ok(Self {
+            image,
+            item,
+            idle,
+            steps,
+            phase: 0.0,
+        })
+    }
+
+    fn ready(&self, ctx: &FrameContext<'_>) -> anyhow::Result<bool> {
+        if !image_ready(ctx, self.image, SHEET)? {
+            return Ok(false);
+        }
+        for picture in [self.idle, self.steps[0], self.steps[1]] {
+            if let Some(error) = ctx.renderer.sprite_region_error(picture)? {
+                anyhow::bail!("Could not cut a walking picture from {SHEET}: {error}");
+            }
+            if ctx.renderer.sprite_region_status(picture)? != ResourceStatus::Ready {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }
+
+    fn draw(
+        &mut self,
+        ctx: &mut FrameContext<'_>,
+        old_x: f32,
+        x: f32,
+        seconds: f32,
+    ) -> anyhow::Result<()> {
+        let picture = if x == old_x {
+            self.phase = 0.0;
+            self.idle
+        } else {
+            self.phase = (self.phase + seconds) % 0.30;
+            if self.phase < 0.15 {
+                self.steps[0]
+            } else {
+                self.steps[1]
+            }
+        };
+
+        let mut change = SpriteMutation::new()
+            .position(vec2(x, 168.0))
+            .source(SpriteSource::SpriteRegion(picture));
+
+        if x != old_x {
+            change = change.flip_h(x < old_x);
+        }
+        ctx.renderer.update_sprite(self.item, change)
+    }
+}
+
+const FONT: &str = "assets/fonts/kenney_pixel.ttf";
+
+fn font_ready(ctx: &FrameContext<'_>, font: Font) -> anyhow::Result<bool> {
+    if let Some(error) = ctx.renderer.font_error(font)? {
+        anyhow::bail!("Could not load {FONT}: {error}");
+    }
+    Ok(ctx.renderer.font_status(font)? == ResourceStatus::Ready)
+}
+
+fn label(
+    ctx: &mut FrameContext<'_>,
+    font: Font,
+    layer: LayerId,
+    text: &str,
+    position: Vec2,
+    size: u32,
+) -> anyhow::Result<ItemId> {
+    ctx.renderer.create_text(
+        TextInit::new(font, layer)
+            .text(text)
+            .position(position)
+            .font_size_px(size)
+            .color(Color::rgb(0.08, 0.12, 0.20))
+            .options(TextOptions::default().align(TextAlign::Center)),
+    )
+}
+
+const PING: &str = "assets/sounds/coin.wav";
+
+fn play_coin(ctx: &mut FrameContext<'_>, sound: Sound) -> anyhow::Result<()> {
+    if let Some(error) = ctx.audio.sound_error(sound)? {
+        engine::log::warn!("Could not load {PING}: {error}");
+        return Ok(());
+    }
+
+    if ctx.audio.is_unlocked() && ctx.audio.sound_status(sound)? == ResourceStatus::Ready {
+        if let Err(error) = ctx.audio.play(sound, PlayParams::default()) {
+            engine::log::warn!("Could not play {PING}: {error}");
+        }
+    }
+    Ok(())
+}
+
+const WIDTH: f32 = 3840.0;
+const COINS: &[f32] = &[480.0, 192.0, 1216.0, 1792.0, 1408.0, 2688.0, 3680.0, 3328.0];
+
+fn touching(player_x: f32, coin_x: f32) -> bool {
+    (player_x - coin_x).abs() < 48.0
+}
+
+fn coin_position(x: f32) -> Vec2 {
+    vec2(x, 210.0)
+}
+
+#[derive(Clone, Copy)]
+struct Run {
+    x: f32,
+    taken: usize,
+}
+
+impl Run {
+    fn new() -> Self {
+        Self { x: 96.0, taken: 0 }
+    }
+
+    fn won(&self) -> bool {
+        self.taken == COINS.len()
+    }
+
+    fn advance(&mut self, direction: f32, seconds: f32) {
+        if self.won() {
+            return;
+        }
+        self.x = move_x(self.x, direction, seconds, WIDTH);
+        if touching(self.x, COINS[self.taken]) {
+            self.taken += 1;
+        }
+    }
+
+    fn score(&self) -> String {
+        if self.won() {
+            return format!("All {} coins!", self.taken);
+        }
+        let hint = if COINS[self.taken] < self.x {
+            "LEFT"
+        } else {
+            "RIGHT"
+        };
+        format!("Coins {}/{}    {hint}", self.taken, COINS.len())
+    }
+}
+
+const COIN: &str = "assets/tiles/coin_gold.png";
+const GRASS: &str = "assets/tiles/terrain_grass_block_top.png";
+const BUSH: &str = "assets/tiles/bush.png";
+
+struct Art {
+    atlas: Atlas,
+    world: LayerId,
+    coin: Image,
+    grass: Image,
+    bush: Image,
+}
+
+impl Art {
+    fn new(ctx: &mut FrameContext<'_>) -> anyhow::Result<Self> {
+        let atlas = ctx.renderer.create_atlas()?;
+        let grass = ctx.assets.load_image_in(atlas, GRASS);
+        let bush = ctx.assets.load_image_in(atlas, BUSH);
+        let coin = ctx.assets.load_image_in(atlas, COIN);
+        let world = ctx.renderer.create_layer(LayerConfig { priority: 0 })?;
+
+        for column in 0..60 {
+            let x = column as f32 * 64.0;
+            ctx.renderer.create_sprite(
+                SpriteSource::Image(grass),
+                SpriteInit::new(world).position(vec2(x, 296.0)),
+            )?;
+
+            if column % 4 == 1 {
+                ctx.renderer.create_sprite(
+                    SpriteSource::Image(bush),
+                    SpriteInit::new(world).position(vec2(x, 232.0)),
+                )?;
+            }
+        }
+
+        Ok(Self {
+            atlas,
+            world,
+            coin,
+            grass,
+            bush,
+        })
+    }
+
+    fn ready(&self, ctx: &FrameContext<'_>) -> anyhow::Result<bool> {
+        Ok(image_ready(ctx, self.coin, COIN)?
+            && image_ready(ctx, self.grass, GRASS)?
+            && image_ready(ctx, self.bush, BUSH)?)
+    }
+}
+
+fn camera_left(x: f32) -> f32 {
+    (x - 320.0).clamp(0.0, WIDTH - 640.0)
+}
+
+struct Level {
+    art: Art,
+    actors: LayerId,
+    hud: LayerId,
+    walker: Walker,
+    coin: ItemId,
+    score: ItemId,
+    run: Run,
+    started: bool,
+}
+
+impl Level {
+    fn new(ctx: &mut FrameContext<'_>, font: Font) -> anyhow::Result<Self> {
+        let art = Art::new(ctx)?;
+        let actors = ctx.renderer.create_layer(LayerConfig { priority: 1 })?;
+        let hud = ctx.renderer.create_layer(LayerConfig { priority: 100 })?;
+
+        let walker = Walker::new(ctx, actors)?;
+        let coin = ctx.renderer.create_sprite(
+            SpriteSource::Image(art.coin),
+            SpriteInit::new(actors)
+                .position(coin_position(COINS[0]))
+                .origin(vec2(32.0, 0.0)),
+        )?;
+
+        let score = label(ctx, font, hud, "Loading...", vec2(320.0, 12.0), 30)?;
+
+        Ok(Self {
+            art,
+            actors,
+            hud,
+            walker,
+            coin,
+            score,
+            run: Run::new(),
+            started: false,
+        })
+    }
+
+    fn ready(&self, ctx: &FrameContext<'_>, font: Font) -> anyhow::Result<bool> {
+        Ok(font_ready(ctx, font)? && self.walker.ready(ctx)? && self.art.ready(ctx)?)
+    }
+
+    fn show_score(&self, ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
+        ctx.renderer
+            .update_text(self.score, TextMutation::new().text(self.run.score()))
+    }
+
+    fn pickup(&self, ctx: &mut FrameContext<'_>, ping: Sound) -> anyhow::Result<()> {
+        play_coin(ctx, ping)?;
+
+        let change = if self.run.won() {
+            SpriteMutation::new().visible(false)
+        } else {
+            SpriteMutation::new().position(coin_position(COINS[self.run.taken]))
+        };
+        ctx.renderer.update_sprite(self.coin, change)
+    }
+}
+
+impl Level {
+    fn follow(&self, ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
+        let left = camera_left(self.run.x);
+        let camera = Transform2D::translation(vec2(-left, 0.0));
+        ctx.renderer.set_layer_transform(self.art.world, camera)?;
+        ctx.renderer.set_layer_transform(self.actors, camera)
+    }
+}
+
+impl Level {
+    fn update(
+        &mut self,
+        ctx: &mut FrameContext<'_>,
+        font: Font,
+        ping: Sound,
+    ) -> anyhow::Result<()> {
+        if !self.started {
+            if self.ready(ctx, font)? {
+                self.started = true;
+                self.show_score(ctx)?;
+            }
+            return Ok(());
+        }
+
+        if !ctx.focused || self.run.won() {
+            return Ok(());
+        }
+
+        let old = self.run;
+        let seconds = ctx.dt.as_secs_f32();
+        self.run.advance(direction(ctx), seconds);
+        self.walker.draw(ctx, old.x, self.run.x, seconds)?;
+
+        if self.run.taken != old.taken {
+            self.pickup(ctx, ping)?;
+            self.show_score(ctx)?;
+        }
+
+        self.follow(ctx)
+    }
+}
+
+impl Level {
+    fn release(&self, ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
+        ctx.renderer.destroy_layer(self.art.world)?;
+        ctx.renderer.destroy_layer(self.actors)?;
+        ctx.renderer.destroy_layer(self.hud)?;
+        ctx.renderer.unload_image(self.walker.image)?;
+        ctx.renderer.destroy_atlas(self.art.atlas)
+    }
+}
+
+struct Menu {
+    layer: LayerId,
+    picture: Image,
+}
+
+enum Screen {
+    Menu(Menu),
+    Playing(Level, Sound),
+}
+
+impl Screen {
+    fn release(&self, ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
+        match self {
+            Screen::Menu(menu) => {
+                ctx.renderer.destroy_layer(menu.layer)?;
+                ctx.renderer.unload_image(menu.picture)
+            }
+            Screen::Playing(level, music) => {
+                level.release(ctx)?;
+                ctx.audio.unload_sound(*music)
+            }
+        }
+    }
+}
+
+fn start_level(ctx: &mut FrameContext<'_>, font: Font) -> anyhow::Result<Screen> {
+    let level = Level::new(ctx, font)?;
+    let music = ctx.assets.load_audio("assets/music/adventure.ogg");
+
+    if let Err(error) = ctx
+        .audio
+        .play(music, PlayParams::default().looped().volume(0.3))
+    {
+        engine::log::warn!("Could not start the level music: {error}");
+    }
+
+    Ok(Screen::Playing(level, music))
+}
+
+fn menu(ctx: &mut FrameContext<'_>, font: Font, heading: &str) -> anyhow::Result<Screen> {
+    let layer = ctx.renderer.create_layer(LayerConfig { priority: 100 })?;
+    label(ctx, font, layer, heading, vec2(320.0, 36.0), 48)?;
+
+    let goal = format!("Collect {} coins", COINS.len());
+    label(ctx, font, layer, &goal, vec2(320.0, 130.0), 32)?;
+    label(
+        ctx,
+        font,
+        layer,
+        "Enter or Start to play",
+        vec2(320.0, 188.0),
+        32,
+    )?;
+    label(
+        ctx,
+        font,
+        layer,
+        "Left and Right to walk",
+        vec2(320.0, 242.0),
+        26,
+    )?;
+    label(
+        ctx,
+        font,
+        layer,
+        "Escape or right face button for title",
+        vec2(320.0, 276.0),
+        24,
+    )?;
+
+    let picture = ctx.assets.load_image("assets/characters/beige_front.png");
+    ctx.renderer.create_sprite(
+        SpriteSource::Image(picture),
+        SpriteInit::new(layer).position(vec2(24.0, 120.0)),
+    )?;
+    Ok(Screen::Menu(Menu { layer, picture }))
+}
+
+fn start_pressed(ctx: &FrameContext<'_>) -> bool {
+    ctx.input.players().p1().start().pressed()
+}
+
+fn back_pressed(ctx: &FrameContext<'_>) -> bool {
+    ctx.input.system().back().pressed() || ctx.input.players().p1().b().pressed()
+}
+
+pub struct Course {
+    font: Font,
+    ping: Sound,
+    screen: Screen,
+}
+
+impl Course {
+    fn show_menu(&mut self, ctx: &mut FrameContext<'_>, heading: &str) -> anyhow::Result<()> {
+        self.screen.release(ctx)?;
+        self.screen = menu(ctx, self.font, heading)?;
+        Ok(())
+    }
+
+    fn play(&mut self, ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
+        self.screen.release(ctx)?;
+        self.screen = start_level(ctx, self.font)?;
+        Ok(())
+    }
+}
+
+impl Game for Course {
     fn config() -> GameConfig {
         GameConfig {
-            title: "Scroll a bigger level",
+            title: "Collect the coins",
             internal_resolution: uvec2(640, 360),
-            input: InputConfig::default().with_keyboard(KEYBOARD_BINDINGS),
+            render_resolution: RenderResolution::Logical,
+            input: InputConfig::default().with_keyboard(KEYS),
             ..GameConfig::default()
         }
     }
 
     fn new(ctx: &mut FrameContext<'_>) -> anyhow::Result<Self> {
         ctx.renderer.set_clear_color(Color::rgb(0.55, 0.78, 0.95));
-
-        // The level's small pictures go into one atlas, so the GPU can draw
-        // all the ground, bushes and coins in one go.
-        let pictures = ctx.renderer.create_atlas()?;
-        let ground = ctx
-            .assets
-            .load_image_in(pictures, &format!("{TILES}/terrain_grass_block_top.png"));
-        let bush = ctx
-            .assets
-            .load_image_in(pictures, &format!("{TILES}/bush.png"));
-        let coin_image = ctx
-            .assets
-            .load_image_in(pictures, &format!("{TILES}/coin_gold.png"));
-
-        let world = ctx.renderer.create_layer(LayerConfig { priority: 0 })?;
-        let actors = ctx.renderer.create_layer(LayerConfig { priority: 1 })?;
-        let hud = ctx.renderer.create_layer(LayerConfig { priority: 100 })?;
-
-        // The whole level is created once, in level coordinates: the first
-        // tile is at x = 0, the last one at x = 3776, far off screen.
-        for column in 0..LEVEL_TILES {
-            let x = column as f32 * TILE;
-            ctx.renderer.create_sprite(
-                SpriteSource::Image(ground),
-                SpriteInit::new(world).position(vec2(x, GROUND_Y)),
-            )?;
-            if column % 4 == 1 {
-                ctx.renderer.create_sprite(
-                    SpriteSource::Image(bush),
-                    SpriteInit::new(world).position(vec2(x, GROUND_Y - TILE)),
-                )?;
-            }
-        }
-        let mut coins = Vec::new();
-        for index in 0..12 {
-            let position = vec2(400.0 + index as f32 * 290.0, COIN_Y);
-            let item = ctx.renderer.create_sprite(
-                SpriteSource::Image(coin_image),
-                SpriteInit::new(world).position(position),
-            )?;
-            coins.push(Coin {
-                item,
-                position,
-                collected: false,
-            });
-        }
-
-        // The character, from the sprite sheet of tutorial 2. A sprite sheet
-        // is already one picture, so it needs no atlas.
-        let sheet = ctx
-            .assets
-            .load_image("assets/characters/spritesheet-characters-default.png");
-        let sprite_sheet = ctx.renderer.create_sprite_sheet(sheet)?;
-        let mut picture = |x, y| -> anyhow::Result<SpriteRegion> {
-            ctx.renderer
-                .sprite_region(&sprite_sheet, SpriteRegionRect::new(x, y, 128, 128)?)
-        };
-        let idle = picture(645, 0)?;
-        let walk = [picture(0, 129)?, picture(129, 129)?];
-        let position = vec2(SCREEN.x / 2.0, CHARACTER_Y);
-        let character = ctx.renderer.create_sprite(
-            SpriteSource::SpriteRegion(idle),
-            SpriteInit::new(actors)
-                .position(position)
-                .origin(vec2(CHARACTER_SIZE / 2.0, 0.0)),
-        )?;
-
-        let font = ctx.assets.load_ttf("assets/fonts/kenney_pixel.ttf");
-        let label = |text: &str, y: f32| {
-            TextInit::new(font, hud)
-                .text(text)
-                .font_size_px(24)
-                .position(vec2(16.0, y))
-                .color(Color::rgb(0.15, 0.15, 0.2))
-        };
-        let score_text = ctx
-            .renderer
-            .create_text(label("Coins: 0   (Enter: put the coins back)", 10.0))?;
-        let stats_text = ctx.renderer.create_text(label("", 36.0))?;
-
-        Ok(Self {
-            pictures,
-            world,
-            actors,
-            hud,
-            character,
-            position,
-            idle,
-            walk,
-            walk_frame: 0,
-            frame_timer: 0.0,
-            coins,
-            score: 0,
-            score_text,
-            stats_text,
-            stats_timer: 0.0,
-        })
+        let font = ctx.assets.load_ttf(FONT);
+        let ping = ctx.assets.load_audio(PING);
+        let screen = menu(ctx, font, "Collect the coins")?;
+        Ok(Self { font, ping, screen })
     }
 
     fn frame(&mut self, ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
-        self.walk(ctx)?;
-        self.follow_with_camera(ctx)?;
-        self.collect_coins(ctx)?;
-        if ctx.input.players().p1().start().pressed() {
-            self.put_coins_back(ctx)?;
-        }
-        self.show_stats(ctx)
-    }
-}
-
-impl ScrollingLevelGame {
-    /// Keep the character in the middle of the screen, and stop at the
-    /// level's ends so the camera never shows past them.
-    fn follow_with_camera(&mut self, ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
-        let left = (self.position.x - SCREEN.x / 2.0).clamp(0.0, LEVEL_WIDTH - SCREEN.x);
-        let camera = Transform2D::translation(vec2(-left, 0.0));
-        // Move the layers, not the items on them.
-        ctx.renderer.set_layer_transform(self.world, camera)?;
-        ctx.renderer.set_layer_transform(self.actors, camera)
-    }
-
-    fn collect_coins(&mut self, ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
-        let body = self.position - vec2(32.0, 0.0);
-        for coin in &mut self.coins {
-            let touching = overlaps(
-                body,
-                vec2(64.0, CHARACTER_SIZE),
-                coin.position,
-                Vec2::splat(COIN_SIZE),
-            );
-            if coin.collected || !touching {
-                continue;
-            }
-            coin.collected = true;
-            // Hide the coin rather than destroy it: the level can show it
-            // again with one call.
-            ctx.renderer
-                .update_sprite(coin.item, SpriteMutation::new().visible(false))?;
-            self.score += 1;
-            ctx.renderer.update_text(
-                self.score_text,
-                TextMutation::new().text(format!(
-                    "Coins: {}   (Enter: put the coins back)",
-                    self.score
-                )),
-            )?;
-        }
-        Ok(())
-    }
-
-    fn put_coins_back(&mut self, ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
-        for coin in &mut self.coins {
-            coin.collected = false;
-            ctx.renderer
-                .update_sprite(coin.item, SpriteMutation::new().visible(true))?;
-        }
-        Ok(())
-    }
-
-    /// Twice a second, show what the last frame cost.
-    fn show_stats(&mut self, ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
-        self.stats_timer += ctx.dt.as_secs_f32();
-        if self.stats_timer < 0.5 {
+        if !font_ready(ctx, self.font)? || !ctx.focused {
             return Ok(());
         }
-        self.stats_timer = 0.0;
-        let stats = ctx.render_stats;
-        let line = format!(
-            "draw calls {}   layers reused {} rebuilt {}   culled {}",
-            stats.draw_calls, stats.layers_reused, stats.layers_rebuilt, stats.culled_items
-        );
-        ctx.renderer
-            .update_text(self.stats_text, TextMutation::new().text(line))
-    }
 
-    /// Walk and animate as in tutorial 2, inside the level instead of the
-    /// screen.
-    fn walk(&mut self, ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
-        let p1 = ctx.input.players().p1();
-        let mut direction = 0.0;
-        if p1.left().is_down() {
-            direction -= 1.0;
+        if back_pressed(ctx) {
+            return self.show_menu(ctx, "Collect the coins");
         }
-        if p1.right().is_down() {
-            direction += 1.0;
-        }
-        let seconds = ctx.dt.as_secs_f32();
-        self.position.x += direction * WALK_SPEED * seconds;
-        self.position.x = self
-            .position
-            .x
-            .clamp(CHARACTER_SIZE / 2.0, LEVEL_WIDTH - CHARACTER_SIZE / 2.0);
-        let picture = if direction == 0.0 {
-            self.frame_timer = 0.0;
-            self.idle
-        } else {
-            self.frame_timer += seconds;
-            if self.frame_timer >= FRAME_TIME {
-                self.frame_timer -= FRAME_TIME;
-                self.walk_frame = (self.walk_frame + 1) % self.walk.len();
+
+        match &mut self.screen {
+            Screen::Menu(_) => {
+                if start_pressed(ctx) {
+                    self.play(ctx)?;
+                }
             }
-            self.walk[self.walk_frame]
-        };
-        let mut change = SpriteMutation::new()
-            .position(self.position)
-            .source(SpriteSource::SpriteRegion(picture));
-        if direction != 0.0 {
-            change = change.flip_h(direction < 0.0);
+            Screen::Playing(level, _) => {
+                level.update(ctx, self.font, self.ping)?;
+                if level.run.won() {
+                    self.show_menu(ctx, "You got them all!")?;
+                }
+            }
         }
-        ctx.renderer.update_sprite(self.character, change)
-    }
-
-    /// Free the level: its layers, and every picture in its atlas at once.
-    pub fn release(&self, ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
-        ctx.renderer.destroy_layer(self.world)?;
-        ctx.renderer.destroy_layer(self.actors)?;
-        ctx.renderer.destroy_layer(self.hud)?;
-        ctx.renderer.destroy_atlas(self.pictures)
+        Ok(())
     }
 }
 
-fn overlaps(a: Vec2, a_size: Vec2, b: Vec2, b_size: Vec2) -> bool {
-    a.x < b.x + b_size.x && b.x < a.x + a_size.x && a.y < b.y + b_size.y && b.y < a.y + a_size.y
-}
+engine::run!(Course);
 ```
-<!-- END COMPILED: scroll-game -->
+<!-- END COMPILED: course-05-game -->

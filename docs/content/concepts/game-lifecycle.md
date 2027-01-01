@@ -25,10 +25,14 @@ the engine has started, so they only describe what to set up.
 
 ## A Complete Small Game
 
-This game counts the seconds of game time and shows them. Use the
-[Quick Start](@/quick-start/_index.md) project and asset pack. Put the
-code in `src/lib.rs` and change the type in the `src/main.rs` launcher
-to `SecondsGame`.
+This separate example counts seconds of game time and shows them.
+Use the [Quick Start](@/quick-start/_index.md) package and asset pack.
+Keep a copy of your course files first.
+
+Replace `src/lib.rs` with the code below. In `src/main.rs`, replace
+`engine::run!(my_game::Course);` with
+`engine::run!(my_game::SecondsGame);`. Restore both files before
+returning to the course.
 
 ```rust
 use engine::prelude::*;

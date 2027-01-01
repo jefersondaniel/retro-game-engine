@@ -4,9 +4,9 @@ template = "index.html"
 sort_by = "title"
 +++
 
-These are the engine repository's own examples: small finished games, each showing a few engine features. Every page runs its game in the browser and shows its full source, so you can play it and read how it works. Each one is the same code on every platform.
+Choose a feature to try in your browser. Each example has a playable version and its Rust source. You can read the code beside the result.
 
-To make a game of your own, start with the [Quick Start](@/quick-start/_index.md): it sets up a game in its own folder on the published `rge-engine` crate. The examples are for reading and trying; to run one on your machine, the pages show the commands for a copy of the repository.
+To use a feature in your own game, [find its guide](@/concepts/_index.md). To build your first game from an empty folder, follow the [Quick Start](@/quick-start/_index.md) and the [course](@/tutorials/_index.md).
 
 ## Suggested Learning Path
 

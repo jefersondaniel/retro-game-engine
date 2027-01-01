@@ -60,12 +60,9 @@ sudo dnf install gcc pkgconf-pkg-config alsa-lib-devel systemd-devel      # Fedo
 On Windows, accept the C++ build tools rustup's installer offers. On macOS,
 run `xcode-select --install` if Apple's Command Line Tools are missing.
 
-Then install `rge-cli`, which adds the `cargo rge` command that builds your
-game for the browser and packages it for phones:
-
-```bash
-cargo install rge-cli --locked
-```
+The desktop game needs a display and a working audio output device,
+even before you add sound. You can install the browser tools after
+opening your first window.
 
 ### 2. Create a game
 
@@ -99,39 +96,40 @@ The engine is the [`rge-engine`](https://crates.io/crates/rge-engine) crate,
 and in your code it is called `engine`. The `native` feature turns on the
 desktop and phone window code, and `libretro` builds a RetroArch core.
 
-Replace `src/lib.rs` with:
+Start with an empty blue window. Replace `src/lib.rs` with:
 
 ```rust
 use engine::prelude::*;
 
-pub struct MinimalGame;
+pub struct Course;
 
-impl Game for MinimalGame {
+impl Game for Course {
     fn config() -> GameConfig {
         GameConfig {
-            title: "Minimal Game",
-            internal_resolution: uvec2(320, 240),
+            title: "Collect the coins",
+            internal_resolution: uvec2(640, 360),
+            render_resolution: RenderResolution::Logical,
             ..GameConfig::default()
         }
     }
 
-    fn new(ctx: &mut FrameContext<'_>) -> engine::Result<Self> {
-        ctx.renderer.set_clear_color(Color::rgb(0.08, 0.10, 0.14));
+    fn new(ctx: &mut FrameContext<'_>) -> anyhow::Result<Self> {
+        ctx.renderer.set_clear_color(Color::rgb(0.55, 0.78, 0.95));
         Ok(Self)
     }
 
-    fn frame(&mut self, _ctx: &mut FrameContext<'_>) -> engine::Result<()> {
+    fn frame(&mut self, _ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
         Ok(())
     }
 }
 
-engine::run!(MinimalGame);
+engine::run!(Course);
 ```
 
 Create `src/main.rs` with one line:
 
 ```rust
-engine::run!(my_game::MinimalGame);
+engine::run!(my_game::Course);
 ```
 
 ### 3. Run it
@@ -140,28 +138,29 @@ engine::run!(my_game::MinimalGame);
 cargo run --features native
 ```
 
-A window titled **Minimal Game** opens. `new` runs once when the game starts,
-and `frame` runs once for every frame drawn; that is where your game reads
-input and draws. Frames come at the display's rate, so for movement in pixels
-per second, multiply the speed by `ctx.dt.as_secs_f32()`.
+A blue window opens. `new` sets it up once. `frame` is where you read
+input and change the game as time passes.
+
+The [Quick Start](https://jefersondaniel.com/retro-game-engine/quick-start/)
+adds a character to this window. Keep your `Cargo.toml` and `src/main.rs`.
+Download the asset pack there and use its complete `src/lib.rs`.
 
 ### 4. Run it in the browser
 
 ```bash
+cargo install rge-cli --locked
 rustup target add wasm32-unknown-unknown
 cargo rge web --serve
 ```
 
-The first time, `cargo rge` stops and prints the exact
-`cargo install wasm-bindgen-cli …` line to run; run it, then run
-`cargo rge web --serve` again and open <http://127.0.0.1:3000/>.
+If the matching `wasm-bindgen` is missing, run the exact install
+command printed in the terminal. Repeat `cargo rge web --serve` and
+open <http://127.0.0.1:3000/>.
 
 ## Next Steps
 
-- The [Quick Start](https://jefersondaniel.com/retro-game-engine/quick-start/)
-  continues from here: it puts a picture on the screen and moves it.
-- [Tutorials](https://jefersondaniel.com/retro-game-engine/tutorials/) build a
-  small game step by step.
+- [Put a character in the window](https://jefersondaniel.com/retro-game-engine/quick-start/).
+- [Make it walk, collect coins and play another round](https://jefersondaniel.com/retro-game-engine/tutorials/).
 - Run your game on
   [Android](https://jefersondaniel.com/retro-game-engine/advanced/android/),
   [iOS](https://jefersondaniel.com/retro-game-engine/advanced/ios/) or

@@ -568,7 +568,7 @@ fn section(catalog: &Catalog, c: &Construct, inventory: &Inventory) -> Result<St
     Ok(out)
 }
 fn index(catalog: &Catalog, inventory: &Inventory) -> Result<String> {
-    let mut out=String::from("+++\ntitle = \"Construct reference\"\ntemplate = \"index.html\"\n[extra]\ngenerated_by = \"docs-generator\"\n+++\n\nLook up a construct by name or subsystem. Each page explains its purpose and use before the compiler-derived member tables. Use your browser's Find command to search type and member names on this index.\n\n## Alphabetical index\n\n");
+    let mut out=String::from("+++\ntitle = \"Construct reference\"\ntemplate = \"index.html\"\n[extra]\ngenerated_by = \"docs-generator\"\n+++\n\nUse your browser's Find command to locate a type or member name. You can also [browse by subsystem](#by-subsystem). Each page begins with a guide and examples. The member tables combine information from the code with additional explanations. If you know what you want to do but do not know the API name, [find a task](@/concepts/_index.md).\n\n## Alphabetical index\n\n");
     let mut families: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
     for (symbol, c) in &inventory.constructs {
         let e = &catalog.exports[symbol];

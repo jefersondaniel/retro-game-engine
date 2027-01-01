@@ -255,4 +255,5 @@ impl<T> core::convert::From<T> for T
 
 ## Learn More
 
-Read the [input guide](@/concepts/input.md) for the complete workflow. Follow [Move a sprite](@/tutorials/move-a-sprite.md) to connect input to retained graphics.
+Read the [input guide](@/concepts/input.md#system-pointer-and-text) for the pointer's limits.
+[Add touch controls](@/tutorials/touch-controls.md) shows how to use one pointer for a menu, walking and turning around.

@@ -50,6 +50,41 @@ Their pictures, sounds and font come from the tutorial asset pack,
 run it before `site-check`. The snippet crates load the pack's paths
 (`assets/...`) with the pack as their content root.
 
+`snippets/course/00` to `07` hold the beginner course's game, one complete,
+independent package per lesson: `00` is the quick start's game and each next
+one is the lesson before it plus that lesson's change. The last lesson ships
+`07` unchanged. A correction goes into the first package that has the code and
+into every later one. Run one from the repository root with:
+
+```bash
+cargo run -p course-03 --features native -- --content docs/tutorial-assets
+```
+
+Two lessons have an intermediate game in the test build.
+
+- `course/03/src/silent.rs` lets the reader collect coins and see the
+  score before adding sound.
+- `course/06/src/clock.rs` lets the reader win, lose and start another
+  round before adding saved records.
+
+When changing a shared rule, screen or level, check both the intermediate
+stop and the finished checkpoint. Also assemble the reader's file at
+each stop and try it with the normal desktop launcher.
+
+Lesson 08 exports the finished game from 07. Keep its release tree in
+step with the actual output of `cargo rge web --release`.
+
+The optional counter in the performance guide comes from the
+`scrolling-frame-cost` anchor in `snippets/reference-core/src/lib.rs`.
+Try the experiment against the complete listing from 05.
+
+The course's pictures are in `static/course/`, named by step: PNG captures of
+those packages running, 640 x 360 or the page around it, and SVG drawings
+made from the asset pack's art. They need retaking when the code they show
+changes. A page links them relative to its own address, so they work under a
+subpath: `../../course/01-walk.png` from a tutorial, `../course/00-window.png`
+from the quick start.
+
 The quick start's `Cargo.toml` names the engine's current version between
 release-please's `x-release-please-start-version` and `x-release-please-end`
 comments, which `release-please-config.json` lists, so each release updates

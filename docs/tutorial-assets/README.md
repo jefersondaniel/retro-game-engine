@@ -2,7 +2,7 @@
 
 `assets/` is the folder readers download as `rge-tutorial-assets.zip` and
 unzip into their game's folder. The quick start and the tutorials load these
-files by paths such as `assets/characters/beige_front.png`, relative to the
+files by paths such as `assets/characters/beige_idle.png`, relative to the
 game's folder, so the code they copy works unchanged in their own project.
 
 - Every file is CC0 and copied from `examples/assets/`; `assets/CREDITS.txt`
@@ -12,8 +12,7 @@ game's folder, so the code they copy works unchanged in their own project.
   (`docs/public/downloads/rge-tutorial-assets.zip`) after Zola builds it;
   `scripts/check_docs.sh` and `scripts/build_wasm_gallery.sh` run it, so the
   site link check sees the file the quick start links.
-- The snippet crates that supply the tutorials' code
-  (`docs/snippets/minimal-game`, `docs/snippets/learning-paths`) use this
-  folder as their content root. Run one from the repository root with
-  `--content docs/tutorial-assets`, for example
-  `cargo run -p learning-paths-snippet --features native --bin move-a-sprite -- --content docs/tutorial-assets`.
+- The packages in `docs/snippets/course/` and
+  `docs/snippets/learning-paths/` use this folder as their content root.
+  Run a course checkpoint from the repository root with
+  `cargo run -p course-01 --features native -- --content docs/tutorial-assets`.

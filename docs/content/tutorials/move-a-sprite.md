@@ -4,267 +4,355 @@ weight = 1
 template = "page.html"
 +++
 
-In this tutorial you put a character on screen and walk it left and right
-with the arrow keys. It is the first step of a small game that the next
-tutorials grow: [Animate it](@/tutorials/animate-a-spritesheet.md) adds a walk
-animation, [Score and sound](@/tutorials/add-text-and-sound.md) adds coins to
-collect, and [Change screens](@/tutorials/release-a-scene.md) adds a title
-screen.
+Hold Right and the character walks across the window. Let go and it
+stops. Hold Left to bring it back.
 
-You need the [Quick Start](@/quick-start/_index.md) done: this tutorial
-continues its `my-game` folder and the asset pack unzipped there. Type the
-code in as you read, or copy [the complete game](#the-complete-game) at the
-end and [run it](#run-it).
+![The character has moved from its starting position near the left edge to the middle of the blue window.](../../course/01-walk.png)
+
+Start with [the complete file from Quick Start](@/quick-start/_index.md#the-complete-game).
+You will change only `src/lib.rs`. Keep `src/main.rs` as it is.
 
 ## The Plan
 
-A game shows a picture by creating a **sprite**: an item on screen that shows
-an image at a position. You create the sprite once, when the game starts,
-and keep its ID. Then, every frame, you read the keyboard, work out the new
-position, and tell the sprite to move there. The sprite stays on screen
-between frames; you only send it changes.
+The renderer remembers the sprite you made in `new`. To move it, you
+need to remember two things yourself.
+
+- Which sprite to move.
+- Where it is now.
+
+Every frame you will read the player's buttons, work out a new
+position and send that position to the sprite.
 
 ## Choose The Keys
 
-The engine does not assume which keys move a player. You list them in the
-game's configuration as **bindings**: "this key drives this button of
-player 1". The game then asks about player 1's Left and Right buttons, and
-never about keys, so the same code works with a gamepad, whose d-pad drives
-player 1's directions automatically.
+Immediately below `use engine::prelude::*;`, add these bindings.
 
-<!-- BEGIN COMPILED: moving-keys -->
+<!-- BEGIN COMPILED: course-01-keys -->
 
 ```rust
-/// Which keys drive which of player 1's buttons.
-const KEYBOARD_BINDINGS: &[KeyboardBinding] = &[
+const KEYS: &[KeyboardBinding] = &[
     KeyboardBinding::player(KeyboardKey::ArrowLeft, PlayerId::P1, PlayerButton::Left),
     KeyboardBinding::player(KeyboardKey::ArrowRight, PlayerId::P1, PlayerButton::Right),
 ];
 ```
-<!-- END COMPILED: moving-keys -->
+<!-- END COMPILED: course-01-keys -->
 
-The game hands this list to the engine in `config`, which the complete game
-at the bottom of the page shows:
-`input: InputConfig::default().with_keyboard(KEYBOARD_BINDINGS)`.
+A **binding** tells the engine which button a key drives. The first
+line means that pressing the left arrow holds player 1's Left button.
+
+`&[KeyboardBinding]` is a borrowed list of bindings. `const` gives
+the list a name you can use in the settings.
+
+Now find `config`. Just above `..GameConfig::default()` insert:
+
+```rust
+input: InputConfig::default().with_keyboard(KEYS),
+```
+
+Why go through player buttons? You will ask whether player 1 wants
+to move left. The arrow key and a controller's direction button can
+both give you that answer.
+
+With the default one-player setup, the controller in slot 0 drives
+player 1 on hosts that supply controller input.
 
 ## Put The Character On Screen
 
-`new` runs once, when the game starts. It loads the picture, creates a
-layer for it, and creates the sprite:
+Replace the old `Course` struct with this one.
 
-<!-- BEGIN COMPILED: moving-create -->
+<!-- BEGIN COMPILED: course-01-state -->
+
+```rust
+pub struct Course {
+    image: Image,
+    character: ItemId,
+    x: f32,
+}
+```
+<!-- END COMPILED: course-01-state -->
+
+`image` still refers to the picture file. `character` identifies the
+particular sprite showing that picture. Two sprites can use the same
+image and have different IDs.
+
+`x` is the horizontal position. It is an `f32`, a number that can
+hold a fraction. A short frame might move the character only a
+fraction of a pixel. Keep that fraction for the next frame.
+
+Inside `impl Game for Course`, replace the whole `new` function with
+this version.
+
+<!-- BEGIN COMPILED: course-01-new -->
 
 ```rust
     fn new(ctx: &mut FrameContext<'_>) -> anyhow::Result<Self> {
-        ctx.renderer.set_clear_color(Color::rgb(0.55, 0.78, 0.95)); // sky blue
+        ctx.renderer.set_clear_color(Color::rgb(0.55, 0.78, 0.95));
 
         let image = ctx.assets.load_image("assets/characters/beige_idle.png");
         let world = ctx.renderer.create_layer(LayerConfig { priority: 0 })?;
+        let x = 96.0;
 
-        // Start in the middle of the ground.
-        let position = vec2((SCREEN.x - CHARACTER_SIZE) / 2.0, GROUND_Y);
         let character = ctx.renderer.create_sprite(
             SpriteSource::Image(image),
-            SpriteInit::new(world).position(position),
+            SpriteInit::new(world)
+                .position(vec2(x, 168.0))
+                .origin(vec2(64.0, 0.0)),
         )?;
+
         Ok(Self {
+            image,
             character,
-            position,
+            x,
         })
     }
 ```
-<!-- END COMPILED: moving-create -->
+<!-- END COMPILED: course-01-new -->
 
-- **`load_image`** returns an `Image` handle at once, while the file loads
-  in the background. The sprite can use the handle straight away; it shows
-  the picture as soon as the file is ready. The path starts from your game's
-  folder, where you run the game; the picture comes from the asset pack.
-- **A layer** is a sheet that sprites are drawn on. Games stack several (the
-  world, then the score on top); this game needs one. `priority: 0` puts it at
-  the bottom.
-- **`create_sprite`** puts the picture on screen and returns an `ItemId`.
-  The game keeps that ID in its struct, because it is the only way to move
-  the sprite later.
-- **Positions** are in game pixels, from the top-left corner of the 640 x 360
-  game screen, and give the top-left corner of the picture. The picture is
-  128 x 128, so `(SCREEN.x - CHARACTER_SIZE) / 2.0` centers it, and
-  `GROUND_Y` stands it 40 pixels above the bottom edge.
+The sprite starts in exactly the same place. What changed?
+
+`let x = 96.0` gives the starting position a name. `let character =`
+keeps the ID returned by `create_sprite`. The last lines put those
+values in the game so the next frame can find them.
+
+When the field and the value have the same name, Rust lets you write
+`x` in place of `x: x`.
 
 ## Walk Every Frame
 
-`frame` runs every frame, about 60 times per second:
+Add the following below `KEYS`, outside the `impl`.
 
-<!-- BEGIN COMPILED: moving-update -->
+<!-- BEGIN COMPILED: course-01-movement -->
+
+```rust
+const SPEED: f32 = 300.0;
+
+fn direction(ctx: &FrameContext<'_>) -> f32 {
+    let player = ctx.input.players().p1();
+    let mut direction = 0.0;
+    if player.left().is_down() {
+        direction -= 1.0;
+    }
+    if player.right().is_down() {
+        direction += 1.0;
+    }
+    direction
+}
+
+fn move_x(x: f32, direction: f32, seconds: f32, width: f32) -> f32 {
+    (x + direction * SPEED * seconds).clamp(64.0, width - 64.0)
+}
+```
+<!-- END COMPILED: course-01-movement -->
+
+`direction` asks about the buttons **held down now**. It starts at
+zero. Left subtracts one. Right adds one. `let mut` is what lets
+those lines change the value.
+
+| Buttons held | Direction |
+| --- | ---: |
+| Neither | 0 |
+| Left | −1 |
+| Right | 1 |
+| Both | 0 |
+
+The last line of a Rust function can be its answer. That is why
+`direction` has no semicolon after it.
+
+### How far should one frame move?
+
+Suppose a frame takes one sixtieth of a second. At 300 pixels per
+second, the character should move 5 pixels.
+
+If the next frame takes one thirtieth of a second, it should move
+10 pixels.
+
+That is what `direction * SPEED * seconds` works out. A fixed
+five-pixel step would make the character walk twice as fast on a
+screen showing twice as many frames.
+
+### Where are the edges?
+
+The character's position is the middle of the picture's top edge.
+The 128-pixel picture reaches 64 pixels to either side.
+
+At `x = 64` its left edge is at zero. At `x = 576` its right edge
+is at 640. `clamp` keeps the position between those two limits.
+
+`move_x` takes the width as an argument. The same calculation will
+work later in a wider level.
+
+### Send the new position to the sprite
+
+Replace the old `frame` function inside `impl Game for Course`.
+
+<!-- BEGIN COMPILED: course-01-frame -->
 
 ```rust
     fn frame(&mut self, ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
-        let p1 = ctx.input.players().p1();
-
-        // -1 walks left, +1 walks right, 0 stands still (also when both are held).
-        let mut direction = 0.0;
-        if p1.left().is_down() {
-            direction -= 1.0;
-        }
-        if p1.right().is_down() {
-            direction += 1.0;
+        if !image_ready(ctx, self.image, "assets/characters/beige_idle.png")? || !ctx.focused {
+            return Ok(());
         }
 
-        // Speed times elapsed time: the same speed at any frame rate.
-        self.position.x += direction * WALK_SPEED * ctx.dt.as_secs_f32();
-        // Keep the whole picture on screen.
-        self.position.x = self.position.x.clamp(0.0, SCREEN.x - CHARACTER_SIZE);
-
+        self.x = move_x(self.x, direction(ctx), ctx.dt.as_secs_f32(), 640.0);
         ctx.renderer.update_sprite(
             self.character,
-            SpriteMutation::new().position(self.position),
+            SpriteMutation::new().position(vec2(self.x, 168.0)),
         )
     }
 ```
-<!-- END COMPILED: moving-update -->
+<!-- END COMPILED: course-01-frame -->
 
-- **`ctx.input.players().p1()`** is player 1's buttons this frame.
-  `is_down()` is true while a button is held; that suits walking, which lasts
-  as long as the key is held.
-- **`direction`** is -1, 0, or +1. Holding both arrows cancels out, so the
-  character stands still.
-- **`ctx.dt`** is how long the last frame took. Moving `WALK_SPEED * dt`
-  pixels per frame adds up to 200 pixels per second, on a 60 Hz screen and on
-  a 144 Hz screen alike. Without it, the character would walk faster on
-  faster computers.
-- **`clamp`** keeps the whole picture inside the screen.
-- **`update_sprite`** sends the sprite one change: its new position.
-  `SpriteMutation` only changes the fields you set; everything else about the
-  sprite stays as it was.
+`self` is the game returned by `new`. `&mut self` lets this call
+change the game and leave the new position for the next call.
+
+The early return leaves the character alone while the image is
+loading or the game has lost focus. `!` means “not” and `||` means
+“or”.
+
+`ctx.dt` is the time the engine gives this frame. `as_secs_f32()`
+expresses it in seconds, including fractions of a second.
+
+The last call sends a **mutation**, a change to an existing item.
+Here it sets only the position. The sprite keeps its image, origin
+and layer.
 
 ## Run It
 
-Put the game together in your `my-game` folder from the
-[Quick Start](@/quick-start/_index.md). Replace `src/lib.rs` with
-[the complete game](#the-complete-game) at the end of this page, and add the
-line that names it as your game at the end of the file:
+From the folder containing `Cargo.toml`, run:
 
-```rust
-engine::run!(MovingSpriteGame);
-```
-
-Change `src/main.rs` to name the same type:
-
-```rust
-engine::run!(my_game::MovingSpriteGame);
-```
-
-Then run it from your game's folder, on the desktop or in the browser:
-
-```bash
+```sh
 cargo run --features native
-cargo rge web --serve
 ```
 
-A sky-blue window opens with the character standing on the ground. Hold the
-arrow keys to walk.
+Hold Right, release it, then hold Left. Try both arrows together.
+Hold one until the character reaches the edge. It should stop there.
 
-Things to try:
+In this lesson the character slides along in a standing pose.
+[Animation](@/tutorials/animate-a-spritesheet.md) comes next.
 
-- Change `WALK_SPEED` to walk faster or slower.
-- Add `ArrowUp` and `ArrowDown` bindings for `PlayerButton::Up` and `Down`,
-  and move `position.y` too, to walk anywhere on screen.
-- Plug in a gamepad: the d-pad and left stick already walk the character.
+For a browser build, use `cargo rge web --serve` and click the page
+before trying the keys.
 
-If the character does not appear, the terminal shows which file could not be
-loaded. Paths are case-sensitive.
+**If nothing moves**, check that you added `input` to `config`.
+Check that you used `is_down()` for walking. A button's `pressed()`
+reports the beginning of a press, so it would move the character
+only once per press.
+
+**If the picture jumps back**, look for `let x = 96.0` in `frame`.
+The starting position belongs in `new`. Each frame must begin where
+the last one finished.
 
 ## What You Learned
 
-- A sprite is created once and moved by sending it changes each frame.
-- Keys are bound to player buttons in `config`; the game reads the buttons.
-- Multiplying speeds by `ctx.dt` makes movement independent of the frame
-  rate.
+You have separate control over the picture, the sprite showing it
+and the position in your game. Next time you can change the picture
+without losing the position.
 
-Next, [Animate it](@/tutorials/animate-a-spritesheet.md) makes the character
-move its legs. For more about each part, see
-[Sprites and sprite sheets](@/concepts/atlases-sprites.md),
-[Input](@/concepts/input.md), and [The frame context](@/concepts/frame-context.md).
+Try these changes.
+
+1. Set `SPEED` to `150.0`. How long does crossing the window take now?
+2. Try a controller if you have one. Check Left, Right and releasing
+   both directions.
+3. **A little harder.** Let the character wrap around to the other
+   side instead of stopping at the edges. Change only `move_x`.
+
+Restore the original movement before
+[animating the walk](@/tutorials/animate-a-spritesheet.md).
+
+For other controls, see [Input](@/concepts/input.md). For more about
+time, see [The frame context](@/concepts/frame-context.md).
 
 ## The Complete Game
 
-<!-- BEGIN COMPILED: moving-game -->
+Replace all of `src/lib.rs` with this file if you want to catch up.
+Keep `src/main.rs` unchanged.
+
+<!-- BEGIN COMPILED: course-01-game -->
 
 ```rust
 use engine::prelude::*;
 
-/// The game's screen size, in game pixels.
-const SCREEN: Vec2 = Vec2::new(640.0, 360.0);
-/// The character picture is 128 x 128 pixels.
-const CHARACTER_SIZE: f32 = 128.0;
-/// Where the character's feet touch the ground: its top edge sits here.
-const GROUND_Y: f32 = SCREEN.y - CHARACTER_SIZE - 40.0;
-/// Walking speed, in game pixels per second.
-const WALK_SPEED: f32 = 200.0;
-
-/// Which keys drive which of player 1's buttons.
-const KEYBOARD_BINDINGS: &[KeyboardBinding] = &[
+const KEYS: &[KeyboardBinding] = &[
     KeyboardBinding::player(KeyboardKey::ArrowLeft, PlayerId::P1, PlayerButton::Left),
     KeyboardBinding::player(KeyboardKey::ArrowRight, PlayerId::P1, PlayerButton::Right),
 ];
 
-/// Everything the game remembers between frames.
-pub struct MovingSpriteGame {
-    /// The character on screen.
-    character: ItemId,
-    /// Where it is: the top-left corner of its picture, in game pixels.
-    position: Vec2,
+const SPEED: f32 = 300.0;
+
+fn direction(ctx: &FrameContext<'_>) -> f32 {
+    let player = ctx.input.players().p1();
+    let mut direction = 0.0;
+    if player.left().is_down() {
+        direction -= 1.0;
+    }
+    if player.right().is_down() {
+        direction += 1.0;
+    }
+    direction
 }
 
-impl Game for MovingSpriteGame {
+fn move_x(x: f32, direction: f32, seconds: f32, width: f32) -> f32 {
+    (x + direction * SPEED * seconds).clamp(64.0, width - 64.0)
+}
+
+fn image_ready(ctx: &FrameContext<'_>, image: Image, path: &str) -> anyhow::Result<bool> {
+    if let Some(error) = ctx.renderer.image_error(image)? {
+        anyhow::bail!("Could not load {path}: {error}");
+    }
+    Ok(ctx.renderer.image_status(image)? == ResourceStatus::Ready)
+}
+
+pub struct Course {
+    image: Image,
+    character: ItemId,
+    x: f32,
+}
+
+impl Game for Course {
     fn config() -> GameConfig {
         GameConfig {
-            title: "Move a character",
+            title: "Collect the coins",
             internal_resolution: uvec2(640, 360),
-            input: InputConfig::default().with_keyboard(KEYBOARD_BINDINGS),
+            render_resolution: RenderResolution::Logical,
+            input: InputConfig::default().with_keyboard(KEYS),
             ..GameConfig::default()
         }
     }
 
     fn new(ctx: &mut FrameContext<'_>) -> anyhow::Result<Self> {
-        ctx.renderer.set_clear_color(Color::rgb(0.55, 0.78, 0.95)); // sky blue
+        ctx.renderer.set_clear_color(Color::rgb(0.55, 0.78, 0.95));
 
         let image = ctx.assets.load_image("assets/characters/beige_idle.png");
         let world = ctx.renderer.create_layer(LayerConfig { priority: 0 })?;
+        let x = 96.0;
 
-        // Start in the middle of the ground.
-        let position = vec2((SCREEN.x - CHARACTER_SIZE) / 2.0, GROUND_Y);
         let character = ctx.renderer.create_sprite(
             SpriteSource::Image(image),
-            SpriteInit::new(world).position(position),
+            SpriteInit::new(world)
+                .position(vec2(x, 168.0))
+                .origin(vec2(64.0, 0.0)),
         )?;
+
         Ok(Self {
+            image,
             character,
-            position,
+            x,
         })
     }
 
     fn frame(&mut self, ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
-        let p1 = ctx.input.players().p1();
-
-        // -1 walks left, +1 walks right, 0 stands still (also when both are held).
-        let mut direction = 0.0;
-        if p1.left().is_down() {
-            direction -= 1.0;
-        }
-        if p1.right().is_down() {
-            direction += 1.0;
+        if !image_ready(ctx, self.image, "assets/characters/beige_idle.png")? || !ctx.focused {
+            return Ok(());
         }
 
-        // Speed times elapsed time: the same speed at any frame rate.
-        self.position.x += direction * WALK_SPEED * ctx.dt.as_secs_f32();
-        // Keep the whole picture on screen.
-        self.position.x = self.position.x.clamp(0.0, SCREEN.x - CHARACTER_SIZE);
-
+        self.x = move_x(self.x, direction(ctx), ctx.dt.as_secs_f32(), 640.0);
         ctx.renderer.update_sprite(
             self.character,
-            SpriteMutation::new().position(self.position),
+            SpriteMutation::new().position(vec2(self.x, 168.0)),
         )
     }
 }
+
+engine::run!(Course);
 ```
-<!-- END COMPILED: moving-game -->
+<!-- END COMPILED: course-01-game -->
