@@ -79,6 +79,8 @@ sprite from it before the file has finished loading.
 | Let players rebind keys or use gamepads | [Input](@/concepts/input.md) | |
 | Save settings or a high score | [Saving data](@/concepts/saving-data.md) | |
 | Let a friend join my game | [Playing over a network (beta)](@/concepts/networking.md) | [Play with a friend](@/tutorials/play-with-a-friend.md) |
+| Reach a friend in another home | [Playing over the Internet](@/concepts/network-internet.md) | |
+| Find out why a connection fails | [When it doesn't connect](@/concepts/network-trouble.md) | |
 | Keep two players in step | [Sending states or inputs](@/advanced/networked-games.md) | |
 | Show a loading screen | [Assets and loading](@/concepts/assets-loading.md#loading-screens) | |
 | Make glows, shadows, and hit flashes | [Blending, clipping, color effects](@/concepts/blending-clipping.md) | [Blend and Clip](@/examples/blend-clip.md) |

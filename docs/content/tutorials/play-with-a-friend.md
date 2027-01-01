@@ -5,67 +5,81 @@ template = "page.html"
 +++
 
 Open two windows. Each shows two characters, one above the other.
-Walk the top character in the first window and watch it move in the
-second. Then walk the bottom character in the second window. Press
-Space to wave to the other player.
 
-This time the windows are separate programs. They know what happens
-in the other window only through the network.
+Walk the top character in the first window. Watch it move in the
+second. Wave to your friend, then ask to play another round.
 
-You will try this on one computer first. Then you can give the second
-program to someone else in your home.
+The windows are separate programs. Each knows what happened in
+the other only through the network.
 
-**Networking is in beta.** The engine's network link has been tried
-on one computer. Trying it between two computers is an experiment.
-See [what has been tested](@/concepts/networking.md#what-has-been-tested)
-before planning a game around it.
+You will start on one computer. Then you can try two computers
+in your home.
 
-You need the [Quick Start](@/quick-start/_index.md) and its asset pack.
-The walking comes from [Move a character](@/tutorials/move-a-sprite.md).
-We will leave your existing game in place and add two programs beside it.
+**Networking is in beta.** The link has been tried on one computer.
+Two separate computers are still an experiment. See
+[what has been tested](@/concepts/networking.md#what-has-been-tested).
 
-You can also [try two players in the browser](@/examples/two-player-link.md)
-first. There, both games run on the same page, so the page can introduce
-them itself. Here we have to do that part too.
+You need the [Quick Start](@/quick-start/_index.md) and its asset
+pack. The walking comes from
+[Move a character](@/tutorials/move-a-sprite.md).
 
 ## The Plan
 
-Each player runs one copy of the game. A third program, called a
-**lobby**, introduces them.
+We need three programs.
 
-1. Both games call the lobby at an address you give them.
-2. The lobby waits until both are there. It tells one to offer a
-   connection and the other to answer.
-3. Each game creates a `Link`. The links produce short texts called
-   **signals**. The lobby carries each text to the other game.
-4. Once connected, the games send their positions and waves over the
-   link.
+```text
+game 1 <----> lobby <----> game 2
+          introductions
 
-We will write the lobby in Rust. You already have the compiler, and
-Rust's standard library has everything this little server needs on
-Windows, macOS, and Linux. There is no second language to install and
-no account to open.
+game 1 <-----------------> game 2
+         playing together
+```
 
-The part of the game that calls this lobby is for **desktop**. It uses
-a kind of network connection that a web page cannot open. The walking
-and the code that uses `Link` are separate from that part.
+The **lobby** is a little server. Both games know its address.
+
+When both players arrive, the lobby gives each a job, called its
+**side**. One game offers a connection. The other answers that
+offer.
+
+Each game makes a `Link` to the other. The links produce short
+texts that describe the proposed connection, the answer, and
+addresses to try. These texts are called **signals**.
+
+The lobby passes the signals between the games. Once the links
+connect, they carry the players' movements and waves themselves.
+
+We will write all three programs in Rust. Its standard library has
+what this lobby needs on Windows, macOS, and Linux. You already
+have the compiler.
+
+**This tutorial is for desktop.** The extra program that starts
+the game and calls the lobby is for desktop too. You cannot put
+these files on a phone or in a browser and play there as they
+stand. The [platform notes](@/concepts/networking.md#what-each-platform-needs)
+explain what changes.
+
+You can also [try two players in a browser](@/examples/two-player-link.md).
+That example runs both games on one page, which can introduce
+them itself.
 
 ## Prepare The Folder
 
-In the `my-game` folder from the Quick Start, add `rge-net` to the
+In `my-game` from the Quick Start, add `rge-net` to the
 dependencies in `Cargo.toml`. Use the
 [dependency lines in the networking guide](@/concepts/networking.md#add-the-crate).
-Keep `anyhow` and the features from the Quick Start.
+Keep `anyhow` and the features you already have.
 
-Your folder will soon hold three programs. Add one more line to the
-`[package]` section, so that a plain `cargo run` still starts your
-first game.
+The package is called `rge-net`. Inside Rust code you write
+`engine_net`.
+
+Add this line to `[package]`, so that
+`cargo run --features native` still starts your first game.
 
 ```toml
 default-run = "my-game"
 ```
 
-You will also add three files, and one line to `src/lib.rs`.
+Here is where the new files go.
 
 ```text
 my-game/
@@ -80,20 +94,18 @@ my-game/
         └── friends.rs  calls it
 ```
 
-Create the `bin` folder inside `src` if it does not exist.
+Create `src/bin` if it does not exist. Cargo makes a program out
+of each `.rs` file directly inside it. You choose one with `--bin`.
 
-Cargo makes a program out of each `.rs` file directly inside
-`src/bin`. You choose which one to start with `--bin`.
-
-All three new files are [at the end of the page](#the-complete-game).
-The next sections explain the pieces that make them work.
+The [complete files](#the-complete-game) are at the end of the
+page. First we will look at what the pieces do.
 
 ## Give The Players A Meeting Place
 
-The lobby waits at an **address**, such as `127.0.0.1:7070`.
+The lobby waits at an address such as `127.0.0.1:7070`.
 
-- `127.0.0.1` means this computer. Every computer has that address
-  for talking to itself.
+- `127.0.0.1` means this computer. Every computer can use it to
+  talk to itself.
 - `7070` is the **port**, a number that tells the computer which
   program should get the call. We chose it for this tutorial.
 
@@ -116,29 +128,25 @@ It opens a `TcpListener` and accepts two calls.
 ```
 <!-- END COMPILED: room-pair -->
 
-The first game gets the letter `O` for offer. The second gets `A`
-for answer. These letters belong to our lobby. They never go into
-a `Link`.
+The first game gets `O` for offer. The second gets `A` for answer.
+These letters belong to our lobby. They never go into a `Link`.
 
-Notice when we send the letters. If you take a minute to open the
-second window, the first game can wait that whole minute. Its link
-only starts trying to connect once it knows its side.
+Why wait for both calls before sending the letters? A link has a
+time limit for connecting. We don't want to spend it waiting for
+someone to open the second window.
 
-After the letters, the lobby copies bytes from the first connection
-to the second and from the second to the first. One direction can
-be waiting for bytes while the other has some to send. We give
-each direction its own thread.
+After the letters, the lobby copies bytes in both directions.
+Each direction gets its own thread, so one can wait while the
+other has something to send.
 
-That is the whole server. It serves one pair of players and then
-exits.
+That is the whole server. It serves one pair of players.
 
 ## Bring The Signals To The Game
 
-Waiting at `accept` is fine in a server with nothing else to do.
-Waiting for the network in a game's `frame` would freeze the picture
-and the controls.
+Waiting for a call is fine in a server. Waiting for the network
+in a game's `frame` would freeze the picture and the controls.
 
-So the game asks very little of its connection to the lobby.
+We give the walking game a small interface to the lobby.
 
 <!-- BEGIN COMPILED: friends-lobby -->
 
@@ -157,38 +165,39 @@ pub trait Lobby: Sized + 'static {
 ```
 <!-- END COMPILED: friends-lobby -->
 
+`Lobby` is a Rust trait we wrote for this game.
+
 - `join` starts the work of calling the lobby.
-- `next` takes one thing that has arrived, or gives back `None`
-  straight away.
-- `forward` gives a signal to the part that writes to the lobby.
+- `next` takes one notice, or returns `None` straight away.
+- `forward` hands a signal to the part that writes to the lobby.
   It returns `false` if it cannot take the signal.
 
-`Lobby` is a trait we wrote for this game. It lets the walking game
-work with any implementation of these three functions.
+`Sized` lets us return the lobby object itself from `join`.
+`'static` lets the game keep it for as long as the game lives.
+Our lobby object owns its handles to the two queues. It borrows
+nothing from the function that made it.
 
-The desktop implementation at the end of the page uses two small
-queues. A queue is a line of things waiting for their turn.
+A **queue** is a line of things waiting for their turn.
 
 ```text
-signals to send:
 game --> writing thread --> lobby
+             signals
 
-side, signals, or a lost lobby:
 game <-- reading thread <-- lobby
+       side, signals, or loss
 ```
 
-The threads can wait for the network. The game uses `try_recv` and
-`try_send`, which return immediately. Both queues have room for 128
-entries. A broken lobby cannot make the game keep an ever-growing
-list of signals.
+The threads can wait for the network. The game uses `try_recv`
+and `try_send`, which return immediately. Each queue has room
+for 128 entries.
 
 ### Where does one signal end?
 
-TCP gives you a stream of bytes. Two writes can arrive together,
+TCP gives us a stream of bytes. Two writes can arrive together,
 and one write can arrive in pieces.
 
-Our two games agree to put a length before every signal. Two bytes
-give the length, followed by exactly that many bytes of text.
+Our games put two bytes giving the length before each signal,
+then exactly that many bytes of text.
 
 Here is the reading end.
 
@@ -207,23 +216,22 @@ Here is the reading end.
 ```
 <!-- END COMPILED: friends-read -->
 
-`read_exact` waits until it has all the bytes it asked for, or gives
-an error if the connection fails. That is why this code lives on the
-reading thread.
+`read_exact` waits for all the requested bytes or an error. That
+is why it runs on the reading thread.
 
-`from_be_bytes` reads a number with its biggest byte first. The writer
-uses `to_be_bytes` to put the bytes in that same order.
+`from_be_bytes` reads a number with its biggest byte first.
+The writer uses `to_be_bytes` to agree on that order.
 
-We check the length **before** reserving memory for the text.
-`SIGNAL_LIMIT` comes from `engine_net`. `String::from_utf8` then
-checks that the bytes really are text.
+`SIGNAL_LIMIT` is the largest signal the networking crate accepts.
+We check the length before reserving memory. `String::from_utf8`
+then checks that the bytes are text.
 
 ## Make One Link Per Player
 
-In the walking game, the link starts as `None`. The game still draws
-both characters while it waits.
+The walking game starts with no link. It draws both characters
+while it waits.
 
-When the lobby gives us a side, we can make the link.
+When the lobby assigns the sides, each game makes its link.
 
 <!-- BEGIN COMPILED: friends-pair -->
 
@@ -241,256 +249,295 @@ When the lobby gives us a side, we can make the link.
 ```
 <!-- END COMPILED: friends-pair -->
 
-We give the first player the top row and the second the bottom row.
-Both games draw the rows in the same order.
+We give the offering player the top row, numbered 0. The answering
+player gets row 1. In either game, `1 - self.row` is the other
+player's row.
 
-The link gives us **events**, things that have happened since we last
-asked. Every frame, we call `poll` until there are no more.
-
-<!-- BEGIN COMPILED: friends-events -->
-
-```rust
-        while let Some(event) = link.poll() {
-            match event {
-                Event::Signal(text) => {
-                    if !self.lobby.forward(text) {
-                        self.lobby_failed = true;
-                    }
-                }
-                Event::Connected => {
-                    self.playing = true;
-                    status = Some(format!("Connected. You are player {}", self.row + 1));
-                }
-                Event::Message(bytes) => {
-                    if self.playing && bytes.as_slice() == b"wave" {
-                        self.waves += 1;
-                        status = Some(format!("Waves from your friend: {}", self.waves));
-                    }
-                }
-                Event::Datagram(bytes) => {
-                    if let Some((number, x)) = read_place(&bytes, self.heard) {
-                        self.heard = Some(number);
-                        self.x[1 - self.row] = x;
-                    }
-                }
-                Event::Closed(reason) => {
-                    self.playing = false;
-                    self.ended = true;
-                    status = Some(reason.to_string());
-                }
-            }
-        }
-```
-<!-- END COMPILED: friends-events -->
+The link gives us **events**, things that happened since we last
+asked. Every frame we call `link.poll()` until it returns `None`.
 
 There are two directions to remember.
 
-- An `Event::Signal` goes **out** to the lobby.
-- A `Notice::Signal` comes **in** from the lobby and goes into
+- `Event::Signal` goes out through `lobby.forward`.
+- `Notice::Signal` comes in from the lobby and goes into
   `link.signal`.
 
-Keep doing both after `Connected`. The link can still discover
-another way to reach the other player.
+Keep doing both after `Event::Connected`. The link can still
+discover another way to reach the other player.
 
-`Connected` is when we enable the controls. `Closed` is the last
-event. The game leaves the reason on screen.
+`Connected` enables the controls. `Event::Closed` ends play and
+gives us a reason to show on screen.
 
 The other two events carry the bytes we choose to send.
 
 ## Tell Your Friend Where You Are
 
-Suppose you walk three pixels to the right and tell your friend
-"three pixels right". If that update gets lost, your friend will
-always draw you three pixels behind.
+Our new game sets its own resolution in `config`, 640 by 360
+pixels. That gives us room for two rows of characters and a line
+of text. The Quick Start's first game keeps its own resolution.
 
-Instead, tell your friend "I am at x = 218". If that update gets
-lost, the next one might say "I am at x = 221". Your friend can put
-you in the right place again.
+Each character is 128 pixels wide. Its left edge can move from
+0 to `640 - 128`, or 512.
 
-A **datagram** is a small bundle of bytes that may get lost or arrive
-late. It suits this job. We send a new one every frame, even when we
-stand still. That last detail matters if the update where we stopped
-got lost.
+Both windows use the same keys.
 
-Our datagram takes six bytes.
+| Key | What it does |
+| --- | --- |
+| Left and Right | Walk your character |
+| Space | Wave to your friend |
+| Enter | Ask for another round |
+| X | Leave the match |
+
+Each window reads its own first controller, `p1()`. The row
+decides which character it moves.
+
+Suppose you tell your friend “three pixels right”. If that update
+gets lost, your friend will always draw you three pixels behind.
+
+Instead, say “I am at x = 218”. If that update gets lost, the
+next one might say “I am at x = 221”. Your friend can put you
+in the right place again.
+
+A **datagram** is a small bundle of bytes that may get lost or
+arrive late. We send one every frame, even when standing still.
+That way a lost last movement will put itself right.
+
+Our datagram takes ten bytes.
 
 | Bytes | Meaning |
 | --- | --- |
-| First four | A count of the updates this player has sent |
-| Last two | The character's horizontal position, rounded to a whole pixel |
+| 0 through 3 | Round number |
+| 4 through 7 | Update number within the round |
+| 8 and 9 | Horizontal position, rounded to a whole pixel |
 
-We already agree on the two rows, so there is no need to send a
-vertical position.
+We already agree on the rows, so we leave out the vertical
+position.
 
 <!-- BEGIN COMPILED: friends-place -->
 
 ```rust
-fn place(number: u32, x: f32) -> [u8; 6] {
-    let [a, b, c, d] = number.to_le_bytes();
-    let [e, f] = (x.round() as u16).to_le_bytes();
-    [a, b, c, d, e, f]
-}
-
-fn read_place(bytes: &[u8], last: Option<u32>) -> Option<(u32, f32)> {
-    let [a, b, c, d, e, f] = <[u8; 6]>::try_from(bytes).ok()?;
-    let number = u32::from_le_bytes([a, b, c, d]);
-    let x = f32::from(u16::from_le_bytes([e, f]));
-    if x > RIGHT_EDGE {
-        return None;
-    }
-    if let Some(last) = last {
-        let ahead = number.wrapping_sub(last);
-        if ahead == 0 || ahead >= (1 << 31) {
-            return None;
-        }
-    }
-    Some((number, x))
+fn place(round: u32, number: u32, x: f32) -> [u8; 10] {
+    let [a, b, c, d] = round.to_le_bytes();
+    let [e, f, g, h] = number.to_le_bytes();
+    let [i, j] = (x.round() as u16).to_le_bytes();
+    [a, b, c, d, e, f, g, h, i, j]
 }
 ```
 <!-- END COMPILED: friends-place -->
 
-Here we chose to put the smallest byte first. Both functions agree
-on that order. The lobby's length and the game's positions are two
-separate formats.
+Here we put the smallest byte first. The lobby's lengths and
+the game's positions are separate formats.
 
-`read_place` refuses anything that is not exactly six bytes, and
-any position outside the screen. Our pictures are 128 pixels wide,
-so the last place the left edge can stand is `640 - 128`.
+`read_place` checks the length, round and position before using
+an update. It also remembers which update arrived last.
 
-What if update 52 arrives before update 51? We remember 52 and
-ignore 51. We also ignore another copy of 52.
+If 52 arrives before 51, ignore 51. Ignore another copy of 52 too.
 
-A `u32` counter eventually goes back to zero. `wrapping_sub` measures
-the distance forward around that circle of numbers. We accept a
-number only if it is ahead by less than half the circle. This works
-as long as we never miss half the circle's worth of updates between
-two we accept.
+A `u32` eventually goes back to zero. `wrapping_sub` measures
+the distance forward around that circle of numbers. Accept a
+number only if it is ahead by less than half the circle. This
+works as long as we never miss half the circle's worth of updates
+between two we accept.
 
-The game keeps its own position as a fraction of a pixel. Only the
-copy sent to the other player gets rounded.
+## Wave To Your Friend
 
-## Wave And Leave
+A wave is different. We want it to arrive once, in order, while
+the link lasts. We use a **message**.
 
-A wave is different. We want each wave we send to arrive once, in
-order, while the link lasts. We use a **message**.
+We have two kinds of message. The bytes spelling `wave` mean
+someone waved. The bytes spelling `again` mean someone wants
+another round.
+
+Here is how we tell them apart.
+
+<!-- BEGIN COMPILED: friends-events -->
+
+```rust
+                Event::Message(bytes) => match bytes.as_slice() {
+                    b"wave" if self.playing => {
+                        round.waves += 1;
+                        if !round.mine {
+                            status = Some(format!("Waves from your friend: {}", round.waves));
+                        }
+                    }
+                    b"again" if self.playing => status = Some(round.vote(false)),
+                    _ => {}
+                },
+```
+<!-- END COMPILED: friends-events -->
+
+`b"wave"` is a sequence of bytes. Matching the whole sequence
+also checks its length. This game ignores anything it does not
+recognize.
+
+What if the link cannot take our message yet?
 
 <!-- BEGIN COMPILED: friends-wave -->
 
 ```rust
-                self.wave_waits |= p1.a().pressed();
-                if self.wave_waits {
-                    match link.send_message(b"wave") {
-                        Ok(()) => self.wave_waits = false,
+                if let Some(bytes) = round.pending {
+                    match link.send_message(bytes) {
+                        Ok(()) => {
+                            round.pending = None;
+                            if bytes == b"again" {
+                                status = Some(round.vote(true));
+                            }
+                        }
                         Err(SendError::Full | SendError::NotConnected) => {}
-                        Err(_) => self.wave_waits = false,
+                        Err(_) => round.pending = None,
                     }
                 }
 ```
 <!-- END COMPILED: friends-wave -->
 
-`pressed()` is true once for each press. We keep the request until
-the link takes it, or until the link has ended.
+We keep one waiting message and try again in a later frame.
+Space twice while a wave is waiting still sends one wave.
+Enter replaces a waiting wave with the request to play again.
 
-The little game remembers **one** waiting wave. Pressing Space twice
-while a wave is waiting still sends one. A chat box would keep a
-short list of the messages it owes instead.
+A chat box would need room for several messages. See
+[when a send is refused](@/concepts/networking.md#when-a-send-is-refused).
 
-Press X to leave. We stop accepting controls and call `finish` with
-five seconds to let messages already taken by the link reach the
-other end. We keep polling until `Closed`.
+## Play Another Round
 
-A wave still waiting in `wave_waits` has never entered the link.
-Leaving cancels it.
+Press Enter in just one window. The other player can keep walking
+or accept the invitation by pressing Enter too.
 
-Closing the window instead ends the link at once. Your friend still
-sees that you left, but a last wave can get lost. For a result
-that really matters, see
-[Ending a match](@/concepts/networking.md#ending-a-match).
+Each game remembers two things.
+
+- `mine` means the link accepted my `again` message.
+- `theirs` means I received my friend's `again` message.
+
+As soon as both are true, `vote` makes a fresh `Round` with the
+next number. It puts both characters back in the middle, clears
+the wave count and starts counting updates from zero again.
+
+We check after sending and after receiving. Either player can be
+first. Once our request has gone out, we send no more waves until
+the next round.
+
+Messages arrive in order. A wave sent before `again` belongs to
+the old round. A wave sent after it belongs to the new one.
+
+Datagrams can overtake messages. That is why the position carries
+a round number. Ignore an old round's position, and ignore a new
+one that arrives before we are ready. Another position will come.
+
+Both games keep the same link. The lobby has no work to do.
+
+## Leave The Match
+
+Press X. We stop accepting controls and call `finish` with five
+seconds to let messages already taken by the link reach the other
+end. We keep polling until `Closed`.
+
+Leaving cancels a message still waiting in `pending`.
+
+Closing the window instead can lose a last wave. Your friend
+will usually see that you left. The desktop program can also
+exit before the link gets word out. Then your friend may see
+`the other player went silent` about ten seconds later.
+
+For an important last message, see
+[When it ends](@/concepts/networking.md#when-it-ends).
+For another match after leaving, see
+[A rematch](@/concepts/networking.md#a-rematch).
 
 ## Run It In Two Windows
 
 Put the [complete code](#the-complete-game) below in your folder.
 
-Open three terminals in `my-game`. These commands work in PowerShell
-as well as a terminal on macOS or Linux.
+Open three terminals in `my-game`. These commands work in
+PowerShell and in a terminal on macOS or Linux.
 
-**First terminal.** Start the lobby.
+Start the lobby in the first terminal.
 
 ```sh
 cargo run --features native --bin room
 ```
 
-Wait until it prints `Waiting for two players at 127.0.0.1:7070`.
+Wait for `Waiting for two players at 127.0.0.1:7070`.
 The first build can take a while.
 
-**Second terminal.** Start the first game.
+Start a game in the second terminal.
 
 ```sh
 cargo run --features native --bin friends
 ```
 
-A window opens with two characters. It says `Waiting for a friend`.
-The lobby prints `One player is here`.
+The window says `Waiting for a friend`. Look at the **lobby's
+terminal**. When it prints `One player is here`, the first call
+has arrived.
 
-**Third terminal.** Start the other copy.
+Run the same command in the third terminal.
 
 ```sh
 cargo run --features native --bin friends
 ```
 
-The lobby should print `Both players are here`. Each window should
-then say which player you are.
+The lobby should print `Both players are here`. Each window
+should then say which player you are.
 
 Put the windows side by side.
 
-1. Click the first window. Hold the right arrow. The top character
-   should walk right in both windows.
-2. Click the second window. Hold the left arrow. The bottom character
-   should walk left in both windows.
+1. Click the first window. Hold Right. The top character should
+   walk right in both windows.
+2. Click the second window. Hold Left. The bottom character
+   should walk left in both.
 3. Press Space. Look at the wave count in the other window.
-4. Press X. Leave both windows open until each shows why the link
-   ended.
+4. Press Enter. The characters should stay where they are.
+5. Click the other window and press Enter. Both windows should
+   show round 2 with the characters back in the middle.
+6. Walk and wave again. The first wave of this round should
+   count as one.
+7. Press X. Leave both windows open until each shows why the
+   link ended.
 
-To play again, close both windows, then start the lobby and the two
-games again. This little lobby serves one match.
+To try a fresh connection after leaving, close both windows
+and start the lobby and the two games again.
 
-The line at the top of a window tells you what happened.
+### What the window can tell you
 
-| Text | What happened |
+| Text | What to check |
 | --- | --- |
-| `Cannot reach the lobby` | The lobby is not running, or it stopped before your friend came. Start it first, then the game. |
-| `Lobby lost. Waiting for the link` | The lobby or the other game stopped while the two were being introduced. |
-| `no connection in time (Signals)` | The games did not connect within 30 seconds. The word in brackets says how far they came. |
-| `this game closed the link` | You pressed X. |
-| `the other player left` | Your friend pressed X or closed the window. |
-| `the other player went silent` | Nothing came from your friend's game for ten seconds. It may have crashed, or the network may be gone. |
+| `Waiting for a friend` | The game is still calling the lobby or waiting to be paired. Look at the lobby's terminal to see who arrived. |
+| `Cannot reach the lobby` | The call failed or the lobby connection ended before pairing. Check the address and start the lobby first. |
+| `Connecting` | The lobby assigned a side. The links are introducing themselves. |
+| `Lobby lost. Waiting for the link` | A signal could not be passed or the lobby connection ended. The link might already have enough information to connect. |
+| `no connection in time (Signals)` | The link did not get the expected description in time. |
+| `this game closed the link` | You asked to leave. |
+| `the other player left` | The link heard that the other game left. |
+| `the other player went silent` | The connection stopped making progress. The other program may have exited. |
 
-You can stop the lobby once both games are connected. They no longer
-need it. Before that it counts every window it has seen. If you close
-one that was still waiting, start the lobby again too.
+A wrong address or a firewall can leave `Waiting for a friend`
+on screen for a long time. Our call to `TcpStream::connect`
+uses the system's time limit. The link's own timer has yet to
+start.
 
-[When it doesn't connect](@/concepts/networking.md#when-it-doesn-t-connect)
-in the networking guide has more to check.
+If you close a waiting window, restart the lobby too. It still
+counts that call. Once both games are connected, you can stop
+the lobby without ending their link.
+
+See [When it doesn't connect](@/concepts/network-trouble.md)
+for the other reasons and what to check.
 
 ## Try Two Computers In One Home
 
-This is the first step here that has **not been tried** with the
-engine on two computers.
+**This has not been tried on two computers.**
 
-Use a private home network you trust. Our lobby has no passwords and
-does not encrypt its traffic. Anyone able to reach it could take one
-of the two places. Do not open a port on your router for this lobby
-or put it on a public server.
+Use a private home network you trust. Our lobby has no passwords
+and sends its traffic in plain view. Anyone who can reach it
+could take a place. Do not put it on a public server or open
+a port on your router for it.
 
-1. Put the same game folder on both computers. You need `Cargo.toml`,
-   `Cargo.lock`, `src`, and `assets`. Leave out `target`. Install the
-   [desktop tools](@/quick-start/_index.md#install-the-tools) on both.
-2. On the computer that will run the lobby, find the IPv4 address of
-   its Wi-Fi or Ethernet connection. On Windows run `ipconfig`. On
-   macOS look under Network in System Settings. On Linux run
-   `ip -4 address`. An address might look like `192.168.1.23`.
-3. Substitute that computer's address for `192.168.1.23` in **all
-   three** commands below.
+1. Put `Cargo.toml`, `Cargo.lock`, `src` and `assets` on both
+   computers. Leave out `target`. Install the
+   [desktop tools](@/quick-start/_index.md#install-the-tools)
+   on both.
+2. Find the first computer's IPv4 address for Wi-Fi or Ethernet.
+   On Windows run `ipconfig`. On macOS look under Network in
+   System Settings. On Linux run `ip -4 address`.
+3. Replace `192.168.1.23` with that address in all three calls
+   below.
 
 On the first computer, start the lobby.
 
@@ -498,56 +545,42 @@ On the first computer, start the lobby.
 cargo run --features native --bin room -- 192.168.1.23:7070
 ```
 
-On that same computer, in a second terminal, start one player.
+On that computer, start one player in another terminal.
 
 ```sh
 cargo run --features native --bin friends -- 192.168.1.23:7070
 ```
 
-On the other computer, start the other player.
+On the second computer, start the other player.
 
 ```sh
 cargo run --features native --bin friends -- 192.168.1.23:7070
 ```
 
-Everything after `--` goes to the program. The lobby listens on the
-address you give it. The games call that address.
+Everything after `--` goes to the program. The lobby listens on
+that address. Both games call it.
 
-If you leave `127.0.0.1` on the second computer, it will look for
-a lobby on itself.
+Check the lobby's printed lines first. If only one player arrives,
+check the address, the firewall and whether your Wi-Fi lets devices
+talk to each other. If both arrive, the games also need permission
+to exchange their own network packets.
 
-Check the lobby's three printed lines first. If only one player
-arrives, check the address, the port, and the first computer's
-firewall. Allow the lobby on your private network. Guest Wi-Fi can
-keep devices apart even when both can reach the Internet.
+## A Friend In Another City
 
-If both arrive but the link fails, the game programs also need to be
-able to exchange network packets. Allow the games on the private
-network too.
+The little lobby has served its purpose. For a friend in another
+home, start with the
+[Internet checklist](@/concepts/network-internet.md).
+It explains what you need to provide, which servers can help, and
+how to estimate the cost.
 
-## What Changes For The Internet?
+There is another question even on one computer. Put a coin
+between the characters. If both players reach it together, who
+gets the point?
 
-The address you used at home usually means nothing in another home.
-And putting our little lobby on the Internet would let strangers
-join it.
-
-A public lobby needs private rooms, a way to check who may join each
-room, and limits on how much each player can send. It needs an
-encrypted connection and a way to forget old matches. Some players
-also need a server that carries their game packets.
-
-[Players in different homes](@/concepts/networking.md#players-in-different-homes)
-explains which servers do which jobs, how to give the link their
-addresses, and what you pay for.
-
-For the next change to the game, imagine putting one coin between
-the two characters. If they both touch it, who gets the point?
-[Keeping two games in step](@/advanced/networked-games.md) starts
-there.
+[Keeping two games in step](@/advanced/networked-games.md)
+starts there.
 
 ## The Complete Game
-
-These are the files for both windows and the lobby.
 
 ### One line in src/lib.rs
 
@@ -561,14 +594,12 @@ pub mod friends;
 ```
 <!-- END COMPILED: friends-module -->
 
-It makes the game in the next file available to the new desktop
-program. Keep your existing game and its `engine::run!` line.
+Keep your existing game and its `engine::run!` line.
 
 ### src/bin/room.rs
 
-This is the entire lobby. `pass` copies one direction until the
-connection ends. Shutting down both sockets wakes the other direction
-so the program can exit.
+`pass` copies one direction until the connection ends. Shutting
+down both sockets wakes the other direction so the lobby can exit.
 
 <!-- BEGIN COMPILED: room-server -->
 
@@ -609,17 +640,12 @@ fn main() -> io::Result<()> {
 
 ### src/bin/friends.rs
 
-This is the desktop part. It opens the connection, reads the one
-letter that assigns a side, and starts a writer beside the reader.
+This is the desktop launcher and the part that talks to the lobby.
+`try_clone` gives the reader and writer handles to the same TCP
+connection. If the writer fails, shutting down the socket also
+wakes the reader.
 
-The two handles made with `try_clone` refer to the same TCP
-connection. One reads while the other writes.
-
-If the connection fails, the reader tells the game with `Lost`.
-A writer that fails shuts down the socket so the reader can stop too.
-
-The last line chooses the walking game and tells it to use this
-implementation of `Lobby`.
+The last line starts `Walk` with this implementation of `Lobby`.
 
 <!-- BEGIN COMPILED: friends-desktop -->
 
@@ -702,16 +728,12 @@ engine::run!(Walk<DesktopLobby>);
 
 ### src/friends.rs
 
-`Walk` holds two sprite IDs and two horizontal positions. `row` says
-which one this player controls. `1 - row` is always the other one.
+`Walk` keeps the things that last for the whole match. `Round`
+keeps the things we want to start over when both players agree.
 
-`new` creates the characters and a line of text. `frame` brings in
-signals, takes the link's events, reads the controls, and moves the
-sprites. The characters keep their places after the match ends.
-
-The lobby and the link can fail separately. If the lobby goes away
-during play, the game can keep using a working link. If it goes away
-during setup, we show that and let the link report its own outcome.
+`new` creates the pictures and the line of text once. `frame`
+reads notices and events, handles the controls and moves the
+pictures. We can start a round without loading the pictures again.
 
 <!-- BEGIN COMPILED: friends-game -->
 
@@ -728,6 +750,7 @@ const KEYS: &[KeyboardBinding] = &[
     KeyboardBinding::player(KeyboardKey::ArrowLeft, PlayerId::P1, PlayerButton::Left),
     KeyboardBinding::player(KeyboardKey::ArrowRight, PlayerId::P1, PlayerButton::Right),
     KeyboardBinding::player(KeyboardKey::Space, PlayerId::P1, PlayerButton::A),
+    KeyboardBinding::player(KeyboardKey::Enter, PlayerId::P1, PlayerButton::Start),
     KeyboardBinding::player(KeyboardKey::KeyX, PlayerId::P1, PlayerButton::B),
 ];
 
@@ -750,26 +773,66 @@ pub struct Walk<L> {
     playing: bool,
     ended: bool,
     row: usize,
-    x: [f32; 2],
-    sent: u32,
-    heard: Option<u32>,
-    wave_waits: bool,
-    waves: u64,
+    round: Round,
     sprites: [ItemId; 2],
     label: ItemId,
 }
 
-fn place(number: u32, x: f32) -> [u8; 6] {
-    let [a, b, c, d] = number.to_le_bytes();
-    let [e, f] = (x.round() as u16).to_le_bytes();
-    [a, b, c, d, e, f]
+struct Round {
+    id: u32,
+    x: [f32; 2],
+    sent: u32,
+    heard: Option<u32>,
+    pending: Option<&'static [u8]>,
+    waves: u64,
+    mine: bool,
+    theirs: bool,
 }
 
-fn read_place(bytes: &[u8], last: Option<u32>) -> Option<(u32, f32)> {
-    let [a, b, c, d, e, f] = <[u8; 6]>::try_from(bytes).ok()?;
-    let number = u32::from_le_bytes([a, b, c, d]);
-    let x = f32::from(u16::from_le_bytes([e, f]));
-    if x > RIGHT_EDGE {
+impl Round {
+    fn new(id: u32) -> Self {
+        Self {
+            id,
+            x: [256.0; 2],
+            sent: 0,
+            heard: None,
+            pending: None,
+            waves: 0,
+            mine: false,
+            theirs: false,
+        }
+    }
+
+    fn vote(&mut self, local: bool) -> String {
+        if local {
+            self.mine = true;
+        } else {
+            self.theirs = true;
+        }
+        if self.mine && self.theirs {
+            *self = Self::new(self.id.wrapping_add(1));
+            format!("Round {}", self.id)
+        } else if local {
+            "Waiting for your friend to agree".into()
+        } else {
+            "Another round? Press Enter".into()
+        }
+    }
+}
+
+fn place(round: u32, number: u32, x: f32) -> [u8; 10] {
+    let [a, b, c, d] = round.to_le_bytes();
+    let [e, f, g, h] = number.to_le_bytes();
+    let [i, j] = (x.round() as u16).to_le_bytes();
+    [a, b, c, d, e, f, g, h, i, j]
+}
+
+fn read_place(bytes: &[u8], round: u32, last: Option<u32>) -> Option<(u32, f32)> {
+    let [a, b, c, d, e, f, g, h, i, j] = <[u8; 10]>::try_from(bytes).ok()?;
+    let id = u32::from_le_bytes([a, b, c, d]);
+    let number = u32::from_le_bytes([e, f, g, h]);
+    let x = f32::from(u16::from_le_bytes([i, j]));
+    if id != round || x > RIGHT_EDGE {
         return None;
     }
     if let Some(last) = last {
@@ -816,11 +879,7 @@ impl<L: Lobby> Game for Walk<L> {
             playing: false,
             ended: false,
             row: 0,
-            x: [256.0; 2],
-            sent: 0,
-            heard: None,
-            wave_waits: false,
-            waves: 0,
+            round: Round::new(1),
             sprites,
             label,
         })
@@ -863,6 +922,7 @@ impl<L: Lobby> Game for Walk<L> {
             return Ok(());
         };
 
+        let round = &mut self.round;
         while let Some(event) = link.poll() {
             match event {
                 Event::Signal(text) => {
@@ -874,16 +934,20 @@ impl<L: Lobby> Game for Walk<L> {
                     self.playing = true;
                     status = Some(format!("Connected. You are player {}", self.row + 1));
                 }
-                Event::Message(bytes) => {
-                    if self.playing && bytes.as_slice() == b"wave" {
-                        self.waves += 1;
-                        status = Some(format!("Waves from your friend: {}", self.waves));
+                Event::Message(bytes) => match bytes.as_slice() {
+                    b"wave" if self.playing => {
+                        round.waves += 1;
+                        if !round.mine {
+                            status = Some(format!("Waves from your friend: {}", round.waves));
+                        }
                     }
-                }
+                    b"again" if self.playing => status = Some(round.vote(false)),
+                    _ => {}
+                },
                 Event::Datagram(bytes) => {
-                    if let Some((number, x)) = read_place(&bytes, self.heard) {
-                        self.heard = Some(number);
-                        self.x[1 - self.row] = x;
+                    if let Some((number, x)) = read_place(&bytes, round.id, round.heard) {
+                        round.heard = Some(number);
+                        round.x[1 - self.row] = x;
                     }
                 }
                 Event::Closed(reason) => {
@@ -904,25 +968,36 @@ impl<L: Lobby> Game for Walk<L> {
             let p1 = ctx.input.players().p1();
             if p1.b().pressed() {
                 self.playing = false;
-                self.wave_waits = false;
+                round.pending = None;
                 link.finish(Duration::from_secs(5));
                 status = Some("Leaving".into());
             } else {
                 let right = f32::from(u8::from(p1.right().is_down()));
                 let left = f32::from(u8::from(p1.left().is_down()));
                 let distance = (right - left) * 200.0 * ctx.dt.as_secs_f32();
-                let x = &mut self.x[self.row];
+                let x = &mut round.x[self.row];
                 *x = (*x + distance).clamp(0.0, RIGHT_EDGE);
 
-                self.sent = self.sent.wrapping_add(1);
-                let _ = link.send_datagram(&place(self.sent, *x));
+                round.sent = round.sent.wrapping_add(1);
+                let _ = link.send_datagram(&place(round.id, round.sent, *x));
 
-                self.wave_waits |= p1.a().pressed();
-                if self.wave_waits {
-                    match link.send_message(b"wave") {
-                        Ok(()) => self.wave_waits = false,
+                if !round.mine {
+                    if p1.start().pressed() {
+                        round.pending = Some(b"again");
+                    } else if p1.a().pressed() && round.pending.is_none() {
+                        round.pending = Some(b"wave");
+                    }
+                }
+                if let Some(bytes) = round.pending {
+                    match link.send_message(bytes) {
+                        Ok(()) => {
+                            round.pending = None;
+                            if bytes == b"again" {
+                                status = Some(round.vote(true));
+                            }
+                        }
                         Err(SendError::Full | SendError::NotConnected) => {}
-                        Err(_) => self.wave_waits = false,
+                        Err(_) => round.pending = None,
                     }
                 }
             }
@@ -931,7 +1006,7 @@ impl<L: Lobby> Game for Walk<L> {
         for (row, y) in ROWS.into_iter().enumerate() {
             ctx.renderer.update_sprite(
                 self.sprites[row],
-                SpriteMutation::new().position(vec2(self.x[row], y)),
+                SpriteMutation::new().position(vec2(round.x[row], y)),
             )?;
         }
         if let Some(text) = status {

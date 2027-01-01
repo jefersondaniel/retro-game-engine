@@ -30,10 +30,12 @@ and unzip it in your game's folder, next to `Cargo.toml`.
 
 ## Play Together
 
-[Play with a friend](@/tutorials/play-with-a-friend.md) starts from the
-walking character and adds a second player. Run two windows on your
-computer, introduce them with a little lobby, and try a second computer
-in your home. Networking is in beta.
+[Play with a friend](@/tutorials/play-with-a-friend.md) adds a second
+player to a walking game. Start two desktop windows and a little lobby.
+Walk, wave and agree to play another round.
+
+Networking is in beta. Trying the game on two computers in your home
+is still an experiment.
 
 ## Ship It To A Platform
 

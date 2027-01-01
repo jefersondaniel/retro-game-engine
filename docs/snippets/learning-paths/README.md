@@ -1,7 +1,7 @@
 # Learning Path Checkpoints
 
 These tutorial games supply compiled source blocks in `/tutorials/`.
-`internet.rs` supplies the server configuration in `/concepts/networking/`.
+`internet.rs` supplies the server configuration in `/concepts/network-internet/`.
 
 Keep game logic in the named modules, using the public engine prelude.
 The desktop networking launcher also supplies the tutorial's TCP lobby
@@ -45,10 +45,14 @@ address. The engine takes the content directory from `--content`.
 cargo run -p learning-paths-snippet --features native --bin friends -- 127.0.0.1:7070 --content docs/tutorial-assets
 ```
 
-Check both directions of movement, Space for a wave, and X for a finish.
-Leave both windows open until they report the end. Stop both programs
-and restart the room before trying a new pair.
+Check movement and Space for a wave in both directions. Press Enter in
+one window and check that the round continues. Press Enter in the other
+and check that both positions and the wave count reset. Repeat with the
+other player asking first. Press X and leave both windows open until
+they report the end.
 
-The default snippet tests exercise the datagram format and the Internet
-configuration without opening sockets. The native all-targets check in
-`scripts/check_docs.sh` also compiles both launchers.
+Stop both programs and restart the room before trying a new connection.
+
+The default snippet tests exercise the datagram format, round changes
+and Internet configuration without opening sockets. The native
+all-targets check in `scripts/check_docs.sh` also compiles both launchers.

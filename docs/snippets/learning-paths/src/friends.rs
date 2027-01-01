@@ -1,7 +1,8 @@
 //! A two-player walking game for the networking tutorial.
 //!
-//! The launcher supplies the lobby. The game owns the link, checks the
-//! other player's positions, and never waits for the lobby or the network.
+//! The desktop launcher supplies the lobby. Walk owns the link and the
+//! pictures. Round holds the state that starts over after both votes.
+//! No part of the frame waits for the lobby or the network.
 
 // ANCHOR: friends-game
 use std::time::Duration;
@@ -16,6 +17,7 @@ const KEYS: &[KeyboardBinding] = &[
     KeyboardBinding::player(KeyboardKey::ArrowLeft, PlayerId::P1, PlayerButton::Left),
     KeyboardBinding::player(KeyboardKey::ArrowRight, PlayerId::P1, PlayerButton::Right),
     KeyboardBinding::player(KeyboardKey::Space, PlayerId::P1, PlayerButton::A),
+    KeyboardBinding::player(KeyboardKey::Enter, PlayerId::P1, PlayerButton::Start),
     KeyboardBinding::player(KeyboardKey::KeyX, PlayerId::P1, PlayerButton::B),
 ];
 
@@ -40,27 +42,68 @@ pub struct Walk<L> {
     playing: bool,
     ended: bool,
     row: usize,
-    x: [f32; 2],
-    sent: u32,
-    heard: Option<u32>,
-    wave_waits: bool,
-    waves: u64,
+    round: Round,
     sprites: [ItemId; 2],
     label: ItemId,
 }
 
-// ANCHOR: friends-place
-fn place(number: u32, x: f32) -> [u8; 6] {
-    let [a, b, c, d] = number.to_le_bytes();
-    let [e, f] = (x.round() as u16).to_le_bytes();
-    [a, b, c, d, e, f]
+struct Round {
+    id: u32,
+    x: [f32; 2],
+    sent: u32,
+    heard: Option<u32>,
+    pending: Option<&'static [u8]>,
+    waves: u64,
+    mine: bool,
+    theirs: bool,
 }
 
-fn read_place(bytes: &[u8], last: Option<u32>) -> Option<(u32, f32)> {
-    let [a, b, c, d, e, f] = <[u8; 6]>::try_from(bytes).ok()?;
-    let number = u32::from_le_bytes([a, b, c, d]);
-    let x = f32::from(u16::from_le_bytes([e, f]));
-    if x > RIGHT_EDGE {
+impl Round {
+    fn new(id: u32) -> Self {
+        Self {
+            id,
+            x: [256.0; 2],
+            sent: 0,
+            heard: None,
+            pending: None,
+            waves: 0,
+            mine: false,
+            theirs: false,
+        }
+    }
+
+    fn vote(&mut self, local: bool) -> String {
+        if local {
+            self.mine = true;
+        } else {
+            self.theirs = true;
+        }
+        if self.mine && self.theirs {
+            *self = Self::new(self.id.wrapping_add(1));
+            format!("Round {}", self.id)
+        } else if local {
+            "Waiting for your friend to agree".into()
+        } else {
+            "Another round? Press Enter".into()
+        }
+    }
+}
+
+// ANCHOR: friends-place
+fn place(round: u32, number: u32, x: f32) -> [u8; 10] {
+    let [a, b, c, d] = round.to_le_bytes();
+    let [e, f, g, h] = number.to_le_bytes();
+    let [i, j] = (x.round() as u16).to_le_bytes();
+    [a, b, c, d, e, f, g, h, i, j]
+}
+// ANCHOR_END: friends-place
+
+fn read_place(bytes: &[u8], round: u32, last: Option<u32>) -> Option<(u32, f32)> {
+    let [a, b, c, d, e, f, g, h, i, j] = <[u8; 10]>::try_from(bytes).ok()?;
+    let id = u32::from_le_bytes([a, b, c, d]);
+    let number = u32::from_le_bytes([e, f, g, h]);
+    let x = f32::from(u16::from_le_bytes([i, j]));
+    if id != round || x > RIGHT_EDGE {
         return None;
     }
     if let Some(last) = last {
@@ -71,7 +114,6 @@ fn read_place(bytes: &[u8], last: Option<u32>) -> Option<(u32, f32)> {
     }
     Some((number, x))
 }
-// ANCHOR_END: friends-place
 
 impl<L: Lobby> Game for Walk<L> {
     fn config() -> GameConfig {
@@ -108,11 +150,7 @@ impl<L: Lobby> Game for Walk<L> {
             playing: false,
             ended: false,
             row: 0,
-            x: [256.0; 2],
-            sent: 0,
-            heard: None,
-            wave_waits: false,
-            waves: 0,
+            round: Round::new(1),
             sprites,
             label,
         })
@@ -157,7 +195,7 @@ impl<L: Lobby> Game for Walk<L> {
             return Ok(());
         };
 
-        // ANCHOR: friends-events
+        let round = &mut self.round;
         while let Some(event) = link.poll() {
             match event {
                 Event::Signal(text) => {
@@ -169,16 +207,22 @@ impl<L: Lobby> Game for Walk<L> {
                     self.playing = true;
                     status = Some(format!("Connected. You are player {}", self.row + 1));
                 }
-                Event::Message(bytes) => {
-                    if self.playing && bytes.as_slice() == b"wave" {
-                        self.waves += 1;
-                        status = Some(format!("Waves from your friend: {}", self.waves));
+                // ANCHOR: friends-events
+                Event::Message(bytes) => match bytes.as_slice() {
+                    b"wave" if self.playing => {
+                        round.waves += 1;
+                        if !round.mine {
+                            status = Some(format!("Waves from your friend: {}", round.waves));
+                        }
                     }
-                }
+                    b"again" if self.playing => status = Some(round.vote(false)),
+                    _ => {}
+                },
+                // ANCHOR_END: friends-events
                 Event::Datagram(bytes) => {
-                    if let Some((number, x)) = read_place(&bytes, self.heard) {
-                        self.heard = Some(number);
-                        self.x[1 - self.row] = x;
+                    if let Some((number, x)) = read_place(&bytes, round.id, round.heard) {
+                        round.heard = Some(number);
+                        round.x[1 - self.row] = x;
                     }
                 }
                 Event::Closed(reason) => {
@@ -188,7 +232,6 @@ impl<L: Lobby> Game for Walk<L> {
                 }
             }
         }
-        // ANCHOR_END: friends-events
 
         // Once the two play, the link works without the lobby.
         let lobby_lost = std::mem::take(&mut self.lobby_failed);
@@ -200,26 +243,37 @@ impl<L: Lobby> Game for Walk<L> {
             let p1 = ctx.input.players().p1();
             if p1.b().pressed() {
                 self.playing = false;
-                self.wave_waits = false;
+                round.pending = None;
                 link.finish(Duration::from_secs(5));
                 status = Some("Leaving".into());
             } else {
                 let right = f32::from(u8::from(p1.right().is_down()));
                 let left = f32::from(u8::from(p1.left().is_down()));
                 let distance = (right - left) * 200.0 * ctx.dt.as_secs_f32();
-                let x = &mut self.x[self.row];
+                let x = &mut round.x[self.row];
                 *x = (*x + distance).clamp(0.0, RIGHT_EDGE);
 
-                self.sent = self.sent.wrapping_add(1);
-                let _ = link.send_datagram(&place(self.sent, *x));
+                round.sent = round.sent.wrapping_add(1);
+                let _ = link.send_datagram(&place(round.id, round.sent, *x));
 
+                if !round.mine {
+                    if p1.start().pressed() {
+                        round.pending = Some(b"again");
+                    } else if p1.a().pressed() && round.pending.is_none() {
+                        round.pending = Some(b"wave");
+                    }
+                }
                 // ANCHOR: friends-wave
-                self.wave_waits |= p1.a().pressed();
-                if self.wave_waits {
-                    match link.send_message(b"wave") {
-                        Ok(()) => self.wave_waits = false,
+                if let Some(bytes) = round.pending {
+                    match link.send_message(bytes) {
+                        Ok(()) => {
+                            round.pending = None;
+                            if bytes == b"again" {
+                                status = Some(round.vote(true));
+                            }
+                        }
                         Err(SendError::Full | SendError::NotConnected) => {}
-                        Err(_) => self.wave_waits = false,
+                        Err(_) => round.pending = None,
                     }
                 }
                 // ANCHOR_END: friends-wave
@@ -229,7 +283,7 @@ impl<L: Lobby> Game for Walk<L> {
         for (row, y) in ROWS.into_iter().enumerate() {
             ctx.renderer.update_sprite(
                 self.sprites[row],
-                SpriteMutation::new().position(vec2(self.x[row], y)),
+                SpriteMutation::new().position(vec2(round.x[row], y)),
             )?;
         }
         if let Some(text) = status {
@@ -247,32 +301,82 @@ mod tests {
 
     #[test]
     fn a_position_survives_the_trip_to_bytes_and_back() {
-        assert_eq!(read_place(&place(42, 210.6), None), Some((42, 211.0)));
+        assert_eq!(read_place(&place(1, 42, 210.6), 1, None), Some((42, 211.0)));
         assert_eq!(
-            read_place(&place(43, RIGHT_EDGE), Some(42)),
+            read_place(&place(1, 43, RIGHT_EDGE), 1, Some(42)),
             Some((43, RIGHT_EDGE))
         );
     }
 
     #[test]
     fn malformed_positions_never_move_the_character() {
-        assert_eq!(read_place(&[], None), None);
-        assert_eq!(read_place(&[0; 5], None), None);
-        assert_eq!(read_place(&[0; 7], None), None);
-        assert_eq!(read_place(&place(4, RIGHT_EDGE + 1.0), None), None);
+        assert_eq!(read_place(&[], 1, None), None);
+        assert_eq!(read_place(&[0; 9], 1, None), None);
+        assert_eq!(read_place(&[0; 11], 1, None), None);
+        assert_eq!(read_place(&place(1, 4, RIGHT_EDGE + 1.0), 1, None), None);
     }
 
     #[test]
     fn a_late_or_repeated_position_cannot_replace_a_newer_one() {
-        assert_eq!(read_place(&place(51, 10.0), Some(52)), None);
-        assert_eq!(read_place(&place(52, 10.0), Some(52)), None);
-        assert_eq!(read_place(&place(53, 10.0), Some(52)), Some((53, 10.0)));
+        assert_eq!(read_place(&place(1, 51, 10.0), 1, Some(52)), None);
+        assert_eq!(read_place(&place(1, 52, 10.0), 1, Some(52)), None);
+        assert_eq!(
+            read_place(&place(1, 53, 10.0), 1, Some(52)),
+            Some((53, 10.0))
+        );
     }
 
     #[test]
     fn the_counter_can_wrap() {
-        assert_eq!(read_place(&place(0, 12.0), Some(u32::MAX)), Some((0, 12.0)));
-        assert_eq!(read_place(&place(u32::MAX, 12.0), Some(0)), None);
-        assert_eq!(read_place(&place(1 << 31, 12.0), Some(0)), None);
+        assert_eq!(
+            read_place(&place(1, 0, 12.0), 1, Some(u32::MAX)),
+            Some((0, 12.0))
+        );
+        assert_eq!(read_place(&place(1, u32::MAX, 12.0), 1, Some(0)), None);
+        assert_eq!(read_place(&place(1, 1 << 31, 12.0), 1, Some(0)), None);
+    }
+
+    #[test]
+    fn positions_must_belong_to_the_current_round() {
+        assert_eq!(read_place(&place(1, 900, 10.0), 2, None), None);
+        assert_eq!(read_place(&place(3, 1, 10.0), 2, None), None);
+        assert_eq!(read_place(&place(2, 1, 10.0), 2, None), Some((1, 10.0)));
+    }
+
+    #[test]
+    fn either_player_can_ask_first() {
+        for first in [true, false] {
+            let mut round = Round::new(1);
+            round.x = [12.0, 400.0];
+            round.waves = 3;
+            round.sent = 20;
+            round.heard = Some(19);
+
+            round.vote(first);
+            assert_eq!(round.id, 1);
+            assert_eq!(round.x, [12.0, 400.0]);
+            assert_eq!(round.mine, first);
+            assert_eq!(round.theirs, !first);
+
+            round.vote(!first);
+            assert_eq!(round.id, 2);
+            assert_eq!(round.x, [256.0; 2]);
+            assert_eq!(round.waves, 0);
+            assert_eq!(round.sent, 0);
+            assert_eq!(round.heard, None);
+            assert_eq!(round.pending, None);
+            assert!(!round.mine);
+            assert!(!round.theirs);
+        }
+    }
+
+    #[test]
+    fn one_vote_cannot_start_a_round() {
+        let mut round = Round::new(1);
+        round.vote(true);
+        round.vote(true);
+        assert_eq!(round.id, 1);
+        round.vote(false);
+        assert_eq!(round.id, 2);
     }
 }

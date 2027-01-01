@@ -152,8 +152,19 @@ at step 119 belongs to step 122. At 60 steps per second, this
 gives the input about 50 milliseconds to travel.
 
 At step 122, use both players' inputs for 122. If one is still
-missing, wait before advancing the rules. Keep drawing and
-polling the link while you wait.
+missing, stop advancing the rules. Keep drawing and polling
+the link. Ask for the missing input again.
+
+Give that wait a time limit. Remember `ctx.time.elapsed()` when
+the wait begins and compare it with the value in later frames.
+The step counter has stopped, so it cannot measure the wait.
+
+For example, after five seconds you might offer to leave the
+match. Choose a wait that suits your game.
+
+Outside the browser the link can keep answering on its own
+thread even if the other game is stuck or paused. Waiting for
+`Event::Closed` alone could leave both players waiting forever.
 
 Running the rules only when both inputs are present is often
 called **lockstep**.
@@ -275,9 +286,16 @@ input.
 Store inputs by player and step. Ignore a second copy of the same
 input. An older datagram can still fill a hole.
 
-If four datagrams in a row get lost, a step is missing for good.
-Have a way to request missing inputs, send them again,
-or stop advancing until they arrive.
+If all four copies of an input get lost, later datagrams in
+this example no longer contain it.
+
+Keep a short history of inputs you sent. Let the other game
+ask for a missing step by number and send it again. If the
+input is too old to recover, ask for a fresh state or end
+the match.
+
+Use the same [time limit on a wait](#wait-a-little) when you
+run out of steps you can safely predict.
 
 Limit how far into the past and future you accept an input. A
 stranger's step number must never make your game allocate a list
@@ -293,8 +311,17 @@ it.
 | --- | --- |
 | Two friends exploring a small world | Let one player decide the shared state and send snapshots. |
 | A turn-based game | Exchange ordered moves and check whose turn it is. |
+| A fighting game | Start with numbered inputs and a small delay if you can replay the rules exactly. Try rollback next. |
 | A game with many objects and rules that repeat exactly | Try numbered inputs with a small delay. |
 | A game where a few steps of control delay spoil the play | Investigate rollback after you can replay the rules exactly. |
+
+For a fighting game, sending each character's position alone
+leaves a hard question. Did the attack land before the other
+player blocked? Both games need to agree on the order of those
+actions. Numbered inputs give them something to replay.
+
+If you cannot make the rules repeat exactly, let one game
+decide hits and send the resulting state.
 
 Before writing rollback, try this experiment without a network.
 

@@ -1182,7 +1182,7 @@
     "block": "friends-game"
   },
   {
-    "page": "docs/content/concepts/networking.md",
+    "page": "docs/content/concepts/network-internet.md",
     "source": "docs/snippets/learning-paths/src/internet.rs",
     "anchor": "internet-config",
     "block": "internet-config"
