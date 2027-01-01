@@ -133,10 +133,14 @@ def main():
         if not published:
             new.append(name)
     if new:
+        commit = subprocess.run(
+            ["git", "rev-parse", "HEAD"], stdout=subprocess.PIPE, text=True, check=True
+        ).stdout.strip()
         print(
             f"Not on crates.io yet: {', '.join(new)}. Nothing is published.\n"
-            "Trusted publishing needs a crate that exists. By hand, with a token that may\n"
-            "publish new crates:\n"
+            "Trusted publishing needs a crate that exists. By hand, at this same commit, with a\n"
+            "token that may publish new crates and update the others:\n"
+            f"    git checkout {commit}\n"
             f"    cargo publish --locked {' '.join(f'-p {name}' for name in pending)}\n"
             "Then add this repository and release.yml as the trusted publisher of each new\n"
             "crate on crates.io, and run this again."
