@@ -16,7 +16,10 @@ use engine_net::{Event, Link, LinkConfig, Side};
 
 let mut link = Link::new(LinkConfig::new(Side::Offer));
 
-// In every frame:
+// In every frame, what the lobby brought from the other player:
+while let Some(text) = lobby.next_signal() {
+    link.signal(&text);
+}
 while let Some(event) = link.poll() {
     match event {
         Event::Signal(text) => lobby.send_signal(text),
