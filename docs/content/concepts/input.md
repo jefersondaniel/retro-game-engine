@@ -200,9 +200,15 @@ Each list keeps up to `MAX_INPUT_EVENTS` (512) events per frame;
 was cut short. Use `is_down()` for the final state if events were lost.
 
 **A special move from control events.** Keep an empty `Vec` in your
-game and pass it to this helper each frame. A true result means P1
-pressed Down, Right and A in that order within the last 300 ms.
+game and pass it to this helper each frame. A true result means P1's
+press events in the last 300 ms were exactly Down, Right and A, in that order.
 Use a pad or bind the two missing directions first.
+
+Event order can differ from physical press order. When a controller
+poll finds several buttons newly down, the engine reports them in
+`PlayerButton::ALL` order. If one poll first detects both a down-right
+diagonal and A, it reports Down, Right, then A. That can trigger the
+move even if the player pressed all three together.
 
 <!-- BEGIN COMPILED: sequence-check -->
 
