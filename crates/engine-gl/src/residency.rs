@@ -601,7 +601,8 @@ impl TextureResidency {
     /// rather than waiting for the resident budget to evict them. `ids` are
     /// engine texture ids (`engine_core::host::take_released_textures`): an
     /// unloaded image's texture, a destroyed atlas's pages, and their tiles,
-    /// and the glyph pages an unloaded font took with it.
+    /// the glyph pages an unloaded font took with it, and a bitmap font's id,
+    /// for all of its pages.
     /// Ids that are not resident are ignored.
     pub fn queue_released_textures(&mut self, ids: &[u64]) {
         for &id in ids {
@@ -614,6 +615,17 @@ impl TextureResidency {
                 if self.residents.contains(key) && !self.released.contains(&key) {
                     self.released.push(key);
                 }
+            }
+        }
+        if ids.is_empty() {
+            return;
+        }
+        for key in self.residents.keys() {
+            let TextureIdentity::BitmapFontPage { font_id, .. } = key.identity() else {
+                continue;
+            };
+            if ids.contains(&font_id) && !self.released.contains(&key) {
+                self.released.push(key);
             }
         }
     }

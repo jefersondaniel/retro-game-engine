@@ -177,6 +177,8 @@ pub(super) struct LayerChanges {
     /// What this layer's text glyphs were last completely prepared for. While
     /// it matches, preparing them again would find them all in the cache.
     glyphs_prepared: Option<GlyphStamp>,
+    /// The glyph cache's `flushes` then: another number means they may be gone.
+    prepared_after_flushes: u64,
     /// This frame's preparation includes this layer.
     preparing_glyphs: bool,
 }
@@ -217,7 +219,8 @@ impl FindingsKey {
 /// the layer's contents, its transform where that decides what is clipped away,
 /// the output, and the raster scale. Other layers' changes do not matter, and
 /// glyph pages dropped from under it mark the layer changed
-/// (`Renderer::apply_dropped_glyph_pages`).
+/// (`Renderer::apply_dropped_glyph_pages`), or move `flushes` where extraction
+/// does not record what a layer drew from.
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct GlyphStamp {
     content: u64,
@@ -231,6 +234,7 @@ pub(super) struct GlyphCacheKey {
     resources: u64,
     output: u64,
     scale: QuantizedOutputScale,
+    flushes: u64,
 }
 
 impl LayerChanges {
@@ -247,6 +251,7 @@ impl LayerChanges {
             uses: UseRecorder::default(),
             found_for: None,
             glyphs_prepared: None,
+            prepared_after_flushes: 0,
             preparing_glyphs: false,
         }
     }
@@ -263,6 +268,11 @@ impl LayerChanges {
         self.baked
     }
 
+    /// A flat extraction baked the layer transform into positions.
+    pub(super) fn extracted_flat(&mut self) {
+        self.baked = true;
+    }
+
     pub(super) fn volatile(&self) -> bool {
         self.volatile
     }
@@ -277,7 +287,12 @@ impl LayerChanges {
     /// needs none, and showing it marks it changed. Only a layer marked for
     /// glyphs, or every layer when `cache` changed, needs asking: for any
     /// other, nothing its stamp is made from moved.
-    pub(super) fn begin_glyph_preparation(&mut self, visible: bool, cache: GlyphCacheKey) {
+    pub(super) fn begin_glyph_preparation(
+        &mut self,
+        visible: bool,
+        cache: GlyphCacheKey,
+        flushes: u64,
+    ) {
         let stamp = GlyphStamp {
             content: self.content_revision,
             transform: if self.baked {
@@ -290,6 +305,7 @@ impl LayerChanges {
         self.preparing_glyphs = visible && self.glyphs_prepared != Some(stamp);
         if self.preparing_glyphs {
             self.glyphs_prepared = Some(stamp);
+            self.prepared_after_flushes = flushes;
         }
     }
 
@@ -346,6 +362,8 @@ pub(super) struct RunState {
     frame: u64,
     /// Reused for glyph pages the glyph cache dropped.
     dropped_glyph_pages: Vec<u64>,
+    /// The glyph cache's `flushes` when a flat extraction last looked.
+    pub(super) unrecorded_flushes: u64,
     /// The layers that changed since each pass last looked.
     pub(super) changed_layers: ChangedLayers,
     /// What the last run list was filled from (`run_list.rs`).
@@ -382,6 +400,7 @@ impl Renderer {
             resources: self.runs.resource_epoch,
             output: self.runs.output_epoch,
             scale,
+            flushes: self.runs.unrecorded_flushes,
         }
     }
 
@@ -546,8 +565,8 @@ impl Renderer {
             layer.order.return_items(items);
             layer.changes.uses = uses;
         }
-        let incomplete = self.pending.waiting_on_loads
-            || self.ttf_glyph_cache.incomplete_items() != glyph_gaps_before;
+        let letters_missing = self.ttf_glyph_cache.incomplete_items() != glyph_gaps_before;
+        let incomplete = self.pending.waiting_on_loads || letters_missing;
         self.pending.waiting_on_loads |= waiting_before;
         if let Some(layer) = self.layers.get_mut(&span.layer) {
             let changes = &mut layer.changes;
@@ -559,6 +578,12 @@ impl Renderer {
             }
             changes.baked = baked;
             changes.volatile |= incomplete;
+            // Text that was off screen when an unloaded font took its letters is not
+            // known to need them until it is extracted. Letters there is no page left
+            // for are missing too, and asking again would not bring those.
+            if letters_missing && changes.prepared_after_flushes != self.ttf_glyph_cache.flushes() {
+                changes.glyphs_incomplete(&mut self.runs.changed_layers);
+            }
             // An item partly kept counts as no culled item, but its dropped
             // tiles or glyphs need the layer extracted again when it moves
             // towards them, as much as a culled item does.
