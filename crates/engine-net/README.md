@@ -16,7 +16,10 @@ use engine_net::{Event, Link, LinkConfig, Side};
 
 let mut link = Link::new(LinkConfig::new(Side::Offer));
 
-// In every frame:
+// In every frame, what the lobby brought from the other player:
+while let Some(text) = lobby.next_signal() {
+    link.signal(&text);
+}
 while let Some(event) = link.poll() {
     match event {
         Event::Signal(text) => lobby.send_signal(text),
@@ -34,7 +37,8 @@ game keeps both in step, is up to you. The
 explains both.
 
 A PlayStation Vita program has to be built with the engine's script, which corrects two
-of the libraries this crate uses there.
+of the libraries this crate uses there. The script packages games of your own from the
+release after 0.13.0 on: for the Vita, use this crate from that release too.
 
 ## Licence
 
