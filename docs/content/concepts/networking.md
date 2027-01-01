@@ -91,8 +91,13 @@ earlier if the other game ends the link first. Keep polling the link until `Even
 comes, and only then let go of it or end your program.
 
 The other game gets your last messages and then `PeerLeft`, which ends the link there at
-once. A message it sent just before may not reach you. If both games call `finish` at about the
-same time, for example when a match ends, each waits for the other and no message is lost.
+once. A message it sent just before may not reach you.
+
+If both games have something left to say, for example the result when a match ends, **wait
+for the other game's last message before you call `finish`**. Both games then have
+everything, whoever finishes first. Calling `finish` in the same frame is not enough: on a
+fast connection your goodbye can arrive before the other game makes its own call. Only when
+both have called it before the other's goodbye arrives does each side wait for the other.
 
 Five seconds leave time to send lost packets again. Usually it takes a fraction of a
 second.

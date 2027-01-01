@@ -30,13 +30,19 @@ it can meet the link's own look-up of its servers.
 - **A side that finishes too** answers that it heard the goodbye, and goes on sending
   what it still has. It ends when it has the other's goodbye and the other has heard its
   own. Two games often end a match in the same frame, so this is an ordinary case.
+- **Which of the two a side is** depends on whether its game called `finish` before the
+  other's goodbye arrived. On a fast link that can take less than a frame, so the later of
+  two games that end together may count as one that stays, and lose what it sent last. A
+  game whose last words matter waits for the other's last message and then finishes.
 - **The end at the latest** is `longest`, or when the other side ends the link. The game that
   asked gets `Closed` in every case, unless the link had already ended. It does not learn
   whether its last message arrived.
 - `close` stays as it is, and so does dropping the link: both end it at once.
 - Native hosts send the last packets three times, in case one gets lost. When a link ends by
   itself or after `finish`, the game hears of it after the first time, and after `close` once
-  all three have left. When the program's code is unloaded they leave once.
+  all three have left. When the program's code is unloaded they leave once. A relay's address
+  is given back after the last time, so a program that exits as soon as it hears of the end
+  leaves it to run out.
 - The goodbye and its answer are part of the link's protocol, which becomes version 2. Two
   versions refuse each other and say which they are, as before.
 - **`Link::path()`** says `Direct` or `Relayed`, once that is known. Each call asks the

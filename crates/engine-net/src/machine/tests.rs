@@ -1,3 +1,5 @@
+use std::slice::from_ref;
+
 use super::*;
 
 const TIMES: Times = Times {
@@ -521,8 +523,8 @@ fn two_sides_that_finish_wait_for_each_other() {
         side
     };
     let mut side = leaving(true);
-    assert_eq!(side.packet(1.6, Packet::Goodbye), [heard.clone()]);
-    assert_eq!(side.packet(1.7, Packet::GoodbyeHeard), [end.clone()]);
+    assert_eq!(side.packet(1.6, Packet::Goodbye), from_ref(&heard));
+    assert_eq!(side.packet(1.7, Packet::GoodbyeHeard), from_ref(&end));
 
     let mut side = leaving(true);
     assert_eq!(side.packet(1.6, Packet::GoodbyeHeard), []);

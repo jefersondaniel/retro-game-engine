@@ -365,21 +365,26 @@ impl Page {
     }
 
     fn ask_path(self: &Rc<Self>) {
-        let mut state = self.state.borrow_mut();
-        let Some(connection) = state.connection.clone().filter(|_| !state.path_asked) else {
-            return;
+        let connection = {
+            let mut state = self.state.borrow_mut();
+            let Some(connection) = state.connection.clone().filter(|_| !state.path_asked) else {
+                return;
+            };
+            state.path_asked = true;
+            connection
         };
-        state.path_asked = true;
         let report = connection.ended.or(connection.peer.get_stats());
         let page = Rc::downgrade(self);
         spawn_local(async move {
-            let report = report.await;
+            // The link's end comes here too, and is no report.
+            let report = report.await.ok().filter(JsValue::is_object);
+            // Before the state is borrowed: an error thrown while the report is read would
+            // leave it borrowed for ever.
+            let path = report.and_then(path::path_in);
             if let Some(page) = page.upgrade() {
                 let mut state = page.state.borrow_mut();
                 state.path_asked = false;
-                if let Some(path) = report.ok().and_then(path::path_in) {
-                    state.path = Some(path);
-                }
+                state.path = path.or(state.path);
             }
         });
     }
