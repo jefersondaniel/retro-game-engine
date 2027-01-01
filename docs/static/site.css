@@ -129,6 +129,9 @@ nav a {
   width: 100%;
   border-collapse: collapse;
   font-size: 0.94rem;
+  /* Words count at full length when columns are sized, so names stay whole;
+     a table that is then too wide scrolls inside itself. */
+  overflow-wrap: break-word;
 }
 
 .doc th,
