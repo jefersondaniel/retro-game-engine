@@ -51,6 +51,15 @@ you destroy it. To move it, you send it a change. This is what "retained"
 means in these docs: the engine keeps (retains) your items between frames, so
 you do not redraw everything each frame.
 
+**HUD (heads-up display).** Information that stays in place while the
+world moves, such as a [score](@/concepts/text-fonts.md).
+
+**Glyph.** The shape a font draws for a character. A font can load
+successfully and still have no glyph for a particular character.
+
+**Baseline.** The line most letters stand on. A text item's position
+gives the top of the first line. See [how to find the baseline](@/concepts/text-layout.md#place-the-last-line-by-its-baseline).
+
 **Sprite.** An item that shows a picture (or part of one) at a position. See
 [Sprites and sprite sheets](@/concepts/atlases-sprites.md).
 

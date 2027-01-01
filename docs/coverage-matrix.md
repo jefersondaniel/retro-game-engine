@@ -18,7 +18,8 @@ Evidence describes what readers can inspect: a `compiled tutorial` is exercised 
 | guide §3.5 | Viewport, projection, pointer mapping | [/concepts/viewport-projection/](content/concepts/viewport-projection.md) | logical-viewport / example source | documented API + published example |
 | guide §3.6-§3.7 | Blend modes and clipping | [/concepts/blending-clipping/](content/concepts/blending-clipping.md) | blend-clip / example source | documented API + published example |
 | guide §3.9 | Meshes and texture sources | [/concepts/meshes/](content/concepts/meshes.md) | mesh-basics / example source | documented API + published example |
-| guide §3.10 | Text, TTF, bitmap fonts | [/concepts/text-fonts/](content/concepts/text-fonts.md) | concept docs / illustrative | documented API |
+| guide §3.10 | Text and font loading | [/concepts/text-fonts/](content/concepts/text-fonts.md) | text-hud / course/00/examples/score_menu.rs::score-menu | compiled tutorial + published example |
+| guide §3.10 | Text layout and measurement | [/concepts/text-layout/](content/concepts/text-layout.md) | concept docs / reference-core/src/text.rs::wrap-hint | compiled tutorial + documented API |
 | guide §3.11, §6 Audio | Audio playback, groups, pause/resume, PCM streams | [/concepts/audio/](content/concepts/audio.md) | platform-scene, pcm-stream / example source | documented API + published example |
 | guide §6 Inputs | Input, keyboard bindings, controllers, pointer | [/concepts/input/](content/concepts/input.md) | bouncing-sprite, logical-viewport / example source | documented API + published example |
 | guide §3.12, §6 Errors | Resource release and stale handles | [/concepts/resource-lifetime/](content/concepts/resource-lifetime.md) | concept docs / illustrative | documented API |

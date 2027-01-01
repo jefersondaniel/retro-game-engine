@@ -30,7 +30,8 @@ If you are building your first game, follow the
 | Change a character's colors | [Images and palettes](@/concepts/images-palettes.md) |
 | Scroll the world and keep the score still | [Layers and camera](@/concepts/layers-transforms.md) |
 | Move, hide or change an item I already made | [Changing items](@/concepts/typed-mutations-diagnostics.md) |
-| Show a score, menu or message | [Text and fonts](@/concepts/text-fonts.md) |
+| Show a score or diagnose a missing font | [Draw a score and load a font](@/concepts/text-fonts.md) |
+| Center a menu, wrap words or line up letters | [Center and wrap text](@/concepts/text-layout.md) |
 
 ## Sound, Files, And Saves
 

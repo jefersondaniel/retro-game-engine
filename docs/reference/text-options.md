@@ -2,49 +2,40 @@
 title = "TextOptions"
 +++
 
-`TextOptions` groups alignment, optional wrapping width, glyph snapping and filtering. These choices affect how a string is laid out or sampled without changing the underlying Font resource.
-
-max_width is optional: use no_max_width to remove a previous width choice. Defaults select left alignment, no width constraint, automatic snapping and nearest filtering. Apply the options through TextInit or TextMutation.
+Pass `TextOptions` to `TextInit::options` when creating a label or
+`TextMutation::options` to replace its settings. The defaults are
+left alignment, no wrapping, automatic pixel snapping and nearest
+sampling. Keep a copy if you want to change one setting later.
 
 ## Use it
 
-Create a label with a pending TTF handle, then update its string. The example uses the actual font-first TextInit constructor.
+In [the instructions below the menu](@/concepts/text-layout.md#wrap-the-instructions),
+`hint` is the ID of a 24-pixel label. `renderer` is `ctx.renderer`.
+Use the same ready font to measure the first phrase and set that
+width as the limit. The rest of the words can wrap below it.
 
-The checked example uses `use engine::prelude::*;`. Functions receiving
-`FrameContext`, layers or handles run inside an initialized game callback; the
-parameters identify setup supplied by the caller.
-
-<!-- BEGIN COMPILED: reference-text -->
+<!-- BEGIN COMPILED: hint-options -->
 
 ```rust
-pub struct LabelResources {
-    pub font: Font,
-    pub item: ItemId,
-}
-pub fn label(ctx: &mut FrameContext<'_>, layer: LayerId) -> anyhow::Result<LabelResources> {
-    let font = ctx.assets.load_ttf("game/hud.ttf");
+    let Some(row) = renderer.measure_text(font, 24, "Up / Down to choose")? else {
+        anyhow::bail!("Cannot measure the hint");
+    };
     let options = TextOptions::default()
-        .align(TextAlign::Left)
-        .snap(TextSnap::Always)
-        .filter(TextureFilter::Nearest);
-    let item = ctx.renderer.create_text(
-        TextInit::new(font, layer)
-            .text("Score: 0")
-            .font_size_px(16)
-            .position(vec2(8.0, 8.0))
-            .options(options),
-    )?;
-    ctx.renderer
-        .update_text(item, TextMutation::new().text("Score: 1"))?;
-    Ok(LabelResources { font, item })
-}
+        .align(TextAlign::Center)
+        .max_width(row.x);
+    renderer.update_text(hint, TextMutation::new().options(options))?;
 ```
-<!-- END COMPILED: reference-text -->
+<!-- END COMPILED: hint-options -->
+
+A positive width wraps at whitespace. A word that is wider than the
+limit stays whole and can overflow. Use `options.no_max_width()`
+to remove the limit while keeping the alignment. Explicit newlines
+still break lines.
 
 <!-- API: engine::TextOptions -->
 
 ## Continue
 
-Related types: [Font](@/reference/font.md), [TextInit](@/reference/text-init.md), [TextMutation](@/reference/text-mutation.md), [BitmapFontData](@/reference/bitmap-font-data.md).
-
-[Text and fonts](@/concepts/text-fonts.md) connects fonts to retained labels. [Collect coins](@/tutorials/add-text-and-sound.md) builds a changing score display.
+[Choose the anchor](@/reference/text-align.md),
+[control snapping](@/reference/text-snap.md) or
+[choose sampling](@/reference/texture-filter.md).

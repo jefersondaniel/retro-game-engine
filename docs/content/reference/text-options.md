@@ -4,44 +4,35 @@ title = "TextOptions"
 generated_by = "docs-generator"
 +++
 
-`TextOptions` groups alignment, optional wrapping width, glyph snapping and filtering. These choices affect how a string is laid out or sampled without changing the underlying Font resource.
-
-max_width is optional: use no_max_width to remove a previous width choice. Defaults select left alignment, no width constraint, automatic snapping and nearest filtering. Apply the options through TextInit or TextMutation.
+Pass `TextOptions` to `TextInit::options` when creating a label or
+`TextMutation::options` to replace its settings. The defaults are
+left alignment, no wrapping, automatic pixel snapping and nearest
+sampling. Keep a copy if you want to change one setting later.
 
 ## Use it
 
-Create a label with a pending TTF handle, then update its string. The example uses the actual font-first TextInit constructor.
+In [the instructions below the menu](@/concepts/text-layout.md#wrap-the-instructions),
+`hint` is the ID of a 24-pixel label. `renderer` is `ctx.renderer`.
+Use the same ready font to measure the first phrase and set that
+width as the limit. The rest of the words can wrap below it.
 
-The checked example uses `use engine::prelude::*;`. Functions receiving
-`FrameContext`, layers or handles run inside an initialized game callback; the
-parameters identify setup supplied by the caller.
-
-<!-- BEGIN COMPILED: reference-text -->
+<!-- BEGIN COMPILED: hint-options -->
 
 ```rust
-pub struct LabelResources {
-    pub font: Font,
-    pub item: ItemId,
-}
-pub fn label(ctx: &mut FrameContext<'_>, layer: LayerId) -> anyhow::Result<LabelResources> {
-    let font = ctx.assets.load_ttf("game/hud.ttf");
+    let Some(row) = renderer.measure_text(font, 24, "Up / Down to choose")? else {
+        anyhow::bail!("Cannot measure the hint");
+    };
     let options = TextOptions::default()
-        .align(TextAlign::Left)
-        .snap(TextSnap::Always)
-        .filter(TextureFilter::Nearest);
-    let item = ctx.renderer.create_text(
-        TextInit::new(font, layer)
-            .text("Score: 0")
-            .font_size_px(16)
-            .position(vec2(8.0, 8.0))
-            .options(options),
-    )?;
-    ctx.renderer
-        .update_text(item, TextMutation::new().text("Score: 1"))?;
-    Ok(LabelResources { font, item })
-}
+        .align(TextAlign::Center)
+        .max_width(row.x);
+    renderer.update_text(hint, TextMutation::new().options(options))?;
 ```
-<!-- END COMPILED: reference-text -->
+<!-- END COMPILED: hint-options -->
+
+A positive width wraps at whitespace. A word that is wider than the
+limit stays whole and can overflow. Use `options.no_max_width()`
+to remove the limit while keeping the alignment. Explicit newlines
+still break lines.
 
 <a id="api-engine-3a-3aTextOptions"></a>
 
@@ -59,14 +50,14 @@ Available in the checked configurations: libretro, native, wasm.
 
 | Member | Signature | Description |
 | --- | --- | --- |
-| [engine::TextOptions::align](#api-engine-3a-3aTextOptions-3a-3aalign) | <code>fn align(self, align: engine::TextAlign) -&gt; Self</code> | Chooses horizontal text alignment while preserving width/snap/filter options. Layout uses the label's width context rather than a host window alignment API. |
+| [engine::TextOptions::align](#api-engine-3a-3aTextOptions-3a-3aalign) | <code>fn align(self, align: engine::TextAlign) -&gt; Self</code> | Chooses which point of each line sits at the item's x coordinate, keeping the other options. |
 | [engine::TextOptions::field::align](#api-engine-3a-3aTextOptions-3a-3afield-3a-3aalign) | <code>align: engine::TextAlign</code> | Horizontal alignment mode, default Left. It affects layout positioning rather than changing the layer transform. |
 | [engine::TextOptions::field::filter](#api-engine-3a-3aTextOptions-3a-3afield-3a-3afilter) | <code>filter: engine::TextureFilter</code> | How letters from TrueType atlases and RGBA bitmap pages are sampled. Palette-lookup pages are always sampled nearest: interpolated indices mean nothing. |
-| [engine::TextOptions::field::max_width](#api-engine-3a-3aTextOptions-3a-3afield-3a-3amax-5fwidth) | <code>max_width: core::option::Option&lt;f32&gt;</code> | Optional logical-pixel line-width constraint. None disables wrapping by a width limit. |
+| [engine::TextOptions::field::max_width](#api-engine-3a-3aTextOptions-3a-3afield-3a-3amax-5fwidth) | <code>max_width: core::option::Option&lt;f32&gt;</code> | Wrap width in logical pixels before scaling. None or a nonpositive value leaves only explicit line breaks. |
 | [engine::TextOptions::field::palette_lookup_offset](#api-engine-3a-3aTextOptions-3a-3afield-3a-3apalette-5flookup-5foffset) | <code>palette_lookup_offset: engine::Vec2</code> | How far letters from palette-lookup pages are moved from where the layout puts them, in layer units, after the text's scale. Letters from other pages stay where they are. See [`TextOptions::palette_lookup_offset`](@/reference/text-options.md#api-engine-3a-3aTextOptions-3a-3apalette-5flookup-5foffset). |
 | [engine::TextOptions::field::snap](#api-engine-3a-3aTextOptions-3a-3afield-3a-3asnap) | <code>snap: engine::TextSnap</code> | Final glyph-origin pixel alignment policy, default Auto (currently Always). It is applied after projection. |
 | [engine::TextOptions::filter](#api-engine-3a-3aTextOptions-3a-3afilter) | <code>fn filter(self, filter: engine::TextureFilter) -&gt; Self</code> | Selects texture sampling for text pages. Linear interpolates neighboring texels where supported. Palette-lookup pages and CPU drawing use nearest sampling. |
-| [engine::TextOptions::max_width](#api-engine-3a-3aTextOptions-3a-3amax-5fwidth) | <code>fn max_width(self, max_width: f32) -&gt; Self</code> | Selects a logical-pixel wrapping width. It is a layout limit, not a clip rectangle that hides overflowing glyph pixels. |
+| [engine::TextOptions::max_width](#api-engine-3a-3aTextOptions-3a-3amax-5fwidth) | <code>fn max_width(self, max_width: f32) -&gt; Self</code> | A positive width wraps at whitespace in logical pixels before scaling. A word can exceed the width. Zero or a negative width disables wrapping. |
 | [engine::TextOptions::no_max_width](#api-engine-3a-3aTextOptions-3a-3ano-5fmax-5fwidth) | <code>fn no_max_width(self) -&gt; Self</code> | Removes the wrapping width so lines are no longer constrained by this option. Explicit newline content still separates lines. |
 | [engine::TextOptions::palette_lookup_offset](#api-engine-3a-3aTextOptions-3a-3apalette-5flookup-5foffset) | <code>fn palette_lookup_offset(self, offset: engine::Vec2) -&gt; Self</code> | Move the letters of a font's palette-lookup pages by `offset`, in layer units, whatever the text's scale, and leave its RGBA pages' letters where the layout puts them. For a font holding both kinds of page whose letters meet the pixel grid differently, such as nearest-sampled pixel art beside linearly sampled artwork: one text then draws every letter of a line, in order, so where letters overlap the later one is on top whatever its kind. Zero by default. |
 | [engine::TextOptions::snap](#api-engine-3a-3aTextOptions-3a-3asnap) | <code>fn snap(self, snap: engine::TextSnap) -&gt; Self</code> | Selects whether final glyph origins snap in physical output coordinates. Filtering remains an independent option. |
@@ -85,7 +76,7 @@ Implementation bounds:
 impl engine::TextOptions
 ```
 
-Chooses horizontal text alignment while preserving width/snap/filter options. Layout uses the label's width context rather than a host window alignment API.
+Chooses which point of each line sits at the item's x coordinate, keeping the other options.
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/text.rs#L95)
 
@@ -125,7 +116,7 @@ Text page sampling choice, default Nearest. It does not replace the independent 
 max_width: core::option::Option<f32>
 ```
 
-Optional logical-pixel line-width constraint. None disables wrapping by a width limit.
+Wrap width in logical pixels before scaling. None or a nonpositive value leaves only explicit line breaks.
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/text.rs#L81)
 
@@ -188,7 +179,7 @@ Implementation bounds:
 impl engine::TextOptions
 ```
 
-Selects a logical-pixel wrapping width. It is a layout limit, not a clip rectangle that hides overflowing glyph pixels.
+A positive width wraps at whitespace in logical pixels before scaling. A word can exceed the width. Zero or a negative width disables wrapping.
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/text.rs#L100)
 
@@ -399,6 +390,6 @@ impl<T> core::convert::From<T> for T
 
 ## Continue
 
-Related types: [Font](@/reference/font.md), [TextInit](@/reference/text-init.md), [TextMutation](@/reference/text-mutation.md), [BitmapFontData](@/reference/bitmap-font-data.md).
-
-[Text and fonts](@/concepts/text-fonts.md) connects fonts to retained labels. [Collect coins](@/tutorials/add-text-and-sound.md) builds a changing score display.
+[Choose the anchor](@/reference/text-align.md),
+[control snapping](@/reference/text-snap.md) or
+[choose sampling](@/reference/texture-filter.md).

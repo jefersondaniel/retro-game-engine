@@ -8,38 +8,27 @@ TextOptions carries a filter choice for text pages, and `ImageData::with_filter`
 
 ## Use it
 
-The label helper selects nearest filtering and physical glyph snapping separately.
+For a sliding label, try linear filtering with pixel snapping off.
+Pass the result of `moving_label(font, layer)` to `ctx.renderer.create_text`
+once, then update its position. Compare with `Nearest` at the same speed.
 
-The checked example uses `use engine::prelude::*;`. Functions receiving
-`FrameContext`, layers or handles run inside an initialized game callback; the
-parameters identify setup supplied by the caller.
+Add the helper beside your game with `use engine::prelude::*;`.
+Pass the font and layer you want the label to use.
 
-<!-- BEGIN COMPILED: reference-text -->
+<!-- BEGIN COMPILED: moving-label -->
 
 ```rust
-pub struct LabelResources {
-    pub font: Font,
-    pub item: ItemId,
-}
-pub fn label(ctx: &mut FrameContext<'_>, layer: LayerId) -> anyhow::Result<LabelResources> {
-    let font = ctx.assets.load_ttf("game/hud.ttf");
+pub fn moving_label(font: Font, layer: LayerId) -> TextInit {
     let options = TextOptions::default()
-        .align(TextAlign::Left)
-        .snap(TextSnap::Always)
-        .filter(TextureFilter::Nearest);
-    let item = ctx.renderer.create_text(
-        TextInit::new(font, layer)
-            .text("Score: 0")
-            .font_size_px(16)
-            .position(vec2(8.0, 8.0))
-            .options(options),
-    )?;
-    ctx.renderer
-        .update_text(item, TextMutation::new().text("Score: 1"))?;
-    Ok(LabelResources { font, item })
+        .snap(TextSnap::Never)
+        .filter(TextureFilter::Linear);
+    TextInit::new(font, layer)
+        .text("Bonus")
+        .position(vec2(12.5, 40.0))
+        .options(options)
 }
 ```
-<!-- END COMPILED: reference-text -->
+<!-- END COMPILED: moving-label -->
 
 <!-- API: engine::TextureFilter -->
 

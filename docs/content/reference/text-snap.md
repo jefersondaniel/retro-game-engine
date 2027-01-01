@@ -4,44 +4,42 @@ title = "TextSnap"
 generated_by = "docs-generator"
 +++
 
-`TextSnap` decides whether final glyph origins align to physical pixels. It operates after text positioning, layer transforms and viewport projection, so it can keep HUD text crisp even when logical and physical resolutions differ.
+`TextSnap` controls whether the renderer rounds each letter's
+position to a whole pixel after moving the layer and projecting
+the scene. Set it in [`TextOptions`](@/reference/text-options.md).
+For a still score, start with `Auto`, currently the same as `Always`.
 
-Auto currently behaves like Always. Never preserves fractional origins for smooth movement. WhenMinified snaps like Always only while the scene is drawn with fewer pixels than the logical viewport, and keeps exact positions like Never otherwise. This is distinct from texture filtering: a linearly filtered label can still be snapped, and nearest sampling does not by itself snap a moving label.
+Choose `Never` to preserve fractional positions when a label travels
+with the camera. Snapped letters can make a
+[moving layer rebuild](@/concepts/layers-transforms.md#what-a-layer-costs).
+`WhenMinified` snaps only when the scene is drawn smaller than the
+logical viewport on at least one axis.
 
 ## Use it
 
-Create a label with a pending TTF handle, then update its string. The example uses the actual font-first TextInit constructor.
+With `use engine::prelude::*;`, pass `moving_label(font, layer)` to
+`ctx.renderer.create_text` in `new`. Keep the ID to change x in
+`frame`. Compare `Never` with `Always` while moving by half a pixel
+at a time.
 
-The checked example uses `use engine::prelude::*;`. Functions receiving
-`FrameContext`, layers or handles run inside an initialized game callback; the
-parameters identify setup supplied by the caller.
-
-<!-- BEGIN COMPILED: reference-text -->
+<!-- BEGIN COMPILED: moving-label -->
 
 ```rust
-pub struct LabelResources {
-    pub font: Font,
-    pub item: ItemId,
-}
-pub fn label(ctx: &mut FrameContext<'_>, layer: LayerId) -> anyhow::Result<LabelResources> {
-    let font = ctx.assets.load_ttf("game/hud.ttf");
+pub fn moving_label(font: Font, layer: LayerId) -> TextInit {
     let options = TextOptions::default()
-        .align(TextAlign::Left)
-        .snap(TextSnap::Always)
-        .filter(TextureFilter::Nearest);
-    let item = ctx.renderer.create_text(
-        TextInit::new(font, layer)
-            .text("Score: 0")
-            .font_size_px(16)
-            .position(vec2(8.0, 8.0))
-            .options(options),
-    )?;
-    ctx.renderer
-        .update_text(item, TextMutation::new().text("Score: 1"))?;
-    Ok(LabelResources { font, item })
+        .snap(TextSnap::Never)
+        .filter(TextureFilter::Linear);
+    TextInit::new(font, layer)
+        .text("Bonus")
+        .position(vec2(12.5, 40.0))
+        .options(options)
 }
 ```
-<!-- END COMPILED: reference-text -->
+<!-- END COMPILED: moving-label -->
+
+[Filtering](@/reference/texture-filter.md) controls how the letter
+picture is sampled. The CPU renderer uses nearest sampling even
+when the label requests `Linear`.
 
 <a id="api-engine-3a-3aTextSnap"></a>
 
@@ -271,6 +269,4 @@ impl<T> core::convert::From<T> for T
 
 ## Continue
 
-Related types: [TextOptions](@/reference/text-options.md), [TextureFilter](@/reference/texture-filter.md), [ViewportConfig](@/reference/viewport-config.md).
-
-[Text and fonts](@/concepts/text-fonts.md) connects fonts to retained labels. [Collect coins](@/tutorials/add-text-and-sound.md) builds a changing score display.
+See the [Text HUD example](@/examples/text-hud.md) for a moving label.

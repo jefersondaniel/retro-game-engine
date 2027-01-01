@@ -2,54 +2,44 @@
 title = "TextInit"
 +++
 
-`TextInit` describes a new retained label using a font and layer. Add text, font size, position and layout options before passing it to Renderer::create_text; the renderer owns the resulting ItemId. `scale(vec2(x, y))` stretches the laid-out text per axis, for a wide banner or squashed lettering, and `Renderer::measure_text` sizes a string before you create it ([Measuring text](@/concepts/text-fonts.md#measuring-text)).
+Pass a `Font` and a `LayerId` to `TextInit::new`, then give the result
+to `ctx.renderer.create_text` once. Save the returned `ItemId` for
+later changes. The font may still be loading.
 
-The constructor takes font before layer and defaults to 16px text size. An empty string is valid, while zero font size is rejected on creation. Pending fonts can be assigned before installation, avoiding a separate polling loop for simple labels.
+A new label starts at (0, 0) with an empty string, white letters and
+a size of 16 logical pixels. Supply some text to see it. A size of
+zero is an error. The position marks the top of the first line.
+[Alignment](@/reference/text-align.md) decides where the line starts
+relative to x.
 
 ## Use it
 
-Create a label with a pending TTF handle, then update its string. The example uses the actual font-first TextInit constructor.
+In `new` with `use engine::prelude::*;`, set `FONT` to the
+[score menu's font path](@/concepts/text-fonts.md#showing-text),
+`"assets/fonts/kenney_pixel.ttf"`. Keep `label` in your game.
 
-The checked example uses `use engine::prelude::*;`. Functions receiving
-`FrameContext`, layers or handles run inside an initialized game callback; the
-parameters identify setup supplied by the caller.
-
-<!-- BEGIN COMPILED: reference-text -->
+<!-- BEGIN COMPILED: score-label -->
 
 ```rust
-pub struct LabelResources {
-    pub font: Font,
-    pub item: ItemId,
-}
-pub fn label(ctx: &mut FrameContext<'_>, layer: LayerId) -> anyhow::Result<LabelResources> {
-    let font = ctx.assets.load_ttf("game/hud.ttf");
-    let options = TextOptions::default()
-        .align(TextAlign::Left)
-        .snap(TextSnap::Always)
-        .filter(TextureFilter::Nearest);
-    let item = ctx.renderer.create_text(
-        TextInit::new(font, layer)
-            .text("Score: 0")
-            .font_size_px(16)
-            .position(vec2(8.0, 8.0))
-            .options(options),
-    )?;
-    ctx.renderer
-        .update_text(item, TextMutation::new().text("Score: 1"))?;
-    Ok(LabelResources { font, item })
-}
+        let font = ctx.assets.load_ttf(FONT);
+        let hud = ctx.renderer.create_layer(LayerConfig { priority: 100 })?;
+        let label = ctx.renderer.create_text(
+            TextInit::new(font, hud)
+                .text("Score 0")
+                .font_size_px(24)
+                .position(vec2(20.0, 16.0))
+                .color(Color::rgb(1.0, 0.82, 0.36)),
+        )?;
 ```
-<!-- END COMPILED: reference-text -->
+<!-- END COMPILED: score-label -->
 
 ## Measure and stretch
 
-`Renderer::measure_text(font, size, text)` returns the box a string covers
-before any item exists: the widest line by the line count times the line
-height, or `None` while the font loads. `Renderer::text_size(item)` reads back
-an item's box after wrapping and `scale`. `scale(Vec2)` stretches the laid-out
-text around its position, independently on each axis. Glyphs are stretched,
-not re-rasterized, so for large crisp TrueType text raise `font_size_px`
-instead; bitmap fonts stretch exactly.
+This alternative helper centers a left-aligned title. It measures
+the original string, then allows twice that width for the stretch.
+Pass an existing font and layer from `frame`. On `Ok(None)` try again
+later. On `Ok(Some(item))` keep the item and stop calling the helper
+or you will make duplicates. A failed load returns an error.
 
 <!-- BEGIN COMPILED: reference-text-measure -->
 
@@ -59,7 +49,7 @@ pub fn centered_title(
     ctx: &mut FrameContext<'_>,
     font: Font,
     layer: LayerId,
-) -> anyhow::Result<Option<ItemId>> {
+) -> engine::Result<Option<ItemId>> {
     if let Some(error) = ctx.renderer.font_error(font)? {
         anyhow::bail!("font failed to load: {error}");
     }
@@ -85,6 +75,5 @@ pub fn centered_title(
 
 ## Continue
 
-Related types: [Font](@/reference/font.md), [TextMutation](@/reference/text-mutation.md), [TextOptions](@/reference/text-options.md), [BitmapFontData](@/reference/bitmap-font-data.md).
-
-[Text and fonts](@/concepts/text-fonts.md) connects fonts to retained labels. [Collect coins](@/tutorials/add-text-and-sound.md) builds a changing score display.
+[Compare size and scale](@/concepts/text-layout.md#size-and-scale)
+or [change the label](@/reference/text-mutation.md).

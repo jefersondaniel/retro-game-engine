@@ -1,196 +1,279 @@
 +++
-title = "Text And Fonts"
+title = "Draw a score and load a font"
 weight = 90
 +++
 
-## Two Kinds Of Font
+Make a menu where the player can add a point or reset the score.
+One font supplies all three labels. The gold score and instructions
+use size 24, and the two choices share a size 48 label. If the file
+is missing, the game signals the problem without drawing a letter.
 
-Games draw text with one of two kinds of font:
+![Gold Score 0 at the upper left, a centered menu with Add a point selected and keyboard instructions along the bottom.](../../course/text-menu.png)
 
-| Kind | What it is | Pick it for |
-|---|---|---|
-| **TrueType** (`.ttf`, `.ttc`) | Letter outlines that can be drawn at any size | Menus, dialogue, anything with many sizes or languages |
-| **Bitmap** | A picture with every letter drawn by an artist, plus a list of where each letter sits | Pixel-art games that want letters exactly as drawn |
+*The brackets show which choice Space will confirm. The score and
+instructions use the same font as the menu at half the size.*
 
-Both are used the same way afterwards: you load the font once, create a
-**text item** on a layer, and change its text when the game changes. A text
-item stays on screen like a sprite until you destroy it.
+Already have a label? Jump to [changing the score](#keep-the-score-on-screen),
+[checking a failed load](#fonts-that-load-or-fail) or
+[centering the menu](@/concepts/text-layout.md).
 
 ## Showing Text
 
-Load a font, create the text once, and change it later:
+Start with a copy of [Quick Start](@/quick-start/_index.md). Keep
+`Cargo.toml`, `src/main.rs` and the `assets` folder. The only file the
+menu needs from the pack is `assets/fonts/kenney_pixel.ttf`.
+Replace all of `src/lib.rs` with this file.
+
+<!-- BEGIN COMPILED: score-menu -->
 
 ```rust
-let font = ctx.assets.load_ttf("game/font.ttf");
-let hud = ctx.renderer.create_layer(LayerConfig { priority: 100 })?;
-let score = ctx.renderer.create_text(
-    TextInit::new(font, hud)
-        .text("Score: 0000")
-        .font_size_px(24)
-        .position(vec2(16.0, 16.0))
-        .color(Color::rgb(1.0, 0.9, 0.4)),
-)?;
-```
+use engine::prelude::*;
 
-The text item can exist while the font is loading and draws once glyph data is
-available. Update the same item instead of loading the font or recreating text:
+const FONT: &str = "assets/fonts/kenney_pixel.ttf";
+const KEYS: &[KeyboardBinding] = &[
+    KeyboardBinding::player(KeyboardKey::ArrowUp, PlayerId::P1, PlayerButton::Up),
+    KeyboardBinding::player(KeyboardKey::ArrowDown, PlayerId::P1, PlayerButton::Down),
+    KeyboardBinding::player(KeyboardKey::Space, PlayerId::P1, PlayerButton::Start),
+];
+const ADD: &str = "[ Add a point ]\nReset";
+const RESET: &str = "Add a point\n[ Reset ]";
 
-```rust
-ctx.renderer.update_text(
-    self.score_text,
-    TextMutation::new().text(format!("Score: {:04}", self.score)),
-)?;
-```
+enum Screen {
+    Loading(Font),
+    Playing,
+    Failed,
+}
 
-Generated or embedded TTF bytes can use the synchronous constructor:
+pub struct Course {
+    screen: Screen,
+    label: ItemId,
+    menu: ItemId,
+    score: u32,
+    reset: bool,
+}
 
-```rust
-let font = ctx
-    .renderer
-    .create_ttf_font(TtfFontData::from_bytes(ttf_bytes)?)?;
-```
-
-Use this only when bytes are already in memory. Normal content should load
-through `Assets` so parsing stays outside the game callback.
-
-**Font collections.** A `.ttc` file packs several fonts (faces) into one,
-for example a regular and a bold weight. `load_ttf` uses the first face; pick
-another with `TtfFontData::from_collection`:
-
-```rust
-let regular = ctx.assets.load_ttf("fonts/ui.ttc");                  // face 0
-let bold = ctx.renderer.create_ttf_font(TtfFontData::from_collection(ttc_bytes, 1)?)?; // face 1
-```
-
-`TextInit` defaults to an empty string, 16 logical pixels, z 0, position zero,
-white, identity color transform, alpha blend, no clip, and default options.
-Font size must be non-zero.
-
-## Measuring Text
-
-Laying out a menu, a speech box, or a centered title means knowing how big
-the text is before deciding where to put it. `measure_text` answers that for
-any string, without creating an item:
-
-```rust
-// Center "ROUND 1" on screen.
-if let Some(size) = ctx.renderer.measure_text(font, 32, "ROUND 1")? {
+fn center_menu(ctx: &mut FrameContext<'_>, menu: ItemId) -> engine::Result<()> {
     let screen = ctx.renderer.viewport().size.as_vec2();
-    let position = (screen - size) / 2.0;
-    ctx.renderer.update_text(self.title, TextMutation::new().position(position))?;
+    let Some(size) = ctx.renderer.text_size(menu)? else {
+        anyhow::bail!("No menu size after the font was ready");
+    };
+    let top = (screen.y - size.y) / 2.0;
+    ctx.renderer.update_text(
+        menu,
+        TextMutation::new()
+            .position(vec2(screen.x / 2.0, top))
+            .visible(true),
+    )
 }
-```
 
-The size is in logical pixels: the widest line by the number of lines times
-the line height. While the font is loading, `None` means try again on a
-later frame. A failed font also gives `None`, so check
-`ctx.renderer.font_error(font)?` before waiting. Reading the metrics
-does not allocate.
+impl Game for Course {
+    fn config() -> GameConfig {
+        GameConfig {
+            title: "Score menu",
+            internal_resolution: uvec2(640, 360),
+            render_resolution: RenderResolution::Logical,
+            input: InputConfig::default().with_keyboard(KEYS),
+            ..GameConfig::default()
+        }
+    }
 
-`text_size(item)` measures a text item that already exists, after its
-wrapping and scale, for example to size a box drawn behind a label:
+    fn new(ctx: &mut FrameContext<'_>) -> engine::Result<Self> {
+        ctx.renderer.set_clear_color(Color::rgb(0.06, 0.09, 0.16));
+        let font = ctx.assets.load_ttf(FONT);
+        let hud = ctx.renderer.create_layer(LayerConfig { priority: 100 })?;
+        let label = ctx.renderer.create_text(
+            TextInit::new(font, hud)
+                .text("Score 0")
+                .font_size_px(24)
+                .position(vec2(20.0, 16.0))
+                .color(Color::rgb(1.0, 0.82, 0.36)),
+        )?;
+        let centered = TextOptions::default().align(TextAlign::Center);
+        let menu = ctx.renderer.create_text(
+            TextInit::new(font, hud)
+                .text(ADD)
+                .font_size_px(48)
+                .options(centered)
+                .visible(false),
+        )?;
+        ctx.renderer.create_text(
+            TextInit::new(font, hud)
+                .text("Up / Down to choose     Space to confirm")
+                .font_size_px(24)
+                .options(centered)
+                .position(vec2(320.0, 312.0)),
+        )?;
+        Ok(Self {
+            screen: Screen::Loading(font),
+            label,
+            menu,
+            score: 0,
+            reset: false,
+        })
+    }
 
-```rust
-if let Some(size) = ctx.renderer.text_size(self.label)? {
-    self.resize_panel(ctx, size + vec2(16.0, 8.0))?; // 8 px of padding around it
+    fn frame(&mut self, ctx: &mut FrameContext<'_>) -> engine::Result<()> {
+        match self.screen {
+            Screen::Loading(font) => {
+                if let Some(error) = ctx.renderer.font_error(font)? {
+                    engine::log::error!("Could not load {FONT}: {error}");
+                    ctx.renderer.set_clear_color(Color::rgb(0.55, 0.08, 0.12));
+                    self.screen = Screen::Failed;
+                } else if ctx.renderer.font_status(font)? == ResourceStatus::Ready {
+                    center_menu(ctx, self.menu)?;
+                    self.screen = Screen::Playing;
+                }
+                return Ok(());
+            }
+            Screen::Failed => return Ok(()),
+            Screen::Playing => {}
+        }
+
+        let player = ctx.input.players().p1();
+        if player.up().pressed() || player.down().pressed() {
+            self.reset = player.down().pressed();
+            ctx.renderer
+                .set_text(self.menu, if self.reset { RESET } else { ADD })?;
+        }
+        if player.start().pressed() {
+            self.score = if self.reset {
+                0
+            } else {
+                self.score.saturating_add(1)
+            };
+            ctx.renderer.update_text(
+                self.label,
+                TextMutation::new().text(format!("Score {}", self.score)),
+            )?;
+        }
+        Ok(())
+    }
 }
+
+engine::run!(Course);
+```
+<!-- END COMPILED: score-menu -->
+
+From the folder with `Cargo.toml`, run the game.
+
+```sh
+cargo run --features native
 ```
 
-**Placing text by its baseline.** A text item's position is the top of its
-first line. Games that line text up by the baseline, the line letters stand
-on, read the font's metrics:
+1. Start with **Score 0** and brackets around **Add a point**.
+   Tap Space twice. Look for **Score 2** at the upper left.
+2. Press Down. The brackets should move to **Reset**. Check that
+   both rows still share the same center, even though their lengths changed.
+3. Press Space to clear the score. Press Up and Space to add one again.
+   If nothing changes, give the window focus and release each key
+   between presses.
 
-```rust
-// Put the baseline of "HELLO" at y = 200.
-if let Some(metrics) = ctx.renderer.font_metrics(font, 24)? {
-    let top = 200.0 - metrics.ascent;
-    ctx.renderer.update_text(self.greeting, TextMutation::new().position(vec2(16.0, top)))?;
-}
-```
+## Keep The Score On Screen
 
-`ascent` is the distance from a line's top to its baseline, `descent` how far
-the lowest letters go below it (negative, as TrueType fonts give it), and
-`line_height` the distance between lines, all in logical pixels at that
-size. For a bitmap font, the ascent is its glyph height at that size.
+The score belongs to the **heads-up display** (HUD), the information
+that stays in place while the game world moves. In a scrolling game,
+move the [world layer](@/concepts/layers-transforms.md) and leave
+`hud` still. Its priority of 100 puts it above a world at priority 0.
 
-## Stretching Text
+Three values do different jobs here.
 
-`scale` stretches a text item, independently on each axis, around its
-position. Wrapping and alignment happen first, so the stretched block keeps
-its layout:
+| Value | What you use it for |
+| --- | --- |
+| `font` | Ask about the file you requested and share its letter shapes across labels. |
+| `label` | Find the score in the renderer. Each `create_text` gives you a different `ItemId`. |
+| `score` | Keep the number you can add to or reset. Changing it alone leaves the old words on screen. |
 
-```rust
-// A wide "K.O." banner: twice as wide as tall.
-ctx.renderer.create_text(
-    TextInit::new(font, hud)
-        .text("K.O.")
-        .font_size_px(32)
-        .scale(vec2(2.0, 1.0)),
-)?;
-```
+`new` makes each label once. The renderer keeps drawing it. The
+instructions never change, so you can discard their ID. In the
+[layout exercise](@/concepts/text-layout.md#wrap-the-instructions)
+you'll keep that ID to move the instructions.
 
-`scale_uniform(s)` stretches both axes equally, and negative values mirror.
-Glyphs are stretched, not redrawn at the new size: bitmap fonts stretch
-exactly, pixel for pixel, while TrueType text gets soft when enlarged. For
-big, crisp TrueType text, raise `font_size_px` instead.
-
-## Wrapping, Alignment, And Sharpness
-
-`TextOptions` controls layout. Pass it with `.options(...)` on `TextInit` or
-`TextMutation`:
-
-```rust
-// A dialogue box: wrap at 280 pixels, centered.
-let dialogue = ctx.renderer.create_text(
-    TextInit::new(font, hud)
-        .text("The bridge is out. You will have to find another way across.")
-        .position(vec2(160.0, 130.0))
-        .options(TextOptions::default().max_width(280.0).align(TextAlign::Center)),
-)?;
-```
-
-| Option | Default | What it does |
-|---|---|---|
-| `max_width(w)` | No limit | Wraps at spaces. A word wider than `w` can still overflow. `\n` always starts a new line. |
-| `align(...)` | `Left` | `Left`: lines start at the position. `Center`: lines are centered on the position. `Right`: lines end at it. |
-| `snap(...)` | `Auto` | `Always` and `Auto` keep still text crisp by placing letters on whole screen pixels. Use `Never` for text that slides smoothly, such as a title gliding in, and for text on a layer that a camera moves: snapped text makes its whole layer rebuild whenever the layer moves ([What a layer costs](@/concepts/layers-transforms.md#what-a-layer-costs)). |
-| `filter(...)` | `Nearest` | `Linear` can smooth scaled text. Palette-lookup pages and the CPU renderer use nearest sampling. |
-
-Font sizes and positions are in game pixels. On a large or high-resolution
-screen the engine draws TrueType letters with more detail automatically, so
-text stays sharp without any change to your layout.
-
-## Bitmap Fonts
-
-A bitmap font is a picture of every letter plus a list of where each letter
-sits in it. The engine does not read a particular bitmap font file format,
-because there are many; your code reads the font's files (for example
-AngelCode BMFont `.fnt` files, which many tools export) and builds a
-`BitmapFontData` from them, then calls `ctx.renderer.create_bitmap_font(data)`.
-The result is a `Font` used exactly like a TrueType one.
-[Advanced text](@/advanced/advanced-text.md) shows how to build one, how one
-bitmap font can draw its letters in several palettes, and how to draw
-TrueType letters with hard edges.
-
-## What Text Can And Cannot Do
-
-| Works | Does not work yet |
-|---|---|
-| Latin, Greek, and Cyrillic alphabets, Chinese, Japanese, and Korean characters | Scripts whose letters change shape by position: Arabic, Hebrew right-to-left text, Devanagari, Thai |
-| Kerning (letter pairs fitted together) | Several fonts in one text item, bold or colored words inside a line |
-| Wrapping at spaces, and fallback TrueType fonts for letters a font lacks (`TtfFontData::with_fallback`) | Letters no font has: they show the font's placeholder or blank space, and the engine logs a warning naming them |
-
-A big new set of characters, such as a first screen of Japanese dialogue, can
-take a frame or two to appear while the engine prepares the letters. Show it
-first on a loading screen if it must appear instantly.
+In `frame`, `set_text` copies one of two existing strings into the menu.
+For the score, `format!` builds a new string on a press and
+[`TextMutation`](@/reference/text-mutation.md) changes just the words.
+The label keeps its color, size and position. To use this in a game,
+put the update where you [count a pickup](@/tutorials/add-text-and-sound.md).
 
 ## Fonts That Load Or Fail
 
-Text can be created before its font has loaded; it appears when the font is
-ready. If the font file is missing, the text never appears and the engine
-logs why. `ctx.renderer.font_status(font)?` and `font_error(font)?` let a
-game check, for example to fall back to another font.
-`ctx.renderer.unload_font(font)` frees a font and removes the text using it.
+`load_ttf` returns a [`Font`](@/reference/font.md) immediately. You can
+already create the labels. While the file loads, let `frame` return
+`Ok(())` so the host can make progress. A loop that waits inside
+`frame` would keep the host from delivering the result.
 
-**Next:** [Audio](@/concepts/audio.md) adds sound effects and music. The
-[Text HUD example](@/examples/text-hud.md) shows the text options live.
+| `font_status(font)?` | What the menu does |
+| --- | --- |
+| `Loading` | Wait while the engine reads and parses the file. |
+| `Installing` | The font can be measured. Wait for the renderer to finish setting it up. |
+| `Ready` | Measure and show the menu once, then accept input. The renderer may still need to prepare individual letters. |
+| `Failed` | Read `font_error(font)?`, report it once and stop accepting input. |
+
+**Try a missing file.** In `FONT` change just `.ttf` to `-missing.ttf`.
+Run the same command. Look in the terminal for a warning about the
+missing file followed by `Could not load` and the changed path.
+
+![The game area is dark red with no score, menu or instructions.](../../course/text-missing.png)
+
+*All three labels need the missing font. The game can still change
+the background color to signal the problem.*
+
+The window stays open because the failure branch returns `Ok(())`.
+Switching to `Screen::Failed` keeps the game from reporting the
+same error on every frame. Close the game, restore the path and
+run again.
+
+If you still get red, check the spelling, the folder you launched
+from and whether you unpacked an extra `assets` folder inside
+`assets`. Asking for the same path again returns the same live
+handle, even after failure. To retry within the game, first call
+`ctx.renderer.unload_font(font)?`. This removes the font **and every
+label using it**. Request a new font and recreate those labels. See
+[Errors and logging](@/concepts/errors-logging.md) for a game that
+stops on a load error instead.
+
+## Measuring Text
+
+The menu starts hidden so you can measure both rows before showing
+them. Use `text_size` for a label that already exists. To plan a new
+label, `measure_text` needs only the font, size and words.
+[Center and wrap text](@/concepts/text-layout.md) walks through
+`center_menu` and fits the instructions onto two lines.
+
+### Stretching Text
+
+To make the menu larger, try changing `font_size_px(48)` to
+`font_size_px(56)`. Keep the size positive. To stretch letters after
+layout, see [size and scale](@/concepts/text-layout.md#size-and-scale).
+
+### Wrapping, Alignment, And Sharpness
+
+Use [`TextOptions`](@/reference/text-options.md) to set a wrap width
+and choose where each line starts, centers or ends. For moving
+labels, compare [pixel snapping](@/reference/text-snap.md) in the
+[Text HUD example](@/examples/text-hud.md).
+
+## Two Kinds Of Font
+
+A TrueType file like the one in the pack describes outlines the
+engine can draw at different sizes. The built-in loader accepts
+`.ttf` and takes the first face in a `.ttc` collection. To pick another
+face or supply your own bytes, see [`TtfFontData`](@/reference/ttf-font-data.md).
+
+### Bitmap Fonts
+
+A bitmap font supplies pictures of the letters and a table of
+their positions and spacing. Once you have a `Font`, the same
+label code works for both kinds. [Advanced text](@/advanced/advanced-text.md)
+covers building one from artwork.
+
+### What Text Can And Cannot Do
+
+A **glyph** is the shape drawn for a character. If one character
+is blank or replaced by a box, check the log for a missing glyph.
+A ready font can still lack letters. The engine can adjust the spacing
+of letter pairs, but it does not join letters by context or put
+right-to-left text in reading order. Use separate items for words
+that need different sizes or colors.
+
+Continue with [text layout](@/concepts/text-layout.md) or
+[play a sound](@/concepts/audio.md).

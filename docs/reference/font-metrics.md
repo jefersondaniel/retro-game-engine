@@ -2,25 +2,28 @@
 title = "FontMetrics"
 +++
 
-`FontMetrics` gives a font's vertical measurements at one size, in logical pixels: its ascent, descent and line height. `Renderer::font_metrics` can return it during installation or once ready. It returns `None` while loading and after a load failure.
+Use `ctx.renderer.font_metrics(font, px)?` to line up labels
+of different sizes. Each size has its own `ascent`, the distance
+from the line top down to the baseline. For an unscaled label
+that must stand on y = 100, set its top to `100.0 - metrics.ascent`.
+For the next row add `metrics.line_height`.
 
-A text item's position is the top of its first line, and its baseline is `ascent` below that. Use the metrics to stand text on a line drawn elsewhere, or to space labels one line apart without measuring a string.
+The numbers are in logical pixels, before any item scale. They are
+available during installation and once ready. A loading or failed
+font gives `None`. A size of zero gives an error.
 
 ## Use it
 
-Find the baseline of an unscaled label at size 16. Pass the same `Font`
-you use for the label and its top position. Try again next frame on
-`Ok(None)`. A failed load returns an error from this helper.
-
-The checked example uses `use engine::prelude::*;`. Functions receiving
-`FrameContext`, layers or handles run inside an initialized game callback; the
-parameters identify setup supplied by the caller.
+With `use engine::prelude::*;`, call this helper in `frame` to find
+the baseline of an existing unscaled 16-pixel label. Give it the
+same font and y coordinate used to create the label. Try again on
+`Ok(None)`. The helper returns an error if the load failed.
 
 <!-- BEGIN COMPILED: reference-font-metrics -->
 
 ```rust
 /// Baseline of an unscaled 16-pixel label whose top is at `top`.
-pub fn label_baseline(ctx: &FrameContext<'_>, font: Font, top: f32) -> anyhow::Result<Option<f32>> {
+pub fn label_baseline(ctx: &FrameContext<'_>, font: Font, top: f32) -> engine::Result<Option<f32>> {
     if let Some(error) = ctx.renderer.font_error(font)? {
         anyhow::bail!("font failed to load: {error}");
     }
@@ -36,6 +39,5 @@ pub fn label_baseline(ctx: &FrameContext<'_>, font: Font, top: f32) -> anyhow::R
 
 ## Continue
 
-Related types: [Font](@/reference/font.md), [TextInit](@/reference/text-init.md), [TextOptions](@/reference/text-options.md).
-
-[Text and fonts](@/concepts/text-fonts.md) connects fonts to retained labels.
+[See the baseline diagram](@/concepts/text-layout.md#place-the-last-line-by-its-baseline)
+or [measure the whole label](@/concepts/text-layout.md#which-measurement-do-i-need).

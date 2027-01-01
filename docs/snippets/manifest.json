@@ -235,7 +235,7 @@
   },
   {
     "page": "docs/reference/ttf-font-data.md",
-    "source": "docs/snippets/reference-core/src/lib.rs",
+    "source": "docs/snippets/reference-core/src/text.rs",
     "anchor": "reference-ttf-data",
     "block": "reference-ttf-data"
   },
@@ -637,19 +637,19 @@
   },
   {
     "page": "docs/reference/texture-filter.md",
-    "source": "docs/snippets/reference-core/src/lib.rs",
-    "anchor": "reference-text",
-    "block": "reference-text"
+    "source": "docs/snippets/reference-core/src/text.rs",
+    "anchor": "moving-label",
+    "block": "moving-label"
   },
   {
     "page": "docs/reference/font-metrics.md",
-    "source": "docs/snippets/reference-core/src/lib.rs",
+    "source": "docs/snippets/reference-core/src/text.rs",
     "anchor": "reference-font-metrics",
     "block": "reference-font-metrics"
   },
   {
     "page": "docs/reference/font-smoothing.md",
-    "source": "docs/snippets/reference-core/src/lib.rs",
+    "source": "docs/snippets/reference-core/src/text.rs",
     "anchor": "reference-font-smoothing",
     "block": "reference-font-smoothing"
   },
@@ -684,20 +684,44 @@
     "block": "reference-viewport"
   },
   {
+    "page": "docs/content/concepts/text-fonts.md",
+    "source": "docs/snippets/course/00/examples/score_menu.rs",
+    "anchor": "score-menu",
+    "block": "score-menu"
+  },
+  {
+    "page": "docs/content/concepts/text-layout.md",
+    "source": "docs/snippets/course/00/examples/score_menu.rs",
+    "anchor": "menu-label",
+    "block": "menu-label"
+  },
+  {
+    "page": "docs/content/concepts/text-layout.md",
+    "source": "docs/snippets/course/00/examples/score_menu.rs",
+    "anchor": "center-menu",
+    "block": "center-menu"
+  },
+  {
+    "page": "docs/content/concepts/text-layout.md",
+    "source": "docs/snippets/reference-core/src/text.rs",
+    "anchor": "wrap-hint",
+    "block": "wrap-hint"
+  },
+  {
     "page": "docs/reference/font.md",
-    "source": "docs/snippets/reference-core/src/lib.rs",
-    "anchor": "reference-text",
-    "block": "reference-text"
+    "source": "docs/snippets/course/00/examples/score_menu.rs",
+    "anchor": "menu-load",
+    "block": "menu-load"
   },
   {
     "page": "docs/reference/text-init.md",
-    "source": "docs/snippets/reference-core/src/lib.rs",
-    "anchor": "reference-text",
-    "block": "reference-text"
+    "source": "docs/snippets/course/00/examples/score_menu.rs",
+    "anchor": "score-label",
+    "block": "score-label"
   },
   {
     "page": "docs/reference/text-init.md",
-    "source": "docs/snippets/reference-core/src/lib.rs",
+    "source": "docs/snippets/reference-core/src/text.rs",
     "anchor": "reference-text-measure",
     "block": "reference-text-measure"
   },
@@ -721,27 +745,27 @@
   },
   {
     "page": "docs/reference/text-mutation.md",
-    "source": "docs/snippets/reference-core/src/lib.rs",
-    "anchor": "reference-text",
-    "block": "reference-text"
+    "source": "docs/snippets/course/00/examples/score_menu.rs",
+    "anchor": "change-score",
+    "block": "change-score"
   },
   {
     "page": "docs/reference/text-options.md",
-    "source": "docs/snippets/reference-core/src/lib.rs",
-    "anchor": "reference-text",
-    "block": "reference-text"
+    "source": "docs/snippets/reference-core/src/text.rs",
+    "anchor": "hint-options",
+    "block": "hint-options"
   },
   {
     "page": "docs/reference/text-align.md",
-    "source": "docs/snippets/reference-core/src/lib.rs",
-    "anchor": "reference-text",
-    "block": "reference-text"
+    "source": "docs/snippets/course/00/examples/score_menu.rs",
+    "anchor": "menu-label",
+    "block": "menu-label"
   },
   {
     "page": "docs/reference/text-snap.md",
-    "source": "docs/snippets/reference-core/src/lib.rs",
-    "anchor": "reference-text",
-    "block": "reference-text"
+    "source": "docs/snippets/reference-core/src/text.rs",
+    "anchor": "moving-label",
+    "block": "moving-label"
   },
   {
     "page": "docs/reference/bitmap-font-data.md",

@@ -813,6 +813,8 @@
       "page": "font",
       "family": "Text",
       "owner_operations": [
+        "engine::Renderer::measure_text",
+        "engine::Renderer::font_metrics",
         "engine::Renderer::font_status",
         "engine::Renderer::font_error",
         "engine::Renderer::unload_font"
@@ -826,12 +828,20 @@
     "engine::TextInit": {
       "audience": "game",
       "page": "text-init",
-      "family": "Text"
+      "family": "Text",
+      "owner_operations": [
+        "engine::Renderer::create_text",
+        "engine::Renderer::measure_text",
+        "engine::Renderer::text_size"
+      ]
     },
     "engine::TextMutation": {
       "audience": "game",
       "page": "text-mutation",
-      "family": "Text"
+      "family": "Text",
+      "owner_operations": [
+        "engine::Renderer::update_text"
+      ]
     },
     "engine::TextOptions": {
       "audience": "game",
@@ -1388,7 +1398,10 @@
     "engine::FontMetrics": {
       "audience": "game",
       "page": "font-metrics",
-      "family": "Text"
+      "family": "Text",
+      "owner_operations": [
+        "engine::Renderer::font_metrics"
+      ]
     },
     "engine::FontSmoothing": {
       "audience": "game",
@@ -2126,7 +2139,7 @@
     "engine::MeshMutation::new": "Creates an empty partial update; applying it leaves the retained item unchanged.",
     "engine::MeshMutation::source": "Replaces the texture resource while retaining the item ID and unmentioned state. The owner validates liveness and source-specific restrictions before applying the patch.",
     "engine::TextInit::z": "Chooses item depth within its layer. Ordering uses layer priority first, then z and insertion order; changing z can require rebuilding render order. The builder returns the updated initialization value for chaining.",
-    "engine::TextInit::position": "Places the item in logical layer coordinates before the layer transform. The value is not a physical window-pixel location. The builder returns the updated initialization value for chaining.",
+    "engine::TextInit::position": "Sets the top of the first line in layer coordinates. Alignment places the start, middle or end of each line at this x.",
     "engine::TextInit::color_transform": "Applies desaturation, additive RGB and inversion in the renderer’s defined order. It changes draw state rather than mutating the source image. The builder returns the updated initialization value for chaining.",
     "engine::TextInit::clear_color_transform": "Restores identity color-transform behavior while retaining ordinary color modulation and other draw settings. The builder returns the updated initialization value for chaining.",
     "engine::TextInit::blend": "Chooses source/destination pixel composition. Blend compatibility can split adjacent batches; retained item ordering is preserved. The builder returns the updated initialization value for chaining.",
@@ -2139,7 +2152,7 @@
     "engine::TextInit::new": "Starts complete text initialization from a Font followed by its layer. Defaults include empty text, 16px size, white color and alpha blending.",
     "engine::TextInit::text": "Replaces the retained string and invalidates layout when applied. Use it when content changes rather than recreating the label each frame.",
     "engine::TextMutation::z": "Chooses item depth within its layer. Ordering uses layer priority first, then z and insertion order; changing z can require rebuilding render order. Only this selected patch property changes; unmentioned fields are preserved.",
-    "engine::TextMutation::position": "Places the item in logical layer coordinates before the layer transform. The value is not a physical window-pixel location. Only this selected patch property changes; unmentioned fields are preserved.",
+    "engine::TextMutation::position": "Moves the top of the first line to this y and the alignment point of each line to this x, in layer coordinates.",
     "engine::TextMutation::color_transform": "Applies desaturation, additive RGB and inversion in the renderer’s defined order. It changes draw state rather than mutating the source image. Only this selected patch property changes; unmentioned fields are preserved.",
     "engine::TextMutation::clear_color_transform": "Restores identity color-transform behavior while retaining ordinary color modulation and other draw settings. Only this selected patch property changes; unmentioned fields are preserved.",
     "engine::TextMutation::blend": "Chooses source/destination pixel composition. Blend compatibility can split adjacent batches; retained item ordering is preserved. Only this selected patch property changes; unmentioned fields are preserved.",
@@ -2284,18 +2297,18 @@
     "engine::InvalidLogicalViewport::ZeroSize": "Reports a logical width or height of zero. The existing runtime viewport is preserved when a change is rejected.",
     "engine::InvalidLogicalViewport::ExceedsMaximum": "Reports dimensions beyond the supported logical limit. Compare the requested and maximum payloads to choose an acceptable size.",
     "engine::TtfFontData::from_bytes": "Parses and validates TrueType bytes into pure retained font data. Errors occur before a renderer Font is created; glyph outlines are read when a glyph is first drawn.",
-    "engine::TextOptions::align": "Chooses horizontal text alignment while preserving width/snap/filter options. Layout uses the label's width context rather than a host window alignment API.",
-    "engine::TextOptions::max_width": "Selects a logical-pixel wrapping width. It is a layout limit, not a clip rectangle that hides overflowing glyph pixels.",
+    "engine::TextOptions::align": "Chooses which point of each line sits at the item's x coordinate, keeping the other options.",
+    "engine::TextOptions::max_width": "A positive width wraps at whitespace in logical pixels before scaling. A word can exceed the width. Zero or a negative width disables wrapping.",
     "engine::TextOptions::no_max_width": "Removes the wrapping width so lines are no longer constrained by this option. Explicit newline content still separates lines.",
     "engine::TextOptions::snap": "Selects whether final glyph origins snap in physical output coordinates. Filtering remains an independent option.",
     "engine::TextOptions::filter": "Selects texture sampling for text pages. Linear interpolates neighboring texels where supported. Palette-lookup pages and CPU drawing use nearest sampling.",
     "engine::TextOptions::field::align": "Horizontal alignment mode, default Left. It affects layout positioning rather than changing the layer transform.",
-    "engine::TextOptions::field::max_width": "Optional logical-pixel line-width constraint. None disables wrapping by a width limit.",
+    "engine::TextOptions::field::max_width": "Wrap width in logical pixels before scaling. None or a nonpositive value leaves only explicit line breaks.",
     "engine::TextOptions::field::snap": "Final glyph-origin pixel alignment policy, default Auto (currently Always). It is applied after projection.",
     "engine::TextOptions::field::filter": "Text page sampling choice, default Nearest. It does not replace the independent snapping policy.",
-    "engine::TextAlign::Left": "Aligns lines to the left side of their layout context. This is the default.",
-    "engine::TextAlign::Center": "Centers each laid-out line horizontally in its layout context without changing glyph metrics.",
-    "engine::TextAlign::Right": "Aligns lines to the right side of their layout context. It does not reverse character order.",
+    "engine::TextAlign::Left": "Starts each line at the item's x coordinate. This is the default.",
+    "engine::TextAlign::Center": "Centers each line on the item's x coordinate using that line's own width.",
+    "engine::TextAlign::Right": "Ends each line at the item's x coordinate. Characters keep their order.",
     "engine::BitmapFontData::builder": "Starts a font builder with native metrics and Reject duplicate policy. Supply pages and glyphs, then call build for cross-reference validation.",
     "engine::BitmapFontData::metrics": "Returns the font's native height and line-gap data, before requested text-size scaling.",
     "engine::BitmapFontData::native_glyph_height_px": "Returns the source-font glyph height used to scale bitmap text. This is not the current TextInit font size.",

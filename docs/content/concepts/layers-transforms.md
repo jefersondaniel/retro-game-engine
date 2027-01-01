@@ -125,7 +125,7 @@ to whole pixels (the default for text), or uses a clip in layer or item
 coordinates (`LayerClip::layer`, `ItemClip::local`). Those need the final
 positions. Keep the score and menus on a layer that does not move, and use
 `TextSnap::Never` for text that travels with the world, such as name tags
-([Text options](@/concepts/text-fonts.md)).
+([Pixel snapping](@/reference/text-snap.md)).
 
 `ctx.render_stats.layers_reused` and `layers_rebuilt` show how many layers
 were kept or rebuilt in the last frame

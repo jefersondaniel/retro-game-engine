@@ -112,11 +112,19 @@ pub fn rows() -> &'static [CoverageRow] {
         },
         CoverageRow {
             guide: "guide §3.10",
-            feature: "Text, TTF, bitmap fonts",
+            feature: "Text and font loading",
             page: "/concepts/text-fonts/",
+            example: "text-hud",
+            snippet: "course/00/examples/score_menu.rs::score-menu",
+            status: "compiled snippet + source example checked",
+        },
+        CoverageRow {
+            guide: "guide §3.10",
+            feature: "Text layout and measurement",
+            page: "/concepts/text-layout/",
             example: "concept docs",
-            snippet: "illustrative",
-            status: "prose/API checked",
+            snippet: "reference-core/src/text.rs::wrap-hint",
+            status: "compiled snippet + prose/API checked",
         },
         CoverageRow {
             guide: "guide §3.11, §6 Audio",
