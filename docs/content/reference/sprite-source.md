@@ -246,4 +246,4 @@ impl<T> core::convert::From<T> for T
 
 Related types: [Image](@/reference/image.md), [SpriteRegion](@/reference/sprite-region.md), [PaletteVariant](@/reference/palette-variant.md), [SpriteInit](@/reference/sprite-init.md).
 
-[Move a sprite](@/tutorials/move-a-sprite.md) builds retained items step by step. [Layers and transforms](@/concepts/layers-transforms.md) explains ordering and cameras.
+[Move a character](@/tutorials/move-a-sprite.md) builds retained items step by step. [Layers and transforms](@/concepts/layers-transforms.md) explains ordering and cameras.

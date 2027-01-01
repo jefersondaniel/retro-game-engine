@@ -47,4 +47,4 @@ pub fn label(ctx: &mut FrameContext<'_>, layer: LayerId) -> anyhow::Result<Label
 
 Related types: [Font](@/reference/font.md), [TextInit](@/reference/text-init.md), [TextMutation](@/reference/text-mutation.md), [BitmapFontData](@/reference/bitmap-font-data.md).
 
-[Text and fonts](@/concepts/text-fonts.md) connects fonts to retained labels. [Add text and sound](@/tutorials/add-text-and-sound.md) builds a changing score display.
+[Text and fonts](@/concepts/text-fonts.md) connects fonts to retained labels. [Collect coins](@/tutorials/add-text-and-sound.md) builds a changing score display.

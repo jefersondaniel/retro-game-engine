@@ -214,4 +214,4 @@ impl<T> core::convert::From<T> for T
 
 Related types: [SpriteMutation](@/reference/sprite-mutation.md), [MeshMutation](@/reference/mesh-mutation.md), [TextMutation](@/reference/text-mutation.md), [LayerId](@/reference/layer-id.md).
 
-[Move a sprite](@/tutorials/move-a-sprite.md) builds retained items step by step. [Layers and transforms](@/concepts/layers-transforms.md) explains ordering and cameras.
+[Move a character](@/tutorials/move-a-sprite.md) builds retained items step by step. [Layers and transforms](@/concepts/layers-transforms.md) explains ordering and cameras.

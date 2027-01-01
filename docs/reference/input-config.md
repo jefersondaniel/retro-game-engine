@@ -34,4 +34,4 @@ Use `ctx.input.action("jump").pressed()` for an edge, or `.is_down()` for a held
 
 ## Learn More
 
-Read the [input guide](@/concepts/input.md) for the complete workflow. Follow [Move a sprite](@/tutorials/move-a-sprite.md) to connect input to retained graphics.
+Read the [input guide](@/concepts/input.md) for the complete workflow. Follow [Move a character](@/tutorials/move-a-sprite.md) to connect input to retained graphics.

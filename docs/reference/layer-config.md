@@ -44,4 +44,4 @@ pub fn create_flag(ctx: &mut FrameContext<'_>) -> anyhow::Result<FlagResources> 
 
 Related types: [LayerId](@/reference/layer-id.md), [SpriteInit](@/reference/sprite-init.md), [MeshInit](@/reference/mesh-init.md), [TextInit](@/reference/text-init.md).
 
-[Move a sprite](@/tutorials/move-a-sprite.md) builds retained items step by step. [Layers and transforms](@/concepts/layers-transforms.md) explains ordering and cameras.
+[Move a character](@/tutorials/move-a-sprite.md) builds retained items step by step. [Layers and transforms](@/concepts/layers-transforms.md) explains ordering and cameras.
