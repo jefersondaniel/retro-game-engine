@@ -466,9 +466,11 @@ Try these changes.
 Read [Freeing resources](@/concepts/resource-lifetime.md) for other
 kinds of items and files.
 
-You can also explore [a scrolling level](@/tutorials/scroll-a-level.md).
-It has its own complete example. Keep a copy of this game before
-trying that listing.
+Undo the experiments before continuing.
+
+Next, [make the level six screens wide](@/tutorials/scroll-a-level.md).
+Keep the title and the music. The third coin will be somewhere you
+cannot see until you start walking.
 
 ## The Complete Game
 

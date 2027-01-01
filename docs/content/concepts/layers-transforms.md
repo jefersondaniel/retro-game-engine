@@ -72,8 +72,9 @@ almost nothing. A picture that only appears off screen is copied to the
 GPU when it first needs drawing, unless its texture is already there.
 A large upload can make that frame slow. To do the work early, prewarm it
 ([Loading screens](@/concepts/assets-loading.md#loading-screens)). The
-[Scroll a bigger level](@/tutorials/scroll-a-level.md) tutorial builds a level
-like this step by step.
+[scrolling lesson](@/tutorials/scroll-a-level.md#follow-with-a-camera)
+shows how to follow a character, stop at both ends of a level and
+keep the score in place.
 
 To keep the camera inside the level, clamp it before using it:
 
@@ -241,6 +242,6 @@ the [Change screens](@/tutorials/release-a-scene.md) tutorial does.
 
 **Next:** [Changing items](@/concepts/typed-mutations-diagnostics.md) lists
 everything you can change on sprites, text, and meshes. The
-[Scroll a bigger level](@/tutorials/scroll-a-level.md) tutorial and the
+[Scroll a larger level](@/tutorials/scroll-a-level.md) tutorial and the
 [Platform Scene example](@/examples/platform-scene.md) show a scrolling world
 layer under a fixed HUD.

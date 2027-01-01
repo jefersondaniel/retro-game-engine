@@ -1252,3 +1252,6 @@ impl<T> thiserror::provide::ThiserrorProvide for T where T: core::error::Error +
 ## Continue
 
 [StorageId](@/reference/storage-id.md) names the saved data, [Storage limits](@/reference/storage-limits.md) lists the size limits, and [StorageBackend](@/reference/storage-backend.md) replaces where data is kept. [Saving data](@/concepts/saving-data.md) explains where each host stores it.
+
+For a complete example, [keep a game's best time](@/tutorials/finish-the-game.md#keep-the-best-time).
+The game checks each save request, shows a failure and can show a later confirmation after a retry.

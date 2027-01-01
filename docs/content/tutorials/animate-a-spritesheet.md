@@ -20,11 +20,7 @@ An animation is a few pictures shown one after another.
 
 Here are the three pictures you need. Look at the feet.
 
-![Standing still, with both feet under the body.](../../course/02-idle.png)
-
-![First walking pose, with the feet apart.](../../course/02-step-a.png)
-
-![Second walking pose, with the feet close together and the body slightly higher.](../../course/02-step-b.png)
+![Three pictures of the character side by side. Standing still, both feet are under the body. In the first walking pose the feet are apart. In the second they are close together and the body is slightly higher.](../../course/02-poses.png)
 
 All three are in one image, a **sprite sheet**. You will choose
 which rectangle of the sheet the sprite shows. The game decides when

@@ -47,7 +47,18 @@ The [Quick Start](@/quick-start/_index.md) makes a game in its own folder.
 You need a little Rust. The instructions cover the development tools and
 include a pack of pictures, sounds and a font.
 
-Then [make a character walk, collect coins and explore a scrolling level](@/tutorials/_index.md).
+Then [make a game you can give to a friend](@/tutorials/_index.md).
+Collect eight coins in 25 seconds. Follow the character through a
+scrolling level and try to beat your best time.
+
+![A character walking across grass toward a gold coin. The score stays at the top as the level scrolls.](course/05-middle.png)
+
+You will add walking, sound, a title and a result, then a clock,
+saved records and touch controls. The last lesson shows how to
+[make a browser release and a desktop copy](@/tutorials/share-your-game.md).
+
+Already know some Rust?
+[Read the finished game](@/tutorials/touch-controls.md#the-complete-game).
 
 ## Find A Task
 

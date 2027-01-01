@@ -54,7 +54,7 @@ covers choices that affect more than one host.
 | Target | First step | More detail |
 | --- | --- | --- |
 | Desktop | [Run a native game](@/quick-start/_index.md) | [Windows builds](@/advanced/windows.md) |
-| Web | [Open the first browser build](@/quick-start/_index.md#3-run-your-game-in-a-browser) | [Export and hosting](@/advanced/web.md) |
+| Web | [Make and test a release](@/tutorials/share-your-game.md#make-a-web-release) | [Export and hosting](@/advanced/web.md) |
 | Android | [Install on a phone](@/tutorials/run-on-android.md) | [Packaging and lifecycle](@/advanced/android.md) |
 | iOS | [Build for iOS](@/advanced/ios.md) | [Platform differences](@/concepts/host-targets.md) |
 | RetroArch | [Open a game as a core](@/tutorials/create-a-libretro-core.md) | [Core settings and behavior](@/advanced/libretro.md) |

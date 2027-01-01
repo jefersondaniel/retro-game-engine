@@ -18,13 +18,14 @@ show where the time goes.
 
 ## The Short Version
 
-Five habits cover most of what follows. The
-[Scroll a bigger level](@/tutorials/scroll-a-level.md) tutorial uses each one and
-shows its effect on screen.
+Six habits cover most of what follows. If you have built the
+[scrolling level](@/tutorials/scroll-a-level.md), you can
+[put the numbers on screen](#watch-a-scrolling-level) and compare
+two ways of drawing the same scenery.
 
 | Habit | Why it helps | Details |
 |---|---|---|
-| Group many small pictures in a sprite sheet or an atlas | Sprites that share a picture are drawn together, in one draw call | [What splits a batch](#what-splits-a-batch-and-what-to-do) |
+| Group many small pictures in a sprite sheet or an atlas | Neighboring sprites that share a texture and drawing settings can be drawn together | [What splits a batch](#what-splits-a-batch-and-what-to-do) |
 | Move a layer for a camera, not every item on it | A layer's offset is applied by the GPU; moving items rebuilds their layer | [Unchanged layers](#unchanged-layers-cost-nothing) |
 | Fade a layer, not every item on it | A layer's color is applied by the GPU; recoloring items rebuilds their layer | [Fading a layer](@/concepts/layers-transforms.md#fading-a-layer) |
 | Put what changes every frame on its own layer | Layers where nothing changed are reused as they are | [Unchanged layers](#unchanged-layers-cost-nothing) |
@@ -62,14 +63,16 @@ look alike to the GPU.
 | A mesh between sprites | Meshes and sprites never share a batch; keep meshes next to each other in drawing order |
 | Items on different layers | Layers never share a batch, so each can be kept and moved on its own ([below](#unchanged-layers-cost-nothing)); expect at least one batch per layer |
 
-These do **not** split a batch: different positions, sizes, rotations, flips,
-colors, or different pictures of the same sprite sheet or atlas. A whole
-level drawn from one tileset is one batch.
+Different positions, sizes, rotations, flips and colors can share a batch.
+So can different regions of one sprite sheet.
 
-Every image has a texture of its own unless you create it in an atlas, so a
-scene of many separate pictures costs a draw call per picture until you
-group them. Indexed (palette) sprites of one atlas batch together whatever
-their palettes.
+An atlas can occupy several textures. Two pictures in the same atlas
+can share a batch when they land on the same texture and the other
+drawing settings agree. The order and layer still matter.
+
+Separate images normally have separate textures. Switching back and
+forth between them can cost many draw calls even when there are only
+two files. Indexed sprites can use different palettes in one batch.
 
 ## Unchanged Layers Cost Nothing
 
@@ -217,6 +220,166 @@ How to read them:
   for the scene, or a palette or atlas changes every frame. A palette
   changing every frame is fine (it sends one small row, see below); pictures
   that keep coming back are the budget.
+
+## Watch A Scrolling Level
+
+Start with [the complete game from lesson 05](@/tutorials/scroll-a-level.md#the-complete-game).
+It has a long row of grass tiles with bushes between them, a moving
+character, a coin and a fixed score.
+
+Put four numbers under the score. You will see how much work the
+renderer keeps when the camera moves.
+
+### Put the numbers on screen
+
+Add this function above `struct Level` in `src/lib.rs`.
+
+<!-- BEGIN COMPILED: scrolling-frame-cost -->
+
+```rust
+pub fn show_frame_cost(
+    ctx: &mut FrameContext<'_>,
+    text: ItemId,
+    elapsed: &mut f32,
+) -> anyhow::Result<()> {
+    *elapsed += ctx.dt.as_secs_f32();
+    if *elapsed < 0.5 {
+        return Ok(());
+    }
+    *elapsed %= 0.5;
+
+    let stats = ctx.render_stats;
+    let line = format!(
+        "Draw {}   Kept {}   Built {}   Culled {}",
+        stats.draw_calls, stats.layers_reused, stats.layers_rebuilt, stats.culled_items,
+    );
+
+    ctx.renderer
+        .update_text(text, TextMutation::new().text(line))
+}
+```
+<!-- END COMPILED: scrolling-frame-cost -->
+
+The function waits half a second between readings so the words stay
+still long enough to read. Each reading describes the last frame
+drawn. It samples one frame. It does not average the frames during
+that half second.
+
+Add two fields to `Level`.
+
+```rust
+cost: ItemId,
+cost_elapsed: f32,
+```
+
+In `Level::new`, just after creating `score`, make another label.
+
+```rust
+let cost = label(ctx, font, hud, "", vec2(320.0, 52.0), 24)?;
+```
+
+Add the two fields to the `Self` that `Level::new` returns.
+
+```rust
+cost,
+cost_elapsed: 0.0,
+```
+
+At the end of `Level::update`, just before `self.follow(ctx)`, add:
+
+```rust
+show_frame_cost(ctx, self.cost, &mut self.cost_elapsed)?;
+```
+
+The `&mut` lets the function change the time kept in the level.
+The label belongs to the HUD. The existing `release` removes it.
+
+Run the game.
+
+```sh
+cargo run --features native
+```
+
+Start a round and wait for the pictures to load.
+
+| Word on screen | Field | What to look for |
+| --- | --- | --- |
+| Draw | `draw_calls` | How many drawing commands it took to draw the frame |
+| Kept | `layers_reused` | How much of the previous work could be used again |
+| Built | `layers_rebuilt` | How much had to be prepared again |
+| Culled | `culled_items` | How many items the renderer could leave out |
+
+Stand still for a few readings. Then hold Right and watch the
+scenery move.
+
+The walking sprite changes on the actors layer. The renderer can
+often keep the grass and bushes. Once the camera moves far enough,
+it needs to prepare another stretch of the level.
+
+The camera keeps a margin around the screen, up to half a screen
+past each edge. Some items outside the visible picture are already
+prepared for the next part of the walk.
+
+The counter itself changes a text item. You may see the HUD
+rebuilt because of the measurement. A pickup also changes the
+score and the coin.
+
+### Take the scenery out of the atlas
+
+Stop the game. In `Art::new`, replace:
+
+```rust
+let grass = ctx.assets.load_image_in(atlas, GRASS);
+let bush = ctx.assets.load_image_in(atlas, BUSH);
+```
+
+with:
+
+```rust
+let grass = ctx.assets.load_image(GRASS);
+let bush = ctx.assets.load_image(BUSH);
+```
+
+Leave the coin in the atlas.
+
+The level now owns the two images separately. In `Level::release`,
+after destroying the layers and before destroying the atlas, add:
+
+```rust
+ctx.renderer.unload_image(self.art.grass)?;
+ctx.renderer.unload_image(self.art.bush)?;
+```
+
+Run again. Walk to the same part of the level. Compare Draw with
+your first reading.
+
+The order of the sprites has stayed the same. The renderer still
+meets a bush between runs of ground tiles. With separate textures
+it has to change what it draws from each time it meets one.
+
+An atlas gives neighboring pictures a chance to share a texture.
+It cannot join sprites across separate layers or make every drawing
+setting agree.
+
+Restore both the loads and the release code before the next test.
+
+### Make the level ten times longer
+
+Change `WIDTH` from `3840.0` to `38400.0` and the loop from `0..60`
+to `0..600`.
+
+Keep the camera and the window the same size. Start a new round.
+Look at the numbers in the first stretch of grass.
+
+You have given the renderer many more items to leave out.
+Look for a rise in Culled. You should not need ten times as many
+draw calls to show the same stretch of ground.
+
+The extra tiles still take memory and time to create. Culling
+saves drawing work. It does not make an arbitrarily large level
+free to store or build.
+
+Restore the original width and loop after the test.
 
 ## First Appearance Stutters
 
