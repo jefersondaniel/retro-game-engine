@@ -17,6 +17,7 @@ const MESSAGE: u8 = 0;
 const HELLO: u8 = 1;
 const HEARTBEAT: u8 = 2;
 const GOODBYE: u8 = 3;
+const GOODBYE_HEARD: u8 = 4;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Lane {
@@ -33,9 +34,11 @@ pub(crate) enum Packet {
         link: u64,
     },
     Heartbeat,
-    /// The last packet. Everything before it has arrived when this does, and who gets it
-    /// ends the link.
+    /// After the last message. When it arrives, all of them have. Who gets it ends the link,
+    /// which tells the sender so, or says [`Self::GoodbyeHeard`].
     Goodbye,
+    /// The answer of a side that finishes too, whose own messages may still be on their way.
+    GoodbyeHeard,
 }
 
 impl Packet {
@@ -56,6 +59,7 @@ impl Packet {
             }),
             HEARTBEAT if bytes.len() == 1 => Some(Self::Heartbeat),
             GOODBYE if bytes.len() == 1 => Some(Self::Goodbye),
+            GOODBYE_HEARD if bytes.len() == 1 => Some(Self::GoodbyeHeard),
             _ => None,
         }
     }
@@ -78,6 +82,7 @@ impl Packet {
             }
             Self::Heartbeat => vec![HEARTBEAT],
             Self::Goodbye => vec![GOODBYE],
+            Self::GoodbyeHeard => vec![GOODBYE_HEARD],
         }
     }
 }
@@ -98,6 +103,7 @@ mod tests {
             },
             Packet::Heartbeat,
             Packet::Goodbye,
+            Packet::GoodbyeHeard,
         ] {
             assert_eq!(Packet::read(packet.write()), Some(packet));
         }

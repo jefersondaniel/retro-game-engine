@@ -13,7 +13,7 @@ use super::servers::Servers;
 use super::shared::{Command, Shared};
 use super::sockets::{start_network, Sockets};
 use crate::error::CloseReason;
-use crate::link::{Event, LinkConfig};
+use crate::link::LinkConfig;
 use crate::server::read_all;
 
 /// The longest wait. Everything the thread waits for ends it, so this is only for a
@@ -32,11 +32,9 @@ pub(super) fn start(config: LinkConfig, shared: Arc<Shared>) {
     let game = shared.clone();
     let started = threads::spawn("rge-net", move || {
         let ending = Ending(&shared);
-        let (reason, last) = match run(&config, &shared, now) {
-            Ok((reason, last)) => (reason, last),
-            Err(reason) => (reason, Vec::new()),
-        };
-        ending.0.ended(reason, last.into_iter());
+        if let Err(reason) = run(&config, &shared, now) {
+            ending.0.ended(reason, std::iter::empty());
+        }
     });
     if started.is_err() {
         let reason = CloseReason::Failed("no network thread could be started");
@@ -56,12 +54,8 @@ impl Drop for Ending<'_> {
     }
 }
 
-/// Runs a link to its end. Returns why it ended and what the game did not get yet.
-fn run(
-    config: &LinkConfig,
-    shared: &Shared,
-    now: Instant,
-) -> Result<(CloseReason, Vec<Event>), CloseReason> {
+/// Runs a link to its end. Returns why it ended, unless the game was told already.
+fn run(config: &LinkConfig, shared: &Shared, now: Instant) -> Result<(), CloseReason> {
     let addresses = read_all(&config.servers, config.routes)?;
     let failed = |_| CloseReason::Failed("no socket could be opened");
     start_network();
@@ -124,35 +118,40 @@ fn run(
         while let Some((server, found)) = answers.next() {
             connection.looked_up(now, server, &found);
         }
+        // Before anything that arrived: the other side's goodbye ends a link that stays.
+        let finish_at = shared.finish_at();
+        let finishing = finish_at.is_some();
+        if let Some(latest) = finish_at {
+            connection.finish(now, latest);
+        }
         sockets.receive(|at, from, bytes| connection.receive(now, at, from, bytes));
         if connection.next_tick().is_some_and(|at| at <= now) {
             connection.tick(now);
         }
-        // Asked first: then nothing that was sent before it is still to come.
-        let finish_at = shared.finish_at();
         send_queued(&mut connection, shared, now, &mut unsent);
-        if let Some(latest) = finish_at {
-            if unsent.is_none() {
-                connection.finish(now, latest);
-            } else if now >= latest {
-                connection.close(now, CloseReason::Closed);
-            }
+        // The game has sent nothing since it asked for the end.
+        if finishing && unsent.is_none() {
+            connection.all_sent(now);
         }
         shared.tell_path(|| connection.path());
-        send_all(&mut connection, &sockets);
+        if connection.ended().is_none() {
+            send_all(&mut connection, &sockets);
+        }
         while let Some(event) = held.take().or_else(|| connection.poll_event(now)) {
             if let Err(event) = shared.tell(event) {
                 held = Some(event);
                 break;
             }
         }
-        // Reading events can make room for more of them, and those can be answered.
-        send_all(&mut connection, &sockets);
         // Also while the game takes nothing: the end does not wait for it.
         if let Some(reason) = connection.ended().cloned() {
             let left = std::iter::from_fn(|| connection.poll_event(now));
-            return Ok((reason, held.into_iter().chain(left).collect()));
+            shared.ended(reason, held.into_iter().chain(left));
+            say_goodbye(&mut connection, &sockets);
+            return Ok(());
         }
+        // Reading events can make room for more of them, and those can be answered.
+        send_all(&mut connection, &sockets);
         let until = connection
             .next_tick()
             .map_or(LONGEST_WAIT, |at| at - Instant::now().min(at));

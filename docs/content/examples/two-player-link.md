@@ -82,6 +82,8 @@ Start with the expanded shared `Game` implementation. The page turns each render
 
 #![allow(dead_code)]
 
+use std::time::Duration;
+
 use engine::prelude::*;
 use engine_net::{Event, Link, LinkConfig, SendError, Side};
 
@@ -221,7 +223,8 @@ impl Game for TwoPlayerLink {
         } else if hello {
             self.hello_waits = true;
         } else if leave {
-            self.games[0].link.close();
+            // The other game still gets a hello that is on its way.
+            self.games[0].link.finish(Duration::from_secs(2));
         }
 
         // A message is refused before the link is up, and while too many wait to be sent.

@@ -347,16 +347,25 @@ impl Connection {
         self.send(now, self.datagrams, datagram)
     }
 
-    /// Ends the link once what was sent has arrived, or at `latest`.
+    /// Ends the link once every message has arrived, or at `latest`. Messages that the game
+    /// sent before may still be given, and then [`Self::all_sent`] says that it was all.
     pub(crate) fn finish(&mut self, now: Instant, latest: Instant) {
         self.step(now, Input::Finish(latest - self.start));
+    }
+
+    pub(crate) fn all_sent(&mut self, now: Instant) {
+        self.step(now, Input::AllSent);
     }
 
     pub(crate) fn path(&self) -> Option<Path> {
         let ice = self.connection.sctp()?.transport().ice_transport();
         let pair = ice.get_selected_candidate_pair()?;
-        let relays = [pair.local(), pair.remote()].map(|end| end.typ == RTCIceCandidateType::Relay);
-        Some(match relays.contains(&true) {
+        let theirs = pair.remote();
+        let relayed = [pair.local(), theirs].map(|end| end.typ == RTCIceCandidateType::Relay);
+        // A packet from the other side's relay can come before the signal that names it, and
+        // the library then takes the relay for the player.
+        let named_later = || self.machine.names_relay(&theirs.address, theirs.port);
+        Some(match relayed.contains(&true) || named_later() {
             true => Path::Relayed,
             false => Path::Direct,
         })

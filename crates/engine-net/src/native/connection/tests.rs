@@ -790,3 +790,35 @@ fn a_peer_that_vanished_is_noticed_also_by_a_link_that_waits_long() {
     let gone = CloseReason::Failed("no route to the other player works");
     assert_eq!(world.ends[1].events.last(), Some(&Event::Closed(gone)));
 }
+
+/// Two games often end a match in the same frame.
+#[test]
+fn both_ends_can_finish_at_once_and_lose_no_message() {
+    for lost in [0, 10] {
+        for last in [vec![1], vec![2; MESSAGE_LIMIT]] {
+            for (seed, later) in (0..40).zip([0.0, 0.01].into_iter().cycle()) {
+                let mut world = World::connected(weather(20, 5, lost, 0), seed);
+                for me in 0..2 {
+                    let now = world.now;
+                    let connection = &mut world.ends[me].connection;
+                    connection.send_message(now, &last).unwrap();
+                    connection.finish(now, now + Duration::from_secs(60));
+                    connection.all_sent(now);
+                    world.run(later);
+                }
+                world.run(70.0);
+                for me in 0..2 {
+                    let size = last.len();
+                    assert_eq!(
+                        world.ends[me].events,
+                        [
+                            Event::Message(last.clone()),
+                            Event::Closed(CloseReason::Closed)
+                        ],
+                        "end {me}, {size} bytes, {lost}% lost, {later} s later, seed {seed}"
+                    );
+                }
+            }
+        }
+    }
+}

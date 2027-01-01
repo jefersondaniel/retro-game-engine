@@ -347,3 +347,35 @@ fn a_link_tells_its_path() {
     }
     assert_eq!(pair.links[0].path(), Some(Path::Direct));
 }
+
+/// With more than the connection takes at once, so that much still waits on both sides.
+#[test]
+fn two_links_that_finish_at_once_lose_no_message() {
+    for round in 0..5 {
+        let mut pair = Pair::connected();
+        let mut sent = [0u32; 2];
+        for (link, sent) in pair.links.iter_mut().zip(&mut sent) {
+            let message = |number: u32| number.to_le_bytes().repeat(4096);
+            while link.send_message(&message(*sent)).is_ok() {
+                *sent += 1;
+            }
+        }
+        for link in &mut pair.links {
+            link.finish(Duration::from_secs(10));
+        }
+        pair.until("both end", |pair| {
+            let ended = |events: &Vec<Event>| matches!(events.last(), Some(Event::Closed(_)));
+            pair.events.iter().all(ended)
+        });
+        for me in 0..2 {
+            let (end, messages) = pair.events[me].split_last().unwrap();
+            assert!(sent[1 - me] > 16, "only {} were sent", sent[1 - me]);
+            let numbers = messages.iter().map(|event| match event {
+                Event::Message(bytes) => u32::from_le_bytes(bytes[..4].try_into().unwrap()),
+                event => panic!("{event:?}"),
+            });
+            assert!(numbers.eq(0..sent[1 - me]), "round {round}, side {me}");
+            assert_eq!(end, &Event::Closed(CloseReason::Closed), "round {round}");
+        }
+    }
+}

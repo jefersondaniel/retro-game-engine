@@ -86,9 +86,16 @@ When a player leaves, end the link with `finish`:
 link.finish(Duration::from_secs(2));
 ```
 
-It ends once the other game has every message you sent, or after the time you give. Keep
-polling the link until `Event::Closed` comes, and only then let go of it or end your
-program. The other game gets your last messages first, and then `PeerLeft`.
+It ends once the other game has every message you sent, or after the time you give. It ends
+earlier if the other game ends the link first. Keep polling the link until `Event::Closed`
+comes, and only then let go of it or end your program.
+
+The other game gets your last messages and then `PeerLeft`, which ends the link there at
+once. A message it sent just before may not reach you. If both games call `finish` at about the
+same time, for example when a match ends, each waits for the other and no message is lost.
+
+`Event::Closed` doesn't say whether your last message arrived. If your game has to know,
+wait for the other game's answer before you call `finish`.
 
 `close` ends the link at once, and so does dropping it. Messages that wait are lost. Let
 your program run for another tenth of a second then, or the other player waits until the

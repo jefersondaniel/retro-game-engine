@@ -130,14 +130,21 @@ impl Link {
     }
 
     /// How packets get to the other player, or nothing while that is not known. Each call
-    /// asks anew, and the answer is there in a later frame.
+    /// asks anew, and the answer is there in a later frame. It can change: the other side's
+    /// relay counts as one once that side has named it.
     pub fn path(&mut self) -> Option<Path> {
         self.host.path()
     }
 
-    /// Ends the link once every message that was sent has arrived at the other side, or
-    /// after `longest`. [`Event::Closed`] follows, and until then the game has to keep the
-    /// link and poll it. Nothing more can be sent.
+    /// Ends the link once the other side has every message that was sent. It ends earlier
+    /// when the other side ends it, and after `longest` at the latest. The game can send
+    /// nothing more, and has to keep the link and poll it until [`Event::Closed`]. That
+    /// says [`CloseReason::Closed`] in all three cases, so a game that has to know whether
+    /// a message arrived needs an answer from the other game.
+    ///
+    /// The other side gets every message and then [`CloseReason::PeerLeft`], which ends it at
+    /// once: what it sent shortly before may be lost. When it has called this too, by the
+    /// time it hears of the end, neither side loses a message.
     pub fn finish(&mut self, longest: Duration) {
         self.host.finish(longest.min(LONGEST_TIME));
     }

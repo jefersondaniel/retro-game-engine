@@ -43,7 +43,7 @@ pub(super) fn look_up<'a>(
 
 /// The addresses of a name, for a game that opens sockets of its own, to a lobby for
 /// example. It waits for the system, for many seconds perhaps, so call it on a thread of
-/// the game's.
+/// the game's. It does not exist in browsers, which look up names themselves.
 ///
 /// On the PlayStation Vita a game with links has to use this and not
 /// [`ToSocketAddrs`]: the C library there has one place for the result of all threads,

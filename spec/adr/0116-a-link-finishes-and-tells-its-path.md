@@ -21,16 +21,26 @@ it can meet the link's own look-up of its servers.
 
 ## Decision
 
-- **`Link::finish(longest)`** ends the link once the other side has every message.
-  It sends a last packet, a goodbye, on the ordered lane. Who gets it has all that came
-  before, and ends the link with `PeerLeft`. That end is the confirmation. Without
-  it the link ends after `longest`. Both are `Closed` to the game that asked.
-  Nothing can be sent after the call. What the other side sends meanwhile still arrives.
+- **`Link::finish(longest)`** ends the link once the other side has every message. Nothing
+  can be sent after the call. After the last message goes a goodbye, on the ordered lane,
+  so who gets it has everything before it.
+- **A side that stays** ends the link when it gets the goodbye, with `PeerLeft`. That end
+  is the confirmation. What this side sent shortly before may be lost, and `PeerLeft`
+  tells its game so.
+- **A side that finishes too** answers that it heard the goodbye, and goes on sending
+  what it still has. It ends when it has the other's goodbye and the other has heard its
+  own. Two games often end a match in the same frame, so this is an ordinary case.
+- **The end at the latest** is `longest`, or when the other side ends the link. The game that
+  asked gets `Closed` in every case. It does not learn whether its last message arrived.
 - `close` stays as it is, and so does dropping the link: both end it at once.
-- The goodbye is part of the link's protocol, which becomes version 2. Two versions refuse
-  each other by name, as before.
+- Native hosts send every end three times, in case a packet gets lost, and only after the
+  game has heard of it.
+- The goodbye and its answer are part of the link's protocol, which becomes version 2. Two
+  versions refuse each other and say which they are, as before.
 - **`Link::path()`** says `Direct` or `Relayed`, once that is known. Each call asks the
   network thread or the browser anew and returns the last answer, so a frame never waits.
+  A packet from the other side's relay can come before the signal that names the relay. On
+  native hosts the path counts as relayed from that signal on.
 - **`look_up_name(host, port)`**, not in browsers, is the system's look-up and waits for it. On
   the Vita it and the links' look-ups take turns.
 
@@ -45,8 +55,14 @@ as with `close`.
 A game on the Vita that uses the standard library's look-up beside a link can still get a
 wrong address. Only the documentation warns of it.
 
+When a browser's end gets lost on the way, the other side waits for `longest`. By then it has
+every message and was heard, so only time is lost.
+
 ## Alternatives considered
 
+- **Ending at once on any goodbye:** when both sides finish, each would stop sending again what
+  the other has not got. In a test, a last message of 16 KiB was lost that way without
+  any bad network.
 - **`close` that waits:** every caller would need to go on polling, and a game that ends
   a link for a bad message wants no wait.
 - **Waiting until the browser's buffer is empty:** that says the bytes left and not that they

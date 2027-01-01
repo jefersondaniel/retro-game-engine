@@ -63,6 +63,8 @@ struct Net {
     lost: u64,
     random: u64,
     signals: Vec<String>,
+    /// Signals that name a relay, and for whom. They wait here when the test wants that.
+    late_relays: Option<Vec<(usize, String)>>,
     /// Where the relay passed packets on to.
     passed_on: Vec<SocketAddr>,
     /// Packets that left a player for anywhere but the server.
@@ -71,13 +73,22 @@ struct Net {
 
 impl Net {
     fn new(router: Router, routes: Routes, password: &str, lets_through: bool) -> Self {
+        Self::with_routes(router, [routes; 2], password, lets_through)
+    }
+
+    fn with_routes(
+        router: Router,
+        routes: [Routes; 2],
+        password: &str,
+        lets_through: bool,
+    ) -> Self {
         let now = Instant::now();
         let servers = [
             Server::stun("stun:help.example"),
             Server::turn("turn:help.example", "player", password),
         ];
-        let addresses = read_all(&servers, routes).unwrap();
-        let end = |side, last: u8| {
+        let end = |side, routes, last: u8| {
+            let addresses = read_all(&servers, routes).unwrap();
             let address = SocketAddr::from(([192, 168, last, 7], 5000));
             let mut connection = Connection::new(side, routes, 0x1234, TIMES, now).unwrap();
             connection.use_servers(
@@ -96,7 +107,10 @@ impl Net {
         let login = Arc::new(Login { lets_through });
         Self {
             now,
-            ends: [end(Side::Offer, 1), end(Side::Answer, 2)],
+            ends: [
+                end(Side::Offer, routes[0], 1),
+                end(Side::Answer, routes[1], 2),
+            ],
             router,
             turn: Turn::new(ServerConfig::default(), login, crypto, now).unwrap(),
             relays: HashMap::new(),
@@ -109,6 +123,7 @@ impl Net {
             lost: 0,
             random: 7,
             signals: Vec::new(),
+            late_relays: None,
             passed_on: Vec::new(),
             direct: 0,
         }
@@ -148,6 +163,11 @@ impl Net {
             while let Some(event) = self.ends[me].connection.poll_event(self.now) {
                 match event {
                     Event::Signal(text) => {
+                        let names_relay = text.contains("typ relay");
+                        if let Some(late) = self.late_relays.as_mut().filter(|_| names_relay) {
+                            late.push((1 - me, text));
+                            continue;
+                        }
                         self.ends[1 - me].connection.signal(self.now, &text);
                         self.signals.push(text);
                     }
@@ -317,6 +337,21 @@ fn players_behind_strict_routers_meet_at_the_relay() {
     assert_eq!(net.paths(), [Some(Path::Relayed); 2]);
     net.lost = 5;
     net.talk();
+}
+
+/// The other side's relay can be faster than whoever carries the signals.
+#[test]
+fn a_relay_that_is_named_late_is_still_a_relay() {
+    let routes = [Routes::RelayOnly, Routes::All];
+    let mut net = Net::with_routes(Router::Open, routes, "secret", true);
+    net.late_relays = Some(Vec::new());
+    net.connect();
+    let late = net.late_relays.take().unwrap();
+    assert!(!late.is_empty());
+    for (to, signal) in late {
+        net.ends[to].connection.signal(net.now, &signal);
+    }
+    assert_eq!(net.paths(), [Some(Path::Relayed); 2]);
 }
 
 #[test]

@@ -194,6 +194,8 @@ impl Host {
     pub(crate) fn finish(&mut self, longest: Duration) {
         let end = self.page.state.borrow().now() + longest;
         self.page.tell(Input::Finish(end));
+        // The browser has all messages already.
+        self.page.tell(Input::AllSent);
     }
 
     pub(crate) fn close(&mut self) {
