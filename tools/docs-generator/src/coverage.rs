@@ -128,11 +128,19 @@ pub fn rows() -> &'static [CoverageRow] {
         },
         CoverageRow {
             guide: "guide §3.11, §6 Audio",
-            feature: "Audio playback, groups, pause/resume, PCM streams",
+            feature: "Sound effects, music, pause and browser unlock",
             page: "/concepts/audio/",
             example: "platform-scene, pcm-stream",
-            snippet: "example source",
-            status: "prose/API + source example checked",
+            snippet: "course/00/examples/volume.rs::music-keys",
+            status: "compiled snippet + prose/API checked",
+        },
+        CoverageRow {
+            guide: "guide §3.11, §6 Audio",
+            feature: "Volume groups and saved settings",
+            page: "/concepts/audio-settings/",
+            example: "concept docs",
+            snippet: "course/00/examples/volume.rs::volume-menu",
+            status: "compiled snippet + prose/API checked",
         },
         CoverageRow {
             guide: "guide §6 Inputs",

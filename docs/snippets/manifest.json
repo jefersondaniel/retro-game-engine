@@ -858,6 +858,30 @@
     "block": "reference-stats"
   },
   {
+    "page": "docs/content/concepts/audio.md",
+    "source": "docs/snippets/course/03/src/lib.rs",
+    "anchor": "sound",
+    "block": "pickup-sound"
+  },
+  {
+    "page": "docs/content/concepts/audio.md",
+    "source": "docs/snippets/course/00/examples/volume.rs",
+    "anchor": "start-mix",
+    "block": "start-mix"
+  },
+  {
+    "page": "docs/content/concepts/audio.md",
+    "source": "docs/snippets/course/00/examples/volume.rs",
+    "anchor": "music-keys",
+    "block": "music-keys"
+  },
+  {
+    "page": "docs/content/concepts/audio-settings.md",
+    "source": "docs/snippets/course/00/examples/volume.rs",
+    "anchor": "volume-menu",
+    "block": "volume-menu"
+  },
+  {
     "page": "docs/reference/audio.md",
     "source": "docs/snippets/reference-audio-input/src/lib.rs",
     "anchor": "audio_voice",

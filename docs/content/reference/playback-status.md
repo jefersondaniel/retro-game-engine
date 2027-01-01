@@ -4,24 +4,29 @@ title = "PlaybackStatus"
 generated_by = "docs-generator"
 +++
 
-`PlaybackStatus` tells where one playback is in its life: queued while it waits for loading, audio unlock or a playback slot, playing, paused, or stopped. Query it with `Audio::playback_status` whenever the game needs to know whether a voice is still sounding, for example to sequence music or to keep a sound from interrupting itself.
+Call `ctx.audio.playback_status(handle)` to decide when to allow
+another play. A request can be `Queued` while it waits for the file,
+permission or room to start. Both `Playing` and `Paused` count as alive
+too, even at zero volume.
 
-The status is current as of the host's last audio preparation, which runs before every frame. A non-looping voice becomes `Stopped` once it has played to its end on every host; so does a voice that was stopped, failed, or suppressed. A stopped handle stays stopped: `play` returns a new handle.
+The host processes completion before each frame. A finished, cancelled,
+failed or dropped request can all give you `Stopped`. Check the sound's
+load error separately if you need to know why. A stopped handle stays
+stopped. Each new call to `play` gives you a different handle.
 
 ## Example
 
-The example uses `engine::prelude::*`; explicit `engine::` paths name types outside the prelude. Functions accepting `FrameContext` are helpers called from your game callback.
+Use this helper with `use engine::prelude::*;` in `src/lib.rs`.
 
 <!-- BEGIN COMPILED: playback_status -->
 
 ```rust
-/// A voice slot that never cuts its own sound short: a new request waits
-/// until the previous voice has finished.
+/// Ignore another press while the previous request is still alive.
 pub fn play_unless_busy(
     ctx: &mut FrameContext<'_>,
     slot: &mut Option<PlaybackHandle>,
     sound: Sound,
-) -> anyhow::Result<()> {
+) -> engine::Result<()> {
     if slot.is_some_and(|voice| ctx.audio.playback_status(voice).is_alive()) {
         return Ok(());
     }
@@ -30,6 +35,10 @@ pub fn play_unless_busy(
 }
 ```
 <!-- END COMPILED: playback_status -->
+
+Keep the slot in your game, initially `None`. Call the helper on each
+press. It skips presses during loading, playback and pause. Once the
+handle reports `Stopped`, the next press can start a new play.
 
 <a id="api-engine-3a-3aPlaybackStatus"></a>
 
@@ -255,4 +264,4 @@ impl<T> core::convert::From<T> for T
 
 ## Learn More
 
-[PlaybackHandle](@/reference/playback-handle.md) controls the voice. Read the [audio guide](@/concepts/audio.md) for the complete workflow.
+[PlaybackHandle](@/reference/playback-handle.md) controls the voice. Read the [playback diagram](@/concepts/audio.md#knowing-when-a-sound-ends) for the complete workflow.

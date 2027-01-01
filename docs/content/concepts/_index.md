@@ -37,7 +37,8 @@ If you are building your first game, follow the
 
 | I want to… | Read |
 | --- | --- |
-| Play a short sound or loop music | [Audio](@/concepts/audio.md) |
+| Play a short sound or loop music | [Play effects and music](@/concepts/audio.md) |
+| Adjust music and effects separately and keep the settings | [Add saved volume controls](@/concepts/audio-settings.md) |
 | Load a file and check whether it arrived | [Assets and loading](@/concepts/assets-loading.md) |
 | Remember a setting or a best score | [Saving data](@/concepts/saving-data.md) |
 | Leave a level and free its pictures and sounds | [Freeing resources](@/concepts/resource-lifetime.md) |

@@ -6,18 +6,18 @@ generated_by = "docs-generator"
 
 Keep a `Sound` handle when several events should reuse the same audio content. The handle identifies a resource owned by `Audio`; it is not the samples themselves and it is not a currently playing voice. Loading the sound once lets your game play it many times.
 
-A sound handle can be returned before loading has finished. Query `Audio::sound_status` and `sound_error` when readiness matters, such as a precisely timed music cue. Ordinary effects may use play-on-loading instead. Copying a handle neither copies the samples nor extends their lifetime.
+A sound handle can be returned before loading has finished. Query `Audio::sound_status` and `sound_error` when readiness matters, such as before showing a Start button. For a pickup that would sound wrong late, also check `is_unlocked()` and skip the effect if either check fails. Copying a handle neither copies the samples nor extends their lifetime.
 
 ## Example
 
-The example uses `engine::prelude::*`; explicit `engine::` paths name types outside the prelude. Functions accepting `FrameContext` are helpers called from your game callback.
+Use this helper with `use engine::prelude::*;` in `src/lib.rs`.
 
 <!-- BEGIN COMPILED: sound -->
 
 ```rust
 /// Whether the sound has loaded. A failed load is an error, so a loading
 /// screen does not wait for it forever.
-pub fn sound_ready(ctx: &mut FrameContext<'_>, sound: Sound) -> anyhow::Result<bool> {
+pub fn sound_ready(ctx: &mut FrameContext<'_>, sound: Sound) -> engine::Result<bool> {
     if let Some(error) = ctx.audio.sound_error(sound)? {
         anyhow::bail!("sound failed to load: {error}");
     }
