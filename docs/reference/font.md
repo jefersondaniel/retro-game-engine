@@ -8,8 +8,10 @@ Keep the handle to check the load, measure words or unload the font.
 Keep each label's `ItemId` to change that label.
 
 `ctx.assets.load_ttf` returns a handle even if the file cannot be read.
-The same path gives you the same handle while it is live, including
-after failure. `ctx.renderer.unload_font(font)?` removes all labels
+For a valid asset path, repeated calls return the same live handle
+even after a load failure. An invalid path, such as one containing
+backslashes, creates a new failed handle on every call.
+`ctx.renderer.unload_font(font)?` removes the font and all labels
 that use it. Copies of the handle then fail status queries.
 
 ## Use it

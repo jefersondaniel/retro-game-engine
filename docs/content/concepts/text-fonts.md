@@ -224,8 +224,11 @@ run again.
 
 If you still get red, check the spelling, the folder you launched
 from and whether you unpacked an extra `assets` folder inside
-`assets`. Asking for the same path again returns the same live
-handle, even after failure. To retry within the game, first call
+`assets`. Use forward slashes (`/`) even on Windows. An invalid path
+creates a new failed handle on every call, so fix it before retrying.
+
+For a valid asset path, asking for the same file again returns the
+same live handle even if the file was missing. To retry, first call
 `ctx.renderer.unload_font(font)?`. This removes the font **and every
 label using it**. Request a new font and recreate those labels. See
 [Errors and logging](@/concepts/errors-logging.md) for a game that
