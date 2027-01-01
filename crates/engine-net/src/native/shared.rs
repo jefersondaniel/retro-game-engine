@@ -203,13 +203,19 @@ impl Shared {
         told
     }
 
-    /// The link ended. `last` is what came before and the game could not get yet.
+    /// The link ended, and what the game asks for from now on comes too late. Returns why it
+    /// ended, for [`Self::ended`]: the game may have been first, while the thread was busy.
+    pub(super) fn settle(&self, reason: CloseReason) -> CloseReason {
+        let mut queues = self.queues();
+        queues.ended = true;
+        let finished = queues.finish.map(|_| CloseReason::Closed);
+        queues.close.take().or(finished).unwrap_or(reason)
+    }
+
+    /// Tells the game of the end. `last` is what came before and it could not get yet.
     pub(super) fn ended(&self, reason: CloseReason, last: impl Iterator<Item = Event>) {
         let mut queues = self.queues();
         queues.ended = true;
-        // The game may have ended it first, while the thread was busy with something else.
-        let finished = queues.finish.map(|_| CloseReason::Closed);
-        let reason = queues.close.take().or(finished).unwrap_or(reason);
         queues.inbox.finish(reason, last);
     }
 

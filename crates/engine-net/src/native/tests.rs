@@ -16,24 +16,34 @@ impl Pair {
     }
 
     fn with_silence(silence: Duration) -> Self {
-        let link = |side| {
+        Self::with_silences([silence; 2])
+    }
+
+    fn with_silences(silences: [Duration; 2]) -> Self {
+        let link = |side, silence| {
             let mut config = LinkConfig::new(side);
             config.silence_timeout = silence;
             Link::new(config)
         };
         Self {
-            links: [link(Side::Offer), link(Side::Answer)],
+            links: [
+                link(Side::Offer, silences[0]),
+                link(Side::Answer, silences[1]),
+            ],
             events: Default::default(),
         }
     }
 
     fn connected() -> Self {
-        let mut pair = Self::new();
-        pair.until("both connect", |pair| {
+        Self::new().connect()
+    }
+
+    fn connect(mut self) -> Self {
+        self.until("both connect", |pair| {
             pair.events.iter().all(|e| e == &[Event::Connected])
         });
-        pair.events = Default::default();
-        pair
+        self.events = Default::default();
+        self
     }
 
     /// Plays both games' frames.
@@ -409,17 +419,65 @@ fn a_finish_that_counts_loses_no_message() {
     }
 }
 
-/// The game closes while the thread is busy with an end that came from outside.
+/// The game's request and an end from outside: the first one is the reason.
 #[test]
-fn a_game_that_ends_the_link_first_hears_its_own_reason() {
-    let ends: [fn(&Shared); 2] = [Shared::close, |shared| shared.finish(Instant::now())];
-    for end in ends {
-        let shared = Shared::default();
-        shared.tell(Event::Connected).unwrap();
-        end(&shared);
-        shared.ended(CloseReason::PeerLeft, std::iter::empty());
-        assert_eq!(shared.poll(), Some(Event::Connected));
-        let closed = Event::Closed(CloseReason::Closed);
-        assert_eq!(shared.poll(), Some(closed));
+fn the_first_to_end_a_link_gives_the_reason() {
+    let requests: [fn(&Shared); 2] = [Shared::close, |shared| shared.finish(Instant::now())];
+    for request in requests {
+        for outside in [CloseReason::PeerLeft, CloseReason::Silent] {
+            for game_first in [true, false] {
+                let shared = Shared::default();
+                shared.tell(Event::Connected).unwrap();
+                if game_first {
+                    request(&shared);
+                }
+                let reason = shared.settle(outside.clone());
+                request(&shared);
+                assert_eq!(shared.send_message(b"late"), Err(SendError::Closed));
+                let early = Event::Message(b"early".to_vec());
+                shared.ended(reason, std::iter::once(early.clone()));
+                let expected = match game_first {
+                    true => CloseReason::Closed,
+                    false => outside.clone(),
+                };
+                let events: Vec<_> = std::iter::from_fn(|| shared.poll()).collect();
+                assert_eq!(events, [Event::Connected, early, Event::Closed(expected)]);
+            }
+        }
+    }
+}
+
+/// The last packets leave before the game hears of the end. What it asks for meanwhile
+/// comes too late.
+#[test]
+fn a_link_that_ended_takes_nothing_before_the_game_hears_of_it() {
+    let usual = Duration::from_secs(10);
+    // Shorter than the pause between two heartbeats.
+    let short = Duration::from_millis(300);
+    for (reason, silence) in [(CloseReason::PeerLeft, usual), (CloseReason::Silent, short)] {
+        let mut refused_first = false;
+        for _ in 0..5 {
+            let mut pair = Pair::with_silences([usual, silence]).connect();
+            if reason == CloseReason::PeerLeft {
+                pair.links[0].close();
+            }
+            let link = &mut pair.links[1];
+            while link.send_message(b"late") != Err(SendError::Closed) {
+                std::thread::sleep(Duration::from_millis(1));
+            }
+            let mut event = link.poll();
+            refused_first |= event.is_none();
+            link.finish(usual);
+            link.close();
+            while event.is_none() {
+                std::thread::sleep(Duration::from_millis(1));
+                event = link.poll();
+            }
+            assert_eq!(event, Some(Event::Closed(reason.clone())));
+        }
+        assert!(
+            refused_first,
+            "{reason:?}: messages were taken until the end was told"
+        );
     }
 }

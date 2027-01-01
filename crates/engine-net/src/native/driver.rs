@@ -33,7 +33,7 @@ pub(super) fn start(config: LinkConfig, shared: Arc<Shared>) {
     let started = threads::spawn("rge-net", move || {
         let ending = Ending(&shared);
         if let Err(reason) = run(&config, &shared, now) {
-            ending.0.ended(reason, std::iter::empty());
+            ending.0.ended(shared.settle(reason), std::iter::empty());
         }
     });
     if started.is_err() {
@@ -146,6 +146,7 @@ fn run(config: &LinkConfig, shared: &Arc<Shared>, now: Instant) -> Result<(), Cl
         // Also while the game takes nothing: the end does not wait for it.
         if let Some(reason) = connection.ended().cloned() {
             let left: Vec<_> = std::iter::from_fn(|| connection.poll_event(now)).collect();
+            let reason = shared.settle(reason);
             say_goodbye(&mut connection, &sockets);
             // Only now: a program may exit as soon as it hears this, and the next link may
             // need the address at the relay.

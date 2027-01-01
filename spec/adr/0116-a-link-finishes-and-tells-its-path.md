@@ -45,7 +45,9 @@ it can meet the link's own look-up of its servers.
 - Native hosts send the last packets three times within 60 ms, in case one gets lost, then
   give a relay's address back, and only then tell the game of the end. So a program may exit
   as soon as it hears of it, and a new link may ask the same relay, which may allow each
-  player one address. When the program's code is unloaded they leave once.
+  player one address. What the game asks for while they leave comes too late. Unloading the
+  program's code cuts this short: one copy leaves, or two or three when the unloading begins
+  in a pause between them.
 - The goodbye and its answer are part of the link's protocol, which becomes version 2. Two
   versions refuse each other and say which they are, as before.
 - **`Link::path()`** says `Direct` or `Relayed`, once that is known. Each call asks the
