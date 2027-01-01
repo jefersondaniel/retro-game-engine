@@ -9,6 +9,9 @@
 #   scripts/vita/build.sh --game ../my-game -p my-game-vita  # its Vita package
 #   scripts/vita/build.sh --game ../my-game -- --features x  # more for Cargo
 #
+# What follows `--` goes to `cargo metadata` and `cargo tree` too, so it can only choose
+# features or configuration. CARGO_BUILD_JOBS and the like are read as usual.
+#
 # Leaves one installable package a game in target/vita/<name>.vpk (under
 # CARGO_TARGET_DIR when that is set; a game's own target folder otherwise).
 # Nothing is installed or run.

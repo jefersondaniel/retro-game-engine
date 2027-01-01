@@ -18,7 +18,9 @@ exist for the Vita.
 
 A patch is named after the crate and the version it was made for. When the
 workspace has another version this stops and says how to choose that one, as the
-change has to be looked at again for any other.
+change has to be looked at again for any other. The game names it as an exact
+dependency: rtc's crates each want the others in at least their own version, so
+`cargo update --precise` cannot take one of them back alone.
 What follows `--` goes to Cargo.
 """
 
@@ -85,18 +87,22 @@ def main() -> None:
     args = parser.parse_args()
 
     crates = linked(args)
-    patches = []
+    patches, others = [], []
     for patch in sorted(PATCHES.glob("*.patch")):
         name, version = patch.stem.rsplit("-", 1)
         versions = [linked for crate, linked in crates if crate == name]
-        if versions and versions != [version]:
-            sys.exit(
-                f"The game links {name} {', '.join(versions)}. Building it for the Vita needs a changed copy, "
-                f"and the engine has that change for {version} only. In {args.workspace}, run\n"
-                f"    cargo update -p {name} --precise {version}"
-            )
         if versions:
             patches.append((name, version, patch))
+        if versions and versions != [version]:
+            others.append(f"{name} {', '.join(versions)}")
+    if others:
+        exact = "\n".join(f'    {name} = "={version}"' for name, version, _ in patches)
+        sys.exit(
+            f"The game links {' and '.join(others)}. Building it for the Vita needs a changed copy, and "
+            "the engine has that change for another version. In the Cargo.toml of the Vita program, "
+            f"write under [dependencies]\n{exact}\n"
+            f"and run `cargo update` in {args.workspace}: Cargo then chooses the crates that go with them."
+        )
     if not patches:
         return
 

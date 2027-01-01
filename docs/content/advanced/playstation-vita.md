@@ -160,15 +160,24 @@ retro-game-engine/scripts/vita/build.sh --game my-game/vita
 
 It prints where the `.vpk` file is. If the program is a package of a larger workspace,
 give the workspace's folder and the package: `--game my-game -p my-game-vita`. What
-follows `--` goes to Cargo, such as `-- --features cheats`.
+follows `--` goes to every Cargo command the script runs, so only options that choose
+features or configuration belong there, such as `-- --features cheats`. For fewer build
+jobs, set `CARGO_BUILD_JOBS`.
 
 Your release profile may strip symbols: the script keeps them until the console's format is made. It may also say
 `panic = "abort"`, but the script builds with `unwind`, which the
 [error screen](#when-the-game-ends-with-an-error) needs.
 
-Two libraries under `rge-net`, `ring` and `rtc-shared`, need a change to build for the
-Vita, and the engine has it for one version of each. If your lock file has another, the
-script stops and prints the `cargo update` command that chooses the right one. A
+Two libraries under `rge-net` need a change to build for the Vita, and the engine has it
+for one version of each. If your game uses `rge-net`, name those versions in the Vita
+program's `[dependencies]`:
+
+```toml
+ring = "=0.17.14"
+rtc-shared = "=0.21.5"
+```
+
+With any other version the script stops and says which to write. A
 long warning from Cargo about their changed dependencies is expected: it is about later
 versions of Cargo, and the script always builds with the same nightly.
 
@@ -255,7 +264,7 @@ A Vita program has two memories, and space in one is of no use to the other:
 | Video | 112 MiB | Large images on the GPU, and 6 MiB of screen |
 
 Programs usually get 256 MiB of main memory. The package asks for the larger amount, as many
-do. According to [Unity's documentation](https://docs.unity3d.com/es/550/ScriptReference/PlayerSettings.PSVita.PSVitaMemoryExpansionMode.ExpandBy109MB.html),
+do. According to [Unity's documentation](https://docs.unity3d.com/550/Documentation/ScriptReference/PlayerSettings.PSVita.PSVitaMemoryExpansionMode.ExpandBy109MB.html),
 no other application can then run beside the game, and the web browser and the store
 cannot open over it. We have not seen either amount on a console, only in the emulator.
 
