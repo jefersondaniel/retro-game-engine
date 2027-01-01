@@ -117,7 +117,7 @@ says why.
 **Where the rectangles come from.** Art packs and tools ship a file listing
 every picture's rectangle: an XML file in many free packs, JSON from
 TexturePacker or Aseprite. For a few pictures you can copy the numbers by
-hand, as the [Animate it](@/tutorials/animate-a-spritesheet.md) tutorial does.
+hand, as [Animate the walk](@/tutorials/animate-a-spritesheet.md) does.
 For many, read that file with your own loader and create all regions at once
 with `ctx.renderer.sprite_regions(&sheet, rects)`; the
 [Custom Loader Sprite Sheet example](@/examples/custom-loader-sprite-sheet.md) reads the XML

@@ -7,13 +7,13 @@ template = "page.html"
 An Android build is your game packaged as an app you can install on a phone
 or tablet. The app loads your game as a library, and the engine provides the
 screen, touch, gamepad, and sound. Your game code does not change: the same
-`Game` and the same `engine::run!(MyGame)` line work on the phone.
+`Game` and the same `engine::run!(Course)` line work on the phone.
 
 This tutorial packages the `my-game` folder from the
 [Quick Start](@/quick-start/_index.md) (or any game you made from it) and
 starts it on a phone connected by USB. Run the commands in your game's
-folder. `cargo rge apk`, from the `rge-cli` you installed in the Quick Start,
-does the packaging.
+folder. If you skipped the browser part of Quick Start, install the
+packaging tool first with `cargo install rge-cli --locked`.
 
 The engine has run on Android phones. APKs from this command have been
 checked as files. Installing and launching one on a phone with this
@@ -95,9 +95,13 @@ The command builds your game library with the `native` feature for both
 with NEON) and 64-bit ARM phones, including 64-bit-only devices. It writes an app manifest, copies your `assets`
 folder into the app, signs it with your development key (it makes one the
 first time), installs it on the phone with `adb`, and starts it full screen.
-Your files keep their paths inside the app, so
-`ctx.assets.load_image("assets/characters/beige_front.png")` loads the same
-picture on the phone as on the desktop.
+Your files keep their paths inside the app. The first game requests
+`assets/characters/beige_idle.png` on the phone just as it does on
+desktop.
+
+With the Quick Start file, look for a character standing still against
+the blue sky. The walking lesson needs direction buttons. Packaging a
+game does not add touch controls to it.
 
 The app is written to `target/rge-android/my-game.apk`; you can send that file
 to other phones and install it there. A few useful options:

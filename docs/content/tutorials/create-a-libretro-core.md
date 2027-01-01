@@ -13,7 +13,7 @@ different devices. Each needs a core built for its operating system and
 CPU, a compatible frontend, and support for the threads the engine uses.
 
 The engine builds your game as a core with no changes to your code: the same
-`Game` and the same `engine::run!(MyGame)` line export what RetroArch needs.
+`Game` and the same `engine::run!(Course)` line export what RetroArch needs.
 
 In this tutorial you build the `my-game` folder from the
 [Quick Start](@/quick-start/_index.md) as a core and open it in RetroArch. You
@@ -53,7 +53,7 @@ RetroArch starts a core by opening a file with it, the way an emulator opens
 a game cartridge. For engine games that file is an `.rge` file. Its contents
 do not matter (it can be empty); what matters is where it is: the engine
 reads your game's files from the folder that contains it. Your game loads
-paths such as `assets/characters/beige_front.png` from its own folder, so put
+paths such as `assets/characters/beige_idle.png` from its own folder, so put
 the `.rge` file there, next to `Cargo.toml` and `assets/`:
 
 ```sh
@@ -94,8 +94,12 @@ retroarch.exe -L "$PWD\target\debug\my_game.dll" "$PWD\my-game.rge"
 The engine draws with OpenGL. If RetroArch cannot start the core, set its
 video driver to `gl` (Settings > Drivers > Video) and try again.
 
-Your character drifts across RetroArch's screen. RetroArch owns the
-surrounding window and scaling. If loading fails, run RetroArch with
+With the Quick Start file, look for the character standing still near
+the left edge of a blue picture. In the movement lesson you can walk
+with the RetroPad's direction buttons.
+
+RetroArch owns the surrounding window and scaling. If loading fails,
+run RetroArch with
 `--verbose`; the engine's messages appear in its log. To open the game from
 RetroArch's own menus instead of the command line, see
 [Loading the game from the frontend's menu](@/advanced/libretro.md#loading-the-game-from-the-frontend-s-menu).

@@ -4,10 +4,14 @@ weight = 5
 template = "page.html"
 +++
 
-So far the whole game fit on one screen. Most games don't: a platformer
-level is many screens wide, and a camera follows the character through it.
-In this tutorial you build a level six screens wide, with a camera, coins to
-collect, and a line on screen that shows what each frame costs.
+In this example you build a level six screens wide, with a camera,
+coins to collect and a line showing what each frame costs.
+
+It uses the pictures and walking ideas from the
+[course](@/tutorials/_index.md), with a separate game type and launcher.
+It leaves out the title, music and result to concentrate on drawing
+the level. Keep a copy of your existing `src/lib.rs` and `src/main.rs`
+before trying the complete example.
 
 Bigger scenes are also where **how** you use the engine starts to matter.
 The engine draws a hundred sprites without effort, but a few habits decide
@@ -113,7 +117,7 @@ the atlas, and the GPU draws every ground tile, bush and coin together:
 
 `load_image_in` works like `load_image` and returns an ordinary `Image`;
 sprites use it the same way. The character keeps its sprite sheet from
-[Animate it](@/tutorials/animate-a-spritesheet.md): a sprite sheet is already
+[Animate the walk](@/tutorials/animate-a-spritesheet.md). A sprite sheet is already
 one picture, so it needs no atlas. [Sprite sheets and
 atlases](@/concepts/sprite-sheets-atlases.md) explains when to use which.
 

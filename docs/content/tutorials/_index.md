@@ -4,43 +4,51 @@ template = "index.html"
 sort_by = "weight"
 +++
 
-Learn to make a character walk, collect coins, change screens and explore
-a level wider than the window.
+Walk into a gold coin. The score goes up, you hear a sound and the
+next coin appears behind you. Turn around and follow it.
 
-Start with the [Quick Start](@/quick-start/_index.md). It gives you a
-working Rust package and shows how to open it on desktop and in a browser.
+![The character walks left toward a gold coin. The score reads Coins 1/3 LEFT.](../course/04-playing.png)
 
-The lessons use the same
-[pack of pictures, sounds and a font](https://jefersondaniel.com/retro-game-engine/downloads/rge-tutorial-assets.zip).
-Unzip it beside `Cargo.toml`. You should have a folder called `assets`
-with `characters`, `tiles`, `fonts`, `sounds` and `music` inside.
+You will build this game in Rust. You start with a single picture.
+By the fourth lesson you can start a round from a title screen,
+collect all three coins and play again.
 
 ## Build The Game
 
-| Step | What to try | What you learn |
-| --- | --- | --- |
-| 1. [Move a character](@/tutorials/move-a-sprite.md) | Walk to both edges of the window. | Load a picture, read input and move in pixels per second. |
-| 2. [Animate the walk](@/tutorials/animate-a-spritesheet.md) | Turn around and stop. | Choose pictures from a sheet and control their timing. |
-| 3. [Collect coins](@/tutorials/add-text-and-sound.md) | Walk into a coin. Watch the score change and listen for the sound. | Detect a collision, change text and play a sound. |
-| 4. [Change screens](@/tutorials/release-a-scene.md) | Start from a title and return to it. | Decide what each screen owns and free it when you leave. |
-| 5. [Scroll a larger level](@/tutorials/scroll-a-level.md) | Walk beyond the first screen. | Move a camera, group pictures and keep the score in place. |
+| Step | What you will have when you finish |
+| --- | --- |
+| 00. [Your first game window](@/quick-start/_index.md) | A character on desktop and in a browser. |
+| 01. [Move a character](@/tutorials/move-a-sprite.md) | A character you control with the arrow keys or a controller. |
+| 02. [Animate the walk](@/tutorials/animate-a-spritesheet.md) | Moving legs, a turn on the spot and a standing pose. |
+| 03. [Collect coins](@/tutorials/add-text-and-sound.md) | Three coins to find, a score, a direction to follow and a sound. |
+| 04. [Change screens](@/tutorials/release-a-scene.md) | A title, music while you play, a result and another round. |
 
-Each lesson has a complete listing. Use the game type and launcher shown
-in that lesson. The scrolling example concentrates on the camera and
-uses its own version of the level.
+Use the same folder throughout. Each lesson starts with the previous
+one's `src/lib.rs`. Follow the changes or take the complete file at
+the end of a lesson. The one-line `src/main.rs` stays the same.
+
+Starting halfway through? Follow the
+[Quick Start](@/quick-start/_index.md) to get the tools, package and
+[asset pack](https://jefersondaniel.com/retro-game-engine/downloads/rge-tutorial-assets.zip).
+Then take the complete file from the lesson just before the one you
+want.
+
+You can also try [a level six screens wide](@/tutorials/scroll-a-level.md).
+That example has its own listing and launcher. Keep a copy of your
+coin game before switching to it.
 
 ## Play Together
 
-[Play with a friend](@/tutorials/play-with-a-friend.md) is an optional
-branch from the movement lesson. It introduces two players, a lobby and
-two desktop windows.
+[Play with a friend](@/tutorials/play-with-a-friend.md) is a separate
+desktop lesson. After learning to move a character, open two windows
+and make the players walk and wave to each other.
 
-Networking is in beta. Trying the game on two computers at home is still
-an experiment.
+Networking is in beta. The lesson has been tried on one computer.
+Using two computers at home is still an experiment.
 
 ## Ship It To A Platform
 
-- [Install a game on Android](@/tutorials/run-on-android.md).
+- [Build a browser version](@/advanced/web.md).
+- [Install on an Android phone](@/tutorials/run-on-android.md).
 - [Open a game in RetroArch](@/tutorials/create-a-libretro-core.md).
-- [Make a browser build](@/advanced/web.md).
-- [Find another platform](@/advanced/_index.md#run-and-ship).
+- [Compare platforms and their current limits](@/concepts/host-targets.md).

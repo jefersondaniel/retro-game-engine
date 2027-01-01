@@ -20,8 +20,11 @@ Two separate computers are still an experiment. See
 [what has been tested](@/concepts/networking.md#what-has-been-tested).
 
 You need the [Quick Start](@/quick-start/_index.md) and its asset
-pack. The walking comes from
-[Move a character](@/tutorials/move-a-sprite.md).
+pack. It helps to know how
+[Move a character](@/tutorials/move-a-sprite.md) reads player input.
+
+This lesson adds a separate game beside the one you already have.
+Keep `Course` and its launcher. You can still run your first game.
 
 ## The Plan
 
@@ -274,12 +277,13 @@ The other two events carry the bytes we choose to send.
 
 ## Tell Your Friend Where You Are
 
-Our new game sets its own resolution in `config`, 640 by 360
-pixels. That gives us room for two rows of characters and a line
-of text. The Quick Start's first game keeps its own resolution.
+Both games use a picture 640 pixels wide and 360 high. Here we
+have room for two rows of characters and a line of text.
 
-Each character is 128 pixels wide. Its left edge can move from
-0 to `640 - 128`, or 512.
+There is one difference from the movement lesson. Here `x` is
+the left edge of a character. A picture 128 pixels wide can move
+from 0 to `640 - 128`, or 512. Those are the positions the two
+players send each other.
 
 Both windows use the same keys.
 
@@ -290,8 +294,8 @@ Both windows use the same keys.
 | Enter | Ask for another round |
 | X | Leave the match |
 
-Each window reads its own first controller, `p1()`. The row
-decides which character it moves.
+Each window reads its own player 1 buttons through `p1()`.
+The row decides which character they move.
 
 Suppose you tell your friend “three pixels right”. If that update
 gets lost, your friend will always draw you three pixels behind.
