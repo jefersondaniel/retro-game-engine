@@ -144,8 +144,9 @@ impl Link {
     /// from the other game.
     ///
     /// The other side gets every message and then [`CloseReason::PeerLeft`], which ends it at
-    /// once: what it sent shortly before may be lost. When it has called this too, by the
-    /// time it hears of the end, neither side loses a message.
+    /// once: what it sent shortly before may be lost. Both sides keep every message only when
+    /// the other had called this too before word of this end reached it. So when both have
+    /// something left to say, wait for the other's last message before calling this.
     pub fn finish(&mut self, longest: Duration) {
         self.host.finish(longest.min(LONGEST_TIME));
     }
