@@ -18,8 +18,9 @@ cannot follow the releases as others do.
   on published with the first release that has it.
 - One that has not been tried where it is meant to run says that it is in beta, in its
   description, at the top of its readme and in the guide, with what was tested.
-- `rge-vita` is empty for every other target, so a machine without VitaSDK can check and
-  publish it.
+- `rge-vita` is empty for every other target, so a machine without VitaSDK can publish it.
+  Cargo's own check before the upload then builds nothing of it: on pull requests that
+  change it, CI checks the packaged crate for the Vita.
 
 ## Consequences
 
