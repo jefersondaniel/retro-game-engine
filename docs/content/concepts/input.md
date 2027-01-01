@@ -1,7 +1,12 @@
 +++
-title = "Input"
+title = "Read buttons and actions"
 weight = 40
 +++
+
+Hold Left to move continuously and press Jump to add one to a counter.
+Start with a [Quick Start](@/quick-start/_index.md) game. For a complete
+program with two counters, go to [Connect and assign controllers](@/concepts/gamepads.md).
+You can try it with just a keyboard.
 
 ## Two Levels: Physical Input And Player Input
 
@@ -31,13 +36,11 @@ The engine turns physical input into controls through bindings:
  key F1 (not bound)      ──  nothing                               ──▶  (none)
 ```
 
-Keyboard bindings come from `Game::config()` and can change while the game
-runs. Pads use one fixed mapping: South→A, East→B, West→X, North→Y, left
-shoulder→C, right shoulder→Z, Start, Select, and the d-pad plus the left
-stick for directions. By default slot 0 drives P1, slot 1 drives P2, and
-so on up to the declared player count. Extra slots start unassigned.
+A keyboard binding connects a key to a control. A controller assignment
+connects a whole pad to a player. The [controller map](@/concepts/gamepads.md#controller-map)
+shows which button becomes A on any assigned pad.
 
-**Which one to read:**
+**Which one to read**
 
 | You are writing… | Read | Why |
 |---|---|---|
@@ -52,11 +55,10 @@ top of controls.
 
 ## Declare Controls Before Startup
 
-The engine does not assume WASD, arrow keys, or a gameplay layout. Declare
-physical keyboard positions and optional named actions in `Game::config()`:
-
-Put these declarations beside `use engine::prelude::*;` and return
-`two_player_config()` from `Game::config()`. This example declares two
+The engine assumes no keyboard layout. In `src/lib.rs`, put these declarations
+beside `use engine::prelude::*;`. Copy the `input` field from
+`two_player_config()` into your existing `GameConfig` to keep your window
+settings. This example declares two
 players so a second player can join with a pad. Both players can trigger
 the named jump action.
 
@@ -91,11 +93,11 @@ pub fn two_player_config() -> GameConfig {
 <!-- END COMPILED: two-player-config -->
 
 These are the starting bindings. If a binding is invalid (for example player 2
-in a one-player game, or more than 256 bindings), the game does not start and
+in a one-player game, or more than 256 keyboard bindings), the game does not start and
 the error says which binding is wrong.
 The current limits are 16 players, 64 unique actions, 256 keyboard bindings,
 and 256 action bindings. Keyboard bindings and controller assignment can
-change later through `ctx.input_bindings` (see below); named actions cannot.
+change later through `ctx.input_bindings`; named actions cannot.
 
 ## State Or Events
 
@@ -124,77 +126,51 @@ and released while not down. A pad polled once per frame can miss a tap
 between samples. Check `pressed()` for actions such as jumping, and
 `is_down()` for things that last, such as walking.
 
-Gameplay reads controls:
+Put this helper beside `two_player_config`. Give your game an `x: f32`
+field and a `jumps: u32` field, both starting at zero. Call
+`read_buttons(ctx, &mut self.x, &mut self.jumps)` once in `frame`.
+Inspect the fields in a debugger or [log them](@/concepts/errors-logging.md).
+
+<!-- BEGIN COMPILED: read-buttons -->
 
 ```rust
-let p1 = ctx.input.players().p1();
-if p1.left().is_down() {
-    self.position.x -= self.speed * ctx.dt.as_secs_f32();
-}
-if p1.a().pressed() {
-    self.jump();
-}
-if ctx.input.system().back().pressed() {
-    self.paused = true;
-}
-```
-
-Named actions combine several controls into one game intent, for example
-when the keyboard player and a pad player should both trigger "jump":
-
-```rust
-if ctx.input.action(JUMP).pressed() {
-    self.jump();
-}
-```
-
-Physical state is for screens where the device matters. A developer
-shortcut reads one key, bound or not:
-
-```rust
-if ctx.input.keyboard().key(KeyboardKey::F1).pressed() {
-    self.show_debug = !self.show_debug;
-}
-```
-
-For a "Player 2, press Start on your pad" screen, use the two-player
-configuration above. Put this helper beside `two_player_config`:
-
-<!-- BEGIN COMPILED: join-player-two -->
-
-```rust
-pub fn join_player_two(ctx: &mut FrameContext<'_>) -> anyhow::Result<Option<ControllerSlot>> {
-    for (slot, pad) in ctx.input.controllers().connected() {
-        if pad.button(ControllerButton::Start).pressed() {
-            ctx.input_bindings
-                .set_controller_player(slot, Some(PlayerId::P2))?;
-            return Ok(Some(slot));
-        }
+pub fn read_buttons(ctx: &FrameContext<'_>, x: &mut f32, jumps: &mut u32) {
+    let p1 = ctx.input.players().p1();
+    if p1.left().is_down() {
+        *x -= 100.0 * ctx.dt.as_secs_f32();
     }
-    Ok(None)
+    if p1.a().pressed() {
+        *jumps += 1;
+    }
+    if p1.a().released() {
+        engine::log::info!("P1 released Jump");
+    }
+    if ctx.input.action(JUMP).pressed() {
+        engine::log::info!("Shared jump");
+    }
 }
 ```
-<!-- END COMPILED: join-player-two -->
+<!-- END COMPILED: read-buttons -->
 
-Call `join_player_two(ctx)?` each frame on the join screen. `None` means
-keep waiting. On `Some(slot)`, remember the slot and leave the join
-screen. P1 can still use the keyboard.
+Hold Left for half a second. Expect `x` to fall by about 50 logical pixels.
+Hold Space for the same time. Expect exactly one jump. Release it to
+get the release message. If holding Space counts every frame, check for
+`is_down()` where you meant `pressed()`.
 
-The assignment takes effect on the next input sample. Release the
-buttons and center the sticks before playing. Other pads already assigned
-to P2 keep that assignment. To give P2 just one pad, unassign the others
-with `set_controller_player(other_slot, None)`.
+### Who jumped?
 
-The engine reports pad buttons in a common layout. In desktop browsers
-it can use SDL mappings for a pad without a standard mapping, or a
-generic guess. On Android browsers it assumes the standard order for
-unmapped pads with 16 or 17 buttons and at least four axes. Other layouts
-can need checking. Stick Y grows downward. Slots are never compacted
-when a pad disconnects.
+The action `jump` combines both players' A buttons. It works for a shared
+menu prompt. It cannot tell you who answered. Hold Space and press
+South on P2's pad. P2 gets a fresh press while `jump` stays down.
+Read each player's A for independent jumps. For named actions with
+separate scores, give each player a separate action name. An unknown
+name reads as idle, so reuse the constants in your configuration.
 
-Libretro reports no keyboard. The iOS host reads extended-profile
-controllers through `GCController`. That code has been type-checked,
-but has not been linked or tried in the Simulator or on a device.
+Multiple sources can hold one player's A too. With Space held, pressing
+South on P1's pad adds no second jump. Release both before trying again.
+If the wrong player moves, check [slot assignment](@/concepts/gamepads.md).
+For a key that should work even when unbound, read
+`ctx.input.keyboard().key(KeyboardKey::F1).pressed()` directly.
 
 ## Read Events
 
@@ -221,98 +197,82 @@ Most games read one list and never look at the other. Code that needs both,
 such as a replay recorder, merges them by `sequence` to get the true order.
 Each list keeps up to `MAX_INPUT_EVENTS` (512) events per frame;
 `control_events_overflowed()` and `device_events_overflowed()` say when one
-was cut short. State stays correct either way.
+was cut short. Use `is_down()` for the final state if events were lost.
 
-**A special move from control events.** Throw a fireball when player 1
-presses Down, Right, A in that order within 300 ms. It works the same with
-the keyboard or a pad, and after rebinding, because it reads only controls:
+**A special move from control events.** Keep an empty `Vec` in your
+game and pass it to this helper each frame. A true result means P1
+pressed Down, Right and A in that order within the last 300 ms.
+Use a pad or bind the two missing directions first.
+
+<!-- BEGIN COMPILED: sequence-check -->
 
 ```rust
-use std::time::Duration;
-
-const FIREBALL: [PlayerButton; 3] = [PlayerButton::Down, PlayerButton::Right, PlayerButton::A];
-
-// self.recent: Vec<(PlayerButton, Duration)>, player 1's latest presses
-for event in ctx.input.control_events() {
-    if let ControlEventKind::Player { player: PlayerId::P1, button, down: true } = event.kind {
-        self.recent.push((button, event.time));
+pub fn fireball(
+    ctx: &FrameContext<'_>,
+    recent: &mut Vec<(PlayerButton, std::time::Duration)>,
+) -> bool {
+    use std::time::Duration;
+    const MOVE: [PlayerButton; 3] = [PlayerButton::Down, PlayerButton::Right, PlayerButton::A];
+    for event in ctx.input.control_events() {
+        if let ControlEventKind::Player {
+            player: PlayerId::P1,
+            button,
+            down: true,
+        } = event.kind
+        {
+            recent.push((button, event.time));
+        }
     }
-}
-let now = ctx.input.sample_time();
-self.recent.retain(|(_, time)| now.saturating_sub(*time) < Duration::from_millis(300));
-if self.recent.iter().map(|(button, _)| *button).eq(FIREBALL) {
-    self.throw_fireball();
-    self.recent.clear();
+    let now = ctx.input.sample_time();
+    recent.retain(|(_, time)| now.saturating_sub(*time) < Duration::from_millis(300));
+    if recent.iter().map(|(button, _)| *button).eq(MOVE) {
+        recent.clear();
+        return true;
+    }
+    false
 }
 ```
+<!-- END COMPILED: sequence-check -->
 
 State could not do this reliably: if all three presses land in one frame,
 `pressed()` is true for all three buttons and their order is lost. A real
 game would also match the end of the list and tolerate extra presses in
 between.
 
-**A controls screen from device events.** "Press a key for Jump", then save
-the choice:
-
-```rust
-// self.p1_keys: Vec<KeyboardBinding>, loaded from the save file or the defaults
-for event in ctx.input.device_events() {
-    if let DeviceEventKind::Key { key, down: true } = event.kind {
-        let jump = KeyboardBinding::player(key, PlayerId::P1, PlayerButton::A);
-        // Drop the old Jump key, and whatever this key did before.
-        self.p1_keys.retain(|binding| binding.key != key && binding.control != jump.control);
-        self.p1_keys.push(jump);
-        ctx.input_bindings.set_keyboard(&self.p1_keys)?;
-        self.save_key("p1.jump", key.code()); // "Space", "KeyZ", …
-        break;
-    }
-}
-```
-
 ## Change Bindings While Running
 
-`ctx.input_bindings` holds the keyboard bindings and controller assignment in
-use:
-
-- `set_keyboard(&bindings)` replaces the keyboard bindings, and
-  `reset_keyboard()` restores the ones from `Game::config()`.
-- `set_controller_player(slot, Some(player))` makes a pad slot drive another
-  player (or nobody with `None`), and `reset_controller_players()` restores
-  slot 0 → P1, slot 1 → P2, and so on. Extra slots become unassigned.
-
-Changes apply from the next frame, and keys or pads held across a change
-drive nothing until released. Pad buttons always use the default mapping
-above; a game that wants per-button pad remapping reads physical pad input
-and maps it itself.
-
-Saving bindings is the game's job. `KeyboardKey::code()` and
-`KeyboardKey::from_code` turn keys into stable names such as `"KeyZ"`. They
-name the key's position, so they mean the same key on QWERTY and AZERTY
-keyboards. Write them to `ctx.storage` and apply them at startup.
-
-`ctx.input.capabilities()` says whether the host has a keyboard and whether
-it remaps controls itself. On libretro there is no keyboard and the frontend
-remaps the RetroPad, so a game there usually hides its own controls screen.
+[Let players choose their keys](@/concepts/rebind-controls.md) shows how to
+keep P2's controls, reject conflicts and restore the saved key next time.
+[Connect and assign controllers](@/concepts/gamepads.md) covers join,
+disconnect and switching players. Both changes affect the next input sample.
+Keep the settings screen separate from gameplay so picking a key cannot
+also trigger its old command.
 
 ## System, Pointer, And Text
 
 `ctx.input.system()` exposes host-level Back and Menu buttons separately from a
 player's Start and Select buttons. On Android, the system Back and Menu keys
 arrive here; the app does not close on Back unless the game requests quit. On
-libretro, the RetroPad's L3 and R3 on any port are Back and Menu.
+libretro, L3 and R3 on any port are Back and Menu.
 
 The **pointer** is the mouse on desktop and in browsers, and the first finger
 on phones. Use it for clickable menus, aiming, dragging, or on-screen touch
-buttons. Its position is in game-screen pixels, whatever the window size:
+buttons. Its position is in game-screen pixels, whatever the window size.
+Call this helper from `frame` to track a position while holding the button.
+
+<!-- BEGIN COMPILED: held-pointer -->
 
 ```rust
-let pointer = ctx.input.pointer();
-if pointer.primary().is_down() {
-    if let Some(position) = pointer.position() {
-        self.cursor = position;
+pub fn held_pointer(ctx: &FrameContext<'_>) -> Option<Vec2> {
+    let pointer = ctx.input.pointer();
+    if pointer.primary().is_down() {
+        pointer.position()
+    } else {
+        None
     }
 }
 ```
+<!-- END COMPILED: held-pointer -->
 
 On Android and iOS, the first finger down is the pointer. Its position
 follows that finger and its primary button is held until the finger lifts.
@@ -327,38 +287,13 @@ release held state so a key cannot remain stuck after focus returns.
 
 Typing text (for a player name, for example) and several fingers at once
 are not supported yet. For a name entry today, let the player pick letters
-with buttons from an on-screen grid, which also works on controllers and in
-RetroArch.
+with buttons from an on-screen grid, which also works on controllers.
 
 ## Rumble
 
-`ctx.rumble` shakes a pad. A `RumbleEffect` sets the strong (low-frequency)
-and weak (high-frequency) motor from `0.0` to `1.0` and how long they run;
-`RumbleEffect::uniform` uses one strength for both:
-
-```rust
-let hit = RumbleEffect::dual(0.8, 0.3, Duration::from_millis(250));
-for (slot, pad) in ctx.input.controllers().connected() {
-    if pad.has_rumble() && ctx.input_bindings.controller_player(slot) == Some(PlayerId::P1) {
-        ctx.rumble.play(slot, hit);
-    }
-}
-```
-
-The rumble starts after the frame and replaces whatever that pad was
-playing; `ctx.rumble.stop(slot)` and `stop_all()` end it early. Rumble goes to
-a pad slot, so look up a player's pads through `ctx.input_bindings`, as above.
-Only the last request for each slot in a frame reaches the pad, and nothing
-allocates, so asking from inside replayed steps is fine. Each request that
-reaches the pad starts the effect over, so ask once when something happens,
-not every frame. One request lasts at most `MAX_RUMBLE_DURATION` (5 seconds).
-
-`has_rumble()` is false where nothing would happen: pads without motors,
-macOS, iOS, and browsers without gamepad vibration such as Firefox. On
-Android a pad's vibrator has one strength, used for both motors, and before
-Android 12 the system picks it; the phone itself never vibrates. On libretro
-every enabled port reports rumble when the frontend offers it, since the
-frontend cannot tell which pads have motors. See [Rumble](@/reference/rumble.md).
+[Add controller vibration](@/concepts/rumble.md) shows how to send a short
+pulse to the player who jumped and count requests even when you cannot
+check the motors.
 
 ## Input With A Fixed Simulation Step
 

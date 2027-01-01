@@ -662,8 +662,38 @@
   {
     "page": "docs/content/concepts/input.md",
     "source": "docs/snippets/reference-audio-input/src/lib.rs",
-    "anchor": "join-player-two",
-    "block": "join-player-two"
+    "anchor": "read-buttons",
+    "block": "read-buttons"
+  },
+  {
+    "page": "docs/content/concepts/input.md",
+    "source": "docs/snippets/reference-audio-input/src/lib.rs",
+    "anchor": "sequence-check",
+    "block": "sequence-check"
+  },
+  {
+    "page": "docs/content/concepts/input.md",
+    "source": "docs/snippets/reference-audio-input/src/lib.rs",
+    "anchor": "held-pointer",
+    "block": "held-pointer"
+  },
+  {
+    "page": "docs/content/concepts/gamepads.md",
+    "source": "docs/snippets/course/00/examples/controls.rs",
+    "anchor": "controls-lab",
+    "block": "controls-lab"
+  },
+  {
+    "page": "docs/content/concepts/rebind-controls.md",
+    "source": "docs/snippets/course/00/examples/controls.rs",
+    "anchor": "jump-keys",
+    "block": "jump-keys"
+  },
+  {
+    "page": "docs/content/concepts/rumble.md",
+    "source": "docs/snippets/course/00/examples/controls.rs",
+    "anchor": "jump-rumble",
+    "block": "jump-rumble"
   },
   {
     "page": "docs/reference/viewport-config.md",

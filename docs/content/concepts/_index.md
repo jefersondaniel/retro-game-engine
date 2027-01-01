@@ -19,6 +19,9 @@ If you are building your first game, follow the
 | Measure time, pause on focus loss or find a service | [The frame context](@/concepts/frame-context.md) |
 | Diagnose a failed load or find my messages | [Errors and logging](@/concepts/errors-logging.md) |
 | Read keys, a controller, the mouse or a finger | [Input](@/concepts/input.md) |
+| Join or switch pads | [Connect and assign controllers](@/concepts/gamepads.md) |
+| Save or reset a binding | [Let players choose their keys](@/concepts/rebind-controls.md) |
+| Give one player feedback | [Add controller vibration](@/concepts/rumble.md) |
 | Understand a word used in the guide | [Glossary](@/concepts/glossary.md) |
 
 ## Drawing
