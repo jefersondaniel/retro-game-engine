@@ -36,11 +36,11 @@ pub(super) fn start(config: LinkConfig, shared: Arc<Shared>) {
             Ok((reason, last)) => (reason, last),
             Err(reason) => (reason, Vec::new()),
         };
-        ending.0.finish(reason, last.into_iter());
+        ending.0.ended(reason, last.into_iter());
     });
     if started.is_err() {
         let reason = CloseReason::Failed("no network thread could be started");
-        game.finish(reason, std::iter::empty());
+        game.ended(reason, std::iter::empty());
     }
 }
 
@@ -51,7 +51,7 @@ impl Drop for Ending<'_> {
     fn drop(&mut self) {
         if thread::panicking() {
             let reason = CloseReason::Failed("the network thread stopped");
-            self.0.finish(reason, std::iter::empty());
+            self.0.ended(reason, std::iter::empty());
         }
     }
 }
@@ -128,7 +128,17 @@ fn run(
         if connection.next_tick().is_some_and(|at| at <= now) {
             connection.tick(now);
         }
+        // Asked first: then nothing that was sent before it is still to come.
+        let finish_at = shared.finish_at();
         send_queued(&mut connection, shared, now, &mut unsent);
+        if let Some(latest) = finish_at {
+            if unsent.is_none() {
+                connection.finish(now, latest);
+            } else if now >= latest {
+                connection.close(now, CloseReason::Closed);
+            }
+        }
+        shared.tell_path(|| connection.path());
         send_all(&mut connection, &sockets);
         while let Some(event) = held.take().or_else(|| connection.poll_event(now)) {
             if let Err(event) = shared.tell(event) {

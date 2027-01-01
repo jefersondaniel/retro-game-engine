@@ -19,7 +19,7 @@ use web_sys::{
 
 use crate::error::{CloseReason, SendError};
 use crate::inbox::{datagram_queue, Inbox, MOST_MESSAGES};
-use crate::link::{Event, LinkConfig};
+use crate::link::{Event, LinkConfig, Path};
 use crate::machine::{Effect, Input, Machine};
 use crate::progress::Progress;
 use crate::queue::Queue;
@@ -28,6 +28,7 @@ use crate::signal::{usable, Body, Route, Signal, SIGNAL_LIMIT};
 use crate::wire::{Packet, DATAGRAM_LIMIT};
 
 mod callbacks;
+mod path;
 
 use callbacks::Callbacks;
 
@@ -66,6 +67,9 @@ struct State {
     start: f64,
     /// The page's timer that calls for this link.
     timer: Option<i32>,
+    path: Option<Path>,
+    /// The browser has not answered yet.
+    path_asked: bool,
 }
 
 #[derive(Clone)]
@@ -104,6 +108,8 @@ impl Host {
                 routes: config.routes,
                 start: page_clock().unwrap_or(0.0),
                 timer: None,
+                path: None,
+                path_asked: false,
             }),
         });
         if let Some(reason) = failure {
@@ -177,6 +183,17 @@ impl Host {
         state.datagrams_out.push_newest(datagram.to_vec());
         state.send_datagrams();
         Ok(())
+    }
+
+    /// The answer to an earlier call's question, and the question again.
+    pub(crate) fn path(&mut self) -> Option<Path> {
+        self.page.ask_path();
+        self.page.state.borrow().path
+    }
+
+    pub(crate) fn finish(&mut self, longest: Duration) {
+        let end = self.page.state.borrow().now() + longest;
+        self.page.tell(Input::Finish(end));
     }
 
     pub(crate) fn close(&mut self) {
@@ -345,6 +362,26 @@ impl Page {
         });
     }
 
+    fn ask_path(self: &Rc<Self>) {
+        let mut state = self.state.borrow_mut();
+        let Some(connection) = state.connection.clone().filter(|_| !state.path_asked) else {
+            return;
+        };
+        state.path_asked = true;
+        let report = connection.ended.or(connection.peer.get_stats());
+        let page = Rc::downgrade(self);
+        spawn_local(async move {
+            let report = report.await;
+            if let Some(page) = page.upgrade() {
+                let mut state = page.state.borrow_mut();
+                state.path_asked = false;
+                if let Some(path) = report.ok().and_then(path::path_in) {
+                    state.path = Some(path);
+                }
+            }
+        });
+    }
+
     fn send_datagrams(&self) {
         // Not while something else is at work: that sends them, or the next one does.
         if let Ok(mut state) = self.state.try_borrow_mut() {
@@ -392,7 +429,7 @@ impl State {
 
     fn can_send(&self) -> Result<&Connection, SendError> {
         match &self.connection {
-            _ if self.machine.closed() => Err(SendError::Closed),
+            _ if self.machine.closed() || self.machine.finishing() => Err(SendError::Closed),
             Some(connection) if self.machine.connected() => Ok(connection),
             Some(_) => Err(SendError::NotConnected),
             None => Err(SendError::Closed),

@@ -263,6 +263,10 @@ impl Net {
         }
     }
 
+    fn paths(&self) -> [Option<Path>; 2] {
+        [0, 1].map(|me| self.ends[me].connection.path())
+    }
+
     /// Everything the players say arrives, both ways.
     fn talk(&mut self) {
         for n in 0..50u8 {
@@ -301,13 +305,16 @@ fn players_behind_open_routers_meet_without_the_relay() {
     let direct = net.direct;
     net.talk();
     assert!(net.direct > direct + 100, "it goes from router to router");
+    assert!(net.paths().iter().all(|path| *path == Some(Path::Direct)));
 }
 
 #[test]
 fn players_behind_strict_routers_meet_at_the_relay() {
     let mut net = Net::new(Router::Strict, Routes::All, "secret", true);
+    assert_eq!(net.paths(), [None; 2]);
     net.connect();
     net.talk();
+    assert_eq!(net.paths(), [Some(Path::Relayed); 2]);
     net.lost = 5;
     net.talk();
 }

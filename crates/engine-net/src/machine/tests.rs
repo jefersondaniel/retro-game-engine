@@ -460,3 +460,46 @@ fn closing_at_any_stage_never_connects_afterwards() {
         }
     }
 }
+
+#[test]
+fn a_finished_link_says_goodbye_and_ends_when_the_other_has_it() {
+    let latest = Duration::from_secs(5);
+    let mut side = End::connected();
+    let goodbye = [Effect::Send(Packet::Goodbye)];
+    assert_eq!(side.step(1.5, Input::Finish(latest)), goodbye);
+    assert!(side.machine.finishing());
+    assert_eq!(side.step(1.6, Input::Finish(latest)), [], "once");
+    // What the other side sent before it knew still comes.
+    assert_eq!(
+        side.packet(1.7, Packet::Message(vec![1])),
+        [Effect::Message(vec![1])]
+    );
+    // Its end is the one the game asked for.
+    assert_eq!(
+        side.step(1.8, Input::LaneClosed),
+        [Effect::Closed(CloseReason::Closed)]
+    );
+
+    let mut other = End::connected();
+    assert_eq!(
+        other.packet(1.7, Packet::Goodbye),
+        [Effect::Closed(CloseReason::PeerLeft)]
+    );
+}
+
+#[test]
+fn a_finished_link_waits_no_longer_than_it_may() {
+    let mut side = End::connected();
+    side.step(1.5, Input::Finish(Duration::from_secs(2)));
+    assert_eq!(side.machine.next_tick(), Some(at(2.0)));
+    assert_eq!(
+        side.step(2.0, Input::Tick),
+        [Effect::Closed(CloseReason::Closed)]
+    );
+    // One that never connected has nothing to wait for.
+    let mut early = End::new(Side::Answer);
+    assert_eq!(
+        early.step(0.1, Input::Finish(Duration::from_secs(9))),
+        [Effect::Closed(CloseReason::Closed)]
+    );
+}

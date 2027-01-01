@@ -17,14 +17,16 @@ use rtc::peer_connection::event::{RTCDataChannelEvent, RTCPeerConnectionEvent};
 use rtc::peer_connection::message::{RTCMessage, TaggedRTCMessage};
 use rtc::peer_connection::sdp::{RTCSdpType, RTCSessionDescription};
 use rtc::peer_connection::state::RTCPeerConnectionState;
-use rtc::peer_connection::transport::{RTCDtlsRole, RTCIceCandidateInit, RTCSctpSnapOutcome};
+use rtc::peer_connection::transport::{
+    RTCDtlsRole, RTCIceCandidateInit, RTCIceCandidateType, RTCSctpSnapOutcome,
+};
 use rtc::peer_connection::{RTCPeerConnection, RTCPeerConnectionBuilder};
 use rtc::sansio::Protocol;
 use rtc::shared::{TaggedBytesMut, TransportContext, TransportProtocol};
 
 use crate::error::{CloseReason, SendError};
 use crate::inbox::MOST_MESSAGES;
-use crate::link::Event;
+use crate::link::{Event, Path};
 use crate::machine::{Effect, Input, Machine, Side, Times};
 use crate::native::servers::{Found, Place, Servers};
 use crate::progress::Progress;
@@ -343,6 +345,21 @@ impl Connection {
     pub(crate) fn send_datagram(&mut self, now: Instant, datagram: &[u8]) -> Result<(), SendError> {
         self.check(datagram.len(), DATAGRAM_LIMIT)?;
         self.send(now, self.datagrams, datagram)
+    }
+
+    /// Ends the link once what was sent has arrived, or at `latest`.
+    pub(crate) fn finish(&mut self, now: Instant, latest: Instant) {
+        self.step(now, Input::Finish(latest - self.start));
+    }
+
+    pub(crate) fn path(&self) -> Option<Path> {
+        let ice = self.connection.sctp()?.transport().ice_transport();
+        let pair = ice.get_selected_candidate_pair()?;
+        let relays = [pair.local(), pair.remote()].map(|end| end.typ == RTCIceCandidateType::Relay);
+        Some(match relays.contains(&true) {
+            true => Path::Relayed,
+            false => Path::Direct,
+        })
     }
 
     pub(crate) fn close(&mut self, now: Instant, reason: CloseReason) {

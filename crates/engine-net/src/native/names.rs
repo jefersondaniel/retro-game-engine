@@ -1,6 +1,7 @@
 //! Looks up the names of the servers. The system's way to do that can take many
 //! seconds and cannot be stopped, so a few threads do it for all links together.
 
+use std::io;
 use std::net::{IpAddr, SocketAddr, ToSocketAddrs};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::mpsc::{channel, Receiver, Sender};
@@ -10,7 +11,7 @@ use engine_core::host::threads;
 
 use super::addresses::address_towards;
 use super::servers::Place;
-use super::sockets::Waker;
+use super::sockets::{start_network, Waker};
 use crate::server::Address;
 
 /// Names that are looked up at once, however many links ask. The Vita's C library keeps
@@ -40,8 +41,23 @@ pub(super) fn look_up<'a>(
     SYSTEM.look_up(servers, waker)
 }
 
+/// The addresses of a name, for a game that opens sockets of its own, to a lobby for
+/// example. It waits for the system, for many seconds perhaps, so call it on a thread of
+/// the game's.
+///
+/// On the PlayStation Vita a game with links has to use this and not
+/// [`ToSocketAddrs`]: the C library there has one place for the result of all threads,
+/// and a link may be looking up its servers at the same time.
+pub fn look_up_name(host: &str, port: u16) -> io::Result<Vec<SocketAddr>> {
+    static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
+    start_network();
+    let _one = cfg!(target_os = "vita")
+        .then(|| ONE_AT_A_TIME.lock().unwrap_or_else(PoisonError::into_inner));
+    Ok((host, port).to_socket_addrs()?.collect())
+}
+
 static SYSTEM: Lookups = Lookups::new(|host, port| {
-    let found = (host, port).to_socket_addrs();
+    let found = look_up_name(host, port);
     if found.is_err() {
         log::warn!("rge-net: the name of a server was not found");
     }

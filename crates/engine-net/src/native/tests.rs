@@ -2,7 +2,7 @@
 
 use std::time::{Duration, Instant};
 
-use crate::{CloseReason, Event, Link, LinkConfig, SendError, Server, Side};
+use crate::{CloseReason, Event, Link, LinkConfig, Path, SendError, Server, Side};
 
 struct Pair {
     links: [Link; 2],
@@ -294,4 +294,56 @@ fn a_server_with_a_wrong_address_ends_the_link_with_a_reason() {
         matches!(event, Event::Closed(CloseReason::Failed(_))),
         "{event:?}"
     );
+}
+
+#[test]
+fn a_finished_link_loses_no_message() {
+    for count in [0u32, 1, 900] {
+        let mut pair = Pair::connected();
+        for number in 0..count {
+            pair.links[0].send_message(&number.to_le_bytes()).unwrap();
+        }
+        let asked = Instant::now();
+        pair.links[0].finish(Duration::from_secs(10));
+        assert_eq!(pair.links[0].send_message(b"late"), Err(SendError::Closed));
+        pair.until("both end", |pair| {
+            pair.events
+                .iter()
+                .all(|e| matches!(e.last(), Some(Event::Closed(_))))
+        });
+        let asked_for = Duration::from_secs(5);
+        assert!(asked.elapsed() < asked_for, "{:?}", asked.elapsed());
+        assert_eq!(pair.events[0], [Event::Closed(CloseReason::Closed)]);
+        let messages = (0..count).map(|number| Event::Message(number.to_le_bytes().to_vec()));
+        let expected = messages.chain([Event::Closed(CloseReason::PeerLeft)]);
+        assert!(pair.events[1].iter().cloned().eq(expected), "{count}");
+    }
+}
+
+#[test]
+fn a_finished_link_ends_when_nobody_answers() {
+    let mut pair = Pair::connected();
+    pair.links[0].send_message(b"bye").unwrap();
+    pair.links[0].finish(Duration::ZERO);
+    pair.until("it ends", |pair| !pair.events[0].is_empty());
+    assert_eq!(pair.events[0], [Event::Closed(CloseReason::Closed)]);
+
+    let mut alone = Link::new(LinkConfig::new(Side::Offer));
+    alone.finish(Duration::from_secs(10));
+    let end = Instant::now() + Duration::from_secs(5);
+    while alone.poll() != Some(Event::Closed(CloseReason::Closed)) {
+        assert!(Instant::now() < end, "it still waits");
+        std::thread::sleep(Duration::from_millis(1));
+    }
+}
+
+#[test]
+fn a_link_tells_its_path() {
+    let mut pair = Pair::connected();
+    let end = Instant::now() + Duration::from_secs(5);
+    while pair.links.iter_mut().any(|link| link.path().is_none()) {
+        assert!(Instant::now() < end, "no path");
+        pair.frame();
+    }
+    assert_eq!(pair.links[0].path(), Some(Path::Direct));
 }

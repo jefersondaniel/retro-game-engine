@@ -769,3 +769,24 @@ fn no_side_waits_for_associations() {
         }
     }
 }
+
+#[test]
+fn a_peer_that_vanished_is_noticed_also_by_a_link_that_waits_long() {
+    let patient = Times {
+        silence: Duration::from_secs(3600),
+        ..TIMES
+    };
+    let mut world = World::with_times(weather(5, 0, 0, 0), 1, [patient; 2]);
+    world.run(5.0);
+    world.muted = Some(0);
+    let mut seconds = 0;
+    while !matches!(world.ends[1].events.last(), Some(Event::Closed(_))) {
+        assert!(seconds < 60, "it still waits");
+        world.run(1.0);
+        seconds += 1;
+    }
+    println!("noticed after {seconds} seconds");
+    assert!(seconds >= 20, "a short silence is no end: {seconds}");
+    let gone = CloseReason::Failed("no route to the other player works");
+    assert_eq!(world.ends[1].events.last(), Some(&Event::Closed(gone)));
+}
