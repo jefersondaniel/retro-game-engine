@@ -125,8 +125,8 @@ A link ends once, with `Event::Closed` and a reason you can show. That happens w
 a player leaves, when nothing is heard for ten seconds, or when no connection is
 made in thirty. It does not repair itself: make a new `Link` and introduce the
 players again. Wait for `Event::Closed` before you do: a relay may allow each player only
-one address, and the old link has given its own back by then. Phones and consoles that go
-to sleep lose their link.
+one address, and a native link has given its own back by then. In a browser, the browser
+decides when that happens. Phones and consoles that go to sleep lose their link.
 
 ## Players In Different Homes
 
