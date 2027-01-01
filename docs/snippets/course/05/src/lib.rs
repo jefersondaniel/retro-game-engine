@@ -408,15 +408,23 @@ impl Level {
 // ANCHOR_END: release-large
 
 // ANCHOR: screens
+struct Menu {
+    layer: LayerId,
+    picture: Image,
+}
+
 enum Screen {
-    Menu(LayerId),
+    Menu(Menu),
     Playing(Level, Sound),
 }
 
 impl Screen {
     fn release(&self, ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
         match self {
-            Screen::Menu(layer) => ctx.renderer.destroy_layer(*layer),
+            Screen::Menu(menu) => {
+                ctx.renderer.destroy_layer(menu.layer)?;
+                ctx.renderer.unload_image(menu.picture)
+            }
             Screen::Playing(level, music) => {
                 level.release(ctx)?;
                 ctx.audio.unload_sound(*music)
@@ -472,7 +480,12 @@ fn menu(ctx: &mut FrameContext<'_>, font: Font, heading: &str) -> anyhow::Result
         24,
     )?;
 
-    Ok(Screen::Menu(layer))
+    let picture = ctx.assets.load_image("assets/characters/beige_front.png");
+    ctx.renderer.create_sprite(
+        SpriteSource::Image(picture),
+        SpriteInit::new(layer).position(vec2(24.0, 120.0)),
+    )?;
+    Ok(Screen::Menu(Menu { layer, picture }))
 }
 // ANCHOR_END: menu
 

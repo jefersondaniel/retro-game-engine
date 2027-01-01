@@ -244,8 +244,12 @@ fn with_game(
 #[test]
 fn starting_again_makes_a_fresh_level() -> anyhow::Result<()> {
     with_game(|game, ctx| {
-        assert!(matches!(&game.screen, Screen::Menu(_)));
+        let portrait = match &game.screen {
+            Screen::Menu(menu) => menu.picture,
+            Screen::Playing(..) => anyhow::bail!("Expected the title"),
+        };
         game.play(ctx)?;
+        assert!(ctx.renderer.image_status(portrait).is_err());
 
         let (image, coin, music) = match &mut game.screen {
             Screen::Playing(level, music) => {
@@ -273,6 +277,31 @@ fn starting_again_makes_a_fresh_level() -> anyhow::Result<()> {
             }
             Screen::Menu(_) => anyhow::bail!("Expected a fresh level"),
         }
+        Ok(())
+    })
+}
+
+#[test]
+fn a_confirmation_belongs_to_the_save_that_finished() -> anyhow::Result<()> {
+    with_game(|game, ctx| {
+        game.record.best = Some(185);
+        game.record.message = "Saved";
+        game.play(ctx)?;
+        assert_eq!(game.record.message, "");
+
+        game.record.message = "Saved";
+        let mut loss = Run::new();
+        loss.elapsed = LIMIT;
+        game.result(ctx, loss)?;
+        assert_eq!(game.record.message, "");
+
+        game.record.message = "Session only";
+        game.play(ctx)?;
+        assert_eq!(game.record.message, "Session only");
+
+        game.record.message = "Save failed";
+        game.clear_saved(ctx)?;
+        assert_eq!(game.record.message, "Save failed");
         Ok(())
     })
 }

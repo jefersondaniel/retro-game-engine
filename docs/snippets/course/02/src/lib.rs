@@ -40,6 +40,7 @@ fn image_ready(ctx: &FrameContext<'_>, image: Image, path: &str) -> anyhow::Resu
 // ANCHOR_END: image-ready
 
 // ANCHOR: walker
+// ANCHOR: walker-state
 const SHEET: &str = "assets/characters/spritesheet-characters-default.png";
 
 struct Walker {
@@ -49,8 +50,10 @@ struct Walker {
     steps: [SpriteRegion; 2],
     phase: f32,
 }
+// ANCHOR_END: walker-state
 
 impl Walker {
+    // ANCHOR: walker-new
     fn new(ctx: &mut FrameContext<'_>, layer: LayerId) -> anyhow::Result<Self> {
         let image = ctx.assets.load_image(SHEET);
         let sheet = ctx.renderer.create_sprite_sheet(image)?;
@@ -79,7 +82,9 @@ impl Walker {
             phase: 0.0,
         })
     }
+    // ANCHOR_END: walker-new
 
+    // ANCHOR: walker-ready
     fn ready(&self, ctx: &FrameContext<'_>) -> anyhow::Result<bool> {
         if !image_ready(ctx, self.image, SHEET)? {
             return Ok(false);
@@ -94,7 +99,9 @@ impl Walker {
         }
         Ok(true)
     }
+    // ANCHOR_END: walker-ready
 
+    // ANCHOR: walker-draw
     fn draw(
         &mut self,
         ctx: &mut FrameContext<'_>,
@@ -123,6 +130,7 @@ impl Walker {
         }
         ctx.renderer.update_sprite(self.item, change)
     }
+    // ANCHOR_END: walker-draw
 }
 // ANCHOR_END: walker
 

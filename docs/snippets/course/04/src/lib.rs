@@ -230,29 +230,11 @@ impl Run {
 }
 // ANCHOR_END: run-short
 
-// ANCHOR: art-small
+// ANCHOR: level
 const COIN: &str = "assets/tiles/coin_gold.png";
 
-struct Art {
-    coin: Image,
-}
-
-impl Art {
-    fn new(ctx: &mut FrameContext<'_>) -> anyhow::Result<Self> {
-        Ok(Self {
-            coin: ctx.assets.load_image(COIN),
-        })
-    }
-
-    fn ready(&self, ctx: &FrameContext<'_>) -> anyhow::Result<bool> {
-        image_ready(ctx, self.coin, COIN)
-    }
-}
-// ANCHOR_END: art-small
-
-// ANCHOR: level
 struct Level {
-    art: Art,
+    coin_image: Image,
     actors: LayerId,
     hud: LayerId,
     walker: Walker,
@@ -264,13 +246,13 @@ struct Level {
 
 impl Level {
     fn new(ctx: &mut FrameContext<'_>, font: Font) -> anyhow::Result<Self> {
-        let art = Art::new(ctx)?;
+        let coin_image = ctx.assets.load_image(COIN);
         let actors = ctx.renderer.create_layer(LayerConfig { priority: 1 })?;
         let hud = ctx.renderer.create_layer(LayerConfig { priority: 100 })?;
 
         let walker = Walker::new(ctx, actors)?;
         let coin = ctx.renderer.create_sprite(
-            SpriteSource::Image(art.coin),
+            SpriteSource::Image(coin_image),
             SpriteInit::new(actors)
                 .position(coin_position(COINS[0]))
                 .origin(vec2(32.0, 0.0)),
@@ -279,7 +261,7 @@ impl Level {
         let score = label(ctx, font, hud, "Loading...", vec2(320.0, 12.0), 30)?;
 
         Ok(Self {
-            art,
+            coin_image,
             actors,
             hud,
             walker,
@@ -291,14 +273,20 @@ impl Level {
     }
 
     fn ready(&self, ctx: &FrameContext<'_>, font: Font) -> anyhow::Result<bool> {
-        Ok(font_ready(ctx, font)? && self.walker.ready(ctx)? && self.art.ready(ctx)?)
+        Ok(font_ready(ctx, font)?
+            && self.walker.ready(ctx)?
+            && image_ready(ctx, self.coin_image, COIN)?)
     }
 
     fn show_score(&self, ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
         ctx.renderer
             .update_text(self.score, TextMutation::new().text(self.run.score()))
     }
+}
+// ANCHOR_END: level
 
+// ANCHOR: collect
+impl Level {
     fn pickup(&self, ctx: &mut FrameContext<'_>, ping: Sound) -> anyhow::Result<()> {
         play_coin(ctx, ping)?;
 
@@ -309,11 +297,7 @@ impl Level {
         };
         ctx.renderer.update_sprite(self.coin, change)
     }
-}
-// ANCHOR_END: level
 
-// ANCHOR: collect
-impl Level {
     fn update(
         &mut self,
         ctx: &mut FrameContext<'_>,
@@ -353,21 +337,32 @@ impl Level {
         ctx.renderer.destroy_layer(self.actors)?;
         ctx.renderer.destroy_layer(self.hud)?;
         ctx.renderer.unload_image(self.walker.image)?;
-        ctx.renderer.unload_image(self.art.coin)
+        ctx.renderer.unload_image(self.coin_image)
     }
 }
 // ANCHOR_END: release-small
 
 // ANCHOR: screens
-enum Screen {
-    Menu(LayerId),
-    Playing(Level, Sound),
+// ANCHOR: screen-types
+struct Menu {
+    layer: LayerId,
+    picture: Image,
 }
 
+enum Screen {
+    Menu(Menu),
+    Playing(Level, Sound),
+}
+// ANCHOR_END: screen-types
+
+// ANCHOR: screen-release
 impl Screen {
     fn release(&self, ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
         match self {
-            Screen::Menu(layer) => ctx.renderer.destroy_layer(*layer),
+            Screen::Menu(menu) => {
+                ctx.renderer.destroy_layer(menu.layer)?;
+                ctx.renderer.unload_image(menu.picture)
+            }
             Screen::Playing(level, music) => {
                 level.release(ctx)?;
                 ctx.audio.unload_sound(*music)
@@ -375,7 +370,9 @@ impl Screen {
         }
     }
 }
+// ANCHOR_END: screen-release
 
+// ANCHOR: start-level
 fn start_level(ctx: &mut FrameContext<'_>, font: Font) -> anyhow::Result<Screen> {
     let level = Level::new(ctx, font)?;
     let music = ctx.assets.load_audio("assets/music/adventure.ogg");
@@ -389,6 +386,7 @@ fn start_level(ctx: &mut FrameContext<'_>, font: Font) -> anyhow::Result<Screen>
 
     Ok(Screen::Playing(level, music))
 }
+// ANCHOR_END: start-level
 // ANCHOR_END: screens
 
 // ANCHOR: menu
@@ -423,7 +421,12 @@ fn menu(ctx: &mut FrameContext<'_>, font: Font, heading: &str) -> anyhow::Result
         24,
     )?;
 
-    Ok(Screen::Menu(layer))
+    let picture = ctx.assets.load_image("assets/characters/beige_front.png");
+    ctx.renderer.create_sprite(
+        SpriteSource::Image(picture),
+        SpriteInit::new(layer).position(vec2(24.0, 120.0)),
+    )?;
+    Ok(Screen::Menu(Menu { layer, picture }))
 }
 // ANCHOR_END: menu
 

@@ -60,6 +60,11 @@ into every later one. Run one from the repository root with:
 cargo run -p course-03 --features native -- --content docs/tutorial-assets
 ```
 
+Checkpoint 03 also has `src/silent.rs`, compiled in its test build.
+It supplies the intermediate listing where the reader can play with
+coins and a score before adding sound. When changing the rules or the
+level, check both that intermediate stop and the finished checkpoint.
+
 The course's pictures are in `static/course/`, named by step: PNG captures of
 those packages running, 640 x 360 or the page around it, and SVG drawings
 made from the asset pack's art. They need retaking when the code they show

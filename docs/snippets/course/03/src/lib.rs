@@ -228,29 +228,11 @@ impl Run {
 }
 // ANCHOR_END: run-short
 
-// ANCHOR: art-small
+// ANCHOR: level
 const COIN: &str = "assets/tiles/coin_gold.png";
 
-struct Art {
-    coin: Image,
-}
-
-impl Art {
-    fn new(ctx: &mut FrameContext<'_>) -> anyhow::Result<Self> {
-        Ok(Self {
-            coin: ctx.assets.load_image(COIN),
-        })
-    }
-
-    fn ready(&self, ctx: &FrameContext<'_>) -> anyhow::Result<bool> {
-        image_ready(ctx, self.coin, COIN)
-    }
-}
-// ANCHOR_END: art-small
-
-// ANCHOR: level
 struct Level {
-    art: Art,
+    coin_image: Image,
     walker: Walker,
     coin: ItemId,
     score: ItemId,
@@ -260,13 +242,13 @@ struct Level {
 
 impl Level {
     fn new(ctx: &mut FrameContext<'_>, font: Font) -> anyhow::Result<Self> {
-        let art = Art::new(ctx)?;
+        let coin_image = ctx.assets.load_image(COIN);
         let actors = ctx.renderer.create_layer(LayerConfig { priority: 1 })?;
         let hud = ctx.renderer.create_layer(LayerConfig { priority: 100 })?;
 
         let walker = Walker::new(ctx, actors)?;
         let coin = ctx.renderer.create_sprite(
-            SpriteSource::Image(art.coin),
+            SpriteSource::Image(coin_image),
             SpriteInit::new(actors)
                 .position(coin_position(COINS[0]))
                 .origin(vec2(32.0, 0.0)),
@@ -275,7 +257,7 @@ impl Level {
         let score = label(ctx, font, hud, "Loading...", vec2(320.0, 12.0), 30)?;
 
         Ok(Self {
-            art,
+            coin_image,
             walker,
             coin,
             score,
@@ -285,14 +267,20 @@ impl Level {
     }
 
     fn ready(&self, ctx: &FrameContext<'_>, font: Font) -> anyhow::Result<bool> {
-        Ok(font_ready(ctx, font)? && self.walker.ready(ctx)? && self.art.ready(ctx)?)
+        Ok(font_ready(ctx, font)?
+            && self.walker.ready(ctx)?
+            && image_ready(ctx, self.coin_image, COIN)?)
     }
 
     fn show_score(&self, ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
         ctx.renderer
             .update_text(self.score, TextMutation::new().text(self.run.score()))
     }
+}
+// ANCHOR_END: level
 
+// ANCHOR: collect
+impl Level {
     fn pickup(&self, ctx: &mut FrameContext<'_>, ping: Sound) -> anyhow::Result<()> {
         play_coin(ctx, ping)?;
 
@@ -303,11 +291,7 @@ impl Level {
         };
         ctx.renderer.update_sprite(self.coin, change)
     }
-}
-// ANCHOR_END: level
 
-// ANCHOR: collect
-impl Level {
     fn update(
         &mut self,
         ctx: &mut FrameContext<'_>,
@@ -384,3 +368,6 @@ engine::run!(Course);
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod silent;

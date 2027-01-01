@@ -465,15 +465,23 @@ impl Level {
 // ANCHOR_END: release-large
 
 // ANCHOR: screens
+struct Menu {
+    layer: LayerId,
+    picture: Image,
+}
+
 enum Screen {
-    Menu(LayerId),
+    Menu(Menu),
     Playing(Level, Sound),
 }
 
 impl Screen {
     fn release(&self, ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
         match self {
-            Screen::Menu(layer) => ctx.renderer.destroy_layer(*layer),
+            Screen::Menu(menu) => {
+                ctx.renderer.destroy_layer(menu.layer)?;
+                ctx.renderer.unload_image(menu.picture)
+            }
             Screen::Playing(level, music) => {
                 level.release(ctx)?;
                 ctx.audio.unload_sound(*music)
@@ -530,7 +538,12 @@ fn menu(ctx: &mut FrameContext<'_>, font: Font, heading: &str) -> anyhow::Result
         23,
     )?;
 
-    Ok(Screen::Menu(layer))
+    let picture = ctx.assets.load_image("assets/characters/beige_front.png");
+    ctx.renderer.create_sprite(
+        SpriteSource::Image(picture),
+        SpriteInit::new(layer).position(vec2(24.0, 120.0)),
+    )?;
+    Ok(Screen::Menu(Menu { layer, picture }))
 }
 // ANCHOR_END: menu-touch
 
@@ -690,8 +703,17 @@ impl Course {
     }
 
     fn play(&mut self, ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
+        self.clear_saved(ctx)?;
         self.screen.release(ctx)?;
         self.screen = start_level(ctx, self.font)?;
+        Ok(())
+    }
+
+    fn clear_saved(&mut self, ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
+        if self.record.message == "Saved" {
+            self.record.message = "";
+            self.show_record(ctx)?;
+        }
         Ok(())
     }
 
@@ -703,10 +725,13 @@ impl Course {
     }
 
     fn result(&mut self, ctx: &mut FrameContext<'_>, run: Run) -> anyhow::Result<()> {
+        self.clear_saved(ctx)?;
         let heading = if run.won() {
+            let new_best = faster(self.record.best, run.tenths());
             self.record.finish(ctx.storage, run);
             self.show_record(ctx)?;
-            format!("Finished in {}", time_text(run.tenths()))
+            let words = if new_best { "New best!" } else { "Finished in" };
+            format!("{words} {}", time_text(run.tenths()))
         } else {
             format!("Time up!  {}/{} coins", run.taken, COINS.len())
         };

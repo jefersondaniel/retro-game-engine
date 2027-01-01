@@ -104,8 +104,12 @@ fn with_game(
 #[test]
 fn starting_again_makes_a_fresh_level() -> anyhow::Result<()> {
     with_game(|game, ctx| {
-        assert!(matches!(&game.screen, Screen::Menu(_)));
+        let portrait = match &game.screen {
+            Screen::Menu(menu) => menu.picture,
+            Screen::Playing(..) => anyhow::bail!("Expected the title"),
+        };
         game.play(ctx)?;
+        assert!(ctx.renderer.image_status(portrait).is_err());
 
         let (image, coin, music) = match &mut game.screen {
             Screen::Playing(level, music) => {
