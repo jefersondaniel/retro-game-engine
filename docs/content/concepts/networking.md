@@ -74,13 +74,43 @@ Nothing here waits for the network, so it never holds up a frame.
 `SendError::Full` while too many wait to be sent. Keep the message and try again in the
 next frame.
 
-That it was taken does not mean the other player has it: the link can end first, and
-closing it does not wait for messages. When your game has to know, for example that the
-result of a match arrived, let the other game answer, and close after the answer.
+That it was taken does not mean the other player has it: the link can end first. When
+your game has to know, for example that the result of a match arrived, let the other
+game answer.
 
-When a player quits, close the link and let your game run for another tenth of a second.
-A program that ends at once may not get its goodbye out, and the other player then waits
-until the link counts as silent.
+## Leaving
+
+When a player leaves, end the link with `finish`:
+
+```rust
+link.finish(Duration::from_secs(5));
+```
+
+It ends once the other game has every message you sent, and after the time you give at the
+latest. It ends sooner if the other game ends the link first or goes silent. Keep polling
+the link until `Event::Closed` comes, and only then let go of it or end your program.
+
+The other game gets your last messages and then `PeerLeft`, which ends the link there at
+once. A message it sent just before may not reach you. `PeerLeft` alone doesn't prove that
+nothing is missing: your time may have run out first.
+
+If both games have something left to say, for example the result when a match ends, **wait
+for the other game's last message before you call `finish`**. Both games then have
+everything, whoever finishes first. Calling `finish` in the same frame is not enough: on a
+fast connection your goodbye can arrive before the other game makes its own call. Only when
+both have called it before the other's goodbye arrives does each side wait for the other.
+
+Five seconds leave time to send lost packets again. Usually it takes a fraction of a
+second.
+
+`Event::Closed` doesn't say whether your last message arrived. If your game has to know,
+wait for the other game's answer before you call `finish`.
+
+`close` ends the link at once, and so does dropping it. Messages that wait are lost. Let
+your program run for another tenth of a second then, or the other player waits until the
+link counts as silent.
+
+## Good Datagrams
 
 Put a counter in your datagrams so that an old one does not replace a newer one.
 Since any of them can get lost, let each one say everything: where the player
@@ -94,7 +124,9 @@ length and every number before you use them.
 A link ends once, with `Event::Closed` and a reason you can show. That happens when
 a player leaves, when nothing is heard for ten seconds, or when no connection is
 made in thirty. It does not repair itself: make a new `Link` and introduce the
-players again. Phones and consoles that go to sleep lose their link.
+players again. Wait for `Event::Closed` before you do: a relay may allow each player only
+one address, and a native link has given its own back by then. In a browser, the browser
+decides when that happens. Phones and consoles that go to sleep lose their link.
 
 ## Players In Different Homes
 
@@ -122,6 +154,9 @@ anyone who has the game.
 Players who connect directly learn each other's Internet address. With
 `config.routes = Routes::RelayOnly` everything goes through the relay, and they do not.
 
+`link.path()` tells whether a connected link goes directly or through the relay. The
+answer comes a few frames after you first ask.
+
 ## What Each Platform Needs
 
 - **Android:** `permissions = ["android.permission.INTERNET"]` in
@@ -130,7 +165,10 @@ Players who connect directly learn each other's Internet address. With
   `[package.metadata.rge.ios]`. iOS shows the text when it asks the player.
 - **Browser:** nothing. A page in the background is slowed down by the browser, so the
   link may end.
-- **PlayStation Vita:** experimental, and only tried in an emulator.
+- **PlayStation Vita:** experimental, and only tried in an emulator. Look up your
+  lobby's address with `engine_net::look_up_name`, on a thread of your own, and not with
+  the standard library: a link may be looking up a name at the same time, and the
+  console mixes up the two results.
 
 The [Two-Player Link](@/examples/two-player-link.md) example shows two games side by
 side and hands over the signals itself, so you can try all this without a server.

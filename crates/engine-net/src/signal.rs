@@ -25,6 +25,17 @@ pub(crate) struct Route {
     pub fragment: Option<String>,
 }
 
+impl Route {
+    /// The address and port, when this is one at a relay.
+    #[cfg(any(test, not(target_arch = "wasm32")))]
+    pub(crate) fn relay(&self) -> Option<(&str, u16)> {
+        // "candidate:1 1 udp 41885695 203.0.113.1 40000 typ relay ..."
+        let mut words = self.candidate.split_ascii_whitespace().skip(4);
+        let (address, port) = (words.next()?, words.next()?.parse().ok()?);
+        (words.next() == Some("typ") && words.next() == Some("relay")).then_some((address, port))
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub(crate) enum Body {
@@ -163,6 +174,29 @@ mod tests {
             };
             assert_eq!(Signal::read(&signal.write()), Some(signal));
         }
+    }
+
+    #[test]
+    fn a_route_at_a_relay_has_an_address() {
+        let relay = |candidate: &str| {
+            let candidate = candidate.into();
+            let route = Route {
+                candidate,
+                ..Route::default()
+            };
+            route
+                .relay()
+                .map(|(address, port)| (address.to_owned(), port))
+        };
+        assert_eq!(
+            relay("candidate:1 1 udp 5 203.0.113.1 40000 typ relay raddr 0.0.0.0 rport 0"),
+            Some(("203.0.113.1".into(), 40000))
+        );
+        assert_eq!(
+            relay("candidate:1 1 udp 5 203.0.113.1 40000 typ host"),
+            None
+        );
+        assert_eq!(relay("relay"), None);
     }
 
     #[test]

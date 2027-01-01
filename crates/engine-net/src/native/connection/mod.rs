@@ -17,14 +17,16 @@ use rtc::peer_connection::event::{RTCDataChannelEvent, RTCPeerConnectionEvent};
 use rtc::peer_connection::message::{RTCMessage, TaggedRTCMessage};
 use rtc::peer_connection::sdp::{RTCSdpType, RTCSessionDescription};
 use rtc::peer_connection::state::RTCPeerConnectionState;
-use rtc::peer_connection::transport::{RTCDtlsRole, RTCIceCandidateInit, RTCSctpSnapOutcome};
+use rtc::peer_connection::transport::{
+    RTCDtlsRole, RTCIceCandidateInit, RTCIceCandidateType, RTCSctpSnapOutcome,
+};
 use rtc::peer_connection::{RTCPeerConnection, RTCPeerConnectionBuilder};
 use rtc::sansio::Protocol;
 use rtc::shared::{TaggedBytesMut, TransportContext, TransportProtocol};
 
 use crate::error::{CloseReason, SendError};
 use crate::inbox::MOST_MESSAGES;
-use crate::link::Event;
+use crate::link::{Event, Path};
 use crate::machine::{Effect, Input, Machine, Side, Times};
 use crate::native::servers::{Found, Place, Servers};
 use crate::progress::Progress;
@@ -72,6 +74,9 @@ pub(crate) struct Connection {
     progress: Progress<Instant>,
 
     silence: Duration,
+    /// When the game wants the end at the latest, if it asked for it. To be looked up again
+    /// when the other side's goodbye comes.
+    asked_to_finish: Box<dyn Fn() -> Option<Instant>>,
     /// This side's routes, until its description is set. `None` is their end.
     early: Vec<Option<String>>,
     /// Whether the other side begins the encryption, and with it the data's association.
@@ -148,6 +153,7 @@ impl Connection {
             leaving: None,
             progress: Progress::new(),
             silence: times.silence,
+            asked_to_finish: Box::new(|| None),
             early: Vec::new(),
             other_begins: false,
             described: None,
@@ -180,6 +186,11 @@ impl Connection {
                 Found::NoRelay => self.step(now, Input::Failed(NO_RELAY)),
             }
         }
+    }
+
+    /// How to learn at the other side's goodbye whether the game asked for the end first.
+    pub(crate) fn on_goodbye(&mut self, asked: impl Fn() -> Option<Instant> + 'static) {
+        self.asked_to_finish = Box::new(asked);
     }
 
     /// An address of this side to offer, as a candidate line.
@@ -345,6 +356,30 @@ impl Connection {
         self.send(now, self.datagrams, datagram)
     }
 
+    /// Ends the link once every message has arrived, or at `latest`. Messages that the game
+    /// sent before may still be given, and then [`Self::all_sent`] says that it was all.
+    pub(crate) fn finish(&mut self, now: Instant, latest: Instant) {
+        self.step(now, Input::Finish(latest - self.start));
+    }
+
+    pub(crate) fn all_sent(&mut self, now: Instant) {
+        self.step(now, Input::AllSent);
+    }
+
+    pub(crate) fn path(&self) -> Option<Path> {
+        let ice = self.connection.sctp()?.transport().ice_transport();
+        let pair = ice.get_selected_candidate_pair()?;
+        let theirs = pair.remote();
+        let relayed = [pair.local(), theirs].map(|end| end.typ == RTCIceCandidateType::Relay);
+        // A packet from the other side's relay can come before the signal that names it, and
+        // the library then takes the relay for the player.
+        let named_later = || self.machine.names_relay(&theirs.address, theirs.port);
+        Some(match relayed.contains(&true) || named_later() {
+            true => Path::Relayed,
+            false => Path::Direct,
+        })
+    }
+
     pub(crate) fn close(&mut self, now: Instant, reason: CloseReason) {
         self.step(now, Input::Failed(reason));
     }
@@ -468,6 +503,13 @@ impl Connection {
             Some(lane) if !message.is_string => Input::Received(lane, message.data.to_vec()),
             _ => Input::Failed(CloseReason::BadPeer),
         };
+        if matches!(&input, Input::Received(Lane::Messages, bytes) if *bytes == Packet::Goodbye.write())
+        {
+            // The game may have asked since the network thread last looked.
+            if let Some(latest) = (self.asked_to_finish)() {
+                self.finish(now, latest);
+            }
+        }
         self.step(now, input);
     }
 

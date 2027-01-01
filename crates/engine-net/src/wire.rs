@@ -4,7 +4,7 @@
 //! packets. The datagram lane carries only the game's bytes.
 
 /// The version of everything in this file. Both sides must have the same.
-pub(crate) const PROTOCOL: u8 = 1;
+pub(crate) const PROTOCOL: u8 = 2;
 
 /// The largest message a game can send, in bytes.
 pub const MESSAGE_LIMIT: usize = 16 * 1024;
@@ -16,6 +16,8 @@ pub(crate) const PACKET_LIMIT: usize = MESSAGE_LIMIT + 1;
 const MESSAGE: u8 = 0;
 const HELLO: u8 = 1;
 const HEARTBEAT: u8 = 2;
+const GOODBYE: u8 = 3;
+const GOODBYE_HEARD: u8 = 4;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Lane {
@@ -27,8 +29,16 @@ pub(crate) enum Lane {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Packet {
     Message(Vec<u8>),
-    Hello { protocol: u8, link: u64 },
+    Hello {
+        protocol: u8,
+        link: u64,
+    },
     Heartbeat,
+    /// After the last message. When it arrives, all of them have. Who gets it ends the link,
+    /// which tells the sender so, or says [`Self::GoodbyeHeard`].
+    Goodbye,
+    /// The answer of a side that finishes too, whose own messages may still be on their way.
+    GoodbyeHeard,
 }
 
 impl Packet {
@@ -48,6 +58,8 @@ impl Packet {
                 link: u64::from_le_bytes(bytes.get(2..10)?.try_into().ok()?),
             }),
             HEARTBEAT if bytes.len() == 1 => Some(Self::Heartbeat),
+            GOODBYE if bytes.len() == 1 => Some(Self::Goodbye),
+            GOODBYE_HEARD if bytes.len() == 1 => Some(Self::GoodbyeHeard),
             _ => None,
         }
     }
@@ -69,6 +81,8 @@ impl Packet {
                 bytes
             }
             Self::Heartbeat => vec![HEARTBEAT],
+            Self::Goodbye => vec![GOODBYE],
+            Self::GoodbyeHeard => vec![GOODBYE_HEARD],
         }
     }
 }
@@ -88,6 +102,8 @@ mod tests {
                 link: u64::MAX - 1,
             },
             Packet::Heartbeat,
+            Packet::Goodbye,
+            Packet::GoodbyeHeard,
         ] {
             assert_eq!(Packet::read(packet.write()), Some(packet));
         }

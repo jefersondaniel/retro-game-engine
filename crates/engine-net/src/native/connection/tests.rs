@@ -769,3 +769,80 @@ fn no_side_waits_for_associations() {
         }
     }
 }
+
+#[test]
+fn a_peer_that_vanished_is_noticed_also_by_a_link_that_waits_long() {
+    let patient = Times {
+        silence: Duration::from_secs(3600),
+        ..TIMES
+    };
+    let mut world = World::with_times(weather(5, 0, 0, 0), 1, [patient; 2]);
+    world.run(5.0);
+    world.muted = Some(0);
+    let mut seconds = 0;
+    while !matches!(world.ends[1].events.last(), Some(Event::Closed(_))) {
+        assert!(seconds < 60, "it still waits");
+        world.run(1.0);
+        seconds += 1;
+    }
+    println!("noticed after {seconds} seconds");
+    assert!(seconds >= 20, "a short silence is no end: {seconds}");
+    let gone = CloseReason::Failed("no route to the other player works");
+    assert_eq!(world.ends[1].events.last(), Some(&Event::Closed(gone)));
+}
+
+/// The game asks for the end while the network thread works through what arrived.
+#[test]
+fn a_finish_just_before_the_others_goodbye_counts() {
+    let mut world = World::connected(weather(20, 0, 0, 0), 1);
+    let (now, latest) = (world.now, world.now + Duration::from_secs(60));
+    let [first, second] = &mut world.ends;
+    first.connection.send_message(now, b"first").unwrap();
+    first.connection.finish(now, latest);
+    first.connection.all_sent(now);
+    second.connection.on_goodbye(move || Some(latest));
+    world.run(0.03);
+    assert_eq!(world.ends[1].events, [Event::Message(b"first".to_vec())]);
+    // The thread comes to the rest of what the game did only now.
+    let now = world.now;
+    let second = &mut world.ends[1].connection;
+    second.send_message(now, b"second").unwrap();
+    second.all_sent(now);
+    world.run(5.0);
+    let closed = Event::Closed(CloseReason::Closed);
+    let second = Event::Message(b"second".to_vec());
+    assert_eq!(world.ends[0].events, [second, closed.clone()]);
+    assert_eq!(world.ends[1].events.last(), Some(&closed));
+}
+
+/// Two games often end a match in the same frame.
+#[test]
+fn both_ends_can_finish_at_once_and_lose_no_message() {
+    for lost in [0, 10] {
+        for last in [vec![1], vec![2; MESSAGE_LIMIT]] {
+            for (seed, later) in (0..40).zip([0.0, 0.01].into_iter().cycle()) {
+                let mut world = World::connected(weather(20, 5, lost, 0), seed);
+                for me in 0..2 {
+                    let now = world.now;
+                    let connection = &mut world.ends[me].connection;
+                    connection.send_message(now, &last).unwrap();
+                    connection.finish(now, now + Duration::from_secs(60));
+                    connection.all_sent(now);
+                    world.run(later);
+                }
+                world.run(70.0);
+                for me in 0..2 {
+                    let size = last.len();
+                    assert_eq!(
+                        world.ends[me].events,
+                        [
+                            Event::Message(last.clone()),
+                            Event::Closed(CloseReason::Closed)
+                        ],
+                        "end {me}, {size} bytes, {lost}% lost, {later} s later, seed {seed}"
+                    );
+                }
+            }
+        }
+    }
+}

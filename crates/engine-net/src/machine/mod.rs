@@ -55,6 +55,11 @@ pub(crate) enum Input {
     Received(Lane, Vec<u8>),
     /// The host cannot go on.
     Failed(CloseReason),
+    /// The game sends nothing more, and wants the end once everything it sent has arrived,
+    /// or at this time.
+    Finish(Duration),
+    /// After [`Input::Finish`]: the host has given all of that to the message lane.
+    AllSent,
     /// Only time passed.
     Tick,
 }
@@ -73,7 +78,7 @@ pub(crate) enum Effect {
     RoutesEnd,
     /// Hand this to the game, for the other player's.
     Signal(Signal),
-    /// Send this on the message lane, before any message of the game's.
+    /// Send this on the message lane: before any message of the game's, or after the last.
     Send(Packet),
     /// Show the other side that this one is there, which anything on the message lane does.
     Heartbeat,
@@ -100,8 +105,20 @@ pub(crate) struct Machine {
     greeted: bool,
     connected: bool,
     closed: bool,
+    finishing: Option<Finishing>,
     last_heard: Duration,
     next_heartbeat: Duration,
+}
+
+/// How far the end is that the game asked for.
+struct Finishing {
+    latest: Duration,
+    /// This side said goodbye.
+    said: bool,
+    /// The other side has everything up to that.
+    was_heard: bool,
+    /// The other side said goodbye, so this one has everything.
+    heard: bool,
 }
 
 /// How far the other side's description is.
@@ -131,6 +148,7 @@ impl Machine {
             greeted: false,
             connected: false,
             closed: false,
+            finishing: None,
             last_heard: Duration::ZERO,
             next_heartbeat: Duration::ZERO,
         }
@@ -144,6 +162,19 @@ impl Machine {
         self.closed
     }
 
+    /// Whether the game sends nothing more.
+    pub(crate) fn finishing(&self) -> bool {
+        self.finishing.is_some()
+    }
+
+    /// Whether the other side named this address as one of its relays.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn names_relay(&self, address: &str, port: u16) -> bool {
+        self.routes
+            .iter()
+            .any(|route| route.relay() == Some((address, port)))
+    }
+
     /// When the machine wants [`Input::Tick`], if nothing else happens first.
     // A browser looks at the time now and then.
     #[cfg(any(test, not(target_arch = "wasm32")))]
@@ -151,10 +182,12 @@ impl Machine {
         if self.closed {
             None
         } else if self.connected {
-            Some(
-                self.next_heartbeat
-                    .min(self.last_heard + self.times.silence),
-            )
+            let silent = self.last_heard + self.times.silence;
+            let end = self
+                .finishing
+                .as_ref()
+                .map_or(silent, |f| f.latest.min(silent));
+            Some(self.next_heartbeat.min(end))
         } else {
             Some(self.times.connect)
         }
@@ -184,6 +217,11 @@ impl Machine {
         if !self.closed {
             self.closed = true;
             self.early = VecDeque::new();
+            // However it ends then, it is what the game asked for.
+            let reason = match self.finishing() {
+                true => CloseReason::Closed,
+                false => reason,
+            };
             effects.push(Effect::Closed(reason));
         }
     }
@@ -228,6 +266,21 @@ impl Machine {
                 self.received(now, lane, bytes, effects)?;
             }
             Input::Failed(reason) => return Err(reason),
+            Input::Finish(_) if !self.connected => return Err(CloseReason::Closed),
+            Input::Finish(latest) => {
+                self.finishing.get_or_insert(Finishing {
+                    latest,
+                    said: false,
+                    was_heard: false,
+                    heard: false,
+                });
+            }
+            Input::AllSent => {
+                if let Some(finishing) = self.finishing.as_mut().filter(|f| !f.said) {
+                    finishing.said = true;
+                    effects.push(Effect::Send(Packet::Goodbye));
+                }
+            }
             Input::Tick => {}
         }
         Ok(())
@@ -240,6 +293,8 @@ impl Machine {
             }
         } else if now >= self.last_heard + self.times.silence {
             self.close(CloseReason::Silent, effects);
+        } else if self.finishing.as_ref().is_some_and(|f| now >= f.latest) {
+            self.close(CloseReason::Closed, effects);
         }
     }
 
@@ -355,9 +410,25 @@ impl Machine {
             }
             Packet::Message(message) if self.connected => effects.push(Effect::Message(message)),
             Packet::Heartbeat if self.greeted => {}
+            Packet::Goodbye if self.greeted => match &mut self.finishing {
+                None => return Err(CloseReason::PeerLeft),
+                Some(finishing) if !finishing.heard => {
+                    finishing.heard = true;
+                    effects.push(Effect::Send(Packet::GoodbyeHeard));
+                }
+                Some(_) => return Err(CloseReason::BadPeer),
+            },
+            Packet::GoodbyeHeard => match &mut self.finishing {
+                Some(finishing) if finishing.said => finishing.was_heard = true,
+                _ => return Err(CloseReason::BadPeer),
+            },
             _ => return Err(CloseReason::BadPeer),
         }
-        Ok(())
+        match &self.finishing {
+            // The other side may not know yet that this one heard it. This end tells it.
+            Some(finishing) if finishing.heard && finishing.was_heard => Err(CloseReason::Closed),
+            _ => Ok(()),
+        }
     }
 
     fn connect_if_ready(&mut self, now: Duration, effects: &mut Vec<Effect>) {

@@ -61,8 +61,10 @@ mod signal;
 mod wire;
 
 pub use error::{CloseReason, SendError, Stage};
-pub use link::{Event, Link, LinkConfig};
+pub use link::{Event, Link, LinkConfig, Path};
 pub use machine::Side;
+#[cfg(not(target_arch = "wasm32"))]
+pub use native::look_up_name;
 pub use server::{Routes, Server};
 pub use signal::SIGNAL_LIMIT;
 pub use wire::{DATAGRAM_LIMIT, MESSAGE_LIMIT};

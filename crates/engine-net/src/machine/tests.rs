@@ -1,3 +1,5 @@
+use std::slice::from_ref;
+
 use super::*;
 
 const TIMES: Times = Times {
@@ -458,5 +460,94 @@ fn closing_at_any_stage_never_connects_afterwards() {
             let effects = side.step(0.0, input.clone());
             assert!(at < stop || effects.is_empty(), "{effects:?}");
         }
+    }
+}
+
+#[test]
+fn a_finished_link_says_goodbye_and_ends_when_the_other_has_it() {
+    let latest = Duration::from_secs(5);
+    let mut side = End::connected();
+    let goodbye = [Effect::Send(Packet::Goodbye)];
+    assert_eq!(side.step(1.5, Input::AllSent), [], "nobody wants to leave");
+    assert_eq!(side.step(1.5, Input::Finish(latest)), [], "some may wait");
+    assert!(side.machine.finishing());
+    assert_eq!(side.step(1.5, Input::AllSent), goodbye);
+    assert_eq!(side.step(1.6, Input::AllSent), [], "once");
+    // What the other side sent before it knew still comes.
+    assert_eq!(
+        side.packet(1.7, Packet::Message(vec![1])),
+        [Effect::Message(vec![1])]
+    );
+    // Its end is the one the game asked for.
+    assert_eq!(
+        side.step(1.8, Input::LaneClosed),
+        [Effect::Closed(CloseReason::Closed)]
+    );
+
+    let mut other = End::connected();
+    assert_eq!(
+        other.packet(1.7, Packet::Goodbye),
+        [Effect::Closed(CloseReason::PeerLeft)]
+    );
+}
+
+#[test]
+fn a_finished_link_waits_no_longer_than_it_may() {
+    let mut side = End::connected();
+    side.step(1.5, Input::Finish(Duration::from_secs(2)));
+    assert_eq!(side.machine.next_tick(), Some(at(2.0)));
+    assert_eq!(
+        side.step(2.0, Input::Tick),
+        [Effect::Closed(CloseReason::Closed)]
+    );
+    // One that never connected has nothing to wait for.
+    let mut early = End::new(Side::Answer);
+    assert_eq!(
+        early.step(0.1, Input::Finish(Duration::from_secs(9))),
+        [Effect::Closed(CloseReason::Closed)]
+    );
+}
+
+/// Whatever comes first, each side stays until it has the other's messages and the other
+/// has its own.
+#[test]
+fn two_sides_that_finish_wait_for_each_other() {
+    let heard = Effect::Send(Packet::GoodbyeHeard);
+    let end = Effect::Closed(CloseReason::Closed);
+    let leaving = |all_sent: bool| {
+        let mut side = End::connected();
+        side.step(1.5, Input::Finish(Duration::from_secs(5)));
+        if all_sent {
+            side.step(1.5, Input::AllSent);
+        }
+        side
+    };
+    let mut side = leaving(true);
+    assert_eq!(side.packet(1.6, Packet::Goodbye), from_ref(&heard));
+    assert_eq!(side.packet(1.7, Packet::GoodbyeHeard), from_ref(&end));
+
+    let mut side = leaving(true);
+    assert_eq!(side.packet(1.6, Packet::GoodbyeHeard), []);
+    assert_eq!(
+        side.packet(1.7, Packet::Message(vec![1])),
+        [Effect::Message(vec![1])]
+    );
+    assert_eq!(side.packet(1.8, Packet::Goodbye), [heard.clone(), end]);
+
+    // This side's last messages still wait to be sent.
+    let mut side = leaving(false);
+    assert_eq!(side.packet(1.6, Packet::Goodbye), [heard]);
+    assert_eq!(
+        side.step(1.7, Input::AllSent),
+        [Effect::Send(Packet::Goodbye)]
+    );
+    // Each goodbye costs an answer, so there is one.
+    let end = side.packet(1.8, Packet::Goodbye);
+    assert!(matches!(end[..], [Effect::Closed(_)]), "{end:?}");
+
+    // Nobody can have heard what was not said.
+    for mut side in [leaving(false), End::connected()] {
+        let end = side.packet(1.6, Packet::GoodbyeHeard);
+        assert!(matches!(end[..], [Effect::Closed(_)]), "{end:?}");
     }
 }

@@ -4,11 +4,12 @@
 //! network, so neither thread waits for the other's work.
 
 use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
+use std::time::Instant;
 
 use super::sockets::Waker;
 use crate::error::{CloseReason, SendError};
 use crate::inbox::{datagram_queue, message_queue, Inbox};
-use crate::link::Event;
+use crate::link::{Event, Path};
 use crate::queue::Queue;
 use crate::signal::SIGNAL_LIMIT;
 
@@ -28,12 +29,16 @@ struct Queues {
     messages_out: Queue,
     datagrams_out: Queue,
     close: Option<CloseReason>,
+    /// The end once all messages have arrived, or then. Never goes back.
+    finish: Option<Instant>,
+    path_wanted: bool,
     // For the game.
     inbox: Inbox,
+    path: Option<Path>,
 
     connected: bool,
-    /// The game closed the link or it ended, whether or not the game heard it.
-    /// Never goes back.
+    /// The game closed the link or it ended, whether or not the game heard it. What the
+    /// game wants from then on comes too late. Never goes back.
     ended: bool,
     /// The network thread has a message that does not fit in `messages_in`.
     stalled: bool,
@@ -46,7 +51,10 @@ impl Default for Queues {
             messages_out: message_queue(),
             datagrams_out: datagram_queue(),
             close: None,
+            finish: None,
+            path_wanted: false,
             inbox: Inbox::default(),
+            path: None,
             connected: false,
             ended: false,
             stalled: false,
@@ -103,6 +111,24 @@ impl Shared {
         event
     }
 
+    pub(super) fn path(&self) -> Option<Path> {
+        let mut queues = self.queues();
+        queues.path_wanted = true;
+        let path = queues.path;
+        self.wake(queues);
+        path
+    }
+
+    pub(super) fn finish(&self, latest: Instant) {
+        let mut queues = self.queues();
+        if queues.connected && !queues.ended {
+            queues.finish.get_or_insert(latest);
+        } else {
+            queues.end(CloseReason::Closed);
+        }
+        self.wake(queues);
+    }
+
     pub(super) fn close(&self) {
         let mut queues = self.queues();
         queues.end(CloseReason::Closed);
@@ -133,6 +159,27 @@ impl Shared {
         queues.signals.pop().map(Command::Signal)
     }
 
+    /// When the link has to end, once the game wants that. It sends nothing more then.
+    pub(super) fn finish_at(&self) -> Option<Instant> {
+        self.queues().finish
+    }
+
+    /// The other side said goodbye: the same, and if the game has not asked for the end, the
+    /// link ends now. Under one lock with what the game does, so that one of them is first.
+    pub(super) fn goodbye(&self) -> Option<Instant> {
+        let mut queues = self.queues();
+        queues.ended |= queues.finish.is_none();
+        queues.finish
+    }
+
+    /// Tells the path when the game asked for it.
+    pub(super) fn tell_path(&self, path: impl FnOnce() -> Option<Path>) {
+        let mut queues = self.queues();
+        if std::mem::take(&mut queues.path_wanted) {
+            queues.path = path();
+        }
+    }
+
     pub(super) fn next_message(&self) -> Option<Vec<u8>> {
         self.queues().messages_out.pop()
     }
@@ -146,7 +193,7 @@ impl Shared {
     pub(super) fn tell(&self, event: Event) -> Result<(), Event> {
         let mut queues = self.queues();
         match event {
-            // The thread says this with `finish`.
+            // The thread says this with `ended`.
             Event::Closed(_) => return Ok(()),
             Event::Connected => queues.connected = true,
             _ => {}
@@ -156,8 +203,17 @@ impl Shared {
         told
     }
 
-    /// The link ended. `last` is what came before and the game could not get yet.
-    pub(super) fn finish(&self, reason: CloseReason, last: impl Iterator<Item = Event>) {
+    /// The link ended, and what the game asks for from now on comes too late. Returns why it
+    /// ended, for [`Self::ended`]: the game may have been first, while the thread was busy.
+    pub(super) fn settle(&self, reason: CloseReason) -> CloseReason {
+        let mut queues = self.queues();
+        queues.ended = true;
+        let finished = queues.finish.map(|_| CloseReason::Closed);
+        queues.close.take().or(finished).unwrap_or(reason)
+    }
+
+    /// Tells the game of the end. `last` is what came before and it could not get yet.
+    pub(super) fn ended(&self, reason: CloseReason, last: impl Iterator<Item = Event>) {
         let mut queues = self.queues();
         queues.ended = true;
         queues.inbox.finish(reason, last);
@@ -179,7 +235,7 @@ impl Queues {
     }
 
     fn can_send(&self) -> Result<(), SendError> {
-        if self.ended {
+        if self.ended || self.finish.is_some() {
             Err(SendError::Closed)
         } else if !self.connected {
             Err(SendError::NotConnected)
