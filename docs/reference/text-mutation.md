@@ -2,49 +2,45 @@
 title = "TextMutation"
 +++
 
-`TextMutation` updates selected properties of a retained text item. Use it for score strings, font changes or positioning without destroying and rebuilding the label every frame.
-
-Content, font, size and layout-option changes invalidate layout as needed; unrelated properties remain unchanged. Use explicit clear operations for clips or color transforms. Text uses its own mutation type rather than sprite-scale or flip controls.
+Give `ctx.renderer.update_text` the `ItemId` returned by
+[`create_text`](@/reference/text-init.md) and a `TextMutation`.
+Set just the properties that need to change. For example, changing
+the words leaves the size and color in place. Passing `.options(...)`
+replaces the **whole** [`TextOptions`](@/reference/text-options.md)
+value, including any wrapping width you set earlier.
 
 ## Use it
 
-Create a label with a pending TTF handle, then update its string. The example uses the actual font-first TextInit constructor.
+This part of the [score menu's `frame`](@/concepts/text-fonts.md#showing-text)
+runs with `player` set to player one. Space is bound to Start.
+`self.reset` tells which row is selected. `self.label` is the score,
+so the menu itself stays put on a press.
 
-The checked example uses `use engine::prelude::*;`. Functions receiving
-`FrameContext`, layers or handles run inside an initialized game callback; the
-parameters identify setup supplied by the caller.
-
-<!-- BEGIN COMPILED: reference-text -->
+<!-- BEGIN COMPILED: change-score -->
 
 ```rust
-pub struct LabelResources {
-    pub font: Font,
-    pub item: ItemId,
-}
-pub fn label(ctx: &mut FrameContext<'_>, layer: LayerId) -> anyhow::Result<LabelResources> {
-    let font = ctx.assets.load_ttf("game/hud.ttf");
-    let options = TextOptions::default()
-        .align(TextAlign::Left)
-        .snap(TextSnap::Always)
-        .filter(TextureFilter::Nearest);
-    let item = ctx.renderer.create_text(
-        TextInit::new(font, layer)
-            .text("Score: 0")
-            .font_size_px(16)
-            .position(vec2(8.0, 8.0))
-            .options(options),
-    )?;
-    ctx.renderer
-        .update_text(item, TextMutation::new().text("Score: 1"))?;
-    Ok(LabelResources { font, item })
-}
+        if player.start().pressed() {
+            self.score = if self.reset {
+                0
+            } else {
+                self.score.saturating_add(1)
+            };
+            ctx.renderer.update_text(
+                self.label,
+                TextMutation::new().text(format!("Score {}", self.score)),
+            )?;
+        }
 ```
-<!-- END COMPILED: reference-text -->
+<!-- END COMPILED: change-score -->
+
+`format!` makes an owned string that the mutation takes. If you
+already have a string to borrow and only the words change, use
+`ctx.renderer.set_text(item, words)?`. It reuses the label's string
+space when it fits.
 
 <!-- API: engine::TextMutation -->
 
 ## Continue
 
-Related types: [Font](@/reference/font.md), [TextInit](@/reference/text-init.md), [TextOptions](@/reference/text-options.md), [BitmapFontData](@/reference/bitmap-font-data.md).
-
-[Text and fonts](@/concepts/text-fonts.md) connects fonts to retained labels. [Collect coins](@/tutorials/add-text-and-sound.md) builds a changing score display.
+[Center an existing item](@/concepts/text-layout.md#center-each-row)
+or [change other kinds of items](@/concepts/typed-mutations-diagnostics.md).

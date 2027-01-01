@@ -4,44 +4,39 @@ title = "TextAlign"
 generated_by = "docs-generator"
 +++
 
-`TextAlign` controls horizontal alignment of laid-out text within its width context. It expresses left, center or right placement without manually measuring glyph runs and offsetting each character.
+`TextAlign` tells the renderer which point of each line goes at the
+item's x coordinate. The default, `Left`, starts the line there.
+`Center` puts its midpoint there. `Right` puts its end there, handy
+for a score that gains digits.
 
-Alignment is a layout option, not a camera transform. Use it together with TextOptions wrapping width and the label position; the same Font can serve several labels with different alignment choices.
+Alignment works with or without a wrapping width. It leaves y at
+the top of the first line. For vertical centering, measure the
+height with `text_size`.
 
 ## Use it
 
-Create a label with a pending TTF handle, then update its string. The example uses the actual font-first TextInit constructor.
+In `new` in the [score menu](@/concepts/text-fonts.md#showing-text),
+`ADD` contains two lines, `"[ Add a point ]\nReset"`. Use the same
+font and HUD layer as the score.
 
-The checked example uses `use engine::prelude::*;`. Functions receiving
-`FrameContext`, layers or handles run inside an initialized game callback; the
-parameters identify setup supplied by the caller.
-
-<!-- BEGIN COMPILED: reference-text -->
+<!-- BEGIN COMPILED: menu-label -->
 
 ```rust
-pub struct LabelResources {
-    pub font: Font,
-    pub item: ItemId,
-}
-pub fn label(ctx: &mut FrameContext<'_>, layer: LayerId) -> anyhow::Result<LabelResources> {
-    let font = ctx.assets.load_ttf("game/hud.ttf");
-    let options = TextOptions::default()
-        .align(TextAlign::Left)
-        .snap(TextSnap::Always)
-        .filter(TextureFilter::Nearest);
-    let item = ctx.renderer.create_text(
-        TextInit::new(font, layer)
-            .text("Score: 0")
-            .font_size_px(16)
-            .position(vec2(8.0, 8.0))
-            .options(options),
-    )?;
-    ctx.renderer
-        .update_text(item, TextMutation::new().text("Score: 1"))?;
-    Ok(LabelResources { font, item })
-}
+        let centered = TextOptions::default().align(TextAlign::Center);
+        let menu = ctx.renderer.create_text(
+            TextInit::new(font, hud)
+                .text(ADD)
+                .font_size_px(48)
+                .options(centered)
+                .visible(false),
+        )?;
 ```
-<!-- END COMPILED: reference-text -->
+<!-- END COMPILED: menu-label -->
+
+[`center_menu`](@/concepts/text-layout.md#center-each-row) places
+this hidden label at half the screen width and shows it. Both rows
+center on that x. Subtracting half the line width again would move
+the menu too far left.
 
 <a id="api-engine-3a-3aTextAlign"></a>
 
@@ -59,9 +54,9 @@ Available in the checked configurations: libretro, native, wasm.
 
 | Member | Signature | Description |
 | --- | --- | --- |
-| [engine::TextAlign::Center](#api-engine-3a-3aTextAlign-3a-3aCenter) | <code>Center</code> | Centers each laid-out line horizontally in its layout context without changing glyph metrics. |
-| [engine::TextAlign::Left](#api-engine-3a-3aTextAlign-3a-3aLeft) | <code>Left</code> | Aligns lines to the left side of their layout context. This is the default. |
-| [engine::TextAlign::Right](#api-engine-3a-3aTextAlign-3a-3aRight) | <code>Right</code> | Aligns lines to the right side of their layout context. It does not reverse character order. |
+| [engine::TextAlign::Center](#api-engine-3a-3aTextAlign-3a-3aCenter) | <code>Center</code> | Centers each line on the item's x coordinate using that line's own width. |
+| [engine::TextAlign::Left](#api-engine-3a-3aTextAlign-3a-3aLeft) | <code>Left</code> | Starts each line at the item's x coordinate. This is the default. |
+| [engine::TextAlign::Right](#api-engine-3a-3aTextAlign-3a-3aRight) | <code>Right</code> | Ends each line at the item's x coordinate. Characters keep their order. |
 
 <a id="api-engine-3a-3aTextAlign-3a-3aCenter"></a>
 
@@ -71,7 +66,7 @@ Available in the checked configurations: libretro, native, wasm.
 Center
 ```
 
-Centers each laid-out line horizontally in its layout context without changing glyph metrics.
+Centers each line on the item's x coordinate using that line's own width.
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/text.rs#L31)
 
@@ -83,7 +78,7 @@ Centers each laid-out line horizontally in its layout context without changing g
 Left
 ```
 
-Aligns lines to the left side of their layout context. This is the default.
+Starts each line at the item's x coordinate. This is the default.
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/text.rs#L30)
 
@@ -95,7 +90,7 @@ Aligns lines to the left side of their layout context. This is the default.
 Right
 ```
 
-Aligns lines to the right side of their layout context. It does not reverse character order.
+Ends each line at the item's x coordinate. Characters keep their order.
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/text.rs#L32)
 
@@ -252,6 +247,5 @@ impl<T> core::convert::From<T> for T
 
 ## Continue
 
-Related types: [TextOptions](@/reference/text-options.md), [TextInit](@/reference/text-init.md), [Font](@/reference/font.md).
-
-[Text and fonts](@/concepts/text-fonts.md) connects fonts to retained labels. [Collect coins](@/tutorials/add-text-and-sound.md) builds a changing score display.
+[Set a wrap width](@/reference/text-options.md)
+or [place a baseline](@/reference/font-metrics.md).

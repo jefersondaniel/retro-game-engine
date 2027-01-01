@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 306" width="680" height="306"
+     role="img" aria-labelledby="title desc" font-family="sans-serif" font-size="17">
+  <title id="title">Placing two lines of text</title>
+  <desc id="desc">The phrase Ready to jump wraps before jump. Both lines center on the same x coordinate. Ascent measures down from the line top to the baseline. Line height is the distance between baselines. The p extends below the second baseline.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M0 0 8 4 0 8Z" fill="#89dceb"/>
+    </marker>
+  </defs>
+  <rect width="680" height="306" rx="10" fill="#181825"/>
+  <path d="M170 58H510V244H170Z" fill="#262639"/>
+  <path d="M170 42V244M510 42V244M340 58V244" stroke="#9399b2" stroke-dasharray="5 5"/>
+  <path d="M135 58H510M170 151H510" stroke="#b4befe" stroke-dasharray="7 4"/>
+  <g fill="#cdd6f4">
+    <text x="120" y="64" text-anchor="end">Line top</text>
+    <text x="120" y="128" text-anchor="end" fill="#f9e2af">Baseline</text>
+    <text x="120" y="221" text-anchor="end" fill="#f9e2af">Baseline</text>
+    <text x="340" y="122" text-anchor="middle" font-size="54" fill="#f5f5fc">Ready to</text>
+    <text x="340" y="215" text-anchor="middle" font-size="54" fill="#f5f5fc">jump</text>
+  </g>
+  <path d="M135 122H544M135 215H544" stroke="#f9e2af" stroke-width="2"/>
+  <g fill="none" stroke="#89dceb" stroke-width="2" marker-start="url(#arrow)" marker-end="url(#arrow)">
+    <path d="M171 36H509"/>
+    <path d="M146 61V119"/>
+    <path d="M534 125V212"/>
+  </g>
+  <g fill="#89dceb">
+    <text x="340" y="24" text-anchor="middle">Wrap width</text>
+    <text x="125" y="96" text-anchor="end">Ascent</text>
+    <text x="550" y="174">Line height</text>
+  </g>
+  <path d="M340 248V262" stroke="#9399b2"/>
+  <text x="340" y="286" text-anchor="middle" fill="#cdd6f4">Center of each line</text>
+</svg>

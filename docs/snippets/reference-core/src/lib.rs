@@ -7,8 +7,10 @@
 use engine::prelude::*;
 
 mod storage;
+mod text;
 mod workers;
 pub use storage::*;
+pub use text::*;
 pub use workers::*;
 
 // ANCHOR: scrolling-frame-cost
@@ -687,91 +689,6 @@ pub fn resize_logical(ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
     Ok(())
 }
 // ANCHOR_END: reference-viewport
-
-// ANCHOR: reference-font-metrics
-/// Baseline of an unscaled 16-pixel label whose top is at `top`.
-pub fn label_baseline(ctx: &FrameContext<'_>, font: Font, top: f32) -> anyhow::Result<Option<f32>> {
-    if let Some(error) = ctx.renderer.font_error(font)? {
-        anyhow::bail!("font failed to load: {error}");
-    }
-    Ok(ctx
-        .renderer
-        .font_metrics(font, 16)?
-        .map(|metrics| top + metrics.ascent))
-}
-// ANCHOR_END: reference-font-metrics
-
-// ANCHOR: reference-font-smoothing
-/// Create a TrueType font with hard edges from the file's bytes.
-pub fn hard_edged_font(ctx: &mut FrameContext<'_>, bytes: &[u8]) -> anyhow::Result<Font> {
-    let data = TtfFontData::from_bytes(bytes)?.smoothing(FontSmoothing::None);
-    ctx.renderer.create_ttf_font(data)
-}
-// ANCHOR_END: reference-font-smoothing
-
-// ANCHOR: reference-text
-pub struct LabelResources {
-    pub font: Font,
-    pub item: ItemId,
-}
-pub fn label(ctx: &mut FrameContext<'_>, layer: LayerId) -> anyhow::Result<LabelResources> {
-    let font = ctx.assets.load_ttf("game/hud.ttf");
-    let options = TextOptions::default()
-        .align(TextAlign::Left)
-        .snap(TextSnap::Always)
-        .filter(TextureFilter::Nearest);
-    let item = ctx.renderer.create_text(
-        TextInit::new(font, layer)
-            .text("Score: 0")
-            .font_size_px(16)
-            .position(vec2(8.0, 8.0))
-            .options(options),
-    )?;
-    ctx.renderer
-        .update_text(item, TextMutation::new().text("Score: 1"))?;
-    Ok(LabelResources { font, item })
-}
-// ANCHOR_END: reference-text
-
-// ANCHOR: reference-ttf-data
-pub fn install_ttf(ctx: &mut FrameContext<'_>, bytes: Vec<u8>) -> anyhow::Result<Font> {
-    let data = TtfFontData::from_bytes(bytes)?;
-    ctx.renderer.create_ttf_font(data)
-}
-
-/// The second face of a TrueType collection (`.ttc`).
-pub fn install_second_face(ctx: &mut FrameContext<'_>, bytes: Vec<u8>) -> anyhow::Result<Font> {
-    let data = TtfFontData::from_collection(bytes, 1)?;
-    ctx.renderer.create_ttf_font(data)
-}
-// ANCHOR_END: reference-ttf-data
-
-// ANCHOR: reference-text-measure
-/// Centers a title stretched to twice its width, once its font has loaded.
-pub fn centered_title(
-    ctx: &mut FrameContext<'_>,
-    font: Font,
-    layer: LayerId,
-) -> anyhow::Result<Option<ItemId>> {
-    if let Some(error) = ctx.renderer.font_error(font)? {
-        anyhow::bail!("font failed to load: {error}");
-    }
-    let Some(size) = ctx.renderer.measure_text(font, 16, "ROUND 1")? else {
-        return Ok(None); // the font is still loading
-    };
-    let scale = vec2(2.0, 1.0);
-    let x = (ctx.renderer.viewport().size.x as f32 - size.x * scale.x) / 2.0;
-    let item = ctx.renderer.create_text(
-        TextInit::new(font, layer)
-            .text("ROUND 1")
-            .font_size_px(16)
-            .position(vec2(x, 24.0))
-            .scale(scale),
-    )?;
-    debug_assert_eq!(ctx.renderer.text_size(item)?, Some(size * scale));
-    Ok(Some(item))
-}
-// ANCHOR_END: reference-text-measure
 
 // ANCHOR: reference-render-resolution
 /// A display option: chunky pixels at the game's resolution, or smooth

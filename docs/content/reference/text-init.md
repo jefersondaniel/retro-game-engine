@@ -4,54 +4,44 @@ title = "TextInit"
 generated_by = "docs-generator"
 +++
 
-`TextInit` describes a new retained label using a font and layer. Add text, font size, position and layout options before passing it to Renderer::create_text; the renderer owns the resulting ItemId. `scale(vec2(x, y))` stretches the laid-out text per axis, for a wide banner or squashed lettering, and `Renderer::measure_text` sizes a string before you create it ([Measuring text](@/concepts/text-fonts.md#measuring-text)).
+Pass a `Font` and a `LayerId` to `TextInit::new`, then give the result
+to `ctx.renderer.create_text` once. Save the returned `ItemId` for
+later changes. The font may still be loading.
 
-The constructor takes font before layer and defaults to 16px text size. An empty string is valid, while zero font size is rejected on creation. Pending fonts can be assigned before installation, avoiding a separate polling loop for simple labels.
+A new label starts at (0, 0) with an empty string, white letters and
+a size of 16 logical pixels. Supply some text to see it. A size of
+zero is an error. The position marks the top of the first line.
+[Alignment](@/reference/text-align.md) decides where the line starts
+relative to x.
 
 ## Use it
 
-Create a label with a pending TTF handle, then update its string. The example uses the actual font-first TextInit constructor.
+In `new` with `use engine::prelude::*;`, set `FONT` to the
+[score menu's font path](@/concepts/text-fonts.md#showing-text),
+`"assets/fonts/kenney_pixel.ttf"`. Keep `label` in your game.
 
-The checked example uses `use engine::prelude::*;`. Functions receiving
-`FrameContext`, layers or handles run inside an initialized game callback; the
-parameters identify setup supplied by the caller.
-
-<!-- BEGIN COMPILED: reference-text -->
+<!-- BEGIN COMPILED: score-label -->
 
 ```rust
-pub struct LabelResources {
-    pub font: Font,
-    pub item: ItemId,
-}
-pub fn label(ctx: &mut FrameContext<'_>, layer: LayerId) -> anyhow::Result<LabelResources> {
-    let font = ctx.assets.load_ttf("game/hud.ttf");
-    let options = TextOptions::default()
-        .align(TextAlign::Left)
-        .snap(TextSnap::Always)
-        .filter(TextureFilter::Nearest);
-    let item = ctx.renderer.create_text(
-        TextInit::new(font, layer)
-            .text("Score: 0")
-            .font_size_px(16)
-            .position(vec2(8.0, 8.0))
-            .options(options),
-    )?;
-    ctx.renderer
-        .update_text(item, TextMutation::new().text("Score: 1"))?;
-    Ok(LabelResources { font, item })
-}
+        let font = ctx.assets.load_ttf(FONT);
+        let hud = ctx.renderer.create_layer(LayerConfig { priority: 100 })?;
+        let label = ctx.renderer.create_text(
+            TextInit::new(font, hud)
+                .text("Score 0")
+                .font_size_px(24)
+                .position(vec2(20.0, 16.0))
+                .color(Color::rgb(1.0, 0.82, 0.36)),
+        )?;
 ```
-<!-- END COMPILED: reference-text -->
+<!-- END COMPILED: score-label -->
 
 ## Measure and stretch
 
-`Renderer::measure_text(font, size, text)` returns the box a string covers
-before any item exists: the widest line by the line count times the line
-height, or `None` while the font loads. `Renderer::text_size(item)` reads back
-an item's box after wrapping and `scale`. `scale(Vec2)` stretches the laid-out
-text around its position, independently on each axis. Glyphs are stretched,
-not re-rasterized, so for large crisp TrueType text raise `font_size_px`
-instead; bitmap fonts stretch exactly.
+This alternative helper centers a left-aligned title. It measures
+the original string, then allows twice that width for the stretch.
+Pass an existing font and layer from `frame`. On `Ok(None)` try again
+later. On `Ok(Some(item))` keep the item and stop calling the helper
+or you will make duplicates. A failed load returns an error.
 
 <!-- BEGIN COMPILED: reference-text-measure -->
 
@@ -61,7 +51,7 @@ pub fn centered_title(
     ctx: &mut FrameContext<'_>,
     font: Font,
     layer: LayerId,
-) -> anyhow::Result<Option<ItemId>> {
+) -> engine::Result<Option<ItemId>> {
     if let Some(error) = ctx.renderer.font_error(font)? {
         anyhow::bail!("font failed to load: {error}");
     }
@@ -95,6 +85,14 @@ struct TextInit
 
 Available in the checked configurations: libretro, native, wasm.
 
+### Owner operations
+
+| Operation | Signature | Description |
+| --- | --- | --- |
+| [`engine::Renderer::create_text`](@/reference/renderer.md#api-engine-3a-3aRenderer-3a-3acreate-5ftext) | <code>fn create_text(&amp;mut self, init: engine::TextInit) -&gt; engine::Result&lt;engine::ItemId&gt;</code> | Creates a retained text item from a font-first TextInit. Zero font size is rejected; pending fonts may be used before installation. |
+| [`engine::Renderer::measure_text`](@/reference/renderer.md#api-engine-3a-3aRenderer-3a-3ameasure-5ftext) | <code>fn measure_text(&amp;self, font: engine::Font, font_size_px: u32, text: &amp;str) -&gt; engine::Result&lt;core::option::Option&lt;engine::Vec2&gt;&gt;</code> | The box `text` covers when drawn with `font` at `font_size_px` and no wrapping: the widest line by the line count times the line height, in logical units, before any `scale`. Lines break at `\n`. `None` while the font is loading or after it failed. |
+| [`engine::Renderer::text_size`](@/reference/renderer.md#api-engine-3a-3aRenderer-3a-3atext-5fsize) | <code>fn text_size(&amp;self, item: engine::ItemId) -&gt; engine::Result&lt;core::option::Option&lt;engine::Vec2&gt;&gt;</code> | The box a retained `Text` item covers from its position, after wrapping at `max_width` and its `scale` (as magnitudes; a mirrored item extends the other way). `None` while its font is loading or after it failed. |
+
 ### Members
 
 | Member | Signature | Description |
@@ -123,7 +121,7 @@ Available in the checked configurations: libretro, native, wasm.
 | [engine::TextInit::new](#api-engine-3a-3aTextInit-3a-3anew) | <code>fn new(font: engine::Font, layer: engine::LayerId) -&gt; Self</code> | Starts complete text initialization from a Font followed by its layer. Defaults include empty text, 16px size, white color and alpha blending. |
 | [engine::TextInit::options](#api-engine-3a-3aTextInit-3a-3aoptions) | <code>fn options(self, options: engine::TextOptions) -&gt; Self</code> | Replaces text alignment, width, snap and filter choices together. Layout-affecting changes invalidate retained text layout. The builder returns the updated initialization value for chaining. |
 | [engine::TextInit::palette](#api-engine-3a-3aTextInit-3a-3apalette) | <code>fn palette(self, palette: engine::Palette) -&gt; Self</code> | Draw a palette-lookup bitmap font with `palette` instead of its own, like a `PaletteVariant` of the font: one font serves every color set its letters come in. The font's mask applies, and the palette must cover every index the font draws. Other fonts ignore it. |
-| [engine::TextInit::position](#api-engine-3a-3aTextInit-3a-3aposition) | <code>fn position(self, position: engine::Vec2) -&gt; Self</code> | Places the item in logical layer coordinates before the layer transform. The value is not a physical window-pixel location. The builder returns the updated initialization value for chaining. |
+| [engine::TextInit::position](#api-engine-3a-3aTextInit-3a-3aposition) | <code>fn position(self, position: engine::Vec2) -&gt; Self</code> | Sets the top of the first line in layer coordinates. Alignment places the start, middle or end of each line at this x. |
 | [engine::TextInit::scale](#api-engine-3a-3aTextInit-3a-3ascale) | <code>fn scale(self, scale: engine::Vec2) -&gt; Self</code> | Stretch the laid-out text around `position`, independently on x and y; negative values mirror it. Wrapping (`max_width`) and alignment apply before the stretch. Glyphs are stretched, not re-rasterized, so for large crisp TrueType text raise `font_size_px` instead. |
 | [engine::TextInit::scale_uniform](#api-engine-3a-3aTextInit-3a-3ascale-5funiform) | <code>fn scale_uniform(self, scale: f32) -&gt; Self</code> | The same stretch on both axes. |
 | [engine::TextInit::text](#api-engine-3a-3aTextInit-3a-3atext) | <code>fn text(self, text: impl core::convert::Into&lt;alloc::string::String&gt;) -&gt; Self</code> | Replaces the retained string and invalidates layout when applied. Use it when content changes rather than recreating the label each frame. |
@@ -498,7 +496,7 @@ Implementation bounds:
 impl engine::TextInit
 ```
 
-Places the item in logical layer coordinates before the layer transform. The value is not a physical window-pixel location. The builder returns the updated initialization value for chaining.
+Sets the top of the first line in layer coordinates. Alignment places the start, middle or end of each line at this x.
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/text.rs#L213)
 
@@ -698,6 +696,5 @@ impl<T> core::convert::From<T> for T
 
 ## Continue
 
-Related types: [Font](@/reference/font.md), [TextMutation](@/reference/text-mutation.md), [TextOptions](@/reference/text-options.md), [BitmapFontData](@/reference/bitmap-font-data.md).
-
-[Text and fonts](@/concepts/text-fonts.md) connects fonts to retained labels. [Collect coins](@/tutorials/add-text-and-sound.md) builds a changing score display.
+[Compare size and scale](@/concepts/text-layout.md#size-and-scale)
+or [change the label](@/reference/text-mutation.md).

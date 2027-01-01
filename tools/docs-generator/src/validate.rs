@@ -250,6 +250,8 @@ pub fn validate_coverage_evidence(root: &Path, model: &WorkspaceModel) -> Result
         }
         if let Some(anchor) = row.snippet.strip_prefix("course-00::") {
             snippets::extracted_anchor(&root.join("docs/snippets/course/00/src/lib.rs"), anchor)?;
+        } else if let Some((source, anchor)) = row.snippet.split_once("::") {
+            snippets::extracted_anchor(&root.join("docs/snippets").join(source), anchor)?;
         }
         if !matches!(
             row.status,

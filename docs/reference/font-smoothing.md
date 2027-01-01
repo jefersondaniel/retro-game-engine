@@ -13,15 +13,16 @@ Give this helper the bytes of a TrueType file, for example from
 returned font in `TextInit`. Leave out `.smoothing(FontSmoothing::None)`
 for the default smoothed edges.
 
-The checked example uses `use engine::prelude::*;`. Functions receiving
-`FrameContext`, layers or handles run inside an initialized game callback; the
-parameters identify setup supplied by the caller.
+Put the helper beside your game with `use engine::prelude::*;`.
+Call it once when the bytes arrive. The work of parsing the file
+happens in that call. Changing [pixel snapping](@/reference/text-snap.md)
+later only moves the letters.
 
 <!-- BEGIN COMPILED: reference-font-smoothing -->
 
 ```rust
 /// Create a TrueType font with hard edges from the file's bytes.
-pub fn hard_edged_font(ctx: &mut FrameContext<'_>, bytes: &[u8]) -> anyhow::Result<Font> {
+pub fn hard_edged_font(ctx: &mut FrameContext<'_>, bytes: &[u8]) -> engine::Result<Font> {
     let data = TtfFontData::from_bytes(bytes)?.smoothing(FontSmoothing::None);
     ctx.renderer.create_ttf_font(data)
 }
@@ -32,6 +33,5 @@ pub fn hard_edged_font(ctx: &mut FrameContext<'_>, bytes: &[u8]) -> anyhow::Resu
 
 ## Continue
 
-Related types: [TtfFontData](@/reference/ttf-font-data.md), [Font](@/reference/font.md), [TextOptions](@/reference/text-options.md).
-
-[Text and fonts](@/concepts/text-fonts.md) connects fonts to retained labels.
+[Create a font from bytes](@/reference/ttf-font-data.md)
+or [choose a filter for a label](@/reference/text-options.md).
