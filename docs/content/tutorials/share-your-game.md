@@ -249,9 +249,11 @@ The page now has to find `play/pkg/game.js` and the pictures
 under `play/assets/`. The default page uses paths relative to
 itself, so the same copy can work in both places.
 
-Check that the record you saved at the first address is already
-there. Play another round. If you beat the record, wait for
-`Saved`. Reload the page and check the best time again.
+If you saved a record at the first address, check that it is
+already there. Play another round. If you beat the record and
+storage is available, wait for `Saved`. Reload the page and check
+the best time again. If you see `Session only`, skip the save
+checks.
 
 If you are curious, open the Network tab of the browser's
 developer tools, reload and start a round. Look at the requests for
