@@ -50,6 +50,16 @@ Their pictures, sounds and font come from the tutorial asset pack,
 run it before `site-check`. The snippet crates load the pack's paths
 (`assets/...`) with the pack as their content root.
 
+`snippets/course/00` to `07` hold the beginner course's game, one complete,
+independent package per lesson: `00` is the quick start's game and each next
+one is the lesson before it plus that lesson's change. The last lesson ships
+`07` unchanged. A correction goes into the first package that has the code and
+into every later one. Run one from the repository root with:
+
+```bash
+cargo run -p course-03 --features native -- --content docs/tutorial-assets
+```
+
 The quick start's `Cargo.toml` names the engine's current version between
 release-please's `x-release-please-start-version` and `x-release-please-end`
 comments, which `release-please-config.json` lists, so each release updates

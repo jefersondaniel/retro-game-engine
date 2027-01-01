@@ -28,6 +28,7 @@ members = [
     "examples/sprite-animation",
     "examples/text-hud",
     "examples/two-player-link",
+    "docs/snippets/course/*",
     "docs/snippets/minimal-game",
     "docs/snippets/learning-paths",
     "docs/snippets/reference-audio-input",

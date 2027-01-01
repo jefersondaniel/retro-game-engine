@@ -15,6 +15,11 @@ cargo test -p docs-generator
 cargo check -p minimal-game-snippet -p learning-paths-snippet \
   -p reference-core-snippet -p reference-audio-input-snippet
 cargo check -p minimal-game-snippet -p learning-paths-snippet --features native --all-targets
+# The course's checkpoints (docs/snippets/course/): desktop with the launcher,
+# the browser library, and each checkpoint's own tests.
+cargo check -p 'course-*' --features native --all-targets
+cargo check -p 'course-*' --target wasm32-unknown-unknown --lib
+cargo test -p 'course-*' --lib
 # The snippets' own tests (the reference snippets check runtime results).
 cargo test -p minimal-game-snippet -p learning-paths-snippet \
   -p reference-core-snippet -p reference-audio-input-snippet
