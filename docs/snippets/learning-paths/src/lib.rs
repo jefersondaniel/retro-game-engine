@@ -2,6 +2,10 @@
 
 mod animation;
 mod feedback;
+// ANCHOR: friends-module
+pub mod friends;
+// ANCHOR_END: friends-module
+pub mod internet;
 mod moving;
 mod scene;
 mod scrolling;
@@ -12,7 +16,8 @@ pub use moving::MovingSpriteGame;
 pub use scene::SceneOwnershipGame;
 pub use scrolling::ScrollingLevelGame;
 
-// Host selection is packaging; the five Game implementations are always compiled.
+// The desktop networking tutorial has its own launcher and lobby client.
+// The other tutorials share this host selection.
 #[cfg(any(target_arch = "wasm32", feature = "native", feature = "libretro"))]
 mod host_entry {
     use super::*;
