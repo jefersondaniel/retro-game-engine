@@ -1,129 +1,142 @@
 +++
-title = "How The Engine Works"
+title = "How the engine works"
 weight = 10
 +++
 
+In the [finished course game](@/tutorials/touch-controls.md#the-complete-game),
+a coin disappears, the score changes and a sound can start, all in one
+call to `frame`. Who notices that the player reached the coin? How does
+the new score stay on screen when the next call does nothing?
+
+Follow one pickup through the game. You can read along without running
+it. To try the experiment at the end, open the course's `src/lib.rs`.
+
 ## A Game Is State That Changes Over Time
 
-Imagine a player walking across the screen. Your game stores the player's
-position, decides whether a wall blocks the way, and chooses the animation
-frame. The engine shows a sprite at the position you give it and plays sounds
-when you ask.
-
-That split is enough to begin. You do not need an entity system, a scene
-manager, or an asset pipeline before drawing your first sprite. This page
-introduces the pieces and words you will meet in the rest of the docs; the
-[Glossary](@/concepts/glossary.md) collects them.
-
-## The Main Pieces
-
-| Piece | What you use it for | Learn more |
-|---|---|---|
-| `Game` | Your game: its state, its startup, and what happens each frame | [Game lifecycle](@/concepts/game-lifecycle.md) |
-| `FrameContext` (`ctx`) | Everything available during a frame: input, elapsed time, and the services below | [The frame context](@/concepts/frame-context.md) |
-| `ctx.assets` | Ask for files (images, sounds, fonts, data) without waiting for them | [Assets and loading](@/concepts/assets-loading.md) |
-| `ctx.renderer` | Create and change what is on screen: sprites, text, layers | [Sprites and sprite sheets](@/concepts/atlases-sprites.md) |
-| `ctx.audio` | Play sounds and music | [Audio](@/concepts/audio.md) |
-| `ctx.input` | Read the keyboard, gamepads, mouse, and touch for this frame | [Input](@/concepts/input.md) |
-
-Your game never opens a window, a graphics context, or an audio device. The
-engine has a small layer of code for each platform (desktop, browser, Android,
-iOS, RetroArch) that does that and hands your game the services above. These
-docs call that layer the **host**; your game code is the same on all of them.
-
-## Words You Will See
-
-| Word | Meaning | Example |
-|---|---|---|
-| Asset | A file the game uses. | The player's sprite sheet. |
-| Handle | A small ID standing for a loaded file. Copying it does not copy the file. | `Image`, `Sound`, `Font`. |
-| Item | Something on screen, kept by the engine between frames until you change or destroy it. | A sprite, known by its `ItemId`. |
-| Init | The settings for a new item. | `SpriteInit` gives a sprite its layer and starting position. |
-| Mutation | A change to an existing item. Only the fields you set change. | `SpriteMutation` moves a sprite and leaves the rest alone. |
-| Logical coordinates | Positions on your game's own fixed-size screen, whatever the window size. | A 320 x 180 game shown in a 1920 x 1080 window. |
-| Ready | A file has finished loading and can be shown or played. | A decoded image a sprite can display. |
-
-A handle exists before its file is ready: a sprite made from a still-loading
-image simply appears once the image is ready. A handle can also outlive its
-file if you free the file on purpose; [Freeing resources](@/concepts/resource-lifetime.md)
-explains when to do that.
+Each frame starts with the values the last one left behind. The
+course keeps a list of coin positions and a count called `taken`.
+Before the first pickup, `taken` is zero, so the game tests the
+first position in the list. After the pickup, `taken` is one. That
+single change tells the game which coin to test next.
 
 ## Who Does What
 
-| | Your code | The engine | The host (platform layer) |
-|---|---|---|---|
-| Does | The rules: movement, collision, score, which screen is showing, animation timing, what your data files mean | Loading files, drawing what you created, playing sounds, turning devices into input | Opening the window or page, reading devices, timing frames, talking to the GPU and speakers |
-| Never touches | Windows, GPU, audio devices | Your rules, your file formats | Your game's state |
+The **host** is the part of the engine that deals with a particular
+platform. It opens a window or uses a page, reads the devices and
+decides when your game gets a turn. Your code runs when the host calls
+one of your functions. Such a function is called a **callback**.
 
-You only write the first column. That is why one game runs everywhere: the
-engine and the host change per platform, and your code does not.
+Your game owns the rules. In the course, `Run` knows how far the
+character has walked, how many coins are gone and how much time has
+passed. It can decide that the player won without knowing how to draw
+a single coin.
+
+The engine keeps the things you made to show those rules to the
+player. For example, when you make a score label, the renderer gives
+you an `ItemId`. Keep that ID so you can change the same label later.
+This is what **retained** drawing means.
 
 ## What Happens In One Frame
 
-About 60 times per second:
+A frame is one turn through the game loop. Read this timeline from top
+to bottom. Suppose the player is holding Right and is one step away
+from a coin.
 
-1. **The engine collects input** and the files that finished loading since
-   the last frame.
-2. **It calls your `frame`**, passing `ctx`.
-3. **Your code reads the input**, updates your state (positions, score,
-   timers), and **tells the engine what changed**: move this sprite, change
-   that text, play this sound.
-4. **The engine draws** everything on screen and the host shows it.
-
-```rust
-fn frame(&mut self, ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
-    // 3a. Read input.
-    let jump = ctx.input.players().p1().a().pressed();
-    // 3b. Update your state.
-    if jump && self.on_ground {
-        self.speed_y = -300.0;
-        ctx.audio.play(self.jump_sound, PlayParams::default())?; // 3c. ask for a sound
-    }
-    self.speed_y += 900.0 * ctx.dt.as_secs_f32(); // gravity
-    self.y += self.speed_y * ctx.dt.as_secs_f32();
-    // 3c. Tell the engine what changed.
-    ctx.renderer.update_sprite(self.player, SpriteMutation::new().position(vec2(self.x, self.y)))?;
-    Ok(())
-}
+```text
+Frame N
+  │
+  ├─ Host samples time and input
+  ├─ Engine prepares loads and replies
+  │
+  ▼  frame(ctx)
+  │    Read Right and dt
+  │    Move and test for a pickup
+  │    Count the coin
+  │    Update the scene and play a sound
+  ▼  Return Ok(())
+  │
+  ├─ Host processes rumble and saves
+  ├─ Render and handle host requests
+  │
+  ▼
+Frame N + 1
+  New input and dt
+  Render statistics from frame N
 ```
 
-`frame` should be quick: it runs every frame. Loading files and other slow
-work never happen inside it; you ask for a file and get it on a later frame.
+The timeline shows an ordinary frame with the sound ready and audio
+unlocked. A sound can keep playing across many frames. A request to
+save can also take several frames to finish. Neither has to finish
+before the game gets another turn.
+
+In `Course::frame`, find the `Screen::Playing` branch. It calls
+`level.update`. Once the level is ready, that function takes a copy of
+the old run, advances the rules, then compares the new values with the
+old ones. A change in `taken` means **one pickup happened**. That is
+the moment to play a sound. Testing only whether the player has any
+coins would ask for a sound every frame after the first pickup.
 
 ## Your State, The Engine's State
 
-Keep two kinds of things apart in your game struct:
+| When | In your game | In the renderer |
+| --- | --- | --- |
+| Before the pickup | `taken` is zero | The first coin is visible and the label shows zero coins. |
+| During `level.update` | `advance` increments `taken` | `pickup` moves the sprite to the second coin and `show_score` changes the text. |
+| Next frame, if the count and whole seconds stay the same | `taken` is still one | The sprite stays at the second position and the label keeps its text without another update. |
 
-- **Your game's state:** positions, health, score, the current screen,
-  animation timers. Plain Rust values that mean something to your rules.
-- **IDs of engine things:** the `ItemId` of a sprite, a `Sound`, a `Font`.
-  They point at what the engine shows or plays.
+The course uses just one coin sprite for the whole route. Only the last
+pickup hides it. Every earlier pickup moves it, even if its next position
+is outside the camera view.
 
-Your rules work on the first kind and then update the second. That keeps the
-rules easy to test, to save, and to restart: none of them depend on what is
-on screen.
+Changing a number in Rust alone cannot change a label. The connection
+between the two is the call to `update_text`. If you see the right
+number in a log but the wrong one on screen, check which item you
+updated and whether you took an early return before the update.
 
-Things on screen stay there between frames: you create a sprite once, update
-it when your state changes, and destroy it when you no longer need it. You
-never redraw the whole screen yourself.
+## The Main Pieces
+
+The host lends you a [frame context](@/concepts/frame-context.md)
+called `ctx`. Its fields answer different questions at different times.
+
+- **What did the player do?** `ctx.input` holds one sample for this
+  frame. Reading a press twice gives the same answer. If two screens
+  both handle it, one press can close a menu and start a level.
+- **How far should I move?** Multiply speed by `ctx.dt.as_secs_f32()`.
+  At 300 pixels per second, a 20 ms step moves 6 pixels. The
+  next step can be shorter or longer.
+- **What did the renderer do?** `ctx.render_stats` describes the
+  previous render attempt. A change you make now can only show up in
+  those numbers on a later call.
+
+## Words You Will See
+
+An **asset** is something the game loads, such as a picture or a
+sound. A **handle** like `Image` names that resource while it loads
+and once it is ready. An **item** is something you place in the
+scene. Many coin items can use one picture.
+
+A request for a picture can return a handle long before the pixels
+arrive. Check readiness and return control to the host while you wait.
+A loop that keeps asking until the answer changes can freeze the game.
+See [Assets and loading](@/concepts/assets-loading.md) and the
+[glossary](@/concepts/glossary.md).
 
 ## What You Write Yourself
 
-The engine gives you drawing, sound, input, and files. These are yours, in
-plain Rust or with a crate:
+Try separating a rule from its picture. In `Level::update`, temporarily
+comment out just the call to `self.pickup(ctx, ping)?;`. Leave the call
+to `self.show_score(ctx)?;` in place. Run the game again.
 
-| Need | Simple start | When it grows |
-|---|---|---|
-| Collision | A distance check for a character and coins in one lane ([Collect coins](@/tutorials/add-text-and-sound.md#detect-a-pickup)) | [rapier2d](https://rapier.rs) for physics |
-| Screens (title, level, result) | An `enum` holding the current screen ([Change screens](@/tutorials/release-a-scene.md#model-the-screens)) | A stack of screens for menus over gameplay |
-| Many enemies or bullets | A `Vec` of structs | An entity crate such as [hecs](https://docs.rs/hecs) |
-| Random numbers | The [rand](https://docs.rs/rand) crate, seeded from `ctx.time.unix_time()` | |
-| Saving | `ctx.storage` for small values ([Saving data](@/concepts/saving-data.md)) | [serde](https://serde.rs) for whole structs |
-| A steady simulation rate | `ctx.dt` | [Fixed-step simulation](@/advanced/time-and-simulation.md) |
+```sh
+cargo run --features native
+```
+
+Start a round and walk through the first coin. Check whether the count
+goes up even though the coin stays visible. Walk back over it. The
+rules now look for the **next** coin, so the first cannot score twice.
+Restore the call before continuing.
 
 ## Next
 
-[Game lifecycle](@/concepts/game-lifecycle.md) shows the three functions every
-game writes and when the engine calls them. If you prefer to learn by
-building, the [tutorials](@/tutorials/_index.md) walk through a small game, and the
-[Reference](@/reference/_index.md) lists every type and function.
+[Game lifecycle](@/concepts/game-lifecycle.md) shows where to choose
+settings, create a label and update it in a complete, smaller example.

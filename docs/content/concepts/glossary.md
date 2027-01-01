@@ -12,9 +12,12 @@ explains it.
 (positions, score, what screen is showing) and the engine calls its functions.
 See [Game lifecycle](@/concepts/game-lifecycle.md).
 
-**Frame.** One step of the game: read input, update the state, show the
-result. Games run about 60 frames per second. The engine calls your `frame`
-function once per frame.
+**Frame.** One turn through the [game loop](@/concepts/engine-model.md#what-happens-in-one-frame).
+The host samples input, calls your `frame` function and handles the picture.
+The time between calls can vary.
+
+**Callback.** A function you write for the host to call. For example,
+[`Game::new`](@/concepts/game-lifecycle.md) builds the game before its first frame.
 
 **`ctx` (the frame context).** The `FrameContext` the engine passes to your
 functions. Everything your game can use comes from it: input, time, the
@@ -22,8 +25,8 @@ renderer, audio, assets. See [The frame context](@/concepts/frame-context.md).
 
 **`dt` (delta time).** The time step for this frame, as a `Duration`.
 It is capped at 250 ms. Libretro uses a fixed step of 1/60 second.
-Multiply speeds by it so a character moves at the same speed on a 60 Hz and a
-144 Hz screen.
+Multiply a speed in pixels per second by `ctx.dt.as_secs_f32()` to get
+the distance for this step. See [frame time](@/concepts/frame-context.md#elapsed-time-dt).
 
 **Platform (or host).** Where the game runs: desktop window, browser,
 Android, iOS, or RetroArch (libretro). The engine has one piece of platform
@@ -135,7 +138,7 @@ batch, drawn with one call. Fewer calls run faster. See
 **Quad.** The four-cornered shape a sprite, a sprite tile or a single
 letter of text is drawn as. `render_stats` counts them.
 
-**Render stats.** Numbers about the last frame drawn, in
+**Render stats.** Numbers from the previous render attempt, in
 `ctx.render_stats`: draw calls, quads, uploads, layers reused and rebuilt,
 culled items. See
 [Measure with render stats](@/advanced/batching-performance.md#measure-with-render-stats).

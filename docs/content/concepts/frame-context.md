@@ -1,212 +1,170 @@
 +++
-title = "The Frame Context"
+title = "The frame context"
 weight = 30
 +++
 
+A round has a time limit. Should the clock keep counting while the
+player answers a call? Should a slow frame cost the player a whole
+second? The answer depends on which time you read and when you use it.
+
+Use the [clock example](@/concepts/game-lifecycle.md#a-complete-small-game)
+to try these choices. You can also follow the same decisions in the
+[finished game](@/tutorials/touch-controls.md#the-complete-game).
+
 ## What `ctx` Is
 
-Every call to your `new` and `frame` functions receives `ctx`, a
-`FrameContext`. It is your game's toolbox for this frame: the time that
-passed, the input, and the services that draw, play sound, load files, and
-save. It only lives for the duration of the call, so your game keeps its own
-values and IDs in its struct, never `ctx` itself.
+`FrameContext` is what the host lends you during `new`, `frame` and
+`on_graphics_reset`. The values in it belong to that call. Keep a
+score, a copy of a time or the ID of a sprite in your game. A reference
+to `ctx` or its renderer cannot go there.
 
-| Field | What it gives you |
-|---|---|
-| `dt` | How long the last frame took (a `Duration`). Multiply speeds by `dt.as_secs_f32()`. |
-| `time` | Time since the game started, the current date and time, and how the platform paces frames. |
-| `frame` | The frame number: 0, 1, 2, … Handy for debugging. |
-| `focused` | Whether the game's window or page is in front and visible. |
-| `available_heap_bytes` | How much memory the game could allocate when it started, where that is fixed: only the experimental [PlayStation Vita](@/advanced/playstation-vita.md#plan-with-the-memory-there-is) host says it, and it is `None` elsewhere. |
-| `input` | The keyboard, gamepads, mouse, and touch this frame ([Input](@/concepts/input.md)). |
-| `input_bindings` | The key bindings, which a controls screen can change ([Input](@/concepts/input.md#change-bindings-while-running)). |
-| `rumble` | Shake a controller ([Input](@/concepts/input.md#rumble)). |
-| `assets` | Load files ([Assets and loading](@/concepts/assets-loading.md)). |
-| `renderer` | Create and change what is on screen ([Sprites and sprite sheets](@/concepts/atlases-sprites.md)). |
-| `audio` | Play sounds and music ([Audio](@/concepts/audio.md)). |
-| `storage` | Saved data that survives restarts ([Saving data](@/concepts/saving-data.md)). |
-| `workers` | Background work ([Background work](@/concepts/background-work.md)). |
-| `host_effects` | Requests to the platform, such as fullscreen ([below](#requesting-host-actions)). |
-| `render_stats` | Numbers about the last drawn frame, for performance checks ([Performance](@/advanced/batching-performance.md)). |
+| Field on `ctx` | When to reach for it |
+| --- | --- |
+| `frame` | Identify a particular call in a log. The first `frame` is zero. Construction also uses zero. |
+| `dt`, `time`, `focused` | Decide how far to move and whether play should advance. |
+| `input` | Read this frame's [keys, buttons and pointer](@/concepts/input.md). |
+| `input_bindings` | Change keys or controller assignments for future input samples. |
+| `rumble` | Request [controller vibration](@/concepts/input.md#rumble). The last request for a slot in a frame wins. |
+| `assets` | [Request files](@/concepts/assets-loading.md) and keep their handles. |
+| `renderer` | Create or [change items](@/concepts/typed-mutations-diagnostics.md) and check pictures and fonts. |
+| `audio` | Check, play and stop [sounds](@/concepts/audio.md). |
+| `storage` | Read [saved data](@/concepts/saving-data.md) and check writes. |
+| `workers` | Start [background work](@/concepts/background-work.md) and collect replies. |
+| `host_effects` | Ask the host to do something such as change the window title. |
+| `render_stats` | Inspect the previous [render attempt](@/advanced/batching-performance.md#measure-with-render-stats). |
+| `available_heap_bytes` | Plan memory use if the host reports a fixed starting allowance. `None` means unknown. The figure does not track free space or graphics memory. |
 
 ## A Frame In Three Steps
 
-A frame is easiest to follow when it reads, then updates, then shows:
+Here is the clock's `frame` method from `src/lib.rs`. It uses the
+`font_ready` helper and the three fields of `Course`.
+
+<!-- BEGIN COMPILED: clock-frame -->
 
 ```rust
-fn frame(&mut self, ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
-    // 1. Read the input.
-    let p1 = ctx.input.players().p1();
+    fn frame(&mut self, ctx: &mut FrameContext<'_>) -> engine::Result<()> {
+        if !font_ready(ctx, self.font)? || !ctx.focused {
+            return Ok(());
+        }
 
-    // 2. Update your own state.
-    let seconds = ctx.dt.as_secs_f32();
-    if p1.right().is_down() {
-        self.position.x += self.speed * seconds;
+        let before = self.elapsed.as_secs();
+        if ctx.input.players().p1().start().pressed() {
+            self.elapsed = Duration::ZERO;
+            engine::log::info!("Clock reset on frame {}", ctx.frame);
+        } else {
+            self.elapsed += ctx.dt;
+        }
+
+        let seconds = self.elapsed.as_secs();
+        if seconds != before {
+            ctx.renderer
+                .update_text(self.label, TextMutation::new().text(format!("{seconds} s")))?;
+        }
+        Ok(())
     }
-
-    // 3. Tell the engine what changed.
-    ctx.renderer.update_sprite(self.sprite, SpriteMutation::new().position(self.position))?;
-    Ok(())
-}
 ```
+<!-- END COMPILED: clock-frame -->
+
+1. **Check what is available.** Even while play is paused, a failed
+   font load needs attention. That is why `font_ready` comes first.
+2. **Change game state.** A press resets the clock. Otherwise add one
+   time step. Doing both would put a little time back on the clock
+   immediately after resetting it.
+3. **Change the label if needed.** An early `Ok(())` leaves the old
+   text in place. There is no need to recreate it when play resumes.
 
 ## Elapsed Time: `dt`
 
-`ctx.dt` is the time since the previous frame: about 16.7 ms at 60 frames
-per second, 6.9 ms at 144. Speeds written "per second" and multiplied by
-`dt` behave the same on every screen.
+`ctx.dt` is a `Duration`. On a variable-rate host it normally measures
+the gap between frame starts. It includes time outside your callback.
+It cannot tell you how long your code alone took.
 
-Two rules keep `dt` safe to use:
-
-- **It is never more than 250 ms.** After a slow frame or a debugger pause,
-  a character moves at most a quarter of a second's distance, instead of
-  jumping through walls.
-- **Do not rely on the first `dt` being zero.** Desktop and phone hosts
-  start at zero. In a browser the frame clock can already be running
-  while saved data loads. Libretro uses 1/60 second from its first frame.
-  Variable-rate hosts reset the clock after a hidden or suspended gap.
-  Losing focus alone need not reset it.
+The step is capped at 250 milliseconds. If two frame starts are a
+second apart, adding `dt` advances the game by at most a quarter of a
+second. At 300 pixels per second that is still a 75-pixel jump, enough
+to skip a narrow obstacle.
 
 ## Time, Dates, And Frame Pacing
 
-`ctx.time.elapsed()` is the time since the game started. Unlike adding up
-`dt`, it keeps counting through slow frames, so use it to measure real time,
-such as how long a level took.
+| Question | Use |
+| --- | --- |
+| How long has the player been playing? | Add `ctx.dt` only when the rules advance, as the clock does. |
+| How long did a load take across frames? | Keep `ctx.time.elapsed()` from the frame that requested it. On the ready frame, use `ctx.time.elapsed().saturating_sub(start)`. This clock has no step cap and can include time away. |
+| When was a record set? | `ctx.time.unix_time()` gives a wall-clock timestamp. A clock adjustment can change it. |
+| How does this host schedule frames? | Read `ctx.time.pacing()`. |
 
-`ctx.time.unix_time()` is the current date and time, as a `Duration` since
-1970. Use it to seed a random-number generator or to timestamp a save. Use
-these instead of Rust's `std::time::Instant` and `SystemTime`, which crash in
-a browser.
+Compare times sampled in `frame` when measuring a delay. During
+startup or a graphics reset, a callback can read the clock after
+the host already took the timestamp for the upcoming frame. Use
+`saturating_sub` to get zero if the second timestamp is earlier.
 
-`ctx.time.pacing()` says how the platform delivers frames:
+Desktop, phone apps and browsers report `FramePacing::Variable`.
+The first game step on native hosts is zero. A browser can advance
+its frame clock while waiting for saved data, so the first call to
+`frame` can get a positive step.
 
-- `FramePacing::Variable` (desktop, phones, browsers): frames follow the
-  screen, and `dt` varies.
-- `FramePacing::Fixed { hz: 60 }` (RetroArch): exactly one call per frame,
-  60 times per emulated second, with a constant `dt`. RetroArch's fast-forward, pause,
-  and frame stepping work by calling the game more or less often.
-
-A game that runs fixed simulation steps does one step per call on
-RetroArch, and counts time on the other platforms:
-
-```rust
-use std::time::Duration;
-
-const STEP: Duration = Duration::from_micros(16_667); // 60 steps per second
-
-// In the game struct: `time_to_simulate: Duration`.
-match ctx.time.pacing() {
-    FramePacing::Fixed { .. } => self.simulate_one_step(),
-    FramePacing::Variable => {
-        self.time_to_simulate += ctx.dt;
-        while self.time_to_simulate >= STEP {
-            self.time_to_simulate -= STEP;
-            self.simulate_one_step();
-        }
-    }
-}
-```
-
-[Fixed-step simulation](@/advanced/time-and-simulation.md) explains when and why
-to do this.
+Libretro reports `FramePacing::Fixed { hz: 60 }`. Each game frame
+gets 1/60 of an emulated second, including the first. A frontend can
+pause or fast-forward by changing how often it calls the game. For a
+simulation at that rate, run one step per call there. See
+[fixed steps](@/advanced/time-and-simulation.md) for other hosts.
 
 ## Pausing When The Player Leaves
 
-`ctx.focused` is false while the window or browser tab is in the background,
-minimized, or hidden, and while a phone app is paused. The engine releases
-any held keys then, but it keeps calling `frame`: pausing is your choice.
+Try leaving the clock visible and giving another window focus for a
+few seconds. Check whether the counter holds still and then continues
+from where you left it. If you are testing in a browser, click back
+in the game before pressing Space.
 
-```rust
-if !ctx.focused && !self.paused {
-    self.paused = true;
-    self.show_pause_menu(ctx)?;
-}
-```
+`ctx.focused` describes the state **when you receive a frame**. A
+window can lose focus while frames continue. A hidden page can get
+fewer frames, and a suspended app may get none. You may never see a
+call with `focused == false`. Libretro always reports true.
+
+Native hosts reset the next step to zero on a window focus loss and
+on resume from suspension. In a browser, hiding or leaving the page
+resets the next step. A simple loss of focus does not. Never use a
+zero step as a test for focus.
+
+The early return pauses only the code below it. A sound you started
+earlier has its own playback state. If it should pause too, keep its
+[playback handle](@/concepts/audio.md). In the finished course,
+`record.poll` runs **above** the focus check so a save can still
+change the message while gameplay waits.
 
 ## Requesting Host Actions
 
-Some things belong to the host rather than the game: the window, the browser
-page, the app. The game asks for them by pushing a `HostEffect` onto
-`ctx.host_effects`; the host carries the request out after the frame.
-`HostEffect` is exported as `engine::HostEffect` rather than by the prelude:
+Push requests onto `ctx.host_effects` during `frame` or
+`on_graphics_reset`. Requests from `new` are unsupported. Use
+`Game::config` for [startup settings](@/concepts/game-lifecycle.md#choose-startup-settings).
+
+For example, this is the Back button check from the
+[Game reference](@/reference/game.md). Put it inside `frame` after
+the focus check, in a game with Back bound.
+
+<!-- BEGIN COMPILED: quit-on-back -->
 
 ```rust
-ctx.host_effects.push(engine::HostEffect::SetWindowTitle(
-    format!("Score: {}", self.score),
-));
+        if ctx.input.system().back().pressed() {
+            ctx.host_effects.push(engine::HostEffect::RequestQuit);
+        }
 ```
+<!-- END COMPILED: quit-on-back -->
 
-| Request | What it does |
-|---|---|
-| `RequestQuit` | Close the game (a browser page stops its loop) |
-| `SetWindowTitle(text)` | The window or tab title |
-| `SetFullscreen(on)` | Enter or leave fullscreen |
-| `SetCursorVisible(visible)` | Show or hide the mouse cursor over the game |
-| `SetKeepScreenOn(on)` | Stop the screen sleeping while the player is not touching anything, or let it sleep again |
-| `ImportUserContent(kind)` | Let a browser player add files to `user://` (see [Player Content](@/concepts/assets-loading.md#player-content-user)) |
-| `RequestOutputSize { width, height }` | Resize the window; not the same as changing the logical viewport |
-| `ReportError(text)` | Show an error to the player where the host can (libretro puts it on screen) |
-| `RequestGraphicsReset` | Rebuild GPU resources |
+The host handles requests after the callback returns successfully.
+A request may have to wait for a player gesture, or the host may
+ignore it. For example, a browser can require another key press or
+tap to enter fullscreen. The libretro frontend owns its window.
 
-Requests express intent, and each host does what it can. A fullscreen
-toggle and a hidden cursor for a mouse-free game, for example:
-
-```rust
-if ctx.input.keyboard().key(KeyboardKey::F11).pressed() {
-    self.fullscreen = !self.fullscreen;
-    ctx.host_effects.push(engine::HostEffect::SetFullscreen(self.fullscreen));
-}
-ctx.host_effects.push(engine::HostEffect::SetCursorVisible(false));
-```
-
-Desktop switches to borderless fullscreen on the current monitor. A browser
-only allows fullscreen during a click or key press, so the page enters on the
-player's next one; the player can also leave with Escape without telling the
-game. Android and iOS are always fullscreen, and libretro leaves the window to
-the frontend. Only desktop and browsers have a cursor to hide.
-
-A device turns its screen off when no key or touch has arrived for a while, and
-a controller often does not count. The screen follows that timeout until you
-send `SetKeepScreenOn(true)`. Send it for what the player watches or plays on a
-controller, such as a cutscene or a match, and send `false` for menus so an idle
-game still saves battery. See [HostEffect](@/reference/host-effect.md#keeping-the-screen-on).
-
-Emit host requests from `frame` or `on_graphics_reset`. Requests made during
-`new` are not supported. Set initial options through `Game::config()` and return
-an error from `new` if startup cannot proceed.
+[HostEffect](@/reference/host-effect.md) covers fullscreen, the cursor,
+keeping the screen awake, importing files, resizing the window and
+requesting a graphics reset.
 
 ## Logging
 
-Diagnostics such as "this level pack has no music, playing silence" go
-through `engine::log`, the standard Rust [`log`](https://docs.rs/log) crate
-re-exported by the engine. Don't use `println!` or `eprintln!`: in a browser
-or on Android their output is lost.
+Include `ctx.frame` in a log when you need to know which press or
+load changed the game. For the desktop terminal, browser console
+and other destinations, see [Find errors and read logs](@/concepts/errors-logging.md#where-to-look).
 
-```rust
-engine::log::info!("loaded {} level packs", self.packs.len());
-engine::log::warn!("{name}: missing music, playing silence");
-engine::log::error!("save file is damaged: {error:#}");
-```
-
-Each host sends log lines where its developers look:
-
-| Host | Log output |
-|---|---|
-| Desktop and iOS | stderr (the terminal, or the Xcode console) |
-| Android | logcat, at the matching priority |
-| Browser | The developer console |
-| Libretro | The frontend's log (RetroArch's log window or file), never its on-screen messages |
-
-Messages at `Info` and above are shown by default. Show more while
-debugging, or less in a release:
-
-```rust
-engine::log::set_max_level(engine::log::LevelFilter::Debug);
-```
-
-Libraries your game uses that log through the `log` crate end up in the same
-place. To show an error to the player rather than the developer, use
-`HostEffect::ReportError` instead.
-
-**Next:** [Input](@/concepts/input.md) shows how to read the keyboard,
-gamepads, and touch, and how players rebind keys.
+Next, [read input](@/concepts/input.md) or look up a
+[FrameContext field](@/reference/frame-context.md).

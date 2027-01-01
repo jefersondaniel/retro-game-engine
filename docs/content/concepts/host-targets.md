@@ -49,7 +49,7 @@ themselves. Each has an API that lets the same code handle all of them:
 | Apps should not quit themselves | iOS | Do not show a Quit option there |
 | The host controls fullscreen | Android, iOS, RetroArch | Fullscreen requests are ignored. RetroArch can run in a window. |
 | OpenGL cannot be started | Desktop, RetroArch | Automatic renderer selection can fall back to the CPU. Forcing OpenGL can fail. CPU drawing uses nearest sampling ([The CPU renderer](@/advanced/cpu-renderer.md)). |
-| `println!` output is lost | Browser, Android | Log with `engine::log` ([Logging](@/concepts/frame-context.md#logging)) |
+| A game needs diagnostic messages | All hosts | Use `engine::log` and check the [destination for your host](@/concepts/errors-logging.md#where-to-look) |
 | `std::time::Instant` and `SystemTime` crash | Browser | Use `ctx.time` instead |
 | Reading part of a file can fetch all of it | A web server that ignores `Range`; slow for compressed Android assets | Keep what `take_binary_range` returns; store those files uncompressed on Android ([Assets and loading](@/concepts/assets-loading.md#reading-part-of-a-big-file)) |
 | File names are case-sensitive | Linux, Android, browser servers | Match the case exactly, or set `AssetPathCase::Insensitive` ([Assets and loading](@/concepts/assets-loading.md#writing-paths)) |

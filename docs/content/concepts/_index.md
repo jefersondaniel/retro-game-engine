@@ -15,8 +15,9 @@ If you are building your first game, follow the
 | I want to… | Read |
 | --- | --- |
 | Understand what happens during a frame | [How the engine works](@/concepts/engine-model.md) |
-| Set up a game and update it | [Game lifecycle](@/concepts/game-lifecycle.md) |
-| Find the elapsed time, input or renderer | [The frame context](@/concepts/frame-context.md) |
+| Choose startup settings and update a game | [Game lifecycle and settings](@/concepts/game-lifecycle.md) |
+| Measure time, pause on focus loss or find a service | [The frame context](@/concepts/frame-context.md) |
+| Diagnose a failed load or find my messages | [Errors and logging](@/concepts/errors-logging.md) |
 | Read keys, a controller, the mouse or a finger | [Input](@/concepts/input.md) |
 | Understand a word used in the guide | [Glossary](@/concepts/glossary.md) |
 

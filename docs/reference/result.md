@@ -2,48 +2,40 @@
 title = "Result"
 +++
 
-`engine::Result<T>` is the framework's alias for `anyhow::Result<T>`. It allows startup, resource validation and frame work to propagate contextual failures with `?` while preserving concrete errors that callers can downcast.
-
-Use this alias or `anyhow::Result` consistently in game helpers. A successful return does not imply every asynchronous asset or browser media operation has finished; those operations have separate readiness or playback semantics.
+`engine::Result<T>` is the engine's name for `anyhow::Result<T>`.
+`Ok(value)` carries a value of type `T`. When there is no value to
+return, use `Ok(())`. An `Err` carries the failure. A `?` unwraps a
+success or returns a failure from the current function.
 
 ## Use it
 
-The lifecycle example uses the equivalent `anyhow::Result` spelling. Return an error from construction when required setup cannot proceed.
+This helper from the [play clock](@/concepts/game-lifecycle.md#a-complete-small-game)
+uses `FONT`, the path passed to `load_ttf`. It needs the course's
+`anyhow` dependency for `bail!`.
 
-The checked example uses `use engine::prelude::*;`. Functions receiving
-`FrameContext`, layers or handles run inside an initialized game callback; the
-parameters identify setup supplied by the caller.
-
-<!-- BEGIN COMPILED: reference-lifecycle -->
+<!-- BEGIN COMPILED: clock-ready -->
 
 ```rust
-pub struct ReferenceGame;
-impl Game for ReferenceGame {
-    fn config() -> GameConfig {
-        GameConfig {
-            title: "Reference",
-            internal_resolution: uvec2(320, 180),
-            ..GameConfig::default()
-        }
+fn font_ready(ctx: &FrameContext<'_>, font: Font) -> engine::Result<bool> {
+    if let Some(error) = ctx.renderer.font_error(font)? {
+        anyhow::bail!("Could not load {FONT}: {error}");
     }
-    fn new(ctx: &mut FrameContext<'_>) -> anyhow::Result<Self> {
-        ctx.renderer.set_clear_color(Color::rgb(0.1, 0.15, 0.2));
-        Ok(Self)
-    }
-    fn frame(&mut self, ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
-        if ctx.input.system().back().pressed() {
-            ctx.host_effects.push(engine::HostEffect::RequestQuit);
-        }
-        Ok(())
-    }
+    Ok(ctx.renderer.font_status(font)? == ResourceStatus::Ready)
 }
 ```
-<!-- END COMPILED: reference-lifecycle -->
+<!-- END COMPILED: clock-ready -->
+
+`Ok(false)` means try again on a later frame. `Ok(true)` means the
+font is ready. An error means the handle is invalid or the load
+failed. The caller decides whether to recover or pass that error on
+to the host. To recognize a specific error such as a
+[stale handle](@/reference/stale-handle.md), use `downcast_ref` on
+the error. The text inside `Some(error)` here is already a string.
 
 <!-- API: engine::Result -->
 
 ## Continue
 
-Related types: [Game](@/reference/game.md), [GameConfig](@/reference/game-config.md), [FrameContext](@/reference/frame-context.md), [HostEffect](@/reference/host-effect.md).
-
-[Game lifecycle](@/concepts/game-lifecycle.md) explains callback ordering. [Quick Start](@/quick-start/_index.md) supplies the runnable host wrappers.
+[Find errors and read logs](@/concepts/errors-logging.md) compares this
+required font with an optional sound and shows how to test both
+startup and frame failures.

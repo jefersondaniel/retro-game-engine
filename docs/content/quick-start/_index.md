@@ -395,7 +395,7 @@ console too.
 
 For your own messages, use `engine::log::info!("started")`. You can
 read them in the desktop terminal and the browser console.
-[Logging](@/concepts/frame-context.md#logging) covers the other platforms.
+[Logging](@/concepts/errors-logging.md#where-to-look) covers the other platforms.
 
 ## Continue
 

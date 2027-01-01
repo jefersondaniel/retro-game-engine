@@ -2,17 +2,22 @@
 title = "Game"
 +++
 
-`Game` is the portable entry point for your game's state and rules. Implement it once and let a host runner provide the event loop, rendering device, input sampling and asset transport. The trait deliberately has one frame callback: fixed simulation ticks and scene transitions remain game policy.
+Implement `Game` on the type that remembers the state of one running
+game. The host calls `new` to build that value and `frame` to give it
+each turn. Both are required. You can accept the defaults for all
+other callbacks.
 
-Configuration and loader registration happen before construction. Use `new` to reserve resources, `frame` to advance state and mutate retained items, and `on_graphics_reset` only for additional game-side reassertion after host recovery.
+Use `config` to describe what the host should prepare. In `new` you can
+read saved data, request files and create items. Handle input in
+`frame`. A graphics reset can arrive before fresh input, so leave
+gameplay out of `on_graphics_reset`.
 
 ## Use it
 
-This minimal implementation declares startup resolution and requests quit from a sampled system button. Import `engine::prelude::*`; the host invokes these callbacks.
-
-The checked example uses `use engine::prelude::*;`. Functions receiving
-`FrameContext`, layers or handles run inside an initialized game callback; the
-parameters identify setup supplied by the caller.
+With `use engine::prelude::*;`, this implementation sets the background
+once and asks to quit when the system Back button is pressed. For a
+desktop key, add a [binding](@/concepts/input.md) for
+`SystemButton::Back`. The default keyboard bindings are empty.
 
 <!-- BEGIN COMPILED: reference-lifecycle -->
 

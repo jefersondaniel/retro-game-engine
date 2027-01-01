@@ -19,7 +19,7 @@ the platform differences a portable game still has to handle well.
 | Load files with `ctx.assets` | `std::fs` | Browsers have no file system; phones package files differently |
 | Bind keys in `config`, read player buttons | Reading keys directly for gameplay | RetroArch has no keyboard; phones have touch |
 | Use `ctx.time` | `std::time::Instant`, `SystemTime` | They crash in browsers |
-| Log with `engine::log` | `println!`, `eprintln!` | Lost in browsers and on Android |
+| Log with `engine::log` | `println!`, `eprintln!` | Use [the host logger](@/concepts/errors-logging.md#where-to-look) for browser console output and Android log priorities |
 | Positions in game pixels | Multiplying by the window size | The engine scales; the window size varies |
 | `ctx.host_effects` for fullscreen, quitting, the title | Window or browser crates | The host owns the window |
 | Heavy work in [workers](@/concepts/background-work.md) | `std::thread::spawn` | Browsers have no threads |

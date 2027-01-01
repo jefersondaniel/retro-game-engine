@@ -2,83 +2,63 @@
 title = "GameConfig"
 +++
 
-`GameConfig` describes startup intent before any `FrameContext` exists. It carries the title, logical resolution, projection, audio configuration and portable input bindings that the host needs to construct the runtime.
-
-Start from `Default` and override the values your game requires. The defaults are a 640×480 logical resolution with letterbox projection; this resolution describes game coordinates, not a guarantee about physical window pixels. Runtime viewport changes use `Renderer`, not a new configuration object.
+Return `GameConfig` from `Game::config` before the host creates your
+game. Start with the defaults and set the fields your game needs.
+For example, the default input has one player with no keyboard
+bindings. Adding a binding lets the same game rule read a key or a
+controller button through the player.
 
 ## Use it
 
-Return configuration from `Game::config`; the example overrides only the title and logical size.
+Here is the `config` method from the [complete clock](@/concepts/game-lifecycle.md#a-complete-small-game).
+Its `KEYS` constant binds Space to Start. The label uses coordinates on
+a 640 × 360 picture. The host fits that picture to the output.
 
-The checked example uses `use engine::prelude::*;`. Functions receiving
-`FrameContext`, layers or handles run inside an initialized game callback; the
-parameters identify setup supplied by the caller.
-
-<!-- BEGIN COMPILED: reference-lifecycle -->
+<!-- BEGIN COMPILED: clock-config -->
 
 ```rust
-pub struct ReferenceGame;
-impl Game for ReferenceGame {
     fn config() -> GameConfig {
         GameConfig {
-            title: "Reference",
-            internal_resolution: uvec2(320, 180),
+            title: "Play time",
+            internal_resolution: uvec2(640, 360),
+            render_resolution: RenderResolution::Logical,
+            input: InputConfig::default().with_keyboard(KEYS),
             ..GameConfig::default()
         }
     }
-    fn new(ctx: &mut FrameContext<'_>) -> anyhow::Result<Self> {
-        ctx.renderer.set_clear_color(Color::rgb(0.1, 0.15, 0.2));
-        Ok(Self)
-    }
-    fn frame(&mut self, ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
-        if ctx.input.system().back().pressed() {
-            ctx.host_effects.push(engine::HostEffect::RequestQuit);
-        }
-        Ok(())
-    }
-}
 ```
-<!-- END COMPILED: reference-lifecycle -->
+<!-- END COMPILED: clock-config -->
 
 <!-- API: engine::GameConfig -->
 
-`icon` takes a `WindowIcon`: the picture in the window's title bar and on the
-taskbar, on Windows and on Linux with X11. The window opens before the game
-loads anything, so the picture is part of the program:
-
-```rust
-icon: Some(WindowIcon::png(include_bytes!("../icon.png"))),
-```
-
-Use a square PNG of 128×128 or 256×256 pixels. Other hosts ignore it: an
-[Android app](@/advanced/android.md) and a
-[Windows `.exe` file](@/advanced/windows.md#give-the-program-an-icon) get
-their icons when they are built.
+A `WindowIcon` is part of the program because the window opens before
+game assets load. To use a square PNG beside `Cargo.toml`, set `icon`
+to `Some(WindowIcon::png(include_bytes!("../icon.png")))` in
+`src/lib.rs`. This sets the window icon on Windows and on Linux with
+X11. An [Android app](@/advanced/android.md) and a
+[Windows executable](@/advanced/windows.md#give-the-program-an-icon)
+get their own icons when built.
 
 <!-- API: engine::WindowIcon -->
 
-`fullscreen` takes a `FullscreenPolicy`. `FullscreenPolicy::WHEN_ASKED`, the
-default, makes the game fullscreen only through `HostEffect::SetFullscreen`.
-Each kind of device is added on its own:
-`FullscreenPolicy::WHEN_ASKED.on_touchscreens()` also enters it at every tap
-in a phone's or tablet's browser, as Android and iOS apps always are, and
-`.on_televisions()` at every key press, click or tap in a TV's browser (LG
-webOS, Samsung Tizen, Android TV, Fire TV and others). A desktop's page stays
-windowed (see [HostEffect](@/reference/host-effect.md)).
+`FullscreenPolicy::WHEN_ASKED` is the default. Add `.on_touchscreens()`
+to request fullscreen on taps in a phone or tablet browser. Add
+`.on_televisions()` to request it on a key press, click or tap in a
+television browser. The browser has to support and allow fullscreen.
+See [HostEffect](@/reference/host-effect.md) for requests during play.
 
 <!-- API: engine::FullscreenPolicy -->
 
-`web_heap` takes a `WebHeap`: how much WebAssembly memory the game expects to
-need in a browser. `WebHeap::GROWS_AS_NEEDED`, the default, lets the memory
-grow as the game allocates. `WebHeap::reserve_mebibytes(n)` has the web host
-grow it to `n` MiB once at startup, so loading doesn't grow it in many small
-steps, each of which copies the whole memory on 32-bit devices. Untouched
-reserved memory costs address space, not RAM. Other hosts ignore it.
+`WebHeap::GROWS_AS_NEEDED` lets browser memory grow as the game
+allocates. If you know how much memory the game needs, use
+`WebHeap::reserve_mebibytes(n)` to request that much space at startup
+and reduce repeated growth during loading. Other hosts ignore it.
 
 <!-- API: engine::WebHeap -->
 
 ## Continue
 
-Related types: [Game](@/reference/game.md), [FrameContext](@/reference/frame-context.md), [HostEffect](@/reference/host-effect.md).
-
-[Game lifecycle](@/concepts/game-lifecycle.md) explains callback ordering. [Quick Start](@/quick-start/_index.md) supplies the runnable host wrappers.
+[Choose startup settings](@/concepts/game-lifecycle.md#choose-startup-settings)
+explains the defaults. For changes during play, see
+[screen size and scaling](@/concepts/viewport-projection.md) and
+[input bindings](@/concepts/input.md#change-bindings-while-running).

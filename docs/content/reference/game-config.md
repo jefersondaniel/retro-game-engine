@@ -4,43 +4,32 @@ title = "GameConfig"
 generated_by = "docs-generator"
 +++
 
-`GameConfig` describes startup intent before any `FrameContext` exists. It carries the title, logical resolution, projection, audio configuration and portable input bindings that the host needs to construct the runtime.
-
-Start from `Default` and override the values your game requires. The defaults are a 640×480 logical resolution with letterbox projection; this resolution describes game coordinates, not a guarantee about physical window pixels. Runtime viewport changes use `Renderer`, not a new configuration object.
+Return `GameConfig` from `Game::config` before the host creates your
+game. Start with the defaults and set the fields your game needs.
+For example, the default input has one player with no keyboard
+bindings. Adding a binding lets the same game rule read a key or a
+controller button through the player.
 
 ## Use it
 
-Return configuration from `Game::config`; the example overrides only the title and logical size.
+Here is the `config` method from the [complete clock](@/concepts/game-lifecycle.md#a-complete-small-game).
+Its `KEYS` constant binds Space to Start. The label uses coordinates on
+a 640 × 360 picture. The host fits that picture to the output.
 
-The checked example uses `use engine::prelude::*;`. Functions receiving
-`FrameContext`, layers or handles run inside an initialized game callback; the
-parameters identify setup supplied by the caller.
-
-<!-- BEGIN COMPILED: reference-lifecycle -->
+<!-- BEGIN COMPILED: clock-config -->
 
 ```rust
-pub struct ReferenceGame;
-impl Game for ReferenceGame {
     fn config() -> GameConfig {
         GameConfig {
-            title: "Reference",
-            internal_resolution: uvec2(320, 180),
+            title: "Play time",
+            internal_resolution: uvec2(640, 360),
+            render_resolution: RenderResolution::Logical,
+            input: InputConfig::default().with_keyboard(KEYS),
             ..GameConfig::default()
         }
     }
-    fn new(ctx: &mut FrameContext<'_>) -> anyhow::Result<Self> {
-        ctx.renderer.set_clear_color(Color::rgb(0.1, 0.15, 0.2));
-        Ok(Self)
-    }
-    fn frame(&mut self, ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
-        if ctx.input.system().back().pressed() {
-            ctx.host_effects.push(engine::HostEffect::RequestQuit);
-        }
-        Ok(())
-    }
-}
 ```
-<!-- END COMPILED: reference-lifecycle -->
+<!-- END COMPILED: clock-config -->
 
 <a id="api-engine-3a-3aGameConfig"></a>
 
@@ -59,17 +48,17 @@ Available in the checked configurations: libretro, native, wasm.
 | Member | Signature | Description |
 | --- | --- | --- |
 | [engine::GameConfig::field::asset_path_case](#api-engine-3a-3aGameConfig-3a-3afield-3a-3aasset-5fpath-5fcase) | <code>asset_path_case: engine::AssetPathCase</code> | How asset paths match stored names. `Insensitive` suits content authored on Windows. |
-| [engine::GameConfig::field::audio](#api-engine-3a-3aGameConfig-3a-3afield-3a-3aaudio) | <code>audio: engine::AudioConfig</code> | Initial sample-rate/channel configuration for software mixers. Graph-based browser audio may choose its own device format. |
+| [engine::GameConfig::field::audio](#api-engine-3a-3aGameConfig-3a-3afield-3a-3aaudio) | <code>audio: engine::AudioConfig</code> | Requested audio format. The default is 48,000 samples per second and two channels. The output device can use a different format. |
 | [engine::GameConfig::field::fullscreen](#api-engine-3a-3aGameConfig-3a-3afield-3a-3afullscreen) | <code>fullscreen: engine::FullscreenPolicy</code> | Whether hosts make the game fullscreen without `HostEffect::SetFullscreen`: `on_touchscreens()` and `on_televisions()` enter it in those browsers. |
 | [engine::GameConfig::field::icon](#api-engine-3a-3aGameConfig-3a-3afield-3a-3aicon) | <code>icon: core::option::Option&lt;engine::WindowIcon&gt;</code> | The window's icon, on Windows and on Linux with X11. An app's icon comes from its package instead. |
-| [engine::GameConfig::field::input](#api-engine-3a-3aGameConfig-3a-3afield-3a-3ainput) | <code>input: engine::InputConfig</code> | Portable player, keyboard and action binding configuration validated before input sampling. Define action slots here before querying them in frames. |
-| [engine::GameConfig::field::internal_resolution](#api-engine-3a-3aGameConfig-3a-3afield-3a-3ainternal-5fresolution) | <code>internal_resolution: engine::UVec2</code> | Initial logical width and height, defaulting to 640 by 480. This is the game coordinate space, not the physical output size; zero or unsupported dimensions are rejected. |
+| [engine::GameConfig::field::input](#api-engine-3a-3aGameConfig-3a-3afield-3a-3ainput) | <code>input: engine::InputConfig</code> | Set the player count, key bindings and named actions. The default has one player and no bindings. A binding for a player outside the configured count fails validation. |
+| [engine::GameConfig::field::internal_resolution](#api-engine-3a-3aGameConfig-3a-3afield-3a-3ainternal-5fresolution) | <code>internal_resolution: engine::UVec2</code> | Width and height in game coordinates. The default is 640 × 480. Zero or a size beyond the renderer's limits is rejected. |
 | [engine::GameConfig::field::present_filter](#api-engine-3a-3aGameConfig-3a-3afield-3a-3apresent-5ffilter) | <code>present_filter: engine::PresentFilter</code> | How hosts scale the offscreen image onto the output; `Renderer::set_present_filter` changes it later. |
-| [engine::GameConfig::field::projection](#api-engine-3a-3aGameConfig-3a-3afield-3a-3aprojection) | <code>projection: engine::Projection</code> | How logical content fits physical output; Letterbox is the default. Runtime changes use Renderer::set_logical_viewport. |
+| [engine::GameConfig::field::projection](#api-engine-3a-3aGameConfig-3a-3afield-3a-3aprojection) | <code>projection: engine::Projection</code> | How the picture fits the output. The default `Letterbox` preserves its shape. Use `Renderer::set_logical_viewport` to change the fit during play. |
 | [engine::GameConfig::field::render_resolution](#api-engine-3a-3aGameConfig-3a-3afield-3a-3arender-5fresolution) | <code>render_resolution: engine::RenderResolution</code> | Whether hosts rasterize at the output's resolution or at the logical size; `Renderer::set_render_resolution` changes it later. |
 | [engine::GameConfig::field::storage_id](#api-engine-3a-3aGameConfig-3a-3afield-3a-3astorage-5fid) | <code>storage_id: engine::StorageId</code> | Identity for saved data; unset disables `ctx.storage` writes. It also names the game's `user://` directory under libretro. |
 | [engine::GameConfig::field::texture_budget](#api-engine-3a-3aGameConfig-3a-3afield-3a-3atexture-5fbudget) | <code>texture_budget: engine::TextureBudget</code> | How much texture data hosts upload per frame and keep on the GPU; `Renderer::set_texture_budget` changes it later. |
-| [engine::GameConfig::field::title](#api-engine-3a-3aGameConfig-3a-3afield-3a-3atitle) | <code>title: &amp;'static str</code> | Initial host window/title intent; defaults to retro-game-engine. Its static lifetime permits startup configuration without a runtime allocation. |
+| [engine::GameConfig::field::title](#api-engine-3a-3aGameConfig-3a-3afield-3a-3atitle) | <code>title: &amp;'static str</code> | Initial title for hosts with a window or page. Changing it leaves text drawn inside the game alone. |
 | [engine::GameConfig::field::web_heap](#api-engine-3a-3aGameConfig-3a-3afield-3a-3aweb-5fheap) | <code>web_heap: engine::WebHeap</code> | How much WebAssembly memory the web host reserves at startup, so the game's loading doesn't grow it in many small steps; other hosts ignore it. |
 
 <a id="api-engine-3a-3aGameConfig-3a-3afield-3a-3aasset-5fpath-5fcase"></a>
@@ -93,7 +82,7 @@ authored on Windows.
 audio: engine::AudioConfig
 ```
 
-Initial sample-rate/channel configuration for software mixers. Graph-based browser audio may choose its own device format.
+Requested audio format. The default is 48,000 samples per second and two channels. The output device can use a different format.
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L59)
 
@@ -131,7 +120,7 @@ comes from its package instead.
 input: engine::InputConfig
 ```
 
-Portable player, keyboard and action binding configuration validated before input sampling. Define action slots here before querying them in frames.
+Set the player count, key bindings and named actions. The default has one player and no bindings. A binding for a player outside the configured count fails validation.
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L60)
 
@@ -143,7 +132,7 @@ Portable player, keyboard and action binding configuration validated before inpu
 internal_resolution: engine::UVec2
 ```
 
-Initial logical width and height, defaulting to 640 by 480. This is the game coordinate space, not the physical output size; zero or unsupported dimensions are rejected.
+Width and height in game coordinates. The default is 640 × 480. Zero or a size beyond the renderer's limits is rejected.
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L57)
 
@@ -168,7 +157,7 @@ How hosts scale the offscreen image onto the output;
 projection: engine::Projection
 ```
 
-How logical content fits physical output; Letterbox is the default. Runtime changes use Renderer::set_logical_viewport.
+How the picture fits the output. The default `Letterbox` preserves its shape. Use `Renderer::set_logical_viewport` to change the fit during play.
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L58)
 
@@ -219,7 +208,7 @@ How much texture data hosts upload per frame and keep on the GPU;
 title: &'static str
 ```
 
-Initial host window/title intent; defaults to retro-game-engine. Its static lifetime permits startup configuration without a runtime allocation.
+Initial title for hosts with a window or page. Changing it leaves text drawn inside the game alone.
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L53)
 
@@ -241,7 +230,7 @@ ignore it.
 
 | Member | Signature | Description |
 | --- | --- | --- |
-| [engine::GameConfig::impl::core::default::Default::default](#api-engine-3a-3aGameConfig-3a-3aimpl-3a-3acore-3a-3adefault-3a-3aDefault-3a-3adefault) | <code>fn default() -&gt; Self</code> | Uses the default title, 640×480 logical size, Letterbox projection and default audio/input configurations. Override startup intent explicitly in Game::config. |
+| [engine::GameConfig::impl::core::default::Default::default](#api-engine-3a-3aGameConfig-3a-3aimpl-3a-3acore-3a-3adefault-3a-3aDefault-3a-3adefault) | <code>fn default() -&gt; Self</code> | Starts with 640 × 480 coordinates, letterbox fitting, one player, no key bindings and storage writes disabled. |
 
 <a id="api-engine-3a-3aGameConfig-3a-3aimpl-3a-3acore-3a-3adefault-3a-3aDefault-3a-3adefault"></a>
 
@@ -257,7 +246,7 @@ Implementation bounds:
 impl core::default::Default for engine::GameConfig
 ```
 
-Uses the default title, 640×480 logical size, Letterbox projection and default audio/input configurations. Override startup intent explicitly in Game::config.
+Starts with 640 × 480 coordinates, letterbox fitting, one player, no key bindings and storage writes disabled.
 
 [Trait documentation: `core::default::Default`](https://doc.rust-lang.org/stable/core/default/trait.Default.html)
 
@@ -388,18 +377,13 @@ impl<T> core::convert::From<T> for T
 
 
 
-`icon` takes a `WindowIcon`: the picture in the window's title bar and on the
-taskbar, on Windows and on Linux with X11. The window opens before the game
-loads anything, so the picture is part of the program:
-
-```rust
-icon: Some(WindowIcon::png(include_bytes!("../icon.png"))),
-```
-
-Use a square PNG of 128×128 or 256×256 pixels. Other hosts ignore it: an
-[Android app](@/advanced/android.md) and a
-[Windows `.exe` file](@/advanced/windows.md#give-the-program-an-icon) get
-their icons when they are built.
+A `WindowIcon` is part of the program because the window opens before
+game assets load. To use a square PNG beside `Cargo.toml`, set `icon`
+to `Some(WindowIcon::png(include_bytes!("../icon.png")))` in
+`src/lib.rs`. This sets the window icon on Windows and on Linux with
+X11. An [Android app](@/advanced/android.md) and a
+[Windows executable](@/advanced/windows.md#give-the-program-an-icon)
+get their own icons when built.
 
 <a id="api-engine-3a-3aWindowIcon"></a>
 
@@ -608,14 +592,11 @@ impl<T> core::convert::From<T> for T
 
 
 
-`fullscreen` takes a `FullscreenPolicy`. `FullscreenPolicy::WHEN_ASKED`, the
-default, makes the game fullscreen only through `HostEffect::SetFullscreen`.
-Each kind of device is added on its own:
-`FullscreenPolicy::WHEN_ASKED.on_touchscreens()` also enters it at every tap
-in a phone's or tablet's browser, as Android and iOS apps always are, and
-`.on_televisions()` at every key press, click or tap in a TV's browser (LG
-webOS, Samsung Tizen, Android TV, Fire TV and others). A desktop's page stays
-windowed (see [HostEffect](@/reference/host-effect.md)).
+`FullscreenPolicy::WHEN_ASKED` is the default. Add `.on_touchscreens()`
+to request fullscreen on taps in a phone or tablet browser. Add
+`.on_televisions()` to request it on a key press, click or tap in a
+television browser. The browser has to support and allow fullscreen.
+See [HostEffect](@/reference/host-effect.md) for requests during play.
 
 <a id="api-engine-3a-3aFullscreenPolicy"></a>
 
@@ -880,12 +861,10 @@ impl<T> core::convert::From<T> for T
 
 
 
-`web_heap` takes a `WebHeap`: how much WebAssembly memory the game expects to
-need in a browser. `WebHeap::GROWS_AS_NEEDED`, the default, lets the memory
-grow as the game allocates. `WebHeap::reserve_mebibytes(n)` has the web host
-grow it to `n` MiB once at startup, so loading doesn't grow it in many small
-steps, each of which copies the whole memory on 32-bit devices. Untouched
-reserved memory costs address space, not RAM. Other hosts ignore it.
+`WebHeap::GROWS_AS_NEEDED` lets browser memory grow as the game
+allocates. If you know how much memory the game needs, use
+`WebHeap::reserve_mebibytes(n)` to request that much space at startup
+and reduce repeated growth during loading. Other hosts ignore it.
 
 <a id="api-engine-3a-3aWebHeap"></a>
 
@@ -1124,6 +1103,7 @@ impl<T> core::convert::From<T> for T
 
 ## Continue
 
-Related types: [Game](@/reference/game.md), [FrameContext](@/reference/frame-context.md), [HostEffect](@/reference/host-effect.md).
-
-[Game lifecycle](@/concepts/game-lifecycle.md) explains callback ordering. [Quick Start](@/quick-start/_index.md) supplies the runnable host wrappers.
+[Choose startup settings](@/concepts/game-lifecycle.md#choose-startup-settings)
+explains the defaults. For changes during play, see
+[screen size and scaling](@/concepts/viewport-projection.md) and
+[input bindings](@/concepts/input.md#change-bindings-while-running).

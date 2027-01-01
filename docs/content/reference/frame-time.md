@@ -4,27 +4,31 @@ title = "FrameTime and FramePacing"
 generated_by = "docs-generator"
 +++
 
-`ctx.time` describes time at the start of the frame. `elapsed` is monotonic time since the game started; it is not capped like `dt` and keeps counting while the game is hidden, so use it to measure frame cost or load times. `unix_time` is wall-clock time since 1970, for random seeds and save timestamps; it can jump when the user changes the clock. Both work in browsers, where `std::time::Instant` and `SystemTime` panic.
+The host samples `ctx.time` for the callback. Two reads inside the
+same call see the same value. For a load spanning several frames,
+compare `elapsed()` on the request and ready frames. The difference
+can include time the game spent paused. Use `unix_time()` for a
+timestamp that can be saved. It can jump if the system clock changes.
 
-`pacing` says how the host delivers frames. `FramePacing::Fixed { hz }` means exactly `hz` calls per emulated second with a constant `dt`; libretro reports 60 Hz, and its frontend fast-forwards, pauses, and steps frames by calling more or less often. A fixed-step game should run one tick per frame there. `FramePacing::Variable` means frames follow the display on desktop, mobile, and browsers; run an accumulator over `dt`.
-
-`dt` is capped at 250 ms. Desktop and phone hosts start at zero.
-A browser can advance its clock while saved data loads, before the first
-game frame. Variable-rate hosts reset the clock after a hidden or suspended
-gap. A loss of focus alone need not reset it. Libretro supplies 1/60
-second on every frame, including the first. `ctx.focused` says whether the window or page has focus; the engine never pauses on its own.
+For movement use `ctx.dt`, capped at 250 ms. Check
+[`pacing()` and focus](@/concepts/frame-context.md#time-dates-and-frame-pacing)
+before choosing how to count game steps.
 
 ## Example
 
-The example uses `engine::prelude::*`; explicit `engine::` paths name types outside the prelude. Functions accepting `FrameContext` are helpers called from your game callback.
+With `use engine::prelude::*;`, call `run_ticks` once in `frame`.
+Keep the accumulator in your game, starting at
+`std::time::Duration::ZERO`. Run your rules as many times as the
+helper returns. For libretro that is one step per game frame at
+60 Hz. On variable-rate hosts the leftover time carries over to
+the next call. The separate seed helper uses both clocks.
 
 <!-- BEGIN COMPILED: frame_time -->
 
 ```rust
 const TICK: std::time::Duration = std::time::Duration::from_micros(16_667);
 
-/// Runs a 60 Hz game tick: once per frame where the host paces frames
-/// itself, from an accumulator elsewhere. Returns how many ticks ran.
+/// Count the steps due for a game running at about 60 ticks per second.
 pub fn run_ticks(ctx: &FrameContext<'_>, accumulator: &mut std::time::Duration) -> u32 {
     if !ctx.focused {
         return 0; // pause while the window is in the background
@@ -43,7 +47,7 @@ pub fn run_ticks(ctx: &FrameContext<'_>, accumulator: &mut std::time::Duration) 
     }
 }
 
-/// A seed that differs between runs, on every host.
+/// A possible seed for a game. Two starts can give the same value.
 pub fn random_seed(ctx: &FrameContext<'_>) -> u64 {
     ctx.time.unix_time().as_nanos() as u64 ^ ctx.time.elapsed().as_nanos() as u64
 }
