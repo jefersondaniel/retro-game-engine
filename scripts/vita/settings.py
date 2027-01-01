@@ -18,7 +18,8 @@ so a wrong one is refused here (ADR 0106).
 
 `files` prints `<path on disk>=<path in the package>` for every file of the
 folders in the game's `assets` list, the one `cargo rge` packages from: `assets`
-when it names none and that folder exists.
+when it names none and that folder exists. As there, an entry is below the content
+root, hidden files stay out, and links are followed.
 
 `program` finds the Vita program of a game outside this repository, by its package's
 name or in the folder given. It prints, a line each: the package, its program, its
@@ -85,15 +86,48 @@ def print_icon(manifest: Path, settings: dict) -> None:
     print(path)
 
 
+def asset_path(manifest: Path, entry: str) -> str:
+    """The entry as a path below the content root, as `cargo rge` reads it."""
+    parts = [part for part in re.split(r"[/\\]", entry) if part not in ("", ".")]
+    if entry.startswith(("/", "\\")) or re.match(r"[A-Za-z]:", entry) or ".." in parts:
+        sys.exit(f"{manifest}: asset folder {entry!r} must be a relative path without `..`; see content-root")
+    if not parts:
+        sys.exit(f"{manifest}: asset folder {entry!r} must name a folder below the content root, not the root")
+    return "/".join(parts)
+
+
+def files_in(folder: Path, inside: str, above: list[Path]) -> dict[str, Path]:
+    """The files by their path in the package. A link counts as what it points at."""
+    real = folder.resolve()
+    if real in above:
+        sys.exit(f"{folder} links back to {real}, a folder it is inside; remove the link")
+    files = {}
+    for path in folder.iterdir():
+        if path.name.startswith("."):
+            continue
+        name = f"{inside}/{path.name}"
+        if path.is_dir():
+            files |= files_in(path, name, [*above, real])
+        elif path.is_file():
+            files[name] = path
+        elif path.is_symlink():
+            sys.exit(f"{path} links to nothing")
+    return files
+
+
 def print_files(manifest: Path, settings: dict) -> None:
     root = (manifest.parent / settings.get("content-root", ".")).resolve()
+    if not root.is_dir():
+        sys.exit(f"{manifest}: no content root at {root}")
     default = ["assets"] if (root / "assets").is_dir() else []
-    for folder in settings.get("assets", default):
+    files = {}
+    for entry in settings.get("assets", default):
+        folder = asset_path(manifest, entry)
         if not (root / folder).is_dir():
             sys.exit(f"{manifest}: no asset folder at {root / folder}")
-        for path in sorted((root / folder).rglob("*")):
-            if path.is_file():
-                print(f"{path}={path.relative_to(root).as_posix()}")
+        files |= files_in(root / folder, folder, [])
+    for name, path in sorted(files.items()):
+        print(f"{path}={name}")
 
 
 def print_program(folder: Path, name: str | None) -> None:

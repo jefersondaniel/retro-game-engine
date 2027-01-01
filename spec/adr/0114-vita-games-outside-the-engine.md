@@ -42,6 +42,9 @@ wrong either: a program that failed to start closed within a second.
 - The changed copies of the network libraries are used only for a game that links them.
   They replace the originals through Cargo's path overrides. A changed lock file also
   changed the versions of the standard library's own crates, which then did not build.
+  Cargo does not mean overrides for a copy with other dependencies, and `rtc-shared`'s
+  has one less: it works with the nightly the script names. The lasting way is to make
+  that change in `rtc-shared` itself.
 
 ## Consequences
 

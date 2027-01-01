@@ -1,8 +1,8 @@
 //! Telling the player why the game stopped.
 //!
 //! A console has no terminal, so an error that ends the game is shown on the
-//! screen until a button is pressed, as LÖVE does. The same text then goes to
-//! `ERROR_FILE` on the memory card and to the log.
+//! screen until a button is pressed, as LÖVE does. The same text then goes to the
+//! log and to `ERROR_FILE` on the memory card, and the screen says so once it is there.
 //!
 //! The renderer need not work for this, and nothing up to the picture on the screen
 //! takes memory from the heap. The text is
@@ -40,10 +40,9 @@ const INK: u32 = 0xFFFF_FFFF;
 
 /// Holds the last error of any game made with the engine, so it does not grow.
 const ERROR_FILE: &str = "ux0:data/rge/last-error.txt";
-const FOOTER: [&str; 2] = [
-    "This text is also in ux0:data/rge/last-error.txt",
-    "Press any button to close the game.",
-];
+/// The last rows of the screen. The first of the two waits until it is true.
+const SAVED: &str = "This text is also in ux0:data/rge/last-error.txt";
+const CLOSE: &str = "Press any button to close the game.";
 /// How long buttons do nothing: two seconds of a 60 Hz screen.
 #[cfg(target_os = "vita")]
 const UNREAD_FRAMES: u32 = 120;
@@ -155,20 +154,25 @@ fn draw_row(row: &str, top: usize, screen: &mut [u32]) {
     }
 }
 
-/// Fill the screen with the message, and `FOOTER` in the last rows.
+fn row_top(row: usize) -> usize {
+    MARGIN + row * ROW_STEP
+}
+
+/// Fill the screen with the message, and `CLOSE` in the last row.
 fn draw(mut text: &str, screen: &mut [u32]) {
     screen.fill(PAPER);
-    let top = |row| MARGIN + row * ROW_STEP;
-    // One row stays empty above the footer.
-    let footer = SCREEN_ROWS - FOOTER.len();
-    for row in 0..footer - 1 {
+    // One row for `SAVED`, and an empty one above it.
+    for row in 0..SCREEN_ROWS - 3 {
         let (line, rest) = first_row(text);
-        draw_row(line, top(row), screen);
+        draw_row(line, row_top(row), screen);
         text = rest;
     }
-    for (row, line) in FOOTER.iter().enumerate() {
-        draw_row(line, top(footer + row), screen);
-    }
+    draw_row(CLOSE, row_top(SCREEN_ROWS - 1), screen);
+}
+
+/// Add to the picture that the file has the text.
+fn draw_saved(screen: &mut [u32]) {
+    draw_row(SAVED, row_top(SCREEN_ROWS - 2), screen);
 }
 
 #[cfg(target_os = "vita")]
@@ -180,7 +184,7 @@ mod device {
     use std::fmt::Write;
     use std::sync::{Mutex, OnceLock, PoisonError};
 
-    use super::{draw, message, Game, Text, ERROR_FILE, HEIGHT, UNREAD_FRAMES, WIDTH};
+    use super::{draw, draw_saved, message, Game, Text, ERROR_FILE, HEIGHT, UNREAD_FRAMES, WIDTH};
     use crate::{logging, sys, SAVE_ROOT};
 
     static GAME: OnceLock<(&'static str, Option<String>)> = OnceLock::new();
@@ -233,16 +237,23 @@ mod device {
         // Main memory first also for Vita3K: at the address of an image the game drew into
         // and freed, it shows that image and not what the CPU wrote.
         let kinds = [sys::MEMORY_MAIN_CONTIGUOUS, sys::MEMORY_VIDEO];
-        let shown = kinds.into_iter().any(|kind| show_in(kind, text.as_str()));
+        let screen = kinds
+            .into_iter()
+            .find_map(|kind| show_in(kind, text.as_str()));
+        // The picture is there from the next refresh on.
+        wait_for_the_screen();
         logging::print_c(text.as_c_str());
-        // Last, as only this may need the heap.
-        if let Err(error) = std::fs::create_dir_all(SAVE_ROOT)
-            .and_then(|()| std::fs::write(ERROR_FILE, text.as_str()))
-        {
+        // Only now, as this may need the heap.
+        let saved = std::fs::create_dir_all(SAVE_ROOT)
+            .and_then(|()| std::fs::write(ERROR_FILE, text.as_str()));
+        if let Err(error) = &saved {
             logging::print(&format!("{ERROR_FILE}: {error}"));
         }
-        if !shown {
+        let Some(screen) = screen else {
             return;
+        };
+        if saved.is_ok() {
+            draw_saved(screen);
         }
         // Someone who is playing presses buttons, and has not read this yet.
         for _ in 0..UNREAD_FRAMES {
@@ -268,18 +279,16 @@ mod device {
         samples > 0 && data.buttons & sys::ANY_BUTTON != 0
     }
 
-    /// Draw into new memory of this kind and put that on the screen.
-    fn show_in(kind: u32, text: &str) -> bool {
-        let Some(base) = block(kind) else {
-            return false;
-        };
-        // SAFETY: `WIDTH * HEIGHT` pixels that nothing else has.
-        draw(text, unsafe {
-            std::slice::from_raw_parts_mut(base.cast(), WIDTH * HEIGHT)
-        });
+    /// Draw into new memory of this kind and put that on the screen. Returns its pixels.
+    fn show_in(kind: u32, text: &str) -> Option<&'static mut [u32]> {
+        let base = block(kind)?;
+        // SAFETY: `WIDTH * HEIGHT` pixels that nothing else writes, never freed.
+        let screen = unsafe { std::slice::from_raw_parts_mut(base.cast(), WIDTH * HEIGHT) };
+        draw(text, screen);
         let frame = sys::DisplayFrame::whole_screen(base);
         // SAFETY: the block is never freed.
-        unsafe { sys::sceDisplaySetFrameBuf(&frame, sys::DISPLAY_AT_NEXT_VBLANK) >= 0 }
+        let result = unsafe { sys::sceDisplaySetFrameBuf(&frame, sys::DISPLAY_AT_NEXT_VBLANK) };
+        (result >= 0).then_some(screen)
     }
 
     /// Memory the display can read. GXM does not need to know it.
@@ -382,9 +391,20 @@ mod tests {
     }
 
     #[test]
-    fn a_footer_line_names_the_file_and_fits() {
-        assert!(FOOTER[0].ends_with(ERROR_FILE));
-        assert!(FOOTER.iter().all(|line| width(line) <= ROW_WIDTH));
+    fn the_screen_names_the_file_only_once_it_is_written() {
+        assert!(SAVED.ends_with(ERROR_FILE));
+        assert!([SAVED, CLOSE].iter().all(|line| width(line) <= ROW_WIDTH));
+
+        let mut screen = vec![0; WIDTH * HEIGHT];
+        draw(&"text ".repeat(2000), &mut screen);
+        let before = screen.clone();
+        let row = row_top(SCREEN_ROWS - 2) * WIDTH..row_top(SCREEN_ROWS - 1) * WIDTH;
+        assert!(before[row.clone()].iter().all(|pixel| *pixel == PAPER));
+
+        draw_saved(&mut screen);
+        assert!(screen[row.clone()].contains(&INK));
+        screen[row.clone()].copy_from_slice(&before[row]);
+        assert_eq!(screen, before);
     }
 
     #[test]
