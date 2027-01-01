@@ -90,6 +90,10 @@ In `src/main.rs`, change `my_game` to the new Rust crate name.
 Cargo changes hyphens to underscores there. Keep `Course` as
 the game type.
 
+If you also followed the networking lesson, change `default-run`
+in `Cargo.toml` to the new package name and `my_game` in
+`src/bin/friends.rs` to the new Rust crate name.
+
 You can also keep the original package name and change only the
 title and storage ID.
 
@@ -211,10 +215,14 @@ folder and open the address it gives you.
 With the commands above, open <http://127.0.0.1:8000/>.
 
 Start a round. Walk to a coin. Listen for the sound and check
-the score. Finish a round and wait for `Saved` if storage is
-available.
+the score. Win a round. If you set a new record and storage is
+available, wait for `Saved`. A loss or a win that does not beat
+the record needs no save.
 
-Press Ctrl+C in the terminal to stop the server.
+Close the game tab, then press Ctrl+C in the terminal to stop the
+server. Keep only one copy of the game open at a time. Each copy
+reads the record when it starts and can replace a better time
+saved by another copy.
 
 Opening `index.html` directly from the file manager is a poor
 test. The browser needs to fetch the game's other files from a
@@ -241,9 +249,9 @@ The page now has to find `play/pkg/game.js` and the pictures
 under `play/assets/`. The default page uses paths relative to
 itself, so the same copy can work in both places.
 
-Play another round. Reload the page after a confirmed save.
-With the same browser, address, port and storage ID, the best
-time should still be there.
+Check that the record you saved at the first address is already
+there. Play another round. If you beat the record, wait for
+`Saved`. Reload the page and check the best time again.
 
 If you are curious, open the Network tab of the browser's
 developer tools, reload and start a round. Look at the requests for
