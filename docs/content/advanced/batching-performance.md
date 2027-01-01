@@ -294,11 +294,14 @@ show_frame_cost(ctx, self.cost, &mut self.cost_elapsed)?;
 The `&mut` lets the function change the time kept in the level.
 The label belongs to the HUD. The existing `release` removes it.
 
-Run the game.
+This experiment needs OpenGL. Run the game with:
 
 ```sh
-cargo run --features native
+cargo run --features native -- --renderer opengl
 ```
+
+If OpenGL cannot start, skip this experiment. The CPU renderer
+counts drawing work differently.
 
 Start a round and wait for the pictures to load.
 
