@@ -124,7 +124,7 @@ Then they exchange inputs.
 | --- | --- | --- |
 | 120 | Right | Left |
 | 121 | Right | Left |
-| 122 | Right and jump | Left |
+| 122 | Right and jump | No buttons |
 | 123 | Right | No buttons |
 
 Both games feed the same row to the same step. If both players

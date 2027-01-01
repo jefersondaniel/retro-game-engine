@@ -133,7 +133,13 @@ For more about how the pieces fit together, see
 ## Who Can See My Address?
 
 With direct routes enabled, players can learn each other's
-network addresses during the introduction or while playing.
+network addresses during the introduction, even if they eventually
+play through a relay.
+
+On desktop, these can include private addresses from other
+networks the computer is connected to, such as a work VPN. The
+game can offer several addresses, including ones it never uses
+for play.
 
 A public Internet address can give someone an idea of your
 Internet provider and roughly where you connect from. The
@@ -161,6 +167,12 @@ Get the addresses and relay login from your service. Use the
 beside the engine.
 
 Here is a helper for making the settings.
+
+If you are following the walking game tutorial, put this code in
+a new file called `src/internet.rs`. Add `pub mod internet;` to
+`src/lib.rs`. In `src/friends.rs`, call the helper as
+`crate::internet::internet_config(...)`. Keep the imports already
+there.
 
 <!-- BEGIN COMPILED: internet-config -->
 
@@ -206,6 +218,10 @@ those of your servers.
 Leave out the `//` you would write in a web address. Pass the
 login separately. Put brackets around an IPv6 address, as in
 `turn:[2001:db8::1]:3478`.
+
+Outside the browser, the link can contact a relay over IPv6, but
+the relay must be able to give the player an IPv4 address. Check
+this with your provider.
 
 The ordinary port is 3478 when omitted. A secure address
 defaults to 5349.

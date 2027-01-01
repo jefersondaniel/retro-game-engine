@@ -214,7 +214,7 @@ for a slow frame and an unusually busy network.
 | Messages waiting for your game | 1,024 messages or 1 MiB in the regular queue |
 | Datagrams waiting to leave, and waiting for your game | 128 datagrams or 128 KiB each, then the oldest goes |
 | Signals waiting for a link to read them, outside the browser | 256 signals or 256 KiB, then `BadSignal` |
-| Routes taken from the other player | 64 |
+| Routes from the other player | Up to 64 in the connection description and up to 64 more in separate route signals. A description with too many routes is refused. Extra separate routes are ignored. |
 | STUN or TURN answer outside the browser | At most 10 seconds. A silent server is usually given up after about 8. |
 | `connect_timeout` | 30 seconds |
 | `silence_timeout` | 10 seconds |
