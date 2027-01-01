@@ -791,6 +791,30 @@ fn a_peer_that_vanished_is_noticed_also_by_a_link_that_waits_long() {
     assert_eq!(world.ends[1].events.last(), Some(&Event::Closed(gone)));
 }
 
+/// The game asks for the end while the network thread works through what arrived.
+#[test]
+fn a_finish_just_before_the_others_goodbye_counts() {
+    let mut world = World::connected(weather(20, 0, 0, 0), 1);
+    let (now, latest) = (world.now, world.now + Duration::from_secs(60));
+    let [first, second] = &mut world.ends;
+    first.connection.send_message(now, b"first").unwrap();
+    first.connection.finish(now, latest);
+    first.connection.all_sent(now);
+    second.connection.on_goodbye(move || Some(latest));
+    world.run(0.03);
+    assert_eq!(world.ends[1].events, [Event::Message(b"first".to_vec())]);
+    // The thread comes to the rest of what the game did only now.
+    let now = world.now;
+    let second = &mut world.ends[1].connection;
+    second.send_message(now, b"second").unwrap();
+    second.all_sent(now);
+    world.run(5.0);
+    let closed = Event::Closed(CloseReason::Closed);
+    let second = Event::Message(b"second".to_vec());
+    assert_eq!(world.ends[0].events, [second, closed.clone()]);
+    assert_eq!(world.ends[1].events.last(), Some(&closed));
+}
+
 /// Two games often end a match in the same frame.
 #[test]
 fn both_ends_can_finish_at_once_and_lose_no_message() {

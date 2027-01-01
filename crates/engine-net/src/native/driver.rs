@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 use engine_core::host::threads;
 
 use super::addresses::local_addresses;
-use super::connection::{Connection, Outgoing};
+use super::connection::Connection;
 use super::names::look_up;
 use super::servers::Servers;
 use super::shared::{Command, Shared};
@@ -55,7 +55,7 @@ impl Drop for Ending<'_> {
 }
 
 /// Runs a link to its end. Returns why it ended, unless the game was told already.
-fn run(config: &LinkConfig, shared: &Shared, now: Instant) -> Result<(), CloseReason> {
+fn run(config: &LinkConfig, shared: &Arc<Shared>, now: Instant) -> Result<(), CloseReason> {
     let addresses = read_all(&config.servers, config.routes)?;
     let failed = |_| CloseReason::Failed("no socket could be opened");
     start_network();
@@ -83,6 +83,8 @@ fn run(config: &LinkConfig, shared: &Shared, now: Instant) -> Result<(), CloseRe
         .filter(|(index, _)| servers.wants(*index));
     let answers = look_up(wanted, || sockets.waker());
     connection.use_servers(now, servers);
+    let game = shared.clone();
+    connection.on_goodbye(move || game.goodbye());
 
     // An event that waits for the game to take others first.
     let mut held = None;
@@ -110,8 +112,7 @@ fn run(config: &LinkConfig, shared: &Shared, now: Instant) -> Result<(), CloseRe
                     // The game wants nothing more, not even what waits for it, and may
                     // have dropped the link. Only the goodbye still leaves.
                     connection.close(now, reason.clone());
-                    let last = send_last(&mut connection, &sockets);
-                    repeat_last(&last, &mut connection, &sockets);
+                    say_goodbye(&mut connection, &sockets);
                     return Err(reason);
                 }
             }
@@ -119,19 +120,17 @@ fn run(config: &LinkConfig, shared: &Shared, now: Instant) -> Result<(), CloseRe
         while let Some((server, found)) = answers.next() {
             connection.looked_up(now, server, &found);
         }
-        // Before anything that arrived: the other side's goodbye ends a link that stays.
-        let finish_at = shared.finish_at();
-        let finishing = finish_at.is_some();
-        if let Some(latest) = finish_at {
-            connection.finish(now, latest);
-        }
         sockets.receive(|at, from, bytes| connection.receive(now, at, from, bytes));
         if connection.next_tick().is_some_and(|at| at <= now) {
             connection.tick(now);
         }
+        // Before the queue is emptied: the game has sent nothing since it asked for the end.
+        let finish_at = shared.finish_at();
+        if let Some(latest) = finish_at {
+            connection.finish(now, latest);
+        }
         send_queued(&mut connection, shared, now, &mut unsent);
-        // The game has sent nothing since it asked for the end.
-        if finishing && unsent.is_none() {
+        if finish_at.is_some() && unsent.is_none() {
             connection.all_sent(now);
         }
         shared.tell_path(|| connection.path());
@@ -147,10 +146,10 @@ fn run(config: &LinkConfig, shared: &Shared, now: Instant) -> Result<(), CloseRe
         // Also while the game takes nothing: the end does not wait for it.
         if let Some(reason) = connection.ended().cloned() {
             let left: Vec<_> = std::iter::from_fn(|| connection.poll_event(now)).collect();
-            let last = send_last(&mut connection, &sockets);
-            // Only now: a program may exit as soon as it hears this.
+            say_goodbye(&mut connection, &sockets);
+            // Only now: a program may exit as soon as it hears this, and the next link may
+            // need the address at the relay.
             shared.ended(reason, held.into_iter().chain(left));
-            repeat_last(&last, &mut connection, &sockets);
             return Ok(());
         }
         // Reading events can make room for more of them, and those can be answered.
@@ -167,31 +166,23 @@ fn run(config: &LinkConfig, shared: &Shared, now: Instant) -> Result<(), CloseRe
     }
 }
 
-/// Sends what a link that ended still has to say, for [`repeat_last`].
-fn send_last(connection: &mut Connection, sockets: &Sockets) -> Vec<Outgoing> {
-    let packets: Vec<_> = std::iter::from_fn(|| connection.poll_packet()).collect();
-    send_packets(&packets, sockets);
-    packets
-}
-
 /// Nobody is left to send the end again when it gets lost, and the other side would
-/// wait for seconds. So it leaves two more times: who has it drops the others.
-fn repeat_last(packets: &[Outgoing], connection: &mut Connection, sockets: &Sockets) {
-    for _ in 0..2 {
+/// wait for seconds. So it leaves three times: who has it drops the others.
+fn say_goodbye(connection: &mut Connection, sockets: &Sockets) {
+    let packets: Vec<_> = std::iter::from_fn(|| connection.poll_packet()).collect();
+    for again in 0..3 {
+        if again > 0 {
+            thread::sleep(Duration::from_millis(30));
+        }
+        for packet in &packets {
+            sockets.send(packet.from, packet.to, &packet.bytes);
+        }
         if threads::ending() {
             break;
         }
-        thread::sleep(Duration::from_millis(30));
-        send_packets(packets, sockets);
     }
     // Only now, as a relay carries nothing for an address that was given back.
     send_all(connection, sockets);
-}
-
-fn send_packets(packets: &[Outgoing], sockets: &Sockets) {
-    for packet in packets {
-        sockets.send(packet.from, packet.to, &packet.bytes);
-    }
 }
 
 fn send_all(connection: &mut Connection, sockets: &Sockets) {

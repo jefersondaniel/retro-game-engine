@@ -74,6 +74,9 @@ pub(crate) struct Connection {
     progress: Progress<Instant>,
 
     silence: Duration,
+    /// When the game wants the end at the latest, if it asked for it. To be looked up again
+    /// when the other side's goodbye comes.
+    asked_to_finish: Box<dyn Fn() -> Option<Instant>>,
     /// This side's routes, until its description is set. `None` is their end.
     early: Vec<Option<String>>,
     /// Whether the other side begins the encryption, and with it the data's association.
@@ -150,6 +153,7 @@ impl Connection {
             leaving: None,
             progress: Progress::new(),
             silence: times.silence,
+            asked_to_finish: Box::new(|| None),
             early: Vec::new(),
             other_begins: false,
             described: None,
@@ -182,6 +186,11 @@ impl Connection {
                 Found::NoRelay => self.step(now, Input::Failed(NO_RELAY)),
             }
         }
+    }
+
+    /// How to learn at the other side's goodbye whether the game asked for the end first.
+    pub(crate) fn on_goodbye(&mut self, asked: impl Fn() -> Option<Instant> + 'static) {
+        self.asked_to_finish = Box::new(asked);
     }
 
     /// An address of this side to offer, as a candidate line.
@@ -494,6 +503,13 @@ impl Connection {
             Some(lane) if !message.is_string => Input::Received(lane, message.data.to_vec()),
             _ => Input::Failed(CloseReason::BadPeer),
         };
+        if matches!(&input, Input::Received(Lane::Messages, bytes) if *bytes == Packet::Goodbye.write())
+        {
+            // The game may have asked since the network thread last looked.
+            if let Some(latest) = (self.asked_to_finish)() {
+                self.finish(now, latest);
+            }
+        }
         self.step(now, input);
     }
 

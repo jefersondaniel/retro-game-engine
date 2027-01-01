@@ -37,8 +37,8 @@ struct Queues {
     path: Option<Path>,
 
     connected: bool,
-    /// The game closed the link or it ended, whether or not the game heard it.
-    /// Never goes back.
+    /// The game closed the link or it ended, whether or not the game heard it. What the
+    /// game wants from then on comes too late. Never goes back.
     ended: bool,
     /// The network thread has a message that does not fit in `messages_in`.
     stalled: bool,
@@ -121,7 +121,7 @@ impl Shared {
 
     pub(super) fn finish(&self, latest: Instant) {
         let mut queues = self.queues();
-        if queues.connected {
+        if queues.connected && !queues.ended {
             queues.finish.get_or_insert(latest);
         } else {
             queues.end(CloseReason::Closed);
@@ -164,6 +164,14 @@ impl Shared {
         self.queues().finish
     }
 
+    /// The other side said goodbye: the same, and if the game has not asked for the end, the
+    /// link ends now. Under one lock with what the game does, so that one of them is first.
+    pub(super) fn goodbye(&self) -> Option<Instant> {
+        let mut queues = self.queues();
+        queues.ended |= queues.finish.is_none();
+        queues.finish
+    }
+
     /// Tells the path when the game asked for it.
     pub(super) fn tell_path(&self, path: impl FnOnce() -> Option<Path>) {
         let mut queues = self.queues();
@@ -199,6 +207,9 @@ impl Shared {
     pub(super) fn ended(&self, reason: CloseReason, last: impl Iterator<Item = Event>) {
         let mut queues = self.queues();
         queues.ended = true;
+        // The game may have ended it first, while the thread was busy with something else.
+        let finished = queues.finish.map(|_| CloseReason::Closed);
+        let reason = queues.close.take().or(finished).unwrap_or(reason);
         queues.inbox.finish(reason, last);
     }
 

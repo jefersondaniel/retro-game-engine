@@ -27,7 +27,7 @@ pub(crate) struct Route {
 
 impl Route {
     /// The address and port, when this is one at a relay.
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(any(test, not(target_arch = "wasm32")))]
     pub(crate) fn relay(&self) -> Option<(&str, u16)> {
         // "candidate:1 1 udp 41885695 203.0.113.1 40000 typ relay ..."
         let mut words = self.candidate.split_ascii_whitespace().skip(4);

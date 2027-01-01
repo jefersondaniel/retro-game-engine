@@ -373,14 +373,14 @@ impl Page {
             state.path_asked = true;
             connection
         };
-        let report = connection.ended.or(connection.peer.get_stats());
+        // Not raced against the link's end, where each question would leave a handler until
+        // then. A browser that never answers keeps this one.
+        let report = JsFuture::from(connection.peer.get_stats());
         let page = Rc::downgrade(self);
         spawn_local(async move {
-            // The link's end comes here too, and is no report.
-            let report = report.await.ok().filter(JsValue::is_object);
             // Before the state is borrowed: an error thrown while the report is read would
             // leave it borrowed for ever.
-            let path = report.and_then(path::path_in);
+            let path = report.await.ok().and_then(path::path_in);
             if let Some(page) = page.upgrade() {
                 let mut state = page.state.borrow_mut();
                 state.path_asked = false;

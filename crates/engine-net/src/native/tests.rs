@@ -2,6 +2,7 @@
 
 use std::time::{Duration, Instant};
 
+use super::shared::Shared;
 use crate::{CloseReason, Event, Link, LinkConfig, Path, SendError, Server, Side};
 
 struct Pair {
@@ -182,7 +183,7 @@ fn a_link_that_a_loading_game_never_reads_ends_and_keeps_its_messages() {
     let [sender, loading] = &mut pair.links;
     let mut sent = 0u32;
     let start = Instant::now();
-    // The game holds one reference and the network thread the other.
+    // The game holds one reference and the network thread the others.
     while std::sync::Arc::strong_count(&loading.host.shared) > 1 {
         assert!(
             start.elapsed() < Duration::from_secs(15),
@@ -377,5 +378,48 @@ fn two_links_that_finish_at_once_lose_no_message() {
             assert!(numbers.eq(0..sent[1 - me]), "round {round}, side {me}");
             assert_eq!(end, &Event::Closed(CloseReason::Closed), "round {round}");
         }
+    }
+}
+
+/// The other side's goodbye and this game's call meet on two threads. Whichever is first
+/// decides, and a game that was first loses nothing.
+#[test]
+fn a_finish_that_counts_loses_no_message() {
+    for round in 0..40 {
+        let mut pair = Pair::connected();
+        pair.links[0].finish(Duration::from_secs(10));
+        std::thread::sleep(Duration::from_micros(round * 50));
+        let sent = pair.links[1].send_message(b"last");
+        pair.links[1].finish(Duration::from_secs(10));
+        let counts = pair.links[1].host.shared.finish_at().is_some();
+        pair.until("both end", |pair| {
+            let ended = |events: &Vec<Event>| matches!(events.last(), Some(Event::Closed(_)));
+            pair.events.iter().all(ended)
+        });
+        let closed = Event::Closed(CloseReason::Closed);
+        if counts {
+            assert_eq!(sent, Ok(()), "round {round}");
+            let message = Event::Message(b"last".to_vec());
+            assert_eq!(pair.events[0], [message, closed.clone()], "round {round}");
+            assert_eq!(pair.events[1], [closed], "round {round}");
+        } else {
+            let left = Event::Closed(CloseReason::PeerLeft);
+            assert_eq!(pair.events[1], [left], "round {round}");
+        }
+    }
+}
+
+/// The game closes while the thread is busy with an end that came from outside.
+#[test]
+fn a_game_that_ends_the_link_first_hears_its_own_reason() {
+    let ends: [fn(&Shared); 2] = [Shared::close, |shared| shared.finish(Instant::now())];
+    for end in ends {
+        let shared = Shared::default();
+        shared.tell(Event::Connected).unwrap();
+        end(&shared);
+        shared.ended(CloseReason::PeerLeft, std::iter::empty());
+        assert_eq!(shared.poll(), Some(Event::Connected));
+        let closed = Event::Closed(CloseReason::Closed);
+        assert_eq!(shared.poll(), Some(closed));
     }
 }

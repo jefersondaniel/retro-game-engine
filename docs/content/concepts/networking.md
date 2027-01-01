@@ -86,12 +86,13 @@ When a player leaves, end the link with `finish`:
 link.finish(Duration::from_secs(5));
 ```
 
-It ends once the other game has every message you sent, or after the time you give. It ends
-earlier if the other game ends the link first. Keep polling the link until `Event::Closed`
-comes, and only then let go of it or end your program.
+It ends once the other game has every message you sent, and after the time you give at the
+latest. It ends sooner if the other game ends the link first or goes silent. Keep polling
+the link until `Event::Closed` comes, and only then let go of it or end your program.
 
 The other game gets your last messages and then `PeerLeft`, which ends the link there at
-once. A message it sent just before may not reach you.
+once. A message it sent just before may not reach you. `PeerLeft` alone doesn't prove that
+nothing is missing: your time may have run out first.
 
 If both games have something left to say, for example the result when a match ends, **wait
 for the other game's last message before you call `finish`**. Both games then have
@@ -123,7 +124,9 @@ length and every number before you use them.
 A link ends once, with `Event::Closed` and a reason you can show. That happens when
 a player leaves, when nothing is heard for ten seconds, or when no connection is
 made in thirty. It does not repair itself: make a new `Link` and introduce the
-players again. Phones and consoles that go to sleep lose their link.
+players again. Wait for `Event::Closed` before you do: a relay may allow each player only
+one address, and the old link has given its own back by then. Phones and consoles that go
+to sleep lose their link.
 
 ## Players In Different Homes
 

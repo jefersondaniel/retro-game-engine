@@ -8,7 +8,7 @@
 
 The first game to use `rge-net` for its online play showed three gaps.
 
-`Link::close` ends at once. A message sent just before it never arrives: in a
+`Link::close` ends at once. A message sent just before it may never arrive: in a
 test on one computer, none of 20 did. A game that says "I am leaving" and leaves
 loses those words, and waiting a fixed time first is a guess about the network.
 
@@ -25,8 +25,9 @@ it can meet the link's own look-up of its servers.
   can be sent after the call. After the last message goes a goodbye, on the ordered lane,
   so who gets it has everything before it.
 - **A side that stays** ends the link when it gets the goodbye, with `PeerLeft`. That end
-  is the confirmation. What this side sent shortly before may be lost, and `PeerLeft`
-  tells its game so.
+  is the confirmation. What this side sent shortly before may be lost. `PeerLeft` does not
+  tell its game more than that the other is gone: the other's `longest` may have run out
+  with messages still on their way.
 - **A side that finishes too** answers that it heard the goodbye, and goes on sending
   what it still has. It ends when it has the other's goodbye and the other has heard its
   own. Two games often end a match in the same frame, so this is an ordinary case.
@@ -34,15 +35,17 @@ it can meet the link's own look-up of its servers.
   other's goodbye arrived. On a fast link that can take less than a frame, so the later of
   two games that end together may count as one that stays, and lose what it sent last. A
   game whose last words matter waits for the other's last message and then finishes.
-- **The end at the latest** is `longest`, or when the other side ends the link. The game that
+  On native hosts the two meet on different threads, so a lock decides which came first:
+  either the game's request counts, or the game can send nothing more.
+- **The end at the latest** is `longest`. It comes sooner when the other side ends the link
+  or counts as silent. The game that
   asked gets `Closed` in every case, unless the link had already ended. It does not learn
   whether its last message arrived.
 - `close` stays as it is, and so does dropping the link: both end it at once.
-- Native hosts send the last packets three times, in case one gets lost. When a link ends by
-  itself or after `finish`, the game hears of it after the first time, and after `close` once
-  all three have left. When the program's code is unloaded they leave once. A relay's address
-  is given back after the last time, so a program that exits as soon as it hears of the end
-  leaves it to run out.
+- Native hosts send the last packets three times within 60 ms, in case one gets lost, then
+  give a relay's address back, and only then tell the game of the end. So a program may exit
+  as soon as it hears of it, and a new link may ask the same relay, which may allow each
+  player one address. When the program's code is unloaded they leave once.
 - The goodbye and its answer are part of the link's protocol, which becomes version 2. Two
   versions refuse each other and say which they are, as before.
 - **`Link::path()`** says `Direct` or `Relayed`, once that is known. Each call asks the
@@ -63,8 +66,12 @@ as with `close`.
 A game on the Vita that uses the standard library's look-up beside a link can still get a
 wrong address. Only the documentation warns of it.
 
-When a browser's end gets lost on the way, the other side waits for `longest`. By then it has
-every message and was heard, so only time is lost.
+When a browser's end gets lost on the way, the other side waits until it counts as silent,
+and for `longest` at most. By then it has every message and was heard, so only time is lost.
+
+A game that closes or drops a link and makes the next one without waiting for `Closed` can be
+refused by such a relay. So can one whose packet that gives the address back gets lost: it
+leaves once, and the relay then keeps the address until it runs out.
 
 ## Alternatives considered
 

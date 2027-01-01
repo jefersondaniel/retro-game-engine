@@ -136,17 +136,18 @@ impl Link {
         self.host.path()
     }
 
-    /// Ends the link once the other side has every message that was sent. It ends earlier
-    /// when the other side ends it, and after `longest` at the latest. The game can send
-    /// nothing more, and has to keep the link and poll it until [`Event::Closed`]. That
-    /// says [`CloseReason::Closed`] in all three cases, unless the link had already ended for
+    /// Ends the link once the other side has every message that was sent, and after `longest`
+    /// at the latest. It ends sooner when the other side ends it or goes silent. The game can
+    /// send nothing more, and has to keep the link and poll it until [`Event::Closed`]. That
+    /// says [`CloseReason::Closed`] in each case, unless the link had already ended for
     /// another reason. So a game that has to know whether a message arrived needs an answer
     /// from the other game.
     ///
-    /// The other side gets every message and then [`CloseReason::PeerLeft`], which ends it at
-    /// once: what it sent shortly before may be lost. Both sides keep every message only when
-    /// the other had called this too before word of this end reached it. So when both have
-    /// something left to say, wait for the other's last message before calling this.
+    /// The other side gets the messages and then [`CloseReason::PeerLeft`], which does not
+    /// prove to it that none is missing. Its link ends at once: what it sent shortly before
+    /// may be lost. Both sides keep every message only when the other had called this too
+    /// before word of this end reached it. So when both have something left to say, wait for
+    /// the other's last message before calling this.
     pub fn finish(&mut self, longest: Duration) {
         self.host.finish(longest.min(LONGEST_TIME));
     }
