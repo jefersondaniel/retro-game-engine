@@ -214,6 +214,7 @@ extern "C" {
         params: *const ContextParams,
         context: *mut *mut Context,
     ) -> c_int;
+    pub(crate) fn sceGxmDestroyContext(context: *mut Context) -> c_int;
     pub(crate) fn sceGxmCreateRenderTarget(
         params: *const RenderTargetParams,
         target: *mut *mut RenderTarget,

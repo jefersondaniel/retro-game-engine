@@ -10,10 +10,10 @@
 //! frame reads is written again only once that frame is known to be drawn:
 //! each ends by writing its number to a word the CPU can wait on.
 //!
-//! There is one context a process. Its rings, shader code and frame buffers
-//! are never freed: the screen goes on showing the last frame, and a context
-//! that failed half way must not find its memory gone before the reason is
-//! printed.
+//! There is one context a process, destroyed with `Gxm` or when `Gxm::new` fails
+//! after making it. Its rings, shader code and frame buffers are never freed: the
+//! screen goes on showing the last frame, and a context that failed half way must
+//! not find its memory gone before the reason is printed.
 
 use std::ffi::c_void;
 use std::mem::offset_of;
@@ -112,8 +112,28 @@ struct Shown {
     base: *mut c_void,
 }
 
+/// The context, destroyed when dropped.
+struct Context(*mut sys::Context);
+
+impl Drop for Context {
+    fn drop(&mut self) {
+        // At exit the C library gives back the whole heap, and the context's own
+        // records are in it: one still alive would be left without them.
+        // SAFETY: made by `Gxm::new` and outside a scene. Only its owner draws with
+        // it and queues frames, and the owner is going.
+        let destroyed = unsafe {
+            sys::sceGxmFinish(self.0);
+            sys::sceGxmDisplayQueueFinish();
+            sys::sceGxmDestroyContext(self.0)
+        };
+        if let Err(error) = check("sceGxmDestroyContext", destroyed) {
+            engine_core::log::warn!("{error:#}");
+        }
+    }
+}
+
 pub(crate) struct Gxm {
-    context: *mut sys::Context,
+    context: Context,
     vertex_program: *mut sys::VertexProgram,
     fragment_programs: [*mut sys::FragmentProgram; Blend::ALL.len()],
     screen: *mut sys::RenderTarget,
@@ -187,7 +207,7 @@ fn render_target(size: UVec2) -> Result<*mut sys::RenderTarget> {
 }
 
 impl Gxm {
-    /// Take over the GPU and the screen. Once a process: the context lives
+    /// Take over the GPU and the screen. Once a process: GXM stays initialized
     /// until the program ends.
     pub(crate) fn new() -> Result<Self> {
         // SAFETY throughout: every structure is laid out as the headers have
@@ -227,6 +247,8 @@ impl Gxm {
         check("sceGxmCreateContext", unsafe {
             sys::sceGxmCreateContext(&params, &mut context)
         })?;
+        // From here on an error destroys it.
+        let context = Context(context);
 
         let (vertex_program, fragment_programs) = programs()?;
         let frame_buffer = || -> Result<FrameBuffer> {
@@ -285,7 +307,7 @@ impl Gxm {
         // outlive the scene.
         check("sceGxmBeginScene", unsafe {
             sys::sceGxmBeginScene(
-                self.context,
+                self.context.0,
                 0,
                 render_target,
                 std::ptr::null(),
@@ -301,7 +323,7 @@ impl Gxm {
         // SAFETY: between begin and end, on the context's one thread.
         unsafe {
             sys::sceGxmSetViewport(
-                self.context,
+                self.context.0,
                 half.x,
                 half.x,
                 half.y,
@@ -309,10 +331,10 @@ impl Gxm {
                 HALF_DEPTH,
                 HALF_DEPTH,
             );
-            sys::sceGxmSetFrontDepthFunc(self.context, sys::DEPTH_FUNC_ALWAYS);
-            sys::sceGxmSetFrontDepthWriteEnable(self.context, sys::DEPTH_WRITE_DISABLED);
-            sys::sceGxmSetCullMode(self.context, CULL_NONE);
-            sys::sceGxmSetVertexProgram(self.context, self.vertex_program);
+            sys::sceGxmSetFrontDepthFunc(self.context.0, sys::DEPTH_FUNC_ALWAYS);
+            sys::sceGxmSetFrontDepthWriteEnable(self.context.0, sys::DEPTH_WRITE_DISABLED);
+            sys::sceGxmSetCullMode(self.context.0, CULL_NONE);
+            sys::sceGxmSetVertexProgram(self.context.0, self.vertex_program);
         }
         Ok(())
     }
@@ -331,19 +353,19 @@ impl Gxm {
         const INDICES_16_BIT: u32 = 0;
         // SAFETY: the caller's promise above; the texture words are copied.
         unsafe {
-            sys::sceGxmSetFragmentProgram(self.context, self.fragment_programs[blend as usize]);
+            sys::sceGxmSetFragmentProgram(self.context.0, self.fragment_programs[blend as usize]);
             check(
                 "sceGxmSetFragmentTexture",
-                sys::sceGxmSetFragmentTexture(self.context, 0, texture),
+                sys::sceGxmSetFragmentTexture(self.context.0, 0, texture),
             )?;
             check(
                 "sceGxmSetVertexStream",
-                sys::sceGxmSetVertexStream(self.context, 0, vertices),
+                sys::sceGxmSetVertexStream(self.context.0, 0, vertices),
             )?;
             check(
                 "sceGxmDraw",
                 sys::sceGxmDraw(
-                    self.context,
+                    self.context.0,
                     TRIANGLES,
                     INDICES_16_BIT,
                     indices,
@@ -360,7 +382,7 @@ impl Gxm {
         // SAFETY: the notification is copied; its word is the driver's.
         check("sceGxmEndScene", unsafe {
             sys::sceGxmEndScene(
-                self.context,
+                self.context.0,
                 std::ptr::null(),
                 done.as_ref().map_or(std::ptr::null(), std::ptr::from_ref),
             )
@@ -398,7 +420,7 @@ impl Gxm {
     /// Wait until the GPU has nothing left to do.
     pub(crate) fn wait_idle(&self) {
         // SAFETY: outside a scene.
-        unsafe { sys::sceGxmFinish(self.context) };
+        unsafe { sys::sceGxmFinish(self.context.0) };
     }
 
     /// Queue the drawn frame for the screen, waiting while the queue is full.
@@ -416,15 +438,6 @@ impl Gxm {
         })?;
         self.back = (self.back + 1) % FRAME_BUFFERS;
         Ok(())
-    }
-}
-
-impl Drop for Gxm {
-    fn drop(&mut self) {
-        // Everything here goes with the process.
-        self.wait_idle();
-        // SAFETY: no entry is added after this.
-        unsafe { sys::sceGxmDisplayQueueFinish() };
     }
 }
 
