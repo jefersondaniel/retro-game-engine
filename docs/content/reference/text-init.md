@@ -124,7 +124,7 @@ Available in the checked configurations: libretro, native, wasm.
 | [engine::TextInit::scale](#api-engine-3a-3aTextInit-3a-3ascale) | <code>fn scale(self, scale: engine::Vec2) -&gt; Self</code> | Stretch the laid-out text around `position`, independently on x and y; negative values mirror it. Wrapping (`max_width`) and alignment apply before the stretch. Glyphs are stretched, not re-rasterized, so for large crisp TrueType text raise `font_size_px` instead. |
 | [engine::TextInit::scale_uniform](#api-engine-3a-3aTextInit-3a-3ascale-5funiform) | <code>fn scale_uniform(self, scale: f32) -&gt; Self</code> | The same stretch on both axes. |
 | [engine::TextInit::text](#api-engine-3a-3aTextInit-3a-3atext) | <code>fn text(self, text: impl core::convert::Into&lt;alloc::string::String&gt;) -&gt; Self</code> | Replaces the retained string and invalidates layout when applied. Use it when content changes rather than recreating the label each frame. |
-| [engine::TextInit::visible](#api-engine-3a-3aTextInit-3a-3avisible) | <code>fn visible(self, visible: bool) -&gt; Self</code> | Shows or hides the item. A hidden item draws nothing and costs nothing to draw, keeps its place in the draw order, and draws there again when shown; prewarm its source if it must appear without a frame's delay. Defaults to true. The builder returns the updated initialization value for chaining. |
+| [engine::TextInit::visible](#api-engine-3a-3aTextInit-3a-3avisible) | <code>fn visible(self, visible: bool) -&gt; Self</code> | Shows or hides the text while keeping its place in the draw order. Load the font early. The first draw can still prepare glyphs and upload their pages. Defaults to true. The builder returns the updated initialization value for chaining. |
 | [engine::TextInit::z](#api-engine-3a-3aTextInit-3a-3az) | <code>fn z(self, z: i32) -&gt; Self</code> | Chooses item depth within its layer. Ordering uses layer priority first, then z and insertion order; changing z can require rebuilding render order. The builder returns the updated initialization value for chaining. |
 
 <a id="api-engine-3a-3aTextInit-3a-3ablend"></a>
@@ -570,7 +570,7 @@ Implementation bounds:
 impl engine::TextInit
 ```
 
-Shows or hides the item. A hidden item draws nothing and costs nothing to draw, keeps its place in the draw order, and draws there again when shown; prewarm its source if it must appear without a frame's delay. Defaults to true. The builder returns the updated initialization value for chaining.
+Shows or hides the text while keeping its place in the draw order. Load the font early. The first draw can still prepare glyphs and upload their pages. Defaults to true. The builder returns the updated initialization value for chaining.
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/text.rs#L263)
 

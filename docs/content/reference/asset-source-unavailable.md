@@ -4,13 +4,13 @@ title = "AssetSourceUnavailable"
 generated_by = "docs-generator"
 +++
 
-`AssetSourceUnavailable` is the error of an `app://` load on a host that has no program files. A libretro core is one library with nothing shipped beside it, so it has no `app://`; every other host does. The error says nothing about the file: no `app://` file can load there. That tells a host that can't have the file apart from a deployment that forgot it, which fails with [AssetNotFound](@/reference/asset-not-found.md).
+`AssetSourceUnavailable` is the error of an `app://` load on a host that has no program files. Libretro and the experimental Vita host have no `app://` source. The error says nothing about the file: no `app://` file can load there. That tells a host that can't have the file apart from a deployment that forgot it, which fails with [AssetNotFound](@/reference/asset-not-found.md).
 
 A failed handle holds it in place of `AssetLoadFailed`, with `path` as the game wrote it, `app://` included, and `source_name` without `://`. Recognize it by downcasting: `error.is::<AssetSourceUnavailable>()`. `user://` on a host without player content keeps failing with `AssetNotFound`.
 
 ## Use it
 
-The example takes a large font from `app://`, so the browser downloads it only when a screen needs it, and falls back to a copy compiled into the game where the host has no program files. Any other failure is a broken build and stops the game.
+The example takes a large font from `app://`, so the browser downloads it only when a screen needs it, and falls back to a copy compiled into the game where the host has no program files. The example returns any other error to its caller. A missing file, a network failure or a read error can all cause that.
 
 The checked example uses `use engine::prelude::*;`. Functions receiving
 `FrameContext`, layers or handles run inside an initialized game callback; the
@@ -56,7 +56,7 @@ pub fn font_bytes(ctx: &mut FrameContext<'_>, font: BinaryAsset) -> anyhow::Resu
 struct AssetSourceUnavailable
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L73)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L74)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -85,7 +85,7 @@ path: alloc::string::String
 
 The path, with its source prefix.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L75)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L76)
 
 <a id="api-engine-3a-3aAssetSourceUnavailable-3a-3afield-3a-3asource-5fname"></a>
 
@@ -97,7 +97,7 @@ source_name: alloc::string::String
 
 The source's name, without `://`.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L77)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L78)
 
 ### Trait implementation inventory
 

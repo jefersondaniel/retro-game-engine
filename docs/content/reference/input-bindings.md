@@ -4,7 +4,7 @@ title = "InputBindings"
 generated_by = "docs-generator"
 +++
 
-`ctx.input_bindings` holds the keyboard bindings and controller assignment in use. It starts from the keyboard bindings in `InputConfig`, with controller slot N driving player N. Change it from a controls screen, or when loading the player's saved settings. Changes take effect from the next frame's input.
+`ctx.input_bindings` holds the keyboard bindings and controller assignment in use. It starts from the keyboard bindings in `InputConfig`, with slot 0 driving P1, slot 1 driving P2, and so on up to the player count. Extra slots start unassigned. Change it from a controls screen, or when loading the player's saved settings. Changes take effect from the next frame's input.
 
 `set_keyboard` replaces the whole binding list and checks it like `InputConfig` does: at most `MAX_KEYBOARD_BINDINGS` entries, and only declared players. `reset_keyboard` restores the declared defaults. `set_controller_player` makes a slot drive another player, or none; several slots may drive one player. Keys and pads held when a change takes effect drive nothing until they are released, so a held button does not jump to its new control.
 
@@ -66,7 +66,7 @@ while it runs.
 | [engine::InputBindings::controller_player](#api-engine-3a-3aInputBindings-3a-3acontroller-5fplayer) | <code>fn controller_player(&amp;self, slot: engine::ControllerSlot) -&gt; core::option::Option&lt;engine::PlayerId&gt;</code> | The player a controller slot drives through the default controller mapping, if any. |
 | [engine::InputBindings::for_host_config](#api-engine-3a-3aInputBindings-3a-3afor-5fhost-5fconfig) | <code>fn for_host_config(config: &amp;engine::ValidatedInputConfig) -&gt; Self</code> | The bindings a game starts with: `InputConfig`'s keyboard bindings and controller slot N driving player N. |
 | [engine::InputBindings::keyboard](#api-engine-3a-3aInputBindings-3a-3akeyboard) | <code>fn keyboard(&amp;self) -&gt; &amp;[engine::KeyboardBinding]</code> | The keyboard bindings in use. |
-| [engine::InputBindings::reset_controller_players](#api-engine-3a-3aInputBindings-3a-3areset-5fcontroller-5fplayers) | <code>fn reset_controller_players(&amp;mut self)</code> | Restore controller slot N driving player N. |
+| [engine::InputBindings::reset_controller_players](#api-engine-3a-3aInputBindings-3a-3areset-5fcontroller-5fplayers) | <code>fn reset_controller_players(&amp;mut self)</code> | Restore slot 0 driving P1, slot 1 driving P2, and so on up to the declared player count. Leave extra slots unassigned. |
 | [engine::InputBindings::reset_keyboard](#api-engine-3a-3aInputBindings-3a-3areset-5fkeyboard) | <code>fn reset_keyboard(&amp;mut self)</code> | Restore the keyboard bindings declared in `InputConfig`. |
 | [engine::InputBindings::set_controller_player](#api-engine-3a-3aInputBindings-3a-3aset-5fcontroller-5fplayer) | <code>fn set_controller_player(&amp;mut self, slot: engine::ControllerSlot, player: core::option::Option&lt;engine::PlayerId&gt;) -&gt; anyhow::Result&lt;()&gt;</code> | Make a controller slot drive another player, or none. Several slots may drive one player. The slot drives nothing until its buttons and sticks are released. |
 | [engine::InputBindings::set_keyboard](#api-engine-3a-3aInputBindings-3a-3aset-5fkeyboard) | <code>fn set_keyboard(&amp;mut self, bindings: &amp;[engine::KeyboardBinding]) -&gt; anyhow::Result&lt;()&gt;</code> | Replace the keyboard bindings, validated like `InputConfig`. Keys held when the change takes effect drive no control until released. |
@@ -141,9 +141,10 @@ Implementation bounds:
 impl engine::InputBindings
 ```
 
-Restore controller slot N driving player N.
+Restore slot 0 driving P1, slot 1 driving P2, and so on up to
+the declared player count. Leave extra slots unassigned.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/bindings.rs#L101)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/bindings.rs#L102)
 
 <a id="api-engine-3a-3aInputBindings-3a-3areset-5fkeyboard"></a>
 

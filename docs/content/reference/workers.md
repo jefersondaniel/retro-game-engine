@@ -93,10 +93,10 @@ Starts background workers, available as `ctx.workers`.
 | Member | Signature | Description |
 | --- | --- | --- |
 | [engine::Workers::inline](#api-engine-3a-3aWorkers-3a-3ainline) | <code>fn inline(registry: engine::WorkerRegistry) -&gt; Self</code> | Run workers on the calling thread during `pump`, for tests. Messages are encoded exactly as for a Web Worker. Panics on an invalid registry. |
-| [engine::Workers::pool](#api-engine-3a-3aWorkers-3a-3apool) | <code>fn pool&lt;J: engine::Job&gt;(&amp;mut self, size: usize) -&gt; core::result::Result&lt;engine::JobPool&lt;J&gt;, engine::WorkerError&gt;</code> | Start `size` workers for one-shot jobs added with `WorkerRegistry::add_job`. |
+| [engine::Workers::pool](#api-engine-3a-3aWorkers-3a-3apool) | <code>fn pool&lt;J: engine::Job&gt;(&amp;mut self, size: usize) -&gt; core::result::Result&lt;engine::JobPool&lt;J&gt;, engine::WorkerError&gt;</code> | Start `size` workers for jobs added with `WorkerRegistry::add_job`. A size of zero starts one worker. |
 | [engine::Workers::pump](#api-engine-3a-3aWorkers-3a-3apump) | <code>fn pump(&amp;mut self)</code> | Collect worker replies. Hosts call this once before each frame; tests call it to advance `Workers::inline`. |
 | [engine::Workers::run_in_background](#api-engine-3a-3aWorkers-3a-3arun-5fin-5fbackground) | <code>fn run_in_background(&amp;self) -&gt; bool</code> | Whether workers run off the game thread: on a thread of their own, or in a Web Worker. `false` when they run inside the frame instead, where a slow `receive` delays it: under `Workers::inline`, and in a browser from the moment a Web Worker could not be created or did not boot. It can turn `false` during a run and never turns back, so a game that depends on background work checks it every frame, and can then drop its handles and tell the player instead of doing that work in its frames. |
-| [engine::Workers::running](#api-engine-3a-3aWorkers-3a-3arunning) | <code>fn running(&amp;self) -&gt; usize</code> | Number of workers alive, including the engine's own. |
+| [engine::Workers::running](#api-engine-3a-3aWorkers-3a-3arunning) | <code>fn running(&amp;self) -&gt; usize</code> | Occupied slots in this instance, including failed workers whose handles are still held. |
 | [engine::Workers::spawn](#api-engine-3a-3aWorkers-3a-3aspawn) | <code>fn spawn&lt;W: engine::Worker&gt;(&amp;mut self, start: &lt;W as engine::Worker&gt;::Start) -&gt; core::result::Result&lt;engine::WorkerHandle&lt;W&gt;, engine::WorkerError&gt;</code> | Start a worker added in `Game::workers`. It reports `WorkerStatus::Starting` until it runs; messages sent meanwhile wait. |
 
 <a id="api-engine-3a-3aWorkers-3a-3ainline"></a>
@@ -132,8 +132,8 @@ Implementation bounds:
 impl engine::Workers
 ```
 
-Start `size` workers for one-shot jobs added with
-`WorkerRegistry::add_job`.
+Start `size` workers for jobs added with `WorkerRegistry::add_job`.
+A size of zero starts one worker.
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker/handle.rs#L80)
 
@@ -154,7 +154,7 @@ impl engine::Workers
 Collect worker replies. Hosts call this once before each frame; tests
 call it to advance `Workers::inline`.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker/handle.rs#L110)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker/handle.rs#L111)
 
 <a id="api-engine-3a-3aWorkers-3a-3arun-5fin-5fbackground"></a>
 
@@ -194,9 +194,10 @@ Implementation bounds:
 impl engine::Workers
 ```
 
-Number of workers alive, including the engine's own.
+Occupied slots in this instance, including failed workers whose
+handles are still held.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker/handle.rs#L101)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker/handle.rs#L102)
 
 <a id="api-engine-3a-3aWorkers-3a-3aspawn"></a>
 

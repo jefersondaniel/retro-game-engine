@@ -8,7 +8,9 @@ generated_by = "docs-generator"
 
 `pacing` says how the host delivers frames. `FramePacing::Fixed { hz }` means exactly `hz` calls per emulated second with a constant `dt`; libretro reports 60 Hz, and its frontend fast-forwards, pauses, and steps frames by calling more or less often. A fixed-step game should run one tick per frame there. `FramePacing::Variable` means frames follow the display on desktop, mobile, and browsers; run an accumulator over `dt`.
 
-`dt` itself is capped at 250 ms on every host and is zero on the first frame and after the game was hidden, unfocused, or suspended. `ctx.focused` says whether the window or page has focus; the engine never pauses on its own.
+`dt` is capped at 250 ms. Variable-rate hosts start at zero and reset
+after a hidden or suspended gap. A loss of focus alone need not reset
+it. Libretro supplies 1/60 second on every frame, including the first. `ctx.focused` says whether the window or page has focus; the engine never pauses on its own.
 
 ## Example
 

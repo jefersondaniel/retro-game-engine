@@ -350,7 +350,7 @@ A full-color image packed into `atlas`'s pages, so its sprites batch
 with the atlas's other images. It is freed with the atlas, or alone
 with `unload_image`.
 
-Like create_image, but packs the picture into the atlas instead of giving it a texture of its own. Sprites, sprite sheets and meshes use the returned Image as usual. A picture too large for an atlas page gets its own texture but is still freed with the atlas. Adding a picture to a page that is already on the GPU sends only that picture's area in the next frame, so atlases can grow during play.
+Like create_image, but packs the picture into the atlas instead of giving it a texture of its own. Sprites, sprite sheets and meshes use the returned Image as usual. A picture too large for an atlas page gets its own texture but is still freed with the atlas. Adding a picture can upload just its area and border. Growing the page or missing older changes can require a whole-page upload.
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/atlas.rs#L161)
 

@@ -86,7 +86,7 @@ Available in the checked configurations: libretro, native, wasm.
 | [engine::MeshInit::rotation](#api-engine-3a-3aMeshInit-3a-3arotation) | <code>fn rotation(self, radians: f32) -&gt; Self</code> | Sets local rotation in radians in the engine’s y-down coordinate system. The origin is the pivot before rotation and translation. The builder returns the updated initialization value for chaining. |
 | [engine::MeshInit::scale](#api-engine-3a-3aMeshInit-3a-3ascale) | <code>fn scale(self, scale: engine::Vec2) -&gt; Self</code> | Sets independent local x/y scale factors. The origin is subtracted before scaling; negative scale is valid transform math. The builder returns the updated initialization value for chaining. |
 | [engine::MeshInit::scale_uniform](#api-engine-3a-3aMeshInit-3a-3ascale-5funiform) | <code>fn scale_uniform(self, scale: f32) -&gt; Self</code> | Sets the same local scale factor on both axes while preserving the other transform components. The builder returns the updated initialization value for chaining. |
-| [engine::MeshInit::visible](#api-engine-3a-3aMeshInit-3a-3avisible) | <code>fn visible(self, visible: bool) -&gt; Self</code> | Shows or hides the item. A hidden item draws nothing and costs nothing to draw, keeps its place in the draw order, and draws there again when shown; prewarm its source if it must appear without a frame's delay. Defaults to true. The builder returns the updated initialization value for chaining. |
+| [engine::MeshInit::visible](#api-engine-3a-3aMeshInit-3a-3avisible) | <code>fn visible(self, visible: bool) -&gt; Self</code> | Shows or hides the mesh while keeping its place in the draw order. Use Renderer::prewarm_mesh with its source and wrap settings to request uploads before showing it. Defaults to true. The builder returns the updated initialization value for chaining. |
 | [engine::MeshInit::wrap](#api-engine-3a-3aMeshInit-3a-3awrap) | <code>fn wrap(self, wrap: impl core::convert::Into&lt;engine::MeshWrap&gt;) -&gt; Self</code> | How the mesh samples past its texture's edges: a `TextureWrap` for both axes, or a `MeshWrap` for each. |
 | [engine::MeshInit::z](#api-engine-3a-3aMeshInit-3a-3az) | <code>fn z(self, z: i32) -&gt; Self</code> | Chooses item depth within its layer. Ordering uses layer priority first, then z and insertion order; changing z can require rebuilding render order. The builder returns the updated initialization value for chaining. |
 
@@ -522,7 +522,7 @@ Implementation bounds:
 impl engine::MeshInit
 ```
 
-Shows or hides the item. A hidden item draws nothing and costs nothing to draw, keeps its place in the draw order, and draws there again when shown; prewarm its source if it must appear without a frame's delay. Defaults to true. The builder returns the updated initialization value for chaining.
+Shows or hides the mesh while keeping its place in the draw order. Use Renderer::prewarm_mesh with its source and wrap settings to request uploads before showing it. Defaults to true. The builder returns the updated initialization value for chaining.
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L366)
 

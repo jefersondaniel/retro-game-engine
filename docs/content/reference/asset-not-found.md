@@ -6,7 +6,7 @@ generated_by = "docs-generator"
 
 `AssetNotFound` is the error of a load whose file does not exist: no file at the path, or a folder on the way to it is missing. It tells "not there" apart from "there but broken", so a game that looks for a file in several places can move on to the next place only when the file is missing.
 
-A failed handle holds it in place of `AssetLoadFailed`, with `path` as the game wrote it, including a `user://` or `name://` prefix. Recognize it by downcasting: `error.is::<AssetNotFound>()`. Network errors, server errors, permission errors and files that fail to decode stay ordinary failures, and so does an asset whose loader asked for a file that is missing, since the asset itself exists. On the web, a missing file is a 404 or 410 answer. A game's own `AssetSource` returns `AssetNotFound` from `read`, `read_range` and `list` for a path it does not have.
+A failed handle holds it in place of `AssetLoadFailed`, with `path` as the game wrote it, including a `user://` or `name://` prefix. Recognize it by downcasting: `error.is::<AssetNotFound>()`. Network errors, server errors, permission errors and files that fail to decode stay ordinary failures, as does a loader returning `AssetNotFound` for another path. A missing dependency requested through `LoadDeps` has its own failed handle. Check it separately. On the web, a missing file is a 404 or 410 answer. A game's own `AssetSource` returns `AssetNotFound` from `read`, `read_range` and `list` for a path it does not have.
 
 ## Use it
 
@@ -65,7 +65,7 @@ pub fn find_in_folders(
 struct AssetNotFound
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L35)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L36)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -76,9 +76,10 @@ A failed load of a missing file holds this error instead of
 `AssetLoadFailed`, with `path` as the game wrote it (including any
 `user://` or `name://` prefix), so a game can tell "not there" from "there
 but broken": `error.is::<AssetNotFound>()`. Network errors, server errors
-and permission errors are ordinary failures. A missing file that a loader
-asked for as a dependency fails the asset that needed it with
-`AssetLoadFailed`, since that asset itself exists.
+and permission errors are ordinary failures. A dependency requested
+through `LoadDeps` has its own handle and can fail independently.
+A loader returning this error for a different path fails the parent
+with `AssetLoadFailed`.
 
 `AssetSource`s return it for a missing path from `read`, `read_range` and
 `list`; anything else they return is a failure.
@@ -101,7 +102,7 @@ path: alloc::string::String
 
 The missing path.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L37)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L38)
 
 <a id="api-engine-3a-3aAssetNotFound-3a-3ahint"></a>
 
@@ -119,7 +120,7 @@ impl engine::AssetNotFound
 
 Add where the source looked, or a hint for fixing it, to the message.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L50)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L51)
 
 <a id="api-engine-3a-3aAssetNotFound-3a-3anew"></a>
 
@@ -137,7 +138,7 @@ impl engine::AssetNotFound
 
 Creates the error for a missing path. Game-written AssetSource implementations return it from read, read_range and list for a path they do not have, so loads can report the file as missing rather than broken.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L42)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L43)
 
 ### Trait implementation inventory
 

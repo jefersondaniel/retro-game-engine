@@ -324,7 +324,7 @@
       "kind": "struct",
       "signature": "struct AssetEntry",
       "docs": "One file or directory, as a source stores it.",
-      "source": "crates/engine-core/src/loading/source.rs#L214",
+      "source": "crates/engine-core/src/loading/source.rs#L216",
       "dependency": false,
       "members": [
         {
@@ -334,7 +334,7 @@
           "kind": "function",
           "signature": "fn directory(name: impl core::convert::Into<alloc::string::String>) -> Self",
           "docs": "A directory entry; its size is 0.",
-          "source": "crates/engine-core/src/loading/source.rs#L235",
+          "source": "crates/engine-core/src/loading/source.rs#L237",
           "links": {}
         },
         {
@@ -344,7 +344,7 @@
           "kind": "field",
           "signature": "kind: engine::AssetEntryKind",
           "docs": "File or directory.",
-          "source": "crates/engine-core/src/loading/source.rs#L219",
+          "source": "crates/engine-core/src/loading/source.rs#L221",
           "links": {}
         },
         {
@@ -354,7 +354,7 @@
           "kind": "field",
           "signature": "name: alloc::string::String",
           "docs": "The last path component with the case the source stores, which may\ndiffer from the request under `AssetPathCase::Insensitive`.",
-          "source": "crates/engine-core/src/loading/source.rs#L217",
+          "source": "crates/engine-core/src/loading/source.rs#L219",
           "links": {}
         },
         {
@@ -364,7 +364,7 @@
           "kind": "field",
           "signature": "size: u64",
           "docs": "Size in bytes; 0 for directories.",
-          "source": "crates/engine-core/src/loading/source.rs#L221",
+          "source": "crates/engine-core/src/loading/source.rs#L223",
           "links": {}
         },
         {
@@ -374,7 +374,7 @@
           "kind": "function",
           "signature": "fn file(name: impl core::convert::Into<alloc::string::String>, size: u64) -> Self",
           "docs": "A file entry, as sources return from `probe` and `list`.",
-          "source": "crates/engine-core/src/loading/source.rs#L226",
+          "source": "crates/engine-core/src/loading/source.rs#L228",
           "links": {}
         },
         {
@@ -384,7 +384,7 @@
           "kind": "function",
           "signature": "fn is_directory(&self) -> bool",
           "docs": "Whether this is a directory.",
-          "source": "crates/engine-core/src/loading/source.rs#L249",
+          "source": "crates/engine-core/src/loading/source.rs#L251",
           "links": {}
         },
         {
@@ -394,7 +394,7 @@
           "kind": "function",
           "signature": "fn is_file(&self) -> bool",
           "docs": "Whether this is a file.",
-          "source": "crates/engine-core/src/loading/source.rs#L244",
+          "source": "crates/engine-core/src/loading/source.rs#L246",
           "links": {}
         }
       ],
@@ -459,7 +459,7 @@
       "kind": "enum",
       "signature": "enum AssetEntryKind",
       "docs": "Whether a directory entry is a file or a directory.",
-      "source": "crates/engine-core/src/loading/source.rs#L205",
+      "source": "crates/engine-core/src/loading/source.rs#L207",
       "dependency": false,
       "members": [
         {
@@ -469,7 +469,7 @@
           "kind": "variant",
           "signature": "Directory",
           "docs": "A directory that `Assets::list` can open.",
-          "source": "crates/engine-core/src/loading/source.rs#L209",
+          "source": "crates/engine-core/src/loading/source.rs#L211",
           "links": {}
         },
         {
@@ -479,7 +479,7 @@
           "kind": "variant",
           "signature": "File",
           "docs": "A readable file.",
-          "source": "crates/engine-core/src/loading/source.rs#L207",
+          "source": "crates/engine-core/src/loading/source.rs#L209",
           "links": {}
         }
       ],
@@ -667,7 +667,7 @@
       "kind": "struct",
       "signature": "struct AssetListing",
       "docs": "The answer to `Assets::list`: a directory's entries, sorted by name.",
-      "source": "crates/engine-core/src/loading/source.rs#L296",
+      "source": "crates/engine-core/src/loading/source.rs#L298",
       "dependency": false,
       "members": [
         {
@@ -677,7 +677,7 @@
           "kind": "function",
           "signature": "fn directories(&self) -> impl core::iter::Iterator<Item = &engine::AssetEntry>",
           "docs": "The subdirectories, sorted by name.",
-          "source": "crates/engine-core/src/loading/source.rs#L318",
+          "source": "crates/engine-core/src/loading/source.rs#L320",
           "links": {}
         },
         {
@@ -687,7 +687,7 @@
           "kind": "function",
           "signature": "fn entries(&self) -> &[engine::AssetEntry]",
           "docs": "Every entry, sorted by name.",
-          "source": "crates/engine-core/src/loading/source.rs#L308",
+          "source": "crates/engine-core/src/loading/source.rs#L310",
           "links": {}
         },
         {
@@ -697,7 +697,7 @@
           "kind": "function",
           "signature": "fn files(&self) -> impl core::iter::Iterator<Item = &engine::AssetEntry>",
           "docs": "The files, sorted by name.",
-          "source": "crates/engine-core/src/loading/source.rs#L313",
+          "source": "crates/engine-core/src/loading/source.rs#L315",
           "links": {}
         },
         {
@@ -707,7 +707,7 @@
           "kind": "function",
           "signature": "fn new(entries: alloc::vec::Vec<engine::AssetEntry>) -> Self",
           "docs": "Hosts build answers; the entries are sorted here.",
-          "source": "crates/engine-core/src/loading/source.rs#L302",
+          "source": "crates/engine-core/src/loading/source.rs#L304",
           "links": {}
         }
       ],
@@ -922,8 +922,8 @@
       "symbol": "engine::AssetNotFound",
       "kind": "struct",
       "signature": "struct AssetNotFound",
-      "docs": "Nothing is at an asset path: the file, or a directory on the way to it,\ndoes not exist (ADR 0047).\n\nA failed load of a missing file holds this error instead of\n`AssetLoadFailed`, with `path` as the game wrote it (including any\n`user://` or `name://` prefix), so a game can tell \"not there\" from \"there\nbut broken\": `error.is::<AssetNotFound>()`. Network errors, server errors\nand permission errors are ordinary failures. A missing file that a loader\nasked for as a dependency fails the asset that needed it with\n`AssetLoadFailed`, since that asset itself exists.\n\n`AssetSource`s return it for a missing path from `read`, `read_range` and\n`list`; anything else they return is a failure.",
-      "source": "crates/engine-core/src/loading/source.rs#L35",
+      "docs": "Nothing is at an asset path: the file, or a directory on the way to it,\ndoes not exist (ADR 0047).\n\nA failed load of a missing file holds this error instead of\n`AssetLoadFailed`, with `path` as the game wrote it (including any\n`user://` or `name://` prefix), so a game can tell \"not there\" from \"there\nbut broken\": `error.is::<AssetNotFound>()`. Network errors, server errors\nand permission errors are ordinary failures. A dependency requested\nthrough `LoadDeps` has its own handle and can fail independently.\nA loader returning this error for a different path fails the parent\nwith `AssetLoadFailed`.\n\n`AssetSource`s return it for a missing path from `read`, `read_range` and\n`list`; anything else they return is a failure.",
+      "source": "crates/engine-core/src/loading/source.rs#L36",
       "dependency": false,
       "members": [
         {
@@ -933,7 +933,7 @@
           "kind": "field",
           "signature": "path: alloc::string::String",
           "docs": "The missing path.",
-          "source": "crates/engine-core/src/loading/source.rs#L37",
+          "source": "crates/engine-core/src/loading/source.rs#L38",
           "links": {}
         },
         {
@@ -943,7 +943,7 @@
           "kind": "function",
           "signature": "fn hint(self, detail: impl core::fmt::Display) -> Self",
           "docs": "Add where the source looked, or a hint for fixing it, to the message.",
-          "source": "crates/engine-core/src/loading/source.rs#L50",
+          "source": "crates/engine-core/src/loading/source.rs#L51",
           "links": {}
         },
         {
@@ -953,7 +953,7 @@
           "kind": "function",
           "signature": "fn new(path: impl core::convert::Into<alloc::string::String>) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/loading/source.rs#L42",
+          "source": "crates/engine-core/src/loading/source.rs#L43",
           "links": {}
         }
       ],
@@ -1246,7 +1246,7 @@
       "kind": "struct",
       "signature": "struct AssetProbe",
       "docs": "The answer to `Assets::probe`: the entry at a path, if any.",
-      "source": "crates/engine-core/src/loading/source.rs#L256",
+      "source": "crates/engine-core/src/loading/source.rs#L258",
       "dependency": false,
       "members": [
         {
@@ -1256,7 +1256,7 @@
           "kind": "function",
           "signature": "fn entry(&self) -> core::option::Option<&engine::AssetEntry>",
           "docs": "What is at the path, with the name as stored.",
-          "source": "crates/engine-core/src/loading/source.rs#L267",
+          "source": "crates/engine-core/src/loading/source.rs#L269",
           "links": {}
         },
         {
@@ -1266,7 +1266,7 @@
           "kind": "function",
           "signature": "fn exists(&self) -> bool",
           "docs": "Whether anything is at the path.",
-          "source": "crates/engine-core/src/loading/source.rs#L272",
+          "source": "crates/engine-core/src/loading/source.rs#L274",
           "links": {}
         },
         {
@@ -1276,7 +1276,7 @@
           "kind": "function",
           "signature": "fn is_directory(&self) -> bool",
           "docs": "Whether a directory is at the path.",
-          "source": "crates/engine-core/src/loading/source.rs#L282",
+          "source": "crates/engine-core/src/loading/source.rs#L284",
           "links": {}
         },
         {
@@ -1286,7 +1286,7 @@
           "kind": "function",
           "signature": "fn is_file(&self) -> bool",
           "docs": "Whether a file is at the path.",
-          "source": "crates/engine-core/src/loading/source.rs#L277",
+          "source": "crates/engine-core/src/loading/source.rs#L279",
           "links": {}
         },
         {
@@ -1296,7 +1296,7 @@
           "kind": "function",
           "signature": "fn new(entry: core::option::Option<engine::AssetEntry>) -> Self",
           "docs": "Hosts build answers; games read them through `Assets::get`.",
-          "source": "crates/engine-core/src/loading/source.rs#L262",
+          "source": "crates/engine-core/src/loading/source.rs#L264",
           "links": {}
         },
         {
@@ -1306,7 +1306,7 @@
           "kind": "function",
           "signature": "fn size(&self) -> core::option::Option<u64>",
           "docs": "The file size in bytes, or `None` when nothing is there.",
-          "source": "crates/engine-core/src/loading/source.rs#L287",
+          "source": "crates/engine-core/src/loading/source.rs#L289",
           "links": {}
         }
       ],
@@ -1373,7 +1373,7 @@
       "kind": "struct",
       "signature": "struct AssetRangePastEnd",
       "docs": "A ranged read started past the end of its file (ADR 0048).\n\nA failed `load_binary_range` holds this error instead of\n`AssetLoadFailed`, with `path` as the game wrote it, so a game can tell a\nbad offset from a network error: `error.is::<AssetRangePastEnd>()`. A range\nstarting exactly at the end is not an error; it reads as empty.",
-      "source": "crates/engine-core/src/loading/source.rs#L91",
+      "source": "crates/engine-core/src/loading/source.rs#L92",
       "dependency": false,
       "members": [
         {
@@ -1383,7 +1383,7 @@
           "kind": "field",
           "signature": "file_length: core::option::Option<u64>",
           "docs": "The file's size in bytes, when the source could tell. A cross-origin\nweb server may hide it.",
-          "source": "crates/engine-core/src/loading/source.rs#L98",
+          "source": "crates/engine-core/src/loading/source.rs#L99",
           "links": {}
         },
         {
@@ -1393,7 +1393,7 @@
           "kind": "field",
           "signature": "path: alloc::string::String",
           "docs": "The file that was read.",
-          "source": "crates/engine-core/src/loading/source.rs#L93",
+          "source": "crates/engine-core/src/loading/source.rs#L94",
           "links": {}
         },
         {
@@ -1403,7 +1403,7 @@
           "kind": "field",
           "signature": "range: core::ops::Range<u64>",
           "docs": "The range that was asked for.",
-          "source": "crates/engine-core/src/loading/source.rs#L95",
+          "source": "crates/engine-core/src/loading/source.rs#L96",
           "links": {}
         }
       ],
@@ -1669,7 +1669,7 @@
       "kind": "trait",
       "signature": "trait AssetSource: core::marker::Send + core::marker::Sync + 'static",
       "docs": "A namespace of readable files: `name://path` once mounted with\n`Assets::mount`.\n\nPaths arrive normalized and without the `name://` prefix: `/`-separated,\nno `.` or `..`, and `\"\"` for the source's root in `list`. Under\n`AssetPathCase::Insensitive` a source should match case-insensitively.\nSources run on load threads (and on the browser main thread), so keep\neach call short: decompress or index up front, not per read.",
-      "source": "crates/engine-core/src/loading/source.rs#L333",
+      "source": "crates/engine-core/src/loading/source.rs#L335",
       "dependency": false,
       "members": [
         {
@@ -1679,7 +1679,7 @@
           "kind": "function",
           "signature": "fn list(&self, path: &str) -> engine::Result<alloc::vec::Vec<engine::AssetEntry>>",
           "docs": "The entries directly inside directory `path`. A missing directory is\nan `AssetNotFound` error.",
-          "source": "crates/engine-core/src/loading/source.rs#L367",
+          "source": "crates/engine-core/src/loading/source.rs#L369",
           "links": {}
         },
         {
@@ -1689,7 +1689,7 @@
           "kind": "function",
           "signature": "fn probe(&self, path: &str) -> engine::Result<core::option::Option<engine::AssetEntry>>",
           "docs": "The entry at `path`, or `None` when there is nothing there.",
-          "source": "crates/engine-core/src/loading/source.rs#L363",
+          "source": "crates/engine-core/src/loading/source.rs#L365",
           "links": {}
         },
         {
@@ -1699,7 +1699,7 @@
           "kind": "function",
           "signature": "fn read(&self, path: &str) -> engine::Result<alloc::vec::Vec<u8>>",
           "docs": "The whole file. A missing file is an `AssetNotFound` error.",
-          "source": "crates/engine-core/src/loading/source.rs#L335",
+          "source": "crates/engine-core/src/loading/source.rs#L337",
           "links": {}
         },
         {
@@ -1709,7 +1709,7 @@
           "kind": "function",
           "signature": "fn read_mapped(&self, path: &str) -> engine::Result<engine::FileBytes>",
           "docs": "The whole file, as a read-only memory mapping where the source can\nmap it; answers `Assets::load_binary_mapped` (ADR 0098). A missing\nfile is an `AssetNotFound` error.\n\nThe default reads the file with `read` and keeps those bytes on the\nheap. A source holding a file that is already in memory, or one\nthat wraps another source, overrides it to hand over what it has.",
-          "source": "crates/engine-core/src/loading/source.rs#L358",
+          "source": "crates/engine-core/src/loading/source.rs#L360",
           "links": {}
         },
         {
@@ -1719,7 +1719,7 @@
           "kind": "function",
           "signature": "fn read_range(&self, path: &str, range: core::ops::Range<u64>) -> engine::Result<engine::BinaryRange>",
           "docs": "Bytes covering `range` of the file, shortened at its end; answers\n`Assets::load_binary_range`. The answer may cover more than the range.\nA range starting past the end is an `AssetRangePastEnd` error, and one\nstarting exactly at the end is empty.\n\nThe default reads the whole file and answers with all of it, so a\ngame can use the rest instead of paying for another whole read.\nOverride it when the source can read part of a file directly, such as\nby seeking.",
-          "source": "crates/engine-core/src/loading/source.rs#L346",
+          "source": "crates/engine-core/src/loading/source.rs#L348",
           "links": {}
         }
       ],
@@ -1741,7 +1741,7 @@
       "kind": "struct",
       "signature": "struct AssetSourceUnavailable",
       "docs": "An `app://` path on a host without program files, such as libretro\n(ADR 0074).\n\nUnlike [`AssetNotFound`], it says nothing about the file: no file under\nthat source can load on this host. A game that ships a file both ways,\ncompiled in on some hosts and fetched on others, can tell\n`error.is::<AssetSourceUnavailable>()` apart from a broken deployment.",
-      "source": "crates/engine-core/src/loading/source.rs#L73",
+      "source": "crates/engine-core/src/loading/source.rs#L74",
       "dependency": false,
       "members": [
         {
@@ -1751,7 +1751,7 @@
           "kind": "field",
           "signature": "path: alloc::string::String",
           "docs": "The path, with its source prefix.",
-          "source": "crates/engine-core/src/loading/source.rs#L75",
+          "source": "crates/engine-core/src/loading/source.rs#L76",
           "links": {}
         },
         {
@@ -1761,7 +1761,7 @@
           "kind": "field",
           "signature": "source_name: alloc::string::String",
           "docs": "The source's name, without `://`.",
-          "source": "crates/engine-core/src/loading/source.rs#L77",
+          "source": "crates/engine-core/src/loading/source.rs#L78",
           "links": {}
         }
       ],
@@ -1908,7 +1908,7 @@
           "kind": "trait_function",
           "signature": "fn drop(&mut self)",
           "docs": "",
-          "source": "crates/engine-core/src/assets.rs#L563",
+          "source": "crates/engine-core/src/assets.rs#L565",
           "links": {}
         },
         {
@@ -2071,7 +2071,7 @@
           "symbol": "engine::Assets::mount",
           "kind": "function",
           "signature": "fn mount(&mut self, name: &str, source: impl engine::AssetSource) -> engine::Result<()>",
-          "docs": "Serve `name://...` paths from `source`, replacing an earlier mount of\nthe same name. Names are two or more lowercase letters, digits, or\n`-`; `user` and URL schemes are reserved. Loads already started keep\nthe source they started with.",
+          "docs": "Serve `name://...` paths from `source`, replacing an earlier mount of\nthe same name. Names are two or more lowercase letters, digits, or\n`-`. `user`, `app` and URL schemes are reserved. Loads already started keep\nthe source they started with.",
           "source": "crates/engine-core/src/assets/sources.rs#L38",
           "links": {}
         },
@@ -2102,7 +2102,7 @@
           "kind": "function",
           "signature": "fn prepare(&mut self) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/assets.rs#L307",
+          "source": "crates/engine-core/src/assets.rs#L309",
           "links": {}
         },
         {
@@ -2112,7 +2112,7 @@
           "kind": "function",
           "signature": "fn prepare_audio(&mut self, audio: &mut engine::Audio) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/assets.rs#L437",
+          "source": "crates/engine-core/src/assets.rs#L439",
           "links": {}
         },
         {
@@ -2122,7 +2122,7 @@
           "kind": "function",
           "signature": "fn prepare_renderer(&mut self, renderer: &mut engine::Renderer) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/assets.rs#L479",
+          "source": "crates/engine-core/src/assets.rs#L481",
           "links": {}
         },
         {
@@ -2193,8 +2193,8 @@
           "symbol": "engine::Assets::take_binary",
           "kind": "function",
           "signature": "fn take_binary(&self, binary: engine::BinaryAsset) -> engine::Result<alloc::vec::Vec<u8>>",
-          "docs": "The loaded bytes, moved out of the asset without a copy; a second\ntake fails with `BinaryAssetTaken`, and an asset loaded with\n`load_binary_mapped` fails with `BinaryAssetMapped`. Wrap them in\n`std::io::Cursor::new(bytes)` to read them as a stream.",
-          "source": "crates/engine-core/src/assets.rs#L273",
+          "docs": "The loaded bytes. A whole-file buffer moves out directly. Taking\na range can require a copy. A second take fails with\n`BinaryAssetTaken`, and an asset loaded with\n`load_binary_mapped` fails with `BinaryAssetMapped`. Wrap them in\n`std::io::Cursor::new(bytes)` to read them as a stream.",
+          "source": "crates/engine-core/src/assets.rs#L274",
           "links": {}
         },
         {
@@ -2204,7 +2204,7 @@
           "kind": "function",
           "signature": "fn take_binary_mapped(&self, binary: engine::BinaryAsset) -> engine::Result<engine::FileBytes>",
           "docs": "The bytes of a `load_binary_mapped`, mapped where the host could map\nthe file, moved out like `take_binary`. It takes any binary asset:\nanother load's bytes come on the heap, without a copy beyond what\n`take_binary` makes. Clones share the bytes; the mapping is released\nwith the last one.",
-          "source": "crates/engine-core/src/assets.rs#L291",
+          "source": "crates/engine-core/src/assets.rs#L293",
           "links": {}
         },
         {
@@ -2213,8 +2213,8 @@
           "symbol": "engine::Assets::take_binary_range",
           "kind": "function",
           "signature": "fn take_binary_range(&self, binary: engine::BinaryAsset) -> engine::Result<engine::BinaryRange>",
-          "docs": "The loaded bytes with where they sit in the file, moved out like\n`take_binary`. After `load_binary_range` they cover at least the range\nand may be the whole file, when the source could not read just part\nof it. Keep them to serve later ranges without fetching the file\nagain (ADR 0048).",
-          "source": "crates/engine-core/src/assets.rs#L282",
+          "docs": "The fetched bytes and their position in the file. Like `take_binary`,\nthis consumes the asset's bytes. A range ends at the end of the file\nif it is shorter than requested. The result can be the whole file\nwhen the source could not read just part\nof it. Keep them to serve later ranges without fetching the file\nagain (ADR 0048).",
+          "source": "crates/engine-core/src/assets.rs#L284",
           "links": {}
         },
         {
@@ -2224,7 +2224,7 @@
           "kind": "function",
           "signature": "fn unload<T: engine::Asset>(&mut self, handle: engine::Handle<T>) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/assets.rs#L295",
+          "source": "crates/engine-core/src/assets.rs#L297",
           "links": {}
         },
         {
@@ -2234,7 +2234,7 @@
           "kind": "function",
           "signature": "fn unload_binary(&mut self, binary: engine::BinaryAsset) -> engine::Result<()>",
           "docs": "Release a binary asset, including pending, failed, or already taken data.\nCopied handles become stale; unloading stale or foreign handles is a no-op.",
-          "source": "crates/engine-core/src/assets.rs#L303",
+          "source": "crates/engine-core/src/assets.rs#L305",
           "links": {}
         },
         {
@@ -3011,7 +3011,7 @@
           "symbol": "engine::Audio::is_unlocked",
           "kind": "function",
           "signature": "fn is_unlocked(&self) -> bool",
-          "docs": "Whether the host lets sound play yet. Browsers block audio until the\nplayer's first click, tap, or key press; every other host is always\nunlocked. While locked, `play` keeps looping voices (music) queued and\nstarts them on unlock, and drops one-shot voices, since a sound effect\nthat plays late would be wrong. Games decide whether to prompt.",
+          "docs": "Whether the host lets sound play yet. Browsers block audio until the\nplayer's first click, tap, or key press; every other host is always\nunlocked. While locked, `play` queues looping voices and game-fed PCM\nstreams for another start attempt on unlock. It drops one-shot effects\nso they do not play late. Games decide whether to prompt.",
           "source": "crates/engine-core/src/audio.rs#L309",
           "links": {}
         },
@@ -4690,8 +4690,8 @@
       "symbol": "engine::BinaryRange",
       "kind": "struct",
       "signature": "struct BinaryRange",
-      "docs": "Bytes of a file as a ranged read fetched them (ADR 0048): at least what\nwas asked for, up to the whole file. `Assets::take_binary_range` returns\none, and `AssetSource::read_range` builds one.\n\nA source that cannot read part of a file, or a web server that ignores\n`Range`, has already fetched all of it. Keeping those bytes lets a game\nfinish in one pass instead of fetching the file again for its next range.",
-      "source": "crates/engine-core/src/loading/source.rs#L116",
+      "docs": "Bytes of a file as a ranged read fetched them (ADR 0048): at least what\nwas asked for up to the end of the file, possibly the whole file.\n`Assets::take_binary_range` returns\none, and `AssetSource::read_range` builds one.\n\nA source that cannot read part of a file, or a web server that ignores\n`Range`, has already fetched all of it. Keeping those bytes lets a game\nfinish in one pass instead of fetching the file again for its next range.",
+      "source": "crates/engine-core/src/loading/source.rs#L118",
       "dependency": false,
       "members": [
         {
@@ -4701,7 +4701,7 @@
           "kind": "field",
           "signature": "bytes: alloc::vec::Vec<u8>",
           "docs": "The bytes, which can begin before and end after the requested range.",
-          "source": "crates/engine-core/src/loading/source.rs#L120",
+          "source": "crates/engine-core/src/loading/source.rs#L122",
           "links": {}
         },
         {
@@ -4711,7 +4711,7 @@
           "kind": "field",
           "signature": "file_length: core::option::Option<u64>",
           "docs": "The file's size in bytes, when the source could tell. A cross-origin\nweb server may hide it.",
-          "source": "crates/engine-core/src/loading/source.rs#L123",
+          "source": "crates/engine-core/src/loading/source.rs#L125",
           "links": {}
         },
         {
@@ -4721,7 +4721,7 @@
           "kind": "field",
           "signature": "start: u64",
           "docs": "Where `bytes` starts in the file.",
-          "source": "crates/engine-core/src/loading/source.rs#L118",
+          "source": "crates/engine-core/src/loading/source.rs#L120",
           "links": {}
         },
         {
@@ -4731,7 +4731,7 @@
           "kind": "function",
           "signature": "fn from_slice(path: &str, file: &[u8], range: core::ops::Range<u64>) -> engine::Result<Self>",
           "docs": "Bytes `range` of `file`, copied out and shortened at its end, for a\nsource that keeps the file in memory. A range starting past the end\nis an `AssetRangePastEnd` error naming `path`; one starting exactly at\nthe end is empty.",
-          "source": "crates/engine-core/src/loading/source.rs#L150",
+          "source": "crates/engine-core/src/loading/source.rs#L152",
           "links": {}
         },
         {
@@ -4741,7 +4741,7 @@
           "kind": "function",
           "signature": "fn get(&self, range: core::ops::Range<u64>) -> core::option::Option<&[u8]>",
           "docs": "The part of the file in `range`, or `None` when these bytes do not\nreach it. A range past the end of the file is shortened, when the\nfile's size is known.",
-          "source": "crates/engine-core/src/loading/source.rs#L173",
+          "source": "crates/engine-core/src/loading/source.rs#L175",
           "links": {}
         },
         {
@@ -4751,7 +4751,7 @@
           "kind": "function",
           "signature": "fn is_whole_file(&self) -> bool",
           "docs": "Whether `bytes` is the whole file. `false` when the file's size is\nunknown.",
-          "source": "crates/engine-core/src/loading/source.rs#L166",
+          "source": "crates/engine-core/src/loading/source.rs#L168",
           "links": {}
         },
         {
@@ -4761,7 +4761,7 @@
           "kind": "function",
           "signature": "fn new(start: u64, bytes: alloc::vec::Vec<u8>) -> Self",
           "docs": "`bytes` starting at offset `start` of a file of unknown size. Sources\nthat know the size add it with [`Self::with_file_length`].",
-          "source": "crates/engine-core/src/loading/source.rs#L129",
+          "source": "crates/engine-core/src/loading/source.rs#L131",
           "links": {
             "`Self::with_file_length`": "engine::BinaryRange::with_file_length"
           }
@@ -4773,7 +4773,7 @@
           "kind": "function",
           "signature": "fn whole_file(bytes: alloc::vec::Vec<u8>) -> Self",
           "docs": "A whole file.",
-          "source": "crates/engine-core/src/loading/source.rs#L138",
+          "source": "crates/engine-core/src/loading/source.rs#L140",
           "links": {}
         },
         {
@@ -4783,7 +4783,7 @@
           "kind": "function",
           "signature": "fn with_file_length(self, file_length: u64) -> Self",
           "docs": "Record the file's size in bytes.",
-          "source": "crates/engine-core/src/loading/source.rs#L159",
+          "source": "crates/engine-core/src/loading/source.rs#L161",
           "links": {}
         }
       ],
@@ -5906,7 +5906,7 @@
       "symbol": "engine::BlendMode",
       "kind": "enum",
       "signature": "enum BlendMode",
-      "docs": "How an item's color combines with what is already drawn (ADR 0032).\n\n`S` is the item's color after the color transform, `a` its alpha\n(texture alpha times `color_mod` alpha), and `D` the destination. Every\nmode weights the source by `a`, so fully transparent texels leave the\ndestination unchanged in every mode: masked sprites never touch their\nbounding rectangle. Results clamp to `0.0..=1.0`.",
+      "docs": "How an item's color combines with what is already drawn (ADR 0032).\n\n`S` is the item's color after the color transform, `a` its alpha\n(texture alpha times `color_mod` alpha), and `D` the destination.\nFully transparent texels leave the destination unchanged except with\n`None`, which replaces it even when `a` is zero. Results clamp to\n`0.0..=1.0`.",
       "source": "crates/engine-core/src/renderer/draw_state.rs#L20",
       "dependency": false,
       "members": [
@@ -6351,7 +6351,7 @@
       "symbol": "engine::ButtonState",
       "kind": "struct",
       "signature": "struct ButtonState",
-      "docs": "One control's state this frame. `pressed` and `released` report any\npress or release since the previous frame, so a tap shorter than a frame\nreads as pressed and released while not down, and a quick release and\nre-press reads as both while down.",
+      "docs": "One control's state this frame. `pressed` and `released` report the\nchanges observed since the previous frame. An observed tap reads as\npressed and released while not down. An observed release and re-press\nreads as both while down. Polling can miss a change between samples.",
       "source": "crates/engine-core/src/input/snapshot.rs#L138",
       "dependency": false,
       "members": [
@@ -6463,7 +6463,7 @@
       "kind": "enum",
       "signature": "enum ClearMode",
       "docs": "How each frame starts (ADR 0060). It plays the part of the clear mode\nof Godot's `SubViewport`: a game that leaves trails, or builds a picture\nover several frames, stops clearing; everything else keeps the default.",
-      "source": "crates/engine-core/src/renderer/viewport.rs#L49",
+      "source": "crates/engine-core/src/renderer/viewport.rs#L48",
       "dependency": false,
       "members": [
         {
@@ -6473,7 +6473,7 @@
           "kind": "variant",
           "signature": "Always",
           "docs": "Every frame starts from the clear color.",
-          "source": "crates/engine-core/src/renderer/viewport.rs#L52",
+          "source": "crates/engine-core/src/renderer/viewport.rs#L51",
           "links": {}
         },
         {
@@ -6483,7 +6483,7 @@
           "kind": "variant",
           "signature": "Never",
           "docs": "Every frame starts from the pixels of the frame before, and draws\nover them. Hosts promise nothing about what a screen keeps between\nframes, so the frame is drawn into an offscreen image the host keeps,\nthen copied to the output. The first `Never` frame draws over the\nframe before it when that frame was drawn into the image too: always\nunder `RenderResolution::Logical` and `LogicalCapped` on native hosts,\nand everywhere while the game asks for `FrameImage::Kept`. The web\nhost draws a cleared frame at those resolutions straight onto the\ncanvas when the image would only be copied 1:1 (ADR 0084), and\n`Output` and libretro keep no image for cleared frames, except\nlibretro frames drawn larger than the frame and scaled down (core\noption \"Output quality\", ADR 0101). Else the image\nstarts from the clear color. The clear color still fills the bars\naround the image.",
-          "source": "crates/engine-core/src/renderer/viewport.rs#L67",
+          "source": "crates/engine-core/src/renderer/viewport.rs#L66",
           "links": {}
         }
       ],
@@ -7805,7 +7805,7 @@
       "kind": "struct",
       "signature": "struct ControllerSet",
       "docs": "Every controller slot, connected or not.",
-      "source": "crates/engine-core/src/input/controller.rs#L191",
+      "source": "crates/engine-core/src/input/controller.rs#L192",
       "dependency": false,
       "members": [
         {
@@ -7815,7 +7815,7 @@
           "kind": "function",
           "signature": "fn connected(&self) -> impl core::iter::Iterator<Item = (engine::ControllerSlot, &engine::ControllerSnapshot)>",
           "docs": "Connected slots in slot order.",
-          "source": "crates/engine-core/src/input/controller.rs#L220",
+          "source": "crates/engine-core/src/input/controller.rs#L221",
           "links": {}
         },
         {
@@ -7825,7 +7825,7 @@
           "kind": "trait_function",
           "signature": "fn default() -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/input/controller.rs#L196",
+          "source": "crates/engine-core/src/input/controller.rs#L197",
           "links": {}
         },
         {
@@ -7835,7 +7835,7 @@
           "kind": "function",
           "signature": "fn slot(&self, slot: engine::ControllerSlot) -> &engine::ControllerSnapshot",
           "docs": "The slot's snapshot; slots past [`MAX_CONTROLLERS`] read as\ndisconnected.",
-          "source": "crates/engine-core/src/input/controller.rs#L206",
+          "source": "crates/engine-core/src/input/controller.rs#L207",
           "links": {
             "`MAX_CONTROLLERS`": "engine::MAX_CONTROLLERS"
           }
@@ -7899,7 +7899,7 @@
       "symbol": "engine::ControllerSlot",
       "kind": "struct",
       "signature": "struct ControllerSlot",
-      "docs": "A host controller slot: a desktop or Android pad, a browser gamepad index, or a\nlibretro port. Slots are stable while a pad stays connected and are never\ncompacted when another pad disconnects.",
+      "docs": "A host controller slot: a desktop, Android or iOS pad, a browser gamepad\nindex, or a libretro port. Slots are stable while a pad stays connected and are never\ncompacted when another pad disconnects.",
       "source": "crates/engine-core/src/input/controller.rs#L21",
       "dependency": false,
       "members": [
@@ -8007,7 +8007,7 @@
           "kind": "function",
           "signature": "fn axis(&self, axis: engine::ControllerAxis) -> f32",
           "docs": "The stick axis in `-1.0..=1.0` with no deadzone applied.",
-          "source": "crates/engine-core/src/input/controller.rs#L175",
+          "source": "crates/engine-core/src/input/controller.rs#L176",
           "links": {}
         },
         {
@@ -8016,8 +8016,8 @@
           "symbol": "engine::ControllerSnapshot::button",
           "kind": "function",
           "signature": "fn button(&self, button: engine::ControllerButton) -> engine::ButtonState",
-          "docs": "The button's state this frame. A press and release that both happen\nbetween two frames reads as pressed and released but not down.",
-          "source": "crates/engine-core/src/input/controller.rs#L165",
+          "docs": "The button's state this frame. If the host observes both ends of a\ntap, it reads as pressed and released but not down. Polling can\nmiss a tap between samples.",
+          "source": "crates/engine-core/src/input/controller.rs#L166",
           "links": {}
         },
         {
@@ -8027,7 +8027,7 @@
           "kind": "function",
           "signature": "fn first_pressed(&self) -> core::option::Option<engine::ControllerButton>",
           "docs": "The first button pressed this frame, in [`ControllerButton::ALL`]\norder. Useful for \"press a button\" capture.",
-          "source": "crates/engine-core/src/input/controller.rs#L181",
+          "source": "crates/engine-core/src/input/controller.rs#L182",
           "links": {
             "`ControllerButton::ALL`": "engine::ControllerButton::ALL"
           }
@@ -9329,7 +9329,7 @@
           "kind": "field",
           "signature": "assets: &'a mut engine::Assets",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L131",
+          "source": "crates/engine-core/src/game.rs#L132",
           "links": {}
         },
         {
@@ -9339,7 +9339,7 @@
           "kind": "field",
           "signature": "audio: &'a mut engine::Audio",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L133",
+          "source": "crates/engine-core/src/game.rs#L134",
           "links": {}
         },
         {
@@ -9349,7 +9349,7 @@
           "kind": "field",
           "signature": "available_heap_bytes: core::option::Option<u64>",
           "docs": "How many bytes of memory the game could allocate when it was built, on a\nhost whose memory for that has a fixed size; `None` elsewhere. It is\nthe same in every call, for planning caches and what to load, and leaves\nnothing aside: keep some for what the plan does not count. Images on the\nGPU are not part of it.",
-          "source": "crates/engine-core/src/game.rs#L122",
+          "source": "crates/engine-core/src/game.rs#L123",
           "links": {}
         },
         {
@@ -9358,8 +9358,8 @@
           "symbol": "engine::FrameContext::field::dt",
           "kind": "field",
           "signature": "dt: core::time::Duration",
-          "docs": "Time since the previous frame, capped at `host::MAX_FRAME_DT` and\nzero on the first frame and after the game was hidden or suspended.",
-          "source": "crates/engine-core/src/game.rs#L110",
+          "docs": "Frame step, capped at `host::MAX_FRAME_DT`. Variable-rate hosts\nstart at zero and reset after a hidden or suspended gap. Fixed-rate\nhosts supply their fixed step, including on the first frame.",
+          "source": "crates/engine-core/src/game.rs#L111",
           "links": {}
         },
         {
@@ -9369,7 +9369,7 @@
           "kind": "field",
           "signature": "focused: bool",
           "docs": "True while the game's window or page has focus and is visible.\nLibretro is always focused. The engine never pauses on focus loss;\nthe game decides.",
-          "source": "crates/engine-core/src/game.rs#L116",
+          "source": "crates/engine-core/src/game.rs#L117",
           "links": {}
         },
         {
@@ -9389,7 +9389,7 @@
           "kind": "field",
           "signature": "host_effects: &'a mut alloc::vec::Vec<engine::HostEffect>",
           "docs": "Requests emitted during `frame` or `on_graphics_reset` for the host to\napply. Requests emitted during `new` are not supported; use `GameConfig`\nfor initial configuration and return an error to reject startup.",
-          "source": "crates/engine-core/src/game.rs#L141",
+          "source": "crates/engine-core/src/game.rs#L142",
           "links": {}
         },
         {
@@ -9399,7 +9399,7 @@
           "kind": "field",
           "signature": "input: &'a engine::SampledInputs",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L123",
+          "source": "crates/engine-core/src/game.rs#L124",
           "links": {}
         },
         {
@@ -9409,7 +9409,7 @@
           "kind": "field",
           "signature": "input_bindings: &'a mut engine::InputBindings",
           "docs": "Keyboard bindings and controller assignment; changes apply from the\nnext frame's input.",
-          "source": "crates/engine-core/src/game.rs#L126",
+          "source": "crates/engine-core/src/game.rs#L127",
           "links": {}
         },
         {
@@ -9419,7 +9419,7 @@
           "kind": "field",
           "signature": "render_stats: engine::RenderStats",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L130",
+          "source": "crates/engine-core/src/game.rs#L131",
           "links": {}
         },
         {
@@ -9429,7 +9429,7 @@
           "kind": "field",
           "signature": "renderer: &'a mut engine::Renderer",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L132",
+          "source": "crates/engine-core/src/game.rs#L133",
           "links": {}
         },
         {
@@ -9439,7 +9439,7 @@
           "kind": "field",
           "signature": "rumble: &'a mut engine::Rumble",
           "docs": "Controller rumble requests, applied after the frame; the last request\nfor a slot in a frame wins.",
-          "source": "crates/engine-core/src/game.rs#L129",
+          "source": "crates/engine-core/src/game.rs#L130",
           "links": {}
         },
         {
@@ -9449,7 +9449,7 @@
           "kind": "field",
           "signature": "storage: &'a mut engine::Storage",
           "docs": "Saved game data, loaded before `Game::new`.",
-          "source": "crates/engine-core/src/game.rs#L135",
+          "source": "crates/engine-core/src/game.rs#L136",
           "links": {}
         },
         {
@@ -9459,7 +9459,7 @@
           "kind": "field",
           "signature": "time: engine::FrameTime",
           "docs": "Monotonic and wall-clock time, and how the host paces frames.",
-          "source": "crates/engine-core/src/game.rs#L112",
+          "source": "crates/engine-core/src/game.rs#L113",
           "links": {}
         },
         {
@@ -9469,7 +9469,7 @@
           "kind": "field",
           "signature": "workers: &'a mut engine::Workers",
           "docs": "Background workers registered in `Game::workers`.",
-          "source": "crates/engine-core/src/game.rs#L137",
+          "source": "crates/engine-core/src/game.rs#L138",
           "links": {}
         }
       ],
@@ -9524,7 +9524,7 @@
       "kind": "enum",
       "signature": "enum FrameImage",
       "docs": "Whether frames that are cleared are drawn into the offscreen image the\nhost keeps (ADR 0060). It matters where cleared frames don't go through\nan image: `Output`, libretro frames drawn at their own size (all but\nthose \"Output quality\" draws larger, ADR 0101), and the web host at the\nlogical resolutions when the image would only be copied 1:1 (ADR 0084). There, the frames\nbefore the first `ClearMode::Never` frame are kept only under `Kept`.",
-      "source": "crates/engine-core/src/renderer/viewport.rs#L77",
+      "source": "crates/engine-core/src/renderer/viewport.rs#L76",
       "dependency": false,
       "members": [
         {
@@ -9534,7 +9534,7 @@
           "kind": "variant",
           "signature": "Kept",
           "docs": "Every frame is drawn into the image and kept, so a game that is about\nto stop clearing keeps the frames before it on every host. Where the\nrender resolution has no image, this costs the image and one copy to\nthe output each frame.",
-          "source": "crates/engine-core/src/renderer/viewport.rs#L86",
+          "source": "crates/engine-core/src/renderer/viewport.rs#L85",
           "links": {}
         },
         {
@@ -9544,7 +9544,7 @@
           "kind": "variant",
           "signature": "WhenNeeded",
           "docs": "Cleared frames go straight to the output where the render resolution\nallows; only `ClearMode::Never` frames are drawn into the image.",
-          "source": "crates/engine-core/src/renderer/viewport.rs#L81",
+          "source": "crates/engine-core/src/renderer/viewport.rs#L80",
           "links": {}
         }
       ],
@@ -12413,8 +12413,8 @@
           "symbol": "engine::InputBindings::reset_controller_players",
           "kind": "function",
           "signature": "fn reset_controller_players(&mut self)",
-          "docs": "Restore controller slot N driving player N.",
-          "source": "crates/engine-core/src/input/bindings.rs#L101",
+          "docs": "Restore slot 0 driving P1, slot 1 driving P2, and so on up to\nthe declared player count. Leave extra slots unassigned.",
+          "source": "crates/engine-core/src/input/bindings.rs#L102",
           "links": {}
         },
         {
@@ -12518,8 +12518,8 @@
           "symbol": "engine::InputCapabilities::has_keyboard",
           "kind": "function",
           "signature": "const fn has_keyboard(self) -> bool",
-          "docs": "True when the host can deliver keyboard keys. Mobile hosts report\ntrue because hardware keyboards work there, even if none is attached.",
-          "source": "crates/engine-core/src/input/capabilities.rs#L38",
+          "docs": "Whether the host reports keyboard input support. This does not\ndetect an attached keyboard. Mobile hosts report true. Hardware\nkeyboard delivery on iOS has not been verified.",
+          "source": "crates/engine-core/src/input/capabilities.rs#L39",
           "links": {}
         },
         {
@@ -12529,7 +12529,7 @@
           "kind": "function",
           "signature": "const fn host_remaps_controls(self) -> bool",
           "docs": "True when the host lets the player remap controls (a libretro\nfrontend), so the game's own controls screen is optional.",
-          "source": "crates/engine-core/src/input/capabilities.rs#L44",
+          "source": "crates/engine-core/src/input/capabilities.rs#L45",
           "links": {}
         },
         {
@@ -12539,7 +12539,7 @@
           "kind": "trait_function",
           "signature": "fn default() -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/input/capabilities.rs#L50",
+          "source": "crates/engine-core/src/input/capabilities.rs#L51",
           "links": {}
         },
         {
@@ -12974,7 +12974,7 @@
       "kind": "enum",
       "signature": "enum InvalidLogicalViewport",
       "docs": "",
-      "source": "crates/engine-core/src/renderer/viewport.rs#L310",
+      "source": "crates/engine-core/src/renderer/viewport.rs#L309",
       "dependency": false,
       "members": [
         {
@@ -12984,7 +12984,7 @@
           "kind": "variant",
           "signature": "ExceedsMaximum { width: u32, height: u32, max_width: u32, max_height: u32 }",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/viewport.rs#L316",
+          "source": "crates/engine-core/src/renderer/viewport.rs#L315",
           "links": {}
         },
         {
@@ -12994,7 +12994,7 @@
           "kind": "field",
           "signature": "height: u32",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/viewport.rs#L318",
+          "source": "crates/engine-core/src/renderer/viewport.rs#L317",
           "links": {}
         },
         {
@@ -13004,7 +13004,7 @@
           "kind": "field",
           "signature": "max_height: u32",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/viewport.rs#L320",
+          "source": "crates/engine-core/src/renderer/viewport.rs#L319",
           "links": {}
         },
         {
@@ -13014,7 +13014,7 @@
           "kind": "field",
           "signature": "max_width: u32",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/viewport.rs#L319",
+          "source": "crates/engine-core/src/renderer/viewport.rs#L318",
           "links": {}
         },
         {
@@ -13024,7 +13024,7 @@
           "kind": "field",
           "signature": "width: u32",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/viewport.rs#L317",
+          "source": "crates/engine-core/src/renderer/viewport.rs#L316",
           "links": {}
         },
         {
@@ -13034,7 +13034,7 @@
           "kind": "variant",
           "signature": "ZeroSize { width: u32, height: u32 }",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/viewport.rs#L312",
+          "source": "crates/engine-core/src/renderer/viewport.rs#L311",
           "links": {}
         },
         {
@@ -13044,7 +13044,7 @@
           "kind": "field",
           "signature": "height: u32",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/viewport.rs#L312",
+          "source": "crates/engine-core/src/renderer/viewport.rs#L311",
           "links": {}
         },
         {
@@ -13054,7 +13054,7 @@
           "kind": "field",
           "signature": "width: u32",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/viewport.rs#L312",
+          "source": "crates/engine-core/src/renderer/viewport.rs#L311",
           "links": {}
         }
       ],
@@ -13508,8 +13508,8 @@
       "symbol": "engine::JobPool",
       "kind": "struct",
       "signature": "struct JobPool<J: engine::Job>",
-      "docs": "Workers running one kind of `Job`. Dropping the pool stops them.",
-      "source": "crates/engine-core/src/worker/pool.rs#L56",
+      "docs": "Workers running one kind of `Job`. Dropping the pool releases their\nhandles. Work already sent to a thread may still finish.",
+      "source": "crates/engine-core/src/worker/pool.rs#L57",
       "dependency": false,
       "members": [
         {
@@ -13518,8 +13518,8 @@
           "symbol": "engine::JobPool::can_submit",
           "kind": "function",
           "signature": "fn can_submit(&self) -> bool",
-          "docs": "Whether `submit` would accept a job now.",
-          "source": "crates/engine-core/src/worker/pool.rs#L103",
+          "docs": "Whether a worker has room and has not failed. Encoding the job\ncan still fail.",
+          "source": "crates/engine-core/src/worker/pool.rs#L105",
           "links": {}
         },
         {
@@ -13528,8 +13528,8 @@
           "symbol": "engine::JobPool::finished",
           "kind": "function",
           "signature": "fn finished(&mut self) -> impl core::iter::Iterator<Item = (engine::JobId, core::result::Result<<J as engine::Job>::Output, alloc::string::String>)> + '_",
-          "docs": "Every job finished so far. Results arrive between frames.",
-          "source": "crates/engine-core/src/worker/pool.rs#L132",
+          "docs": "Take unread job results as you iterate. Hosts collect new results\nbetween frames. Results from different workers can arrive in any order.",
+          "source": "crates/engine-core/src/worker/pool.rs#L135",
           "links": {}
         },
         {
@@ -13539,7 +13539,7 @@
           "kind": "trait_function",
           "signature": "fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result",
           "docs": "",
-          "source": "crates/engine-core/src/worker/pool.rs#L66",
+          "source": "crates/engine-core/src/worker/pool.rs#L67",
           "links": {}
         },
         {
@@ -13549,7 +13549,7 @@
           "kind": "function",
           "signature": "fn next_finished(&mut self) -> core::option::Option<(engine::JobId, core::result::Result<<J as engine::Job>::Output, alloc::string::String>)>",
           "docs": "The next finished job, in no particular order across workers.",
-          "source": "crates/engine-core/src/worker/pool.rs#L108",
+          "source": "crates/engine-core/src/worker/pool.rs#L110",
           "links": {}
         },
         {
@@ -13558,8 +13558,8 @@
           "symbol": "engine::JobPool::pending",
           "kind": "function",
           "signature": "fn pending(&self) -> usize",
-          "docs": "Jobs submitted and not yet returned by `finished`.",
-          "source": "crates/engine-core/src/worker/pool.rs#L137",
+          "docs": "Jobs submitted and not yet taken through `finished` or `next_finished`.",
+          "source": "crates/engine-core/src/worker/pool.rs#L140",
           "links": {}
         },
         {
@@ -13569,7 +13569,7 @@
           "kind": "function",
           "signature": "fn size(&self) -> usize",
           "docs": "Number of workers in the pool, including failed ones.",
-          "source": "crates/engine-core/src/worker/pool.rs#L142",
+          "source": "crates/engine-core/src/worker/pool.rs#L145",
           "links": {}
         },
         {
@@ -13579,7 +13579,7 @@
           "kind": "function",
           "signature": "fn submit(&mut self, input: <J as engine::Job>::Input) -> core::result::Result<engine::JobId, engine::WorkerError>",
           "docs": "Queue `input` on the least busy worker. Fails when every worker is\nfull or has failed; nothing is queued then.",
-          "source": "crates/engine-core/src/worker/pool.rs#L88",
+          "source": "crates/engine-core/src/worker/pool.rs#L89",
           "links": {}
         }
       ],
@@ -14954,7 +14954,7 @@
           "kind": "function",
           "signature": "fn down_keys(&self) -> impl core::iter::Iterator<Item = engine::KeyboardKey>",
           "docs": "Keys held down at this frame's sample, in [`KeyboardKey::ALL`] order.",
-          "source": "crates/engine-core/src/input/keyboard.rs#L75",
+          "source": "crates/engine-core/src/input/keyboard.rs#L76",
           "links": {
             "`KeyboardKey::ALL`": "engine::KeyboardKey::ALL"
           }
@@ -14965,8 +14965,8 @@
           "symbol": "engine::KeyboardSnapshot::key",
           "kind": "function",
           "signature": "fn key(&self, key: engine::KeyboardKey) -> engine::ButtonState",
-          "docs": "The key's state this frame. A press and release that both happen\nbetween two frames reads as pressed and released but not down.",
-          "source": "crates/engine-core/src/input/keyboard.rs#L60",
+          "docs": "The key's state this frame. If the host observes a press followed\nby a release between frames, it reads as pressed and released\nbut not down.",
+          "source": "crates/engine-core/src/input/keyboard.rs#L61",
           "links": {}
         },
         {
@@ -14976,7 +14976,7 @@
           "kind": "function",
           "signature": "fn pressed_keys(&self) -> impl core::iter::Iterator<Item = engine::KeyboardKey>",
           "docs": "Keys pressed this frame, in [`KeyboardKey::ALL`] order. Use\n`ctx.input.device_events()` when the order of presses matters.",
-          "source": "crates/engine-core/src/input/keyboard.rs#L70",
+          "source": "crates/engine-core/src/input/keyboard.rs#L71",
           "links": {
             "`KeyboardKey::ALL`": "engine::KeyboardKey::ALL"
           }
@@ -15864,7 +15864,7 @@
       "kind": "enum",
       "signature": "enum LoadOperation",
       "docs": "What a request asks of its source.",
-      "source": "crates/engine-core/src/loading/source.rs#L372",
+      "source": "crates/engine-core/src/loading/source.rs#L374",
       "dependency": false,
       "members": [
         {
@@ -15874,7 +15874,7 @@
           "kind": "variant",
           "signature": "List",
           "docs": "`Assets::list`.",
-          "source": "crates/engine-core/src/loading/source.rs#L383",
+          "source": "crates/engine-core/src/loading/source.rs#L385",
           "links": {}
         },
         {
@@ -15884,7 +15884,7 @@
           "kind": "variant",
           "signature": "Probe",
           "docs": "`Assets::probe`.",
-          "source": "crates/engine-core/src/loading/source.rs#L381",
+          "source": "crates/engine-core/src/loading/source.rs#L383",
           "links": {}
         },
         {
@@ -15894,7 +15894,7 @@
           "kind": "variant",
           "signature": "Read",
           "docs": "The whole file, decoded by the request's loader.",
-          "source": "crates/engine-core/src/loading/source.rs#L374",
+          "source": "crates/engine-core/src/loading/source.rs#L376",
           "links": {}
         },
         {
@@ -15904,7 +15904,7 @@
           "kind": "variant",
           "signature": "ReadMapped",
           "docs": "The whole file as raw bytes, mapped where the source can map it\n(`load_binary_mapped`).",
-          "source": "crates/engine-core/src/loading/source.rs#L379",
+          "source": "crates/engine-core/src/loading/source.rs#L381",
           "links": {}
         },
         {
@@ -15914,7 +15914,7 @@
           "kind": "variant",
           "signature": "ReadRange(core::ops::Range<u64>)",
           "docs": "Part of a file, as raw bytes (`load_binary_range`).",
-          "source": "crates/engine-core/src/loading/source.rs#L376",
+          "source": "crates/engine-core/src/loading/source.rs#L378",
           "links": {}
         },
         {
@@ -15924,7 +15924,7 @@
           "kind": "field",
           "signature": "0: core::ops::Range<u64>",
           "docs": "",
-          "source": "crates/engine-core/src/loading/source.rs#L376",
+          "source": "crates/engine-core/src/loading/source.rs#L378",
           "links": {}
         }
       ],
@@ -16504,7 +16504,7 @@
           "kind": "function",
           "signature": "fn end_frame(self, sample_rate: u32) -> core::option::Option<u64>",
           "docs": "The loop end as a sample frame at `sample_rate`, or `None` when the\nloop runs through the end of the sound.",
-          "source": "crates/engine-core/src/audio/loop_region.rs#L107",
+          "source": "crates/engine-core/src/audio/loop_region.rs#L108",
           "links": {}
         },
         {
@@ -16514,7 +16514,7 @@
           "kind": "function",
           "signature": "fn end_seconds(self, sample_rate: u32) -> core::option::Option<f64>",
           "docs": "The loop end in seconds, for a sound at `sample_rate`, or `None` when\nthe loop runs through the end of the sound.",
-          "source": "crates/engine-core/src/audio/loop_region.rs#L124",
+          "source": "crates/engine-core/src/audio/loop_region.rs#L125",
           "links": {}
         },
         {
@@ -16524,7 +16524,7 @@
           "kind": "function",
           "signature": "fn frame_range(self, sample_rate: u32, total_frames: u64) -> engine::Result<core::ops::Range<u64>>",
           "docs": "Resolves the region against a sound of `total_frames` at\n`sample_rate`: an open end becomes `total_frames`. Fails when the\nregion is empty or reaches past the sound. Seconds compare with the\nsound's duration at `f32` precision, so an end written as the duration\n(such as `0.1` for a 0.1 s sound) is the end of the sound.",
-          "source": "crates/engine-core/src/audio/loop_region.rs#L136",
+          "source": "crates/engine-core/src/audio/loop_region.rs#L137",
           "links": {}
         },
         {
@@ -16534,7 +16534,7 @@
           "kind": "function",
           "signature": "fn frames(range: impl core::ops::RangeBounds<u64>) -> engine::Result<Self>",
           "docs": "Builds a loop region from sample frames at the sound's own sample\nrate: `start..end` (end exclusive), `start..=last`, or `start..` to\nloop through the end of the sound. An omitted start is frame 0.",
-          "source": "crates/engine-core/src/audio/loop_region.rs#L77",
+          "source": "crates/engine-core/src/audio/loop_region.rs#L78",
           "links": {}
         },
         {
@@ -16543,8 +16543,8 @@
           "symbol": "engine::LoopRegion::seconds",
           "kind": "function",
           "signature": "fn seconds(range: impl core::ops::RangeBounds<f32>) -> engine::Result<Self>",
-          "docs": "Builds a loop region from seconds: `start..end`, or `start..` to loop\nthrough the end of the sound. An omitted start is 0.\n\nBounds must be finite, `start` must be non-negative, and `start` must\nbe less than `end`. Checks against the sound's duration happen when the\nvoice starts, since the duration is known only then.",
-          "source": "crates/engine-core/src/audio/loop_region.rs#L51",
+          "docs": "Builds a loop region from seconds: `start..end`, or `start..` to loop\nthrough the end of the sound. An omitted start is 0.\n\nBounds must be finite, `start` must be non-negative, and `start` must\nbe less than `end`. The constructor does not know the duration.\nKeep the bounds inside the sound. A streaming backend may not\nreject a region outside it.",
+          "source": "crates/engine-core/src/audio/loop_region.rs#L52",
           "links": {}
         },
         {
@@ -16554,7 +16554,7 @@
           "kind": "function",
           "signature": "fn start_frame(self, sample_rate: u32) -> u64",
           "docs": "The loop start as a sample frame at `sample_rate` (seconds round to\nthe nearest frame).",
-          "source": "crates/engine-core/src/audio/loop_region.rs#L98",
+          "source": "crates/engine-core/src/audio/loop_region.rs#L99",
           "links": {}
         },
         {
@@ -16564,7 +16564,7 @@
           "kind": "function",
           "signature": "fn start_seconds(self, sample_rate: u32) -> f64",
           "docs": "The loop start in seconds, for a sound at `sample_rate`.",
-          "source": "crates/engine-core/src/audio/loop_region.rs#L115",
+          "source": "crates/engine-core/src/audio/loop_region.rs#L116",
           "links": {}
         }
       ],
@@ -16834,8 +16834,8 @@
       "symbol": "engine::MAX_WORKERS",
       "kind": "constant",
       "signature": "const MAX_WORKERS: usize = 8",
-      "docs": "Most workers one game can run at once, counting every member of every\n`JobPool` and the engine's own workers. Each Web Worker holds its own copy\nof the game's memory, so the limit keeps browser memory predictable.",
-      "source": "crates/engine-core/src/worker.rs#L47",
+      "docs": "Maximum occupied slots in one `Workers` instance. Each job pool\nmember counts, including failed workers whose handles are still held.\nSeparate browser image decoders do not use the game's slots.",
+      "source": "crates/engine-core/src/worker.rs#L46",
       "dependency": false,
       "members": [],
       "trait_impls": [],
@@ -18326,8 +18326,8 @@
       "symbol": "engine::Outbox",
       "kind": "struct",
       "signature": "struct Outbox<T>",
-      "docs": "Where a worker puts the messages it sends back to the game. They are\ndelivered after the current `start` or `receive` call returns.",
-      "source": "crates/engine-core/src/worker.rs#L98",
+      "docs": "Where a worker puts replies. They are forwarded after `start` or\n`receive` succeeds. A failed call loses its replies.",
+      "source": "crates/engine-core/src/worker.rs#L96",
       "dependency": false,
       "members": [
         {
@@ -18337,7 +18337,7 @@
           "kind": "function",
           "signature": "fn send(&mut self, message: T)",
           "docs": "Queue `message` for the game. Messages arrive in the order sent.",
-          "source": "crates/engine-core/src/worker.rs#L110",
+          "source": "crates/engine-core/src/worker.rs#L108",
           "links": {}
         }
       ],
@@ -19065,7 +19065,7 @@
       "kind": "struct",
       "signature": "struct PhysicalScissorRect",
       "docs": "Y-down physical output scissor rectangle.",
-      "source": "crates/engine-core/src/renderer/viewport.rs#L437",
+      "source": "crates/engine-core/src/renderer/viewport.rs#L436",
       "dependency": false,
       "members": [
         {
@@ -19075,7 +19075,7 @@
           "kind": "function",
           "signature": "const fn bottom(self) -> i32",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/viewport.rs#L449",
+          "source": "crates/engine-core/src/renderer/viewport.rs#L448",
           "links": {}
         },
         {
@@ -19085,7 +19085,7 @@
           "kind": "field",
           "signature": "height: u32",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/viewport.rs#L441",
+          "source": "crates/engine-core/src/renderer/viewport.rs#L440",
           "links": {}
         },
         {
@@ -19095,7 +19095,7 @@
           "kind": "field",
           "signature": "width: u32",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/viewport.rs#L440",
+          "source": "crates/engine-core/src/renderer/viewport.rs#L439",
           "links": {}
         },
         {
@@ -19105,7 +19105,7 @@
           "kind": "field",
           "signature": "x: i32",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/viewport.rs#L438",
+          "source": "crates/engine-core/src/renderer/viewport.rs#L437",
           "links": {}
         },
         {
@@ -19115,7 +19115,7 @@
           "kind": "field",
           "signature": "y: i32",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/viewport.rs#L439",
+          "source": "crates/engine-core/src/renderer/viewport.rs#L438",
           "links": {}
         },
         {
@@ -19125,7 +19125,7 @@
           "kind": "function",
           "signature": "const fn right(self) -> i32",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/viewport.rs#L445",
+          "source": "crates/engine-core/src/renderer/viewport.rs#L444",
           "links": {}
         }
       ],
@@ -19605,7 +19605,7 @@
           "symbol": "engine::PlaybackStatus::Queued",
           "kind": "variant",
           "signature": "Queued",
-          "docs": "Accepted while its sound is still loading; starts when it is ready.",
+          "docs": "Waiting for loading, audio unlock, or room to start a queued voice.",
           "source": "crates/engine-core/src/audio.rs#L190",
           "links": {}
         },
@@ -20603,7 +20603,7 @@
       "kind": "struct",
       "signature": "struct PointerProjectionInput",
       "docs": "Host pointer input for projecting presentation coordinates into logical space.",
-      "source": "crates/engine-core/src/renderer/viewport.rs#L413",
+      "source": "crates/engine-core/src/renderer/viewport.rs#L412",
       "dependency": false,
       "members": [
         {
@@ -20613,7 +20613,7 @@
           "kind": "field",
           "signature": "physical_output_size: engine::UVec2",
           "docs": "Physical backing-store/output size associated with the presentation rect.",
-          "source": "crates/engine-core/src/renderer/viewport.rs#L419",
+          "source": "crates/engine-core/src/renderer/viewport.rs#L418",
           "links": {}
         },
         {
@@ -20623,7 +20623,7 @@
           "kind": "field",
           "signature": "presentation_position: engine::Vec2",
           "docs": "Pointer position in host presentation coordinates.",
-          "source": "crates/engine-core/src/renderer/viewport.rs#L415",
+          "source": "crates/engine-core/src/renderer/viewport.rs#L414",
           "links": {}
         },
         {
@@ -20633,7 +20633,7 @@
           "kind": "field",
           "signature": "presentation_rect: engine::PresentationRect",
           "docs": "Current presentation rectangle for the output surface.",
-          "source": "crates/engine-core/src/renderer/viewport.rs#L417",
+          "source": "crates/engine-core/src/renderer/viewport.rs#L416",
           "links": {}
         },
         {
@@ -20643,7 +20643,7 @@
           "kind": "field",
           "signature": "viewport: engine::ViewportConfig",
           "docs": "Logical viewport and projection policy.",
-          "source": "crates/engine-core/src/renderer/viewport.rs#L421",
+          "source": "crates/engine-core/src/renderer/viewport.rs#L420",
           "links": {}
         }
       ],
@@ -20849,7 +20849,7 @@
       "kind": "struct",
       "signature": "struct PresentColor",
       "docs": "A color change applied to the whole picture as hosts show it, after\nevery layer drew (ADR 0060): each channel of the offscreen image is\nmultiplied by `multiply`, then `add` is added and the result clamped to\nzero through one. It changes only what is shown, never the image itself,\nso a frame shown again (`Renderer::repeat_frame`) under the identity shows\nthe image as it was drawn. Alpha is untouched.\n\nIt is applied in the copy that already brings the image to the output, so\nit adds no image or pass there: the copy multiplies and adds with two\nuniforms, under the identity too. Hosts that would draw straight to the\noutput keep an image, and copy it each frame, while it is not the\nidentity (`Renderer::required_frame_image`); back at the identity they\ndraw straight to the output again, and the image stays allocated.",
-      "source": "crates/engine-core/src/renderer/viewport.rs#L116",
+      "source": "crates/engine-core/src/renderer/viewport.rs#L115",
       "dependency": false,
       "members": [
         {
@@ -20859,7 +20859,7 @@
           "kind": "function",
           "signature": "const fn add(self, color: engine::Color) -> Self",
           "docs": "Adds `color`'s channels after the multiply, its alpha unused.",
-          "source": "crates/engine-core/src/renderer/viewport.rs#L139",
+          "source": "crates/engine-core/src/renderer/viewport.rs#L138",
           "links": {}
         },
         {
@@ -20869,7 +20869,7 @@
           "kind": "function",
           "signature": "const fn add_color(self) -> engine::Color",
           "docs": "The color added after the multiply.",
-          "source": "crates/engine-core/src/renderer/viewport.rs#L150",
+          "source": "crates/engine-core/src/renderer/viewport.rs#L149",
           "links": {}
         },
         {
@@ -20879,7 +20879,7 @@
           "kind": "function",
           "signature": "const fn identity() -> Self",
           "docs": "Shows the picture as it was drawn. The default.",
-          "source": "crates/engine-core/src/renderer/viewport.rs#L123",
+          "source": "crates/engine-core/src/renderer/viewport.rs#L122",
           "links": {}
         },
         {
@@ -20889,7 +20889,7 @@
           "kind": "trait_function",
           "signature": "fn default() -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/viewport.rs#L163",
+          "source": "crates/engine-core/src/renderer/viewport.rs#L162",
           "links": {}
         },
         {
@@ -20899,7 +20899,7 @@
           "kind": "function",
           "signature": "fn is_identity(self) -> bool",
           "docs": "Whether this changes nothing.",
-          "source": "crates/engine-core/src/renderer/viewport.rs#L155",
+          "source": "crates/engine-core/src/renderer/viewport.rs#L154",
           "links": {}
         },
         {
@@ -20909,7 +20909,7 @@
           "kind": "function",
           "signature": "const fn multiply_color(self) -> engine::Color",
           "docs": "The color every shown channel is multiplied by.",
-          "source": "crates/engine-core/src/renderer/viewport.rs#L145",
+          "source": "crates/engine-core/src/renderer/viewport.rs#L144",
           "links": {}
         },
         {
@@ -20919,7 +20919,7 @@
           "kind": "function",
           "signature": "const fn tint(color: engine::Color) -> Self",
           "docs": "Multiplies every shown channel by `color`'s, its alpha unused.",
-          "source": "crates/engine-core/src/renderer/viewport.rs#L131",
+          "source": "crates/engine-core/src/renderer/viewport.rs#L130",
           "links": {}
         }
       ],
@@ -20988,7 +20988,7 @@
       "kind": "enum",
       "signature": "enum PresentFilter",
       "docs": "How hosts scale the offscreen image onto the output, for the render\nresolutions that have one. The web host passes it to the browser as the\ncanvas's `image-rendering` while it lets the compositor do that scaling\n(ADR 0084).",
-      "source": "crates/engine-core/src/renderer/viewport.rs#L94",
+      "source": "crates/engine-core/src/renderer/viewport.rs#L93",
       "dependency": false,
       "members": [
         {
@@ -20998,7 +20998,7 @@
           "kind": "variant",
           "signature": "Linear",
           "docs": "Even, soft pixels: each output pixel blends the nearest four.",
-          "source": "crates/engine-core/src/renderer/viewport.rs#L99",
+          "source": "crates/engine-core/src/renderer/viewport.rs#L98",
           "links": {}
         },
         {
@@ -21008,7 +21008,7 @@
           "kind": "variant",
           "signature": "Nearest",
           "docs": "Hard pixels. A fractional scale gives uneven pixel sizes.",
-          "source": "crates/engine-core/src/renderer/viewport.rs#L97",
+          "source": "crates/engine-core/src/renderer/viewport.rs#L96",
           "links": {}
         }
       ],
@@ -21081,7 +21081,7 @@
       "kind": "struct",
       "signature": "struct PresentationRect",
       "docs": "",
-      "source": "crates/engine-core/src/renderer/viewport.rs#L404",
+      "source": "crates/engine-core/src/renderer/viewport.rs#L403",
       "dependency": false,
       "members": [
         {
@@ -21091,7 +21091,7 @@
           "kind": "field",
           "signature": "origin_presentation: engine::Vec2",
           "docs": "Top-left presentation origin in host presentation coordinates.",
-          "source": "crates/engine-core/src/renderer/viewport.rs#L406",
+          "source": "crates/engine-core/src/renderer/viewport.rs#L405",
           "links": {}
         },
         {
@@ -21101,7 +21101,7 @@
           "kind": "field",
           "signature": "size_presentation: engine::Vec2",
           "docs": "Presentation size in host presentation units.",
-          "source": "crates/engine-core/src/renderer/viewport.rs#L408",
+          "source": "crates/engine-core/src/renderer/viewport.rs#L407",
           "links": {}
         }
       ],
@@ -21269,7 +21269,7 @@
       "kind": "struct",
       "signature": "struct ProjectionFit",
       "docs": "",
-      "source": "crates/engine-core/src/renderer/viewport.rs#L348",
+      "source": "crates/engine-core/src/renderer/viewport.rs#L347",
       "dependency": false,
       "members": [
         {
@@ -21279,7 +21279,7 @@
           "kind": "function",
           "signature": "fn content_rect_physical(self) -> engine::PhysicalScissorRect",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/viewport.rs#L393",
+          "source": "crates/engine-core/src/renderer/viewport.rs#L392",
           "links": {}
         },
         {
@@ -21289,7 +21289,7 @@
           "kind": "field",
           "signature": "content_origin_physical: glam::i32::ivec2::IVec2",
           "docs": "Top-left content origin in y-down physical output coordinates.",
-          "source": "crates/engine-core/src/renderer/viewport.rs#L352",
+          "source": "crates/engine-core/src/renderer/viewport.rs#L351",
           "links": {}
         },
         {
@@ -21299,7 +21299,7 @@
           "kind": "field",
           "signature": "content_size_physical: engine::UVec2",
           "docs": "Content size in physical output pixels.",
-          "source": "crates/engine-core/src/renderer/viewport.rs#L354",
+          "source": "crates/engine-core/src/renderer/viewport.rs#L353",
           "links": {}
         },
         {
@@ -21309,7 +21309,7 @@
           "kind": "field",
           "signature": "logical_to_physical_scale: engine::Vec2",
           "docs": "Logical-to-physical scale for X/Y axes.",
-          "source": "crates/engine-core/src/renderer/viewport.rs#L356",
+          "source": "crates/engine-core/src/renderer/viewport.rs#L355",
           "links": {}
         },
         {
@@ -21319,7 +21319,7 @@
           "kind": "field",
           "signature": "physical_output_size: engine::UVec2",
           "docs": "Physical output/backing-store size the fit was computed for.",
-          "source": "crates/engine-core/src/renderer/viewport.rs#L350",
+          "source": "crates/engine-core/src/renderer/viewport.rs#L349",
           "links": {}
         },
         {
@@ -21329,7 +21329,7 @@
           "kind": "function",
           "signature": "fn is_empty(self) -> bool",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/viewport.rs#L389",
+          "source": "crates/engine-core/src/renderer/viewport.rs#L388",
           "links": {}
         }
       ],
@@ -22298,8 +22298,8 @@
           "symbol": "engine::RenderResolution::Logical",
           "kind": "variant",
           "signature": "Logical",
-          "docs": "Draw at the logical size into an offscreen image, then scale that\nimage to the output with nearest filtering, as low-resolution games\ndid. Every host then shows the same pixels (libretro ignores this and\ndraws at its own output size, which is the logical size unless the\nscreen is smaller or a core option caps it, ADR 0100). Pair with\n`Projection::IntegerScale` for evenly sized pixels.",
-          "source": "crates/engine-core/src/renderer/viewport.rs#L37",
+          "docs": "Draw at the logical size and scale to the output with the selected\npresent filter, nearest by default. Individual pixels can differ\nbetween renderers. Libretro uses its own output size and quality.\nPair with `Projection::IntegerScale` for evenly sized pixels when\nthe output is large enough for a whole-number scale.",
+          "source": "crates/engine-core/src/renderer/viewport.rs#L36",
           "links": {}
         },
         {
@@ -22309,7 +22309,7 @@
           "kind": "variant",
           "signature": "LogicalCapped",
           "docs": "Draw into an offscreen image, like `Logical`, but never with more\npixels than the output shows: a screen smaller than the logical size\nsets the image's size. Larger screens get `Logical`'s image, scaled\nup; smaller ones an image copied 1:1 (ADR 0049).",
-          "source": "crates/engine-core/src/renderer/viewport.rs#L42",
+          "source": "crates/engine-core/src/renderer/viewport.rs#L41",
           "links": {}
         },
         {
@@ -24308,7 +24308,7 @@
       "kind": "enum",
       "signature": "enum RequestSource",
       "docs": "Which source answers a request.",
-      "source": "crates/engine-core/src/loading/source.rs#L388",
+      "source": "crates/engine-core/src/loading/source.rs#L390",
       "dependency": false,
       "members": [
         {
@@ -24318,7 +24318,7 @@
           "kind": "variant",
           "signature": "App",
           "docs": "`app://`: files shipped with the program.",
-          "source": "crates/engine-core/src/loading/source.rs#L394",
+          "source": "crates/engine-core/src/loading/source.rs#L396",
           "links": {}
         },
         {
@@ -24328,7 +24328,7 @@
           "kind": "variant",
           "signature": "Content",
           "docs": "The game's own content root.",
-          "source": "crates/engine-core/src/loading/source.rs#L390",
+          "source": "crates/engine-core/src/loading/source.rs#L392",
           "links": {}
         },
         {
@@ -24338,7 +24338,7 @@
           "kind": "variant",
           "signature": "Game(alloc::sync::Arc<dyn engine::AssetSource>)",
           "docs": "A source the game mounted.",
-          "source": "crates/engine-core/src/loading/source.rs#L396",
+          "source": "crates/engine-core/src/loading/source.rs#L398",
           "links": {}
         },
         {
@@ -24348,7 +24348,7 @@
           "kind": "field",
           "signature": "0: alloc::sync::Arc<dyn engine::AssetSource>",
           "docs": "",
-          "source": "crates/engine-core/src/loading/source.rs#L396",
+          "source": "crates/engine-core/src/loading/source.rs#L398",
           "links": {}
         },
         {
@@ -24358,7 +24358,7 @@
           "kind": "variant",
           "signature": "User",
           "docs": "`user://`.",
-          "source": "crates/engine-core/src/loading/source.rs#L392",
+          "source": "crates/engine-core/src/loading/source.rs#L394",
           "links": {}
         },
         {
@@ -24368,7 +24368,7 @@
           "kind": "trait_function",
           "signature": "fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result",
           "docs": "",
-          "source": "crates/engine-core/src/loading/source.rs#L400",
+          "source": "crates/engine-core/src/loading/source.rs#L402",
           "links": {}
         }
       ],
@@ -24829,7 +24829,7 @@
           "symbol": "engine::SampledInputs::control_events",
           "kind": "function",
           "signature": "fn control_events(&self) -> &[engine::ControlEvent]",
-          "docs": "Player and system button changes since the previous frame, oldest\nfirst, whatever key or pad moved them. Read these for gameplay and\nmenus when order or timing within a frame matters (button\nsequences, a fixed tick). A tap shorter than a frame appears as a\npress and a release.",
+          "docs": "Player and system button changes since the previous frame, oldest\nfirst, whatever key or pad moved them. Read these for gameplay and\nmenus when order or timing within a frame matters (button\nsequences, a fixed tick). A tap appears as a press and a release\nwhen the host observes both and the event list has room.",
           "source": "crates/engine-core/src/input/snapshot.rs#L84",
           "links": {}
         },
@@ -25009,7 +25009,7 @@
       "kind": "struct",
       "signature": "struct ScissorProjectionInput",
       "docs": "Host scissor input for projecting logical clip rectangles into physical output space.",
-      "source": "crates/engine-core/src/renderer/viewport.rs#L426",
+      "source": "crates/engine-core/src/renderer/viewport.rs#L425",
       "dependency": false,
       "members": [
         {
@@ -25019,7 +25019,7 @@
           "kind": "field",
           "signature": "fit: engine::ProjectionFit",
           "docs": "Projection fit for the frame.",
-          "source": "crates/engine-core/src/renderer/viewport.rs#L430",
+          "source": "crates/engine-core/src/renderer/viewport.rs#L429",
           "links": {}
         },
         {
@@ -25029,7 +25029,7 @@
           "kind": "field",
           "signature": "logical_clip: engine::RenderClipRect",
           "docs": "Logical y-down clip rectangle resolved by the framework renderer.",
-          "source": "crates/engine-core/src/renderer/viewport.rs#L428",
+          "source": "crates/engine-core/src/renderer/viewport.rs#L427",
           "links": {}
         },
         {
@@ -25039,7 +25039,7 @@
           "kind": "field",
           "signature": "physical_output_size: engine::UVec2",
           "docs": "Physical backing-store/output size for bounds clamping.",
-          "source": "crates/engine-core/src/renderer/viewport.rs#L432",
+          "source": "crates/engine-core/src/renderer/viewport.rs#L431",
           "links": {}
         }
       ],
@@ -26776,8 +26776,8 @@
       "symbol": "engine::Storage",
       "kind": "struct",
       "signature": "struct Storage",
-      "docs": "Saved game data for one game, available as `ctx.storage`.\n\nReads and writes use memory and return immediately. The host writes\nchanges in the background and before the game exits; `flush` asks for that\nto happen now, and `status` reports progress or failure.",
-      "source": "crates/engine-core/src/storage.rs#L119",
+      "docs": "Saved game data for one game, available as `ctx.storage`.\n\nReads and writes use memory and return immediately. The host writes\nchanges in the background. Normal shutdown can attempt a final write,\nwhich may fail or time out. `flush` requests an early write. Use\n`flush_status` to check that request and `status` for the whole store.",
+      "source": "crates/engine-core/src/storage.rs#L120",
       "dependency": false,
       "members": [
         {
@@ -26787,7 +26787,7 @@
           "kind": "function",
           "signature": "fn contains_key(&self, key: &str) -> bool",
           "docs": "Whether `key` has a value.",
-          "source": "crates/engine-core/src/storage.rs#L139",
+          "source": "crates/engine-core/src/storage.rs#L140",
           "links": {}
         },
         {
@@ -26797,7 +26797,7 @@
           "kind": "function",
           "signature": "fn flush(&mut self) -> engine::StorageFlush",
           "docs": "Ask the host to write pending changes now, skipping any retry delay\nafter a failure. The returned request tells `flush_status` when\neverything set before it is saved, or that writing it failed; keep it\nonly to report that outcome, for example as a \"Saved\" message.",
-          "source": "crates/engine-core/src/storage.rs#L194",
+          "source": "crates/engine-core/src/storage.rs#L195",
           "links": {}
         },
         {
@@ -26807,7 +26807,7 @@
           "kind": "function",
           "signature": "fn flush_status(&self, flush: engine::StorageFlush) -> engine::StorageFlushStatus",
           "docs": "Whether everything set before `flush` was requested is saved, still\nsaving, or failed to save. Later changes don't hold it back. A failed\nwrite is retried, and the request turns `Saved` once a retry succeeds.\n\nUnlike `status`, a failure from before the request doesn't count: the\nrequest is `Failed` only once a write holding its changes failed, or\nwhen nothing can be written at all (storage disabled, or saved data\nthat never loaded). It doesn't allocate, so it can be asked every\nframe; `status` gives the reason for a failure.",
-          "source": "crates/engine-core/src/storage.rs#L209",
+          "source": "crates/engine-core/src/storage.rs#L210",
           "links": {}
         },
         {
@@ -26817,7 +26817,7 @@
           "kind": "function",
           "signature": "fn get(&self, key: &str) -> core::option::Option<&[u8]>",
           "docs": "The saved bytes for `key`, including values set this session.",
-          "source": "crates/engine-core/src/storage.rs#L134",
+          "source": "crates/engine-core/src/storage.rs#L135",
           "links": {}
         },
         {
@@ -26827,7 +26827,7 @@
           "kind": "function",
           "signature": "fn is_enabled(&self) -> bool",
           "docs": "Whether `GameConfig::storage_id` is set, so data can be saved.",
-          "source": "crates/engine-core/src/storage.rs#L228",
+          "source": "crates/engine-core/src/storage.rs#L229",
           "links": {}
         },
         {
@@ -26837,7 +26837,7 @@
           "kind": "function",
           "signature": "fn keys(&self) -> impl core::iter::Iterator<Item = &str>",
           "docs": "Saved keys in sorted order.",
-          "source": "crates/engine-core/src/storage.rs#L144",
+          "source": "crates/engine-core/src/storage.rs#L145",
           "links": {}
         },
         {
@@ -26847,7 +26847,7 @@
           "kind": "function",
           "signature": "fn remove(&mut self, key: &str) -> core::result::Result<(), engine::StorageError>",
           "docs": "Delete `key`. Removing a missing key is a no-op.",
-          "source": "crates/engine-core/src/storage.rs#L180",
+          "source": "crates/engine-core/src/storage.rs#L181",
           "links": {}
         },
         {
@@ -26857,7 +26857,7 @@
           "kind": "function",
           "signature": "fn set(&mut self, key: &str, value: impl core::convert::Into<alloc::vec::Vec<u8>>) -> core::result::Result<(), engine::StorageError>",
           "docs": "Store `value` under `key`. Fails if storage is disabled, the key is\ninvalid, or a size limit would be exceeded; nothing changes then.\nSetting the same bytes again is a no-op and schedules no write.",
-          "source": "crates/engine-core/src/storage.rs#L151",
+          "source": "crates/engine-core/src/storage.rs#L152",
           "links": {}
         },
         {
@@ -26867,7 +26867,7 @@
           "kind": "function",
           "signature": "fn status(&self) -> engine::StorageStatus",
           "docs": "Whether changes are saved, still saving, or failed to save.",
-          "source": "crates/engine-core/src/storage.rs#L217",
+          "source": "crates/engine-core/src/storage.rs#L218",
           "links": {}
         }
       ],
@@ -30551,7 +30551,7 @@
       "kind": "struct",
       "signature": "struct ViewportConfig",
       "docs": "Singleton logical viewport and host projection intent.",
-      "source": "crates/engine-core/src/renderer/viewport.rs#L170",
+      "source": "crates/engine-core/src/renderer/viewport.rs#L169",
       "dependency": false,
       "members": [
         {
@@ -30561,7 +30561,7 @@
           "kind": "field",
           "signature": "projection: engine::Projection",
           "docs": "Host-owned fit policy for presenting the logical scene.",
-          "source": "crates/engine-core/src/renderer/viewport.rs#L174",
+          "source": "crates/engine-core/src/renderer/viewport.rs#L173",
           "links": {}
         },
         {
@@ -30571,7 +30571,7 @@
           "kind": "field",
           "signature": "size: engine::UVec2",
           "docs": "Logical game-space size in pixels/units.",
-          "source": "crates/engine-core/src/renderer/viewport.rs#L172",
+          "source": "crates/engine-core/src/renderer/viewport.rs#L171",
           "links": {}
         },
         {
@@ -30581,7 +30581,7 @@
           "kind": "function",
           "signature": "fn fit_to_physical_output(self, physical_output_size: engine::UVec2) -> engine::ProjectionFit",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/viewport.rs#L218",
+          "source": "crates/engine-core/src/renderer/viewport.rs#L217",
           "links": {}
         },
         {
@@ -30591,7 +30591,7 @@
           "kind": "trait_function",
           "signature": "fn default() -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/viewport.rs#L178",
+          "source": "crates/engine-core/src/renderer/viewport.rs#L177",
           "links": {}
         },
         {
@@ -30601,7 +30601,7 @@
           "kind": "function",
           "signature": "const fn integer_scale(size: engine::UVec2) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/viewport.rs#L194",
+          "source": "crates/engine-core/src/renderer/viewport.rs#L193",
           "links": {}
         },
         {
@@ -30611,7 +30611,7 @@
           "kind": "function",
           "signature": "const fn letterbox(size: engine::UVec2) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/viewport.rs#L187",
+          "source": "crates/engine-core/src/renderer/viewport.rs#L186",
           "links": {}
         },
         {
@@ -30621,7 +30621,7 @@
           "kind": "function",
           "signature": "fn offscreen_fit(self, resolution: engine::RenderResolution, frame_image: engine::FrameImage, physical_output_size: engine::UVec2) -> core::option::Option<engine::ProjectionFit>",
           "docs": "The projection fit of the offscreen image a frame is drawn into for\nthis output, whose physical size is the image's size. `None` when the\nframe goes straight to the output. It always fills the image: bars\nbelong to the output. `Output` has an image only under\n`FrameImage::Kept`, which `Renderer::required_frame_image` gives while\nframes aren't cleared: the size the frame covers on the output, copied\n1:1.",
-          "source": "crates/engine-core/src/renderer/viewport.rs#L249",
+          "source": "crates/engine-core/src/renderer/viewport.rs#L248",
           "links": {}
         },
         {
@@ -30631,7 +30631,7 @@
           "kind": "function",
           "signature": "const fn stretch(size: engine::UVec2) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/viewport.rs#L201",
+          "source": "crates/engine-core/src/renderer/viewport.rs#L200",
           "links": {}
         },
         {
@@ -30641,7 +30641,7 @@
           "kind": "function",
           "signature": "const fn with_projection(self, projection: engine::Projection) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/viewport.rs#L213",
+          "source": "crates/engine-core/src/renderer/viewport.rs#L212",
           "links": {}
         },
         {
@@ -30651,7 +30651,7 @@
           "kind": "function",
           "signature": "const fn with_size(self, size: engine::UVec2) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/viewport.rs#L208",
+          "source": "crates/engine-core/src/renderer/viewport.rs#L207",
           "links": {}
         }
       ],
@@ -30721,8 +30721,8 @@
       "symbol": "engine::WORKER_MAILBOX_CAPACITY",
       "kind": "constant",
       "signature": "const WORKER_MAILBOX_CAPACITY: usize = 64",
-      "docs": "Most messages that can wait for one worker. `WorkerHandle::send` fails\nwith `WorkerError::MailboxFull` beyond this instead of queueing forever.",
-      "source": "crates/engine-core/src/worker.rs#L51",
+      "docs": "Most messages sent to one worker whose completion has not yet been\ncollected. Further sends fail with `WorkerError::MailboxFull`.",
+      "source": "crates/engine-core/src/worker.rs#L50",
       "dependency": false,
       "members": [],
       "trait_impls": [],
@@ -30950,8 +30950,8 @@
       "symbol": "engine::Worker",
       "kind": "trait",
       "signature": "trait Worker: core::marker::Sized + 'static",
-      "docs": "Background logic with its own state, such as a physics server or a file\nprocessor. Register it in `Game::workers` and start it with\n`ctx.workers.spawn::<MyWorker>(start)`.\n\n`start` and `receive` run on the worker, never on the game thread (except\nin the inline fallback, which `Workers::run_in_background` tells of). They\ncannot reach `Renderer`, `Audio`, `Assets`,\n`Storage`, or the filesystem: work only on what the messages carry.\n`receive` must return in bounded time, because hosts wait for the current\nmessage before shutting down.",
-      "source": "crates/engine-core/src/worker.rs#L74",
+      "docs": "Background logic with its own state, such as a physics server or a file\nprocessor. Register it in `Game::workers` and start it with\n`ctx.workers.spawn::<MyWorker>(start)`.\n\n`start` and `receive` run on the worker, or on the game thread in the\ninline fallback. Check `Workers::run_in_background` when this matters.\nThere is no `FrameContext`. Send the data the worker needs in messages\nso the same code works in a browser. Keep each call bounded: hosts\nallow only a limited time for worker shutdown.",
+      "source": "crates/engine-core/src/worker.rs#L72",
       "dependency": false,
       "members": [
         {
@@ -30961,7 +30961,7 @@
           "kind": "assoc_type",
           "signature": "type In: engine::WorkerMessage",
           "docs": "Messages the game sends to the worker.",
-          "source": "crates/engine-core/src/worker.rs#L82",
+          "source": "crates/engine-core/src/worker.rs#L80",
           "links": {}
         },
         {
@@ -30971,7 +30971,7 @@
           "kind": "assoc_const",
           "signature": "const NAME: &'static str",
           "docs": "Stable name that identifies this worker in every host, including a Web\nWorker that starts it from its own copy of the game. Use letters,\ndigits, `.`, `-`, and `_`; names starting with `engine.` are reserved.",
-          "source": "crates/engine-core/src/worker.rs#L78",
+          "source": "crates/engine-core/src/worker.rs#L76",
           "links": {}
         },
         {
@@ -30981,7 +30981,7 @@
           "kind": "assoc_type",
           "signature": "type Out: engine::WorkerMessage",
           "docs": "Messages the worker sends back.",
-          "source": "crates/engine-core/src/worker.rs#L84",
+          "source": "crates/engine-core/src/worker.rs#L82",
           "links": {}
         },
         {
@@ -30991,7 +30991,7 @@
           "kind": "assoc_type",
           "signature": "type Start: engine::WorkerMessage",
           "docs": "The message that creates the worker.",
-          "source": "crates/engine-core/src/worker.rs#L80",
+          "source": "crates/engine-core/src/worker.rs#L78",
           "links": {}
         },
         {
@@ -31001,7 +31001,7 @@
           "kind": "function",
           "signature": "fn receive(&mut self, message: <Self as engine::Worker>::In, out: &mut engine::Outbox<<Self as engine::Worker>::Out>) -> anyhow::Result<()>",
           "docs": "Handle one message, sending any number of replies. An error or panic\nstops the worker with `WorkerStatus::Failed`; queued messages are\ndropped. Spawn it again to restart.",
-          "source": "crates/engine-core/src/worker.rs#L92",
+          "source": "crates/engine-core/src/worker.rs#L90",
           "links": {}
         },
         {
@@ -31011,7 +31011,7 @@
           "kind": "function",
           "signature": "fn start(start: <Self as engine::Worker>::Start, out: &mut engine::Outbox<<Self as engine::Worker>::Out>) -> anyhow::Result<Self>",
           "docs": "Build the worker. An error stops it with `WorkerStatus::Failed`.",
-          "source": "crates/engine-core/src/worker.rs#L87",
+          "source": "crates/engine-core/src/worker.rs#L85",
           "links": {}
         }
       ],
@@ -31033,7 +31033,7 @@
       "kind": "enum",
       "signature": "enum WorkerError",
       "docs": "Why a worker call was rejected. Rejected calls change nothing.",
-      "source": "crates/engine-core/src/worker.rs#L133",
+      "source": "crates/engine-core/src/worker.rs#L131",
       "dependency": false,
       "members": [
         {
@@ -31043,7 +31043,7 @@
           "kind": "variant",
           "signature": "Encode { name: &'static str, reason: alloc::string::String }",
           "docs": "A message could not be encoded for the worker.",
-          "source": "crates/engine-core/src/worker.rs#L153",
+          "source": "crates/engine-core/src/worker.rs#L151",
           "links": {}
         },
         {
@@ -31053,7 +31053,7 @@
           "kind": "field",
           "signature": "name: &'static str",
           "docs": "",
-          "source": "crates/engine-core/src/worker.rs#L153",
+          "source": "crates/engine-core/src/worker.rs#L151",
           "links": {}
         },
         {
@@ -31063,7 +31063,7 @@
           "kind": "field",
           "signature": "reason: alloc::string::String",
           "docs": "",
-          "source": "crates/engine-core/src/worker.rs#L153",
+          "source": "crates/engine-core/src/worker.rs#L151",
           "links": {}
         },
         {
@@ -31073,7 +31073,7 @@
           "kind": "variant",
           "signature": "Failed { name: &'static str, reason: alloc::string::String }",
           "docs": "The worker stopped; spawn it again to restart.",
-          "source": "crates/engine-core/src/worker.rs#L150",
+          "source": "crates/engine-core/src/worker.rs#L148",
           "links": {}
         },
         {
@@ -31083,7 +31083,7 @@
           "kind": "field",
           "signature": "name: &'static str",
           "docs": "",
-          "source": "crates/engine-core/src/worker.rs#L150",
+          "source": "crates/engine-core/src/worker.rs#L148",
           "links": {}
         },
         {
@@ -31093,7 +31093,7 @@
           "kind": "field",
           "signature": "reason: alloc::string::String",
           "docs": "",
-          "source": "crates/engine-core/src/worker.rs#L150",
+          "source": "crates/engine-core/src/worker.rs#L148",
           "links": {}
         },
         {
@@ -31103,7 +31103,7 @@
           "kind": "variant",
           "signature": "InvalidRegistration(alloc::string::String)",
           "docs": "`Game::workers` added an invalid or conflicting name; startup fails.",
-          "source": "crates/engine-core/src/worker.rs#L139",
+          "source": "crates/engine-core/src/worker.rs#L137",
           "links": {}
         },
         {
@@ -31113,7 +31113,7 @@
           "kind": "field",
           "signature": "0: alloc::string::String",
           "docs": "",
-          "source": "crates/engine-core/src/worker.rs#L139",
+          "source": "crates/engine-core/src/worker.rs#L137",
           "links": {}
         },
         {
@@ -31123,7 +31123,7 @@
           "kind": "variant",
           "signature": "MailboxFull { name: &'static str }",
           "docs": "`WORKER_MAILBOX_CAPACITY` messages are already waiting.",
-          "source": "crates/engine-core/src/worker.rs#L147",
+          "source": "crates/engine-core/src/worker.rs#L145",
           "links": {}
         },
         {
@@ -31133,7 +31133,7 @@
           "kind": "field",
           "signature": "name: &'static str",
           "docs": "",
-          "source": "crates/engine-core/src/worker.rs#L147",
+          "source": "crates/engine-core/src/worker.rs#L145",
           "links": {}
         },
         {
@@ -31143,7 +31143,7 @@
           "kind": "variant",
           "signature": "NotRegistered { name: &'static str }",
           "docs": "The worker type was not added in `Game::workers`.",
-          "source": "crates/engine-core/src/worker.rs#L136",
+          "source": "crates/engine-core/src/worker.rs#L134",
           "links": {}
         },
         {
@@ -31153,7 +31153,7 @@
           "kind": "field",
           "signature": "name: &'static str",
           "docs": "",
-          "source": "crates/engine-core/src/worker.rs#L136",
+          "source": "crates/engine-core/src/worker.rs#L134",
           "links": {}
         },
         {
@@ -31163,7 +31163,7 @@
           "kind": "variant",
           "signature": "SpawnFailed { name: &'static str, reason: alloc::string::String }",
           "docs": "The host could not create the worker.",
-          "source": "crates/engine-core/src/worker.rs#L156",
+          "source": "crates/engine-core/src/worker.rs#L154",
           "links": {}
         },
         {
@@ -31173,7 +31173,7 @@
           "kind": "field",
           "signature": "name: &'static str",
           "docs": "",
-          "source": "crates/engine-core/src/worker.rs#L156",
+          "source": "crates/engine-core/src/worker.rs#L154",
           "links": {}
         },
         {
@@ -31183,7 +31183,7 @@
           "kind": "field",
           "signature": "reason: alloc::string::String",
           "docs": "",
-          "source": "crates/engine-core/src/worker.rs#L156",
+          "source": "crates/engine-core/src/worker.rs#L154",
           "links": {}
         },
         {
@@ -31193,7 +31193,7 @@
           "kind": "variant",
           "signature": "TooManyWorkers",
           "docs": "Starting more workers would exceed `MAX_WORKERS`.",
-          "source": "crates/engine-core/src/worker.rs#L142",
+          "source": "crates/engine-core/src/worker.rs#L140",
           "links": {}
         }
       ],
@@ -31269,8 +31269,8 @@
       "symbol": "engine::WorkerHandle",
       "kind": "struct",
       "signature": "struct WorkerHandle<W: engine::Worker>",
-      "docs": "A running worker. Dropping the handle stops it after its current message.",
-      "source": "crates/engine-core/src/worker/handle.rs#L212",
+      "docs": "The game's connection to a worker. Dropping the handle releases its\nslot. A thread may still process queued messages. A Web Worker can\nstop immediately.",
+      "source": "crates/engine-core/src/worker/handle.rs#L215",
       "dependency": false,
       "members": [
         {
@@ -31279,8 +31279,8 @@
           "symbol": "engine::WorkerHandle::can_send",
           "kind": "function",
           "signature": "fn can_send(&self) -> bool",
-          "docs": "Whether `send` would accept a message now.",
-          "source": "crates/engine-core/src/worker/handle.rs#L251",
+          "docs": "Whether the worker has room and has not failed. `send` can still\nfail to encode the message.",
+          "source": "crates/engine-core/src/worker/handle.rs#L255",
           "links": {}
         },
         {
@@ -31290,7 +31290,7 @@
           "kind": "trait_function",
           "signature": "fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result",
           "docs": "",
-          "source": "crates/engine-core/src/worker/handle.rs#L218",
+          "source": "crates/engine-core/src/worker/handle.rs#L221",
           "links": {}
         },
         {
@@ -31300,7 +31300,7 @@
           "kind": "function",
           "signature": "fn latest(&mut self) -> core::option::Option<<W as engine::Worker>::Out>",
           "docs": "The newest unread message, discarding older ones; useful when only the\nlatest result matters, such as a physics snapshot.",
-          "source": "crates/engine-core/src/worker/handle.rs#L271",
+          "source": "crates/engine-core/src/worker/handle.rs#L276",
           "links": {}
         },
         {
@@ -31309,8 +31309,8 @@
           "symbol": "engine::WorkerHandle::messages",
           "kind": "function",
           "signature": "fn messages(&mut self) -> impl core::iter::Iterator<Item = <W as engine::Worker>::Out> + '_",
-          "docs": "Unread messages from the worker, oldest first. Messages arrive between\nframes, so this returns the same set throughout one frame.",
-          "source": "crates/engine-core/src/worker/handle.rs#L265",
+          "docs": "Take unread replies, oldest first. Each iteration removes one\nreply. Dropping the iterator leaves the rest unread. Hosts collect\nnew replies before the next frame.",
+          "source": "crates/engine-core/src/worker/handle.rs#L270",
           "links": {}
         },
         {
@@ -31320,7 +31320,7 @@
           "kind": "function",
           "signature": "fn next_message(&mut self) -> core::option::Option<<W as engine::Worker>::Out>",
           "docs": "The oldest unread message from the worker.",
-          "source": "crates/engine-core/src/worker/handle.rs#L257",
+          "source": "crates/engine-core/src/worker/handle.rs#L261",
           "links": {}
         },
         {
@@ -31329,8 +31329,8 @@
           "symbol": "engine::WorkerHandle::pending",
           "kind": "function",
           "signature": "fn pending(&self) -> usize",
-          "docs": "Messages sent that the worker has not finished handling.",
-          "source": "crates/engine-core/src/worker/handle.rs#L284",
+          "docs": "Messages sent whose completion has not yet been collected.\nWorker failure clears this count.",
+          "source": "crates/engine-core/src/worker/handle.rs#L290",
           "links": {}
         },
         {
@@ -31339,8 +31339,8 @@
           "symbol": "engine::WorkerHandle::send",
           "kind": "function",
           "signature": "fn send(&mut self, message: <W as engine::Worker>::In) -> core::result::Result<(), engine::WorkerError>",
-          "docs": "Send `message` to the worker. Fails, changing nothing, when the worker\nfailed or `WORKER_MAILBOX_CAPACITY` messages are already waiting.",
-          "source": "crates/engine-core/src/worker/handle.rs#L231",
+          "docs": "Queue `message`. Nothing is queued if the worker failed, the\nmailbox is full, or encoding fails.",
+          "source": "crates/engine-core/src/worker/handle.rs#L234",
           "links": {}
         },
         {
@@ -31350,7 +31350,7 @@
           "kind": "function",
           "signature": "fn status(&self) -> engine::WorkerStatus",
           "docs": "Whether the worker is starting, running, or failed.",
-          "source": "crates/engine-core/src/worker/handle.rs#L279",
+          "source": "crates/engine-core/src/worker/handle.rs#L284",
           "links": {}
         }
       ],
@@ -31405,7 +31405,7 @@
       "kind": "trait",
       "signature": "trait WorkerMessage: serde_core::ser::Serialize + serde_core::de::DeserializeOwned + core::marker::Send + 'static",
       "docs": "Data that can cross into or out of a worker. Any `serde` type that is\n`Send + 'static` qualifies; derive `Serialize` and `Deserialize`.\n\nDesktop and libretro move values without encoding them; the browser and\nthe inline executor encode them with `postcard`. Types whose serde form\ndrops data (for example skipped fields) behave differently there, so keep\nmessages plain data.",
-      "source": "crates/engine-core/src/worker.rs#L60",
+      "source": "crates/engine-core/src/worker.rs#L59",
       "dependency": false,
       "members": [],
       "trait_impls": [],
@@ -31551,7 +31551,7 @@
       "kind": "enum",
       "signature": "enum WorkerStatus",
       "docs": "Whether a worker can take messages.",
-      "source": "crates/engine-core/src/worker.rs#L121",
+      "source": "crates/engine-core/src/worker.rs#L119",
       "dependency": false,
       "members": [
         {
@@ -31561,7 +31561,7 @@
           "kind": "variant",
           "signature": "Failed(alloc::string::String)",
           "docs": "The worker stopped after an error or panic, or could not start.\nMessages already received can still be read.",
-          "source": "crates/engine-core/src/worker.rs#L128",
+          "source": "crates/engine-core/src/worker.rs#L126",
           "links": {}
         },
         {
@@ -31571,7 +31571,7 @@
           "kind": "field",
           "signature": "0: alloc::string::String",
           "docs": "",
-          "source": "crates/engine-core/src/worker.rs#L128",
+          "source": "crates/engine-core/src/worker.rs#L126",
           "links": {}
         },
         {
@@ -31581,7 +31581,7 @@
           "kind": "variant",
           "signature": "Running",
           "docs": "The worker is running and handling messages.",
-          "source": "crates/engine-core/src/worker.rs#L125",
+          "source": "crates/engine-core/src/worker.rs#L123",
           "links": {}
         },
         {
@@ -31591,7 +31591,7 @@
           "kind": "variant",
           "signature": "Starting",
           "docs": "The worker is being created; messages sent now wait for it.",
-          "source": "crates/engine-core/src/worker.rs#L123",
+          "source": "crates/engine-core/src/worker.rs#L121",
           "links": {}
         }
       ],
@@ -31705,7 +31705,7 @@
           "symbol": "engine::Workers::pool",
           "kind": "function",
           "signature": "fn pool<J: engine::Job>(&mut self, size: usize) -> core::result::Result<engine::JobPool<J>, engine::WorkerError>",
-          "docs": "Start `size` workers for one-shot jobs added with\n`WorkerRegistry::add_job`.",
+          "docs": "Start `size` workers for jobs added with `WorkerRegistry::add_job`.\nA size of zero starts one worker.",
           "source": "crates/engine-core/src/worker/handle.rs#L80",
           "links": {}
         },
@@ -31716,7 +31716,7 @@
           "kind": "function",
           "signature": "fn pump(&mut self)",
           "docs": "Collect worker replies. Hosts call this once before each frame; tests\ncall it to advance `Workers::inline`.",
-          "source": "crates/engine-core/src/worker/handle.rs#L110",
+          "source": "crates/engine-core/src/worker/handle.rs#L111",
           "links": {}
         },
         {
@@ -31735,8 +31735,8 @@
           "symbol": "engine::Workers::running",
           "kind": "function",
           "signature": "fn running(&self) -> usize",
-          "docs": "Number of workers alive, including the engine's own.",
-          "source": "crates/engine-core/src/worker/handle.rs#L101",
+          "docs": "Occupied slots in this instance, including failed workers whose\nhandles are still held.",
+          "source": "crates/engine-core/src/worker/handle.rs#L102",
           "links": {}
         },
         {
@@ -31746,7 +31746,7 @@
           "kind": "function",
           "signature": "fn shutdown(&mut self, timeout: core::time::Duration) -> bool",
           "docs": "Stop every worker and wait up to `timeout` for their current messages.\nReturns whether all finished.",
-          "source": "crates/engine-core/src/worker/handle.rs#L125",
+          "source": "crates/engine-core/src/worker/handle.rs#L126",
           "links": {}
         },
         {
@@ -33489,7 +33489,7 @@
       "kind": "struct",
       "signature": "struct ServedSources<'a>",
       "docs": "The blocking sources a host answers requests from.",
-      "source": "crates/engine-core/src/loading/source.rs#L412",
+      "source": "crates/engine-core/src/loading/source.rs#L414",
       "dependency": false,
       "members": [
         {
@@ -33499,7 +33499,7 @@
           "kind": "function",
           "signature": "fn content(content: &'a dyn engine::AssetSource) -> Self",
           "docs": "Content only: no `user://` or `app://`.",
-          "source": "crates/engine-core/src/loading/source.rs#L423",
+          "source": "crates/engine-core/src/loading/source.rs#L425",
           "links": {}
         },
         {
@@ -33509,7 +33509,7 @@
           "kind": "field",
           "signature": "app: core::option::Option<&'a dyn engine::AssetSource>",
           "docs": "`app://`, when the host has files shipped with the program.",
-          "source": "crates/engine-core/src/loading/source.rs#L418",
+          "source": "crates/engine-core/src/loading/source.rs#L420",
           "links": {}
         },
         {
@@ -33519,7 +33519,7 @@
           "kind": "field",
           "signature": "content: &'a dyn engine::AssetSource",
           "docs": "The game's own content.",
-          "source": "crates/engine-core/src/loading/source.rs#L414",
+          "source": "crates/engine-core/src/loading/source.rs#L416",
           "links": {}
         },
         {
@@ -33529,7 +33529,7 @@
           "kind": "field",
           "signature": "user: core::option::Option<&'a dyn engine::AssetSource>",
           "docs": "`user://`, when the host keeps player content.",
-          "source": "crates/engine-core/src/loading/source.rs#L416",
+          "source": "crates/engine-core/src/loading/source.rs#L418",
           "links": {}
         }
       ],
@@ -33648,7 +33648,7 @@
       "kind": "struct",
       "signature": "struct ThreadExecutor",
       "docs": "",
-      "source": "crates/engine-core/src/worker/thread.rs#L19",
+      "source": "crates/engine-core/src/worker/thread.rs#L20",
       "dependency": false,
       "members": [
         {
@@ -33658,7 +33658,7 @@
           "kind": "trait_function",
           "signature": "fn payload_kind(&self) -> engine::host::PayloadKind",
           "docs": "",
-          "source": "crates/engine-core/src/worker/thread.rs#L34",
+          "source": "crates/engine-core/src/worker/thread.rs#L35",
           "links": {}
         },
         {
@@ -33668,7 +33668,7 @@
           "kind": "trait_function",
           "signature": "fn pump(&mut self)",
           "docs": "",
-          "source": "crates/engine-core/src/worker/thread.rs#L56",
+          "source": "crates/engine-core/src/worker/thread.rs#L57",
           "links": {}
         },
         {
@@ -33678,7 +33678,7 @@
           "kind": "trait_function",
           "signature": "fn runs_in_background(&self) -> bool",
           "docs": "",
-          "source": "crates/engine-core/src/worker/thread.rs#L38",
+          "source": "crates/engine-core/src/worker/thread.rs#L39",
           "links": {}
         },
         {
@@ -33688,7 +33688,7 @@
           "kind": "trait_function",
           "signature": "fn shutdown(&mut self, timeout: core::time::Duration) -> bool",
           "docs": "",
-          "source": "crates/engine-core/src/worker/thread.rs#L61",
+          "source": "crates/engine-core/src/worker/thread.rs#L62",
           "links": {}
         },
         {
@@ -33698,7 +33698,7 @@
           "kind": "trait_function",
           "signature": "fn spawn(&mut self, name: &'static str, start: engine::host::Payload) -> anyhow::Result<alloc::boxed::Box<dyn engine::host::WorkerLink>>",
           "docs": "",
-          "source": "crates/engine-core/src/worker/thread.rs#L42",
+          "source": "crates/engine-core/src/worker/thread.rs#L43",
           "links": {}
         },
         {
@@ -33708,7 +33708,7 @@
           "kind": "function",
           "signature": "fn new(registry: alloc::sync::Arc<engine::WorkerRegistry>) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/worker/thread.rs#L25",
+          "source": "crates/engine-core/src/worker/thread.rs#L26",
           "links": {}
         }
       ],
@@ -33919,7 +33919,7 @@
       "kind": "function",
       "signature": "fn check_range_start(path: &str, range: &core::ops::Range<u64>, file_length: u64) -> engine::Result<()>",
       "docs": "Fail with `AssetRangePastEnd` unless `range` starts inside a file of\n`file_length` bytes, or exactly at its end.",
-      "source": "crates/engine-core/src/loading/source.rs#L191",
+      "source": "crates/engine-core/src/loading/source.rs#L193",
       "dependency": false,
       "members": [],
       "trait_impls": [],
@@ -33938,7 +33938,7 @@
       "kind": "function",
       "signature": "fn complete_query<T: engine::Asset>(request: &engine::LoadRequest, answer: engine::Result<T>) -> engine::CompletedLoad",
       "docs": "Deliver a probe, listing, ranged or mapped read answer (or its failure) for\n`request`.",
-      "source": "crates/engine-core/src/loading/source.rs#L492",
+      "source": "crates/engine-core/src/loading/source.rs#L494",
       "dependency": false,
       "members": [],
       "trait_impls": [],
@@ -35204,7 +35204,7 @@
       "kind": "function",
       "signature": "fn serve_request(request: &engine::LoadRequest, sources: engine::host::ServedSources<'_>, deps: engine::LoadDeps) -> engine::CompletedLoad",
       "docs": "Answer `request` with blocking calls on one of `sources`, or the\nrequest's own game source. A request for a source the host lacks fails\nwith [`AssetSourceUnavailable`] for `app://`, and [`AssetNotFound`] for\n`user://`, as before `app://` existed.",
-      "source": "crates/engine-core/src/loading/source.rs#L436",
+      "source": "crates/engine-core/src/loading/source.rs#L438",
       "dependency": false,
       "members": [],
       "trait_impls": [],
@@ -36195,7 +36195,7 @@
       "kind": "function",
       "signature": "fn project_logical_clip_to_physical_scissor(input: engine::ScissorProjectionInput) -> core::option::Option<engine::PhysicalScissorRect>",
       "docs": "Projects a logical y-down clip rectangle into a y-down physical scissor rectangle.\n\nThe conversion rounds min edges down, max edges up, clamps to the projected\ncontent rect and physical output bounds, and returns `None` for empty intersections.",
-      "source": "crates/engine-core/src/renderer/viewport.rs#L504",
+      "source": "crates/engine-core/src/renderer/viewport.rs#L503",
       "dependency": false,
       "members": [],
       "trait_impls": [],
@@ -36214,7 +36214,7 @@
       "kind": "function",
       "signature": "fn project_presentation_pointer(input: engine::PointerProjectionInput) -> core::option::Option<engine::Vec2>",
       "docs": "Projects a host presentation-space pointer into logical viewport coordinates.\n\nReturns `None` for zero-sized outputs, positions outside the presentation\nrect, and positions that land in projection bars outside the logical scene.",
-      "source": "crates/engine-core/src/renderer/viewport.rs#L458",
+      "source": "crates/engine-core/src/renderer/viewport.rs#L457",
       "dependency": false,
       "members": [],
       "trait_impls": [],

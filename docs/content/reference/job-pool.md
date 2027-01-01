@@ -152,20 +152,21 @@ the inline fallback). An error becomes this job's result.
 struct JobPool<J: engine::Job>
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker/pool.rs#L56)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker/pool.rs#L57)
 
 Available in the checked configurations: libretro, native, wasm.
 
-Workers running one kind of `Job`. Dropping the pool stops them.
+Workers running one kind of `Job`. Dropping the pool releases their
+handles. Work already sent to a thread may still finish.
 
 ### Members
 
 | Member | Signature | Description |
 | --- | --- | --- |
-| [engine::JobPool::can_submit](#api-engine-3a-3aJobPool-3a-3acan-5fsubmit) | <code>fn can_submit(&amp;self) -&gt; bool</code> | Whether `submit` would accept a job now. |
-| [engine::JobPool::finished](#api-engine-3a-3aJobPool-3a-3afinished) | <code>fn finished(&amp;mut self) -&gt; impl core::iter::Iterator&lt;Item = (engine::JobId, core::result::Result&lt;&lt;J as engine::Job&gt;::Output, alloc::string::String&gt;)&gt; + '_</code> | Every job finished so far. Results arrive between frames. |
+| [engine::JobPool::can_submit](#api-engine-3a-3aJobPool-3a-3acan-5fsubmit) | <code>fn can_submit(&amp;self) -&gt; bool</code> | Whether a worker has room and has not failed. Encoding the job can still fail. |
+| [engine::JobPool::finished](#api-engine-3a-3aJobPool-3a-3afinished) | <code>fn finished(&amp;mut self) -&gt; impl core::iter::Iterator&lt;Item = (engine::JobId, core::result::Result&lt;&lt;J as engine::Job&gt;::Output, alloc::string::String&gt;)&gt; + '_</code> | Take unread job results as you iterate. Hosts collect new results between frames. Results from different workers can arrive in any order. |
 | [engine::JobPool::next_finished](#api-engine-3a-3aJobPool-3a-3anext-5ffinished) | <code>fn next_finished(&amp;mut self) -&gt; core::option::Option&lt;(engine::JobId, core::result::Result&lt;&lt;J as engine::Job&gt;::Output, alloc::string::String&gt;)&gt;</code> | The next finished job, in no particular order across workers. |
-| [engine::JobPool::pending](#api-engine-3a-3aJobPool-3a-3apending) | <code>fn pending(&amp;self) -&gt; usize</code> | Jobs submitted and not yet returned by `finished`. |
+| [engine::JobPool::pending](#api-engine-3a-3aJobPool-3a-3apending) | <code>fn pending(&amp;self) -&gt; usize</code> | Jobs submitted and not yet taken through `finished` or `next_finished`. |
 | [engine::JobPool::size](#api-engine-3a-3aJobPool-3a-3asize) | <code>fn size(&amp;self) -&gt; usize</code> | Number of workers in the pool, including failed ones. |
 | [engine::JobPool::submit](#api-engine-3a-3aJobPool-3a-3asubmit) | <code>fn submit(&amp;mut self, input: &lt;J as engine::Job&gt;::Input) -&gt; core::result::Result&lt;engine::JobId, engine::WorkerError&gt;</code> | Queue `input` on the least busy worker. Fails when every worker is full or has failed; nothing is queued then. |
 
@@ -183,9 +184,10 @@ Implementation bounds:
 impl<J: engine::Job> engine::JobPool<J>
 ```
 
-Whether `submit` would accept a job now.
+Whether a worker has room and has not failed. Encoding the job
+can still fail.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker/pool.rs#L103)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker/pool.rs#L105)
 
 <a id="api-engine-3a-3aJobPool-3a-3afinished"></a>
 
@@ -201,9 +203,10 @@ Implementation bounds:
 impl<J: engine::Job> engine::JobPool<J>
 ```
 
-Every job finished so far. Results arrive between frames.
+Take unread job results as you iterate. Hosts collect new results
+between frames. Results from different workers can arrive in any order.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker/pool.rs#L132)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker/pool.rs#L135)
 
 <a id="api-engine-3a-3aJobPool-3a-3anext-5ffinished"></a>
 
@@ -221,7 +224,7 @@ impl<J: engine::Job> engine::JobPool<J>
 
 The next finished job, in no particular order across workers.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker/pool.rs#L108)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker/pool.rs#L110)
 
 <a id="api-engine-3a-3aJobPool-3a-3apending"></a>
 
@@ -237,9 +240,9 @@ Implementation bounds:
 impl<J: engine::Job> engine::JobPool<J>
 ```
 
-Jobs submitted and not yet returned by `finished`.
+Jobs submitted and not yet taken through `finished` or `next_finished`.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker/pool.rs#L137)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker/pool.rs#L140)
 
 <a id="api-engine-3a-3aJobPool-3a-3asize"></a>
 
@@ -257,7 +260,7 @@ impl<J: engine::Job> engine::JobPool<J>
 
 Number of workers in the pool, including failed ones.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker/pool.rs#L142)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker/pool.rs#L145)
 
 <a id="api-engine-3a-3aJobPool-3a-3asubmit"></a>
 
@@ -276,7 +279,7 @@ impl<J: engine::Job> engine::JobPool<J>
 Queue `input` on the least busy worker. Fails when every worker is
 full or has failed; nothing is queued then.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker/pool.rs#L88)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker/pool.rs#L89)
 
 ### Engine trait implementations
 
@@ -302,7 +305,7 @@ impl<J: engine::Job> core::fmt::Debug for engine::JobPool<J>
 
 [Trait documentation: `core::fmt::Debug`](https://doc.rust-lang.org/stable/core/fmt/trait.Debug.html)
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker/pool.rs#L66)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker/pool.rs#L67)
 
 ### Trait implementation inventory
 

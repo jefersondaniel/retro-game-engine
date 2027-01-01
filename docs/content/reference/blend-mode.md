@@ -4,7 +4,7 @@ title = "BlendMode"
 generated_by = "docs-generator"
 +++
 
-`BlendMode` controls how a rendered item combines with the pixels already in the target. Alpha blending is the ordinary sprite/text default; other modes support additive light, subtraction, multiplication and explicitly weighted source/destination composition. In every mode a fully transparent pixel leaves the screen unchanged, so a sprite's transparent background never shows, whatever the mode ([Blend modes](@/concepts/blending-clipping.md#blend-modes)).
+`BlendMode` controls how a rendered item combines with the pixels already in the target. Alpha blending is the ordinary sprite/text default; other modes support additive light, subtraction, multiplication and explicitly weighted source/destination composition. A fully transparent pixel leaves the destination unchanged except with `None`, which replaces the destination even at zero alpha ([Blend modes](@/concepts/blending-clipping.md#blend-modes)).
 
 Blend mode belongs to retained draw state, not the image resource. It can change batching boundaries because adjacent items must have compatible blending to share a draw. Preserve item order when choosing effects; the engine does not reorder overlapping objects to optimize a mode.
 
@@ -53,10 +53,10 @@ Available in the checked configurations: libretro, native, wasm.
 How an item's color combines with what is already drawn (ADR 0032).
 
 `S` is the item's color after the color transform, `a` its alpha
-(texture alpha times `color_mod` alpha), and `D` the destination. Every
-mode weights the source by `a`, so fully transparent texels leave the
-destination unchanged in every mode: masked sprites never touch their
-bounding rectangle. Results clamp to `0.0..=1.0`.
+(texture alpha times `color_mod` alpha), and `D` the destination.
+Fully transparent texels leave the destination unchanged except with
+`None`, which replaces it even when `a` is zero. Results clamp to
+`0.0..=1.0`.
 
 ### Members
 

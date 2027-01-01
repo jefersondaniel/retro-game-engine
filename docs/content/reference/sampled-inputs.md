@@ -4,7 +4,11 @@ title = "SampledInputs"
 generated_by = "docs-generator"
 +++
 
-Read all controls captured for the current frame through `ctx.input`. The snapshot groups player, system, pointer, text, and named-action queries, every keyboard key (`keyboard`), every controller slot (`controllers`), and the ordered changes since the previous frame (`events`), so game logic never needs to ask a platform API for the current keyboard or mouse state.
+Read the current input through `ctx.input`. The snapshot has player and
+system buttons, pointer state, named actions, keyboard keys and controller
+slots. Read `control_events()` for changes to player and system buttons,
+and `device_events()` for keys, pad buttons and connections. There is no
+text-entry query.
 
 The game receives an immutable view. Repeated reads in one callback see the same sample and do not consume edges. The host updates the underlying state between callbacks. An unavailable controller produces an empty state in its configured slot rather than changing player identities. To change which keys or pads drive players, use `ctx.input_bindings`.
 
@@ -43,7 +47,7 @@ Available in the checked configurations: libretro, native, wasm.
 | --- | --- | --- |
 | [engine::SampledInputs::action](#api-engine-3a-3aSampledInputs-3a-3aaction) | <code>fn action(&amp;self, name: &amp;str) -&gt; engine::ButtonState</code> | Read the resolved state of a configured action name. Unknown names return an empty ButtonState; several bindings can contribute to one action. |
 | [engine::SampledInputs::capabilities](#api-engine-3a-3aSampledInputs-3a-3acapabilities) | <code>fn capabilities(&amp;self) -&gt; engine::InputCapabilities</code> | What this host's input offers, such as whether it has a keyboard. |
-| [engine::SampledInputs::control_events](#api-engine-3a-3aSampledInputs-3a-3acontrol-5fevents) | <code>fn control_events(&amp;self) -&gt; &amp;[engine::ControlEvent]</code> | Player and system button changes since the previous frame, oldest first, whatever key or pad moved them. Read these for gameplay and menus when order or timing within a frame matters (button sequences, a fixed tick). A tap shorter than a frame appears as a press and a release. |
+| [engine::SampledInputs::control_events](#api-engine-3a-3aSampledInputs-3a-3acontrol-5fevents) | <code>fn control_events(&amp;self) -&gt; &amp;[engine::ControlEvent]</code> | Player and system button changes since the previous frame, oldest first, whatever key or pad moved them. Read these for gameplay and menus when order or timing within a frame matters (button sequences, a fixed tick). A tap appears as a press and a release when the host observes both and the event list has room. |
 | [engine::SampledInputs::control_events_overflowed](#api-engine-3a-3aSampledInputs-3a-3acontrol-5fevents-5foverflowed) | <code>fn control_events_overflowed(&amp;self) -&gt; bool</code> | True when more than [`MAX_INPUT_EVENTS`](@/reference/input-event.md#api-engine-3a-3aMAX-5fINPUT-5fEVENTS) player and system events happened since the previous frame and [`control_events`](@/reference/sampled-inputs.md#api-engine-3a-3aSampledInputs-3a-3acontrol-5fevents) was cut short. |
 | [engine::SampledInputs::controllers](#api-engine-3a-3aSampledInputs-3a-3acontrollers) | <code>fn controllers(&amp;self) -&gt; &amp;engine::ControllerSet</code> | Every controller slot, with raw buttons and sticks. |
 | [engine::SampledInputs::device_events](#api-engine-3a-3aSampledInputs-3a-3adevice-5fevents) | <code>fn device_events(&amp;self) -&gt; &amp;[engine::DeviceEvent]</code> | Physical key and controller changes since the previous frame, oldest first, before any binding: keys, pad buttons, and pads connecting or leaving. Read these for controls screens and developer shortcuts, where the device matters rather than the player. |
@@ -107,8 +111,8 @@ impl engine::SampledInputs
 Player and system button changes since the previous frame, oldest
 first, whatever key or pad moved them. Read these for gameplay and
 menus when order or timing within a frame matters (button
-sequences, a fixed tick). A tap shorter than a frame appears as a
-press and a release.
+sequences, a fixed tick). A tap appears as a press and a release
+when the host observes both and the event list has room.
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/snapshot.rs#L84)
 
