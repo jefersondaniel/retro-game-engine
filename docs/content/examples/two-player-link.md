@@ -220,6 +220,7 @@ impl Game for TwoPlayerLink {
                 (game.heard, game.hellos, game.closed) = (0, 0, false);
                 game.status = "connecting".into();
             }
+            self.hello_waits = false;
         } else if hello {
             self.hello_waits = true;
         } else if leave {

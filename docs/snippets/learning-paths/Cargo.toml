@@ -42,9 +42,20 @@ name = "scroll-a-level"
 path = "src/bin/scroll-a-level.rs"
 required-features = ["native"]
 
+[[bin]]
+name = "room"
+path = "src/bin/room.rs"
+required-features = ["native"]
+
+[[bin]]
+name = "friends"
+path = "src/bin/friends.rs"
+required-features = ["native"]
+
 [dependencies]
 anyhow.workspace = true
 engine = { package = "rge-engine", path = "../../../crates/engine" }
+engine-net = { package = "rge-net", path = "../../../crates/engine-net" }
 
 # Asset paths are those of a reader's game folder with the tutorial asset
 # pack unzipped in it (`assets/...`); the pack's source is that folder here.

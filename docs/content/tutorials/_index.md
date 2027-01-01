@@ -28,6 +28,13 @@ and unzip it in your game's folder, next to `Cargo.toml`.
 | [Change screens](@/tutorials/release-a-scene.md) | A title screen and a level, switching with a key | Organizing a game into screens, freeing a level's files when you leave it |
 | [Scroll a bigger level](@/tutorials/scroll-a-level.md) | A level six screens wide with a camera that follows the character | Cameras, grouping pictures in an atlas, keeping big scenes cheap, reading what a frame costs |
 
+## Play Together
+
+[Play with a friend](@/tutorials/play-with-a-friend.md) starts from the
+walking character and adds a second player. Run two windows on your
+computer, introduce them with a little lobby, and try a second computer
+in your home. Networking is in beta.
+
 ## Ship It To A Platform
 
 | Tutorial | What you will build |

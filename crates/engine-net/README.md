@@ -2,8 +2,8 @@
 
 A WebRTC link between two players of a game made with
 [rge-engine](https://crates.io/crates/rge-engine), a portable 2D game engine. The same
-code runs on desktop, phones, in the browser and, as an experiment, on the PlayStation
-Vita, and any of them can play with any other.
+code is made for desktop, phones, the browser and, as an experiment, the PlayStation
+Vita, and for play between any two of them.
 
 **This crate is in beta.** So far it was tested on one computer, with Linux programs,
 Chrome, Firefox and the Vita3K emulator. It was not yet tried between two computers, over

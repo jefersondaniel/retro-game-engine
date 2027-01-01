@@ -11,8 +11,9 @@ show up in some games:
 - **Physics and jumps differ slightly with the frame rate.** Gravity added
   in 7 ms steps on a 144 Hz screen and in 16 ms steps at 60 Hz gives a jump
   of a slightly different height, which matters for a precise platformer.
-- **Replays and netplay need identical results.** Replaying recorded inputs
-  only reproduces the game if every step is the same length.
+- **Replays need identical results.** Replaying recorded inputs only
+  reproduces the game if every step is the same length. So does
+  [online play that sends inputs](@/advanced/networked-games.md#send-the-inputs).
 - **Fighting and rhythm games count frames.** "This attack lasts 12 frames"
   needs frames of a fixed length.
 
