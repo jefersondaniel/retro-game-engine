@@ -240,6 +240,42 @@
     "block": "reference-ttf-data"
   },
   {
+    "page": "docs/content/concepts/game-lifecycle.md",
+    "source": "docs/snippets/course/00/examples/clock.rs",
+    "anchor": "clock",
+    "block": "clock"
+  },
+  {
+    "page": "docs/content/concepts/frame-context.md",
+    "source": "docs/snippets/course/00/examples/clock.rs",
+    "anchor": "clock-frame",
+    "block": "clock-frame"
+  },
+  {
+    "page": "docs/content/concepts/frame-context.md",
+    "source": "docs/snippets/reference-core/src/lib.rs",
+    "anchor": "quit-on-back",
+    "block": "quit-on-back"
+  },
+  {
+    "page": "docs/content/concepts/errors-logging.md",
+    "source": "docs/snippets/course/00/examples/clock.rs",
+    "anchor": "clock-load",
+    "block": "clock-load"
+  },
+  {
+    "page": "docs/content/concepts/errors-logging.md",
+    "source": "docs/snippets/course/00/examples/clock.rs",
+    "anchor": "clock-ready",
+    "block": "clock-ready"
+  },
+  {
+    "page": "docs/content/concepts/errors-logging.md",
+    "source": "docs/snippets/course/07/src/lib.rs",
+    "anchor": "sound",
+    "block": "optional-sound"
+  },
+  {
     "page": "docs/reference/game.md",
     "source": "docs/snippets/reference-core/src/lib.rs",
     "anchor": "reference-lifecycle",
@@ -247,15 +283,15 @@
   },
   {
     "page": "docs/reference/game-config.md",
-    "source": "docs/snippets/reference-core/src/lib.rs",
-    "anchor": "reference-lifecycle",
-    "block": "reference-lifecycle"
+    "source": "docs/snippets/course/00/examples/clock.rs",
+    "anchor": "clock-config",
+    "block": "clock-config"
   },
   {
     "page": "docs/reference/frame-context.md",
-    "source": "docs/snippets/reference-core/src/lib.rs",
-    "anchor": "reference-lifecycle",
-    "block": "reference-lifecycle"
+    "source": "docs/snippets/course/00/examples/clock.rs",
+    "anchor": "clock-frame",
+    "block": "clock-frame"
   },
   {
     "page": "docs/reference/host-effect.md",
@@ -265,9 +301,9 @@
   },
   {
     "page": "docs/reference/result.md",
-    "source": "docs/snippets/reference-core/src/lib.rs",
-    "anchor": "reference-lifecycle",
-    "block": "reference-lifecycle"
+    "source": "docs/snippets/course/00/examples/clock.rs",
+    "anchor": "clock-ready",
+    "block": "clock-ready"
   },
   {
     "page": "docs/reference/run.md",

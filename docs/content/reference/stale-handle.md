@@ -10,38 +10,40 @@ Copying an ID does not resurrect its central entry after cleanup. Recreate from 
 
 ## Use it
 
-Read the owner's actual status or previous-frame statistics. Handle query errors separately from a resource's stored failure state.
-
-The checked example uses `use engine::prelude::*;`. Functions receiving
-`FrameContext`, layers or handles run inside an initialized game callback; the
-parameters identify setup supplied by the caller.
+This helper takes an error caught by the caller. With
+`use engine::prelude::*;` and the course's `anyhow` dependency,
+use `downcast_ref` to check its type without matching words in a
+message. The helper [logs a warning](@/concepts/errors-logging.md#where-to-look).
+The caller still decides whether to continue.
 
 <!-- BEGIN COMPILED: reference-errors -->
 
 ```rust
 pub fn report_resource_error(error: &anyhow::Error) {
     if let Some(stale) = error.downcast_ref::<engine::StaleHandle>() {
-        eprintln!(
+        engine::log::warn!(
             "resource {:?} #{} is no longer usable",
-            stale.kind, stale.id
+            stale.kind,
+            stale.id
         );
     } else if let Some(path) = error.downcast_ref::<engine::InvalidAssetPath>() {
-        eprintln!("fix asset path {}: {}", path.path, path.reason);
+        engine::log::warn!("fix asset path {}: {}", path.path, path.reason);
     } else if let Some(missing) = error.downcast_ref::<AssetNotFound>() {
-        eprintln!("{} does not exist", missing.path);
+        engine::log::warn!("{} does not exist", missing.path);
     } else if let Some(load) = error.downcast_ref::<engine::AssetLoadFailed>() {
-        eprintln!("{} failed: {}", load.path, load.source);
+        engine::log::warn!("{} failed: {}", load.path, load.source);
     } else if let Some(missing) = error.downcast_ref::<engine::MissingLoader>() {
-        eprintln!("{} needs a loader for {}", missing.path, missing.output);
+        engine::log::warn!("{} needs a loader for {}", missing.path, missing.output);
     } else if let Some(duplicate) = error.downcast_ref::<engine::DuplicateLoaderRegistration>() {
-        eprintln!(
+        engine::log::warn!(
             "duplicate .{} loader for {}",
-            duplicate.extension, duplicate.output
+            duplicate.extension,
+            duplicate.output
         );
     } else if let Some(viewport) = error.downcast_ref::<InvalidLogicalViewport>() {
-        eprintln!("keep the previous viewport: {viewport}");
+        engine::log::warn!("keep the previous viewport: {viewport}");
     } else {
-        eprintln!("{error}");
+        engine::log::warn!("{error:#}");
     }
 }
 ```

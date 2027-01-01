@@ -54,7 +54,7 @@ or output type can give you a separate handle. Probes and directory
 listings are fresh requests every time.
 
 If a file is missing or broken, its sprite or sound never appears and the
-engine logs a warning that names the file ([Logging](@/concepts/frame-context.md#logging)).
+engine logs a warning that names the file ([Logging](@/concepts/errors-logging.md#where-to-look)).
 To react to a missing file in code, for example to look in another folder,
 see [When a file is missing](#when-a-file-is-missing).
 

@@ -49,9 +49,11 @@ impl Game for ReferenceGame {
         Ok(Self)
     }
     fn frame(&mut self, ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
+        // ANCHOR: quit-on-back
         if ctx.input.system().back().pressed() {
             ctx.host_effects.push(engine::HostEffect::RequestQuit);
         }
+        // ANCHOR_END: quit-on-back
         Ok(())
     }
 }
@@ -941,27 +943,29 @@ pub fn tiny_bitmap_font() -> anyhow::Result<BitmapFontData> {
 // ANCHOR: reference-errors
 pub fn report_resource_error(error: &anyhow::Error) {
     if let Some(stale) = error.downcast_ref::<engine::StaleHandle>() {
-        eprintln!(
+        engine::log::warn!(
             "resource {:?} #{} is no longer usable",
-            stale.kind, stale.id
+            stale.kind,
+            stale.id
         );
     } else if let Some(path) = error.downcast_ref::<engine::InvalidAssetPath>() {
-        eprintln!("fix asset path {}: {}", path.path, path.reason);
+        engine::log::warn!("fix asset path {}: {}", path.path, path.reason);
     } else if let Some(missing) = error.downcast_ref::<AssetNotFound>() {
-        eprintln!("{} does not exist", missing.path);
+        engine::log::warn!("{} does not exist", missing.path);
     } else if let Some(load) = error.downcast_ref::<engine::AssetLoadFailed>() {
-        eprintln!("{} failed: {}", load.path, load.source);
+        engine::log::warn!("{} failed: {}", load.path, load.source);
     } else if let Some(missing) = error.downcast_ref::<engine::MissingLoader>() {
-        eprintln!("{} needs a loader for {}", missing.path, missing.output);
+        engine::log::warn!("{} needs a loader for {}", missing.path, missing.output);
     } else if let Some(duplicate) = error.downcast_ref::<engine::DuplicateLoaderRegistration>() {
-        eprintln!(
+        engine::log::warn!(
             "duplicate .{} loader for {}",
-            duplicate.extension, duplicate.output
+            duplicate.extension,
+            duplicate.output
         );
     } else if let Some(viewport) = error.downcast_ref::<InvalidLogicalViewport>() {
-        eprintln!("keep the previous viewport: {viewport}");
+        engine::log::warn!("keep the previous viewport: {viewport}");
     } else {
-        eprintln!("{error}");
+        engine::log::warn!("{error:#}");
     }
 }
 // ANCHOR_END: reference-errors

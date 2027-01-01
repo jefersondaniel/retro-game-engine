@@ -134,5 +134,5 @@ asset folders there. That location needs its own `asset-index.txt`:
 Browsers start sound only after the player clicks, taps or presses a key,
 allow fullscreen only in answer to one, and lose `println!` output.
 [Platforms](@/concepts/host-targets.md#what-behaves-differently) lists these
-and what a game does about each; [Logging](@/concepts/frame-context.md#logging)
+and what a game does about each. [Logging](@/concepts/errors-logging.md#where-to-look)
 shows how to print messages to the browser's developer console.

@@ -407,8 +407,7 @@ pub fn keep_screen_on_during_play(ctx: &mut FrameContext<'_>, in_menu: bool) {
 // ANCHOR: frame_time
 const TICK: std::time::Duration = std::time::Duration::from_micros(16_667);
 
-/// Runs a 60 Hz game tick: once per frame where the host paces frames
-/// itself, from an accumulator elsewhere. Returns how many ticks ran.
+/// Count the steps due for a game running at about 60 ticks per second.
 pub fn run_ticks(ctx: &FrameContext<'_>, accumulator: &mut std::time::Duration) -> u32 {
     if !ctx.focused {
         return 0; // pause while the window is in the background
@@ -427,7 +426,7 @@ pub fn run_ticks(ctx: &FrameContext<'_>, accumulator: &mut std::time::Duration) 
     }
 }
 
-/// A seed that differs between runs, on every host.
+/// A possible seed for a game. Two starts can give the same value.
 pub fn random_seed(ctx: &FrameContext<'_>) -> u64 {
     ctx.time.unix_time().as_nanos() as u64 ^ ctx.time.elapsed().as_nanos() as u64
 }

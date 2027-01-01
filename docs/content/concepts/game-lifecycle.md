@@ -1,139 +1,200 @@
 +++
-title = "Game Lifecycle"
+title = "Game lifecycle and settings"
 weight = 20
 +++
 
+Build a clock that counts seconds of play. Press Space to reset it.
+The clock uses the same callbacks as the course game, with one label
+in place of the whole level.
+
+Use a copy of the [Quick Start](@/quick-start/_index.md) project or
+the finished course. Keep `Cargo.toml`, `src/main.rs` and the asset
+pack. The only file you will replace is `src/lib.rs`.
+
 ## The Functions Of A Game
 
-Your game is one Rust type that implements the `Game` trait. The engine calls
-its functions at fixed moments: once before startup, once at startup, then
-once per frame until the game ends. Every game writes `new` and `frame`; the
-others have defaults you override only when you need them.
+`engine::run!(Course)` gives the host a type to start. The host calls
+functions from the [`Game` trait](@/reference/game.md). Only `new`
+and `frame` are required.
 
-| When | Function | What goes there |
-|---|---|---|
-| Before anything exists | `config()` | Window title, game resolution, scaling, key bindings, save name |
-| Before startup, if you have your own file formats | `loaders()` | Code that reads your file formats ([Your own file formats](@/advanced/custom-asset-pipelines.md)) |
-| Before startup, if you change where saves go | `storage()` | Rarely needed; the default saves to the platform's usual place ([Saving data](@/concepts/saving-data.md)) |
-| Before startup, if you run background work | `workers(registry)` | The background workers your game can start ([Background work](@/concepts/background-work.md)) |
-| Once, at startup | `new(ctx)` | Build the game's starting state: load files, create layers, sprites, and text |
-| Every frame, about 60 times a second | `frame(ctx)` | Read input, update your state, tell the engine what changed |
-| Rarely, after the graphics device was rebuilt | `on_graphics_reset(ctx)` | Almost never needed; skip it |
+| When | Callback | What the clock does |
+| --- | --- | --- |
+| Before there is a game | `config()` | Choose the title, picture size and reset key. |
+| Once for each new game instance | `new(ctx)` | Request a font, create a label and start the counter at zero. |
+| Each game frame | `frame(&mut self, ctx)` | Check the font and focus, read Start, then reset or advance the clock. |
+| After the host rebuilds graphics | `on_graphics_reset(&mut self, ctx)` | Use the empty default. The renderer already keeps the label. |
 
-`config`, `loaders`, `storage`, and `workers` take no `ctx`: they run before
-the engine has started, so they only describe what to set up.
+The first two functions have no `self`. The value you return inside
+`Ok` from `new` becomes `self` for later calls. Returning to a title
+screen or starting another round does not call `new` again. Reset the
+values that belong to the round yourself.
+
+Three more optional functions describe startup without a frame
+context. Use `loaders()` for [custom file formats](@/advanced/custom-asset-pipelines.md),
+`workers(registry)` for [background work](@/concepts/background-work.md)
+and `storage()` to replace the [save backend](@/concepts/saving-data.md).
+Keep worker registration free of side effects. A browser worker can
+run it again in its own copy of the program.
+
+When storage is enabled, the host tries to load saved data before
+`new`. Check `ctx.storage.status()` there. A failed read can leave
+you with an empty store, just like a first run.
 
 ## A Complete Small Game
 
-This separate example counts seconds of game time and shows them.
-Use the [Quick Start](@/quick-start/_index.md) package and asset pack.
-Keep a copy of your course files first.
+Put this whole file in `src/lib.rs`. It uses
+`assets/fonts/kenney_pixel.ttf` from the pack. The public type is
+still `Course`, so the launcher stays as it was.
 
-Replace `src/lib.rs` with the code below. In `src/main.rs`, replace
-`engine::run!(my_game::Course);` with
-`engine::run!(my_game::SecondsGame);`. Restore both files before
-returning to the course.
+<!-- BEGIN COMPILED: clock -->
 
 ```rust
 use engine::prelude::*;
+use std::time::Duration;
 
-pub struct SecondsGame {
-    elapsed: f32,
+const FONT: &str = "assets/fonts/kenney_pixel.ttf";
+const KEYS: &[KeyboardBinding] = &[KeyboardBinding::player(
+    KeyboardKey::Space,
+    PlayerId::P1,
+    PlayerButton::Start,
+)];
+
+pub struct Course {
+    font: Font,
     label: ItemId,
+    elapsed: Duration,
 }
 
-impl Game for SecondsGame {
+fn font_ready(ctx: &FrameContext<'_>, font: Font) -> engine::Result<bool> {
+    if let Some(error) = ctx.renderer.font_error(font)? {
+        anyhow::bail!("Could not load {FONT}: {error}");
+    }
+    Ok(ctx.renderer.font_status(font)? == ResourceStatus::Ready)
+}
+
+impl Game for Course {
     fn config() -> GameConfig {
         GameConfig {
-            title: "Seconds",
-            internal_resolution: uvec2(320, 180),
-            ..GameConfig::default() // every other setting at its default
+            title: "Play time",
+            internal_resolution: uvec2(640, 360),
+            render_resolution: RenderResolution::Logical,
+            input: InputConfig::default().with_keyboard(KEYS),
+            ..GameConfig::default()
         }
     }
 
-    fn new(ctx: &mut FrameContext<'_>) -> anyhow::Result<Self> {
+    fn new(ctx: &mut FrameContext<'_>) -> engine::Result<Self> {
         ctx.renderer.set_clear_color(Color::rgb(0.04, 0.06, 0.10));
-        let font = ctx.assets.load_ttf("assets/fonts/kenney_pixel.ttf");
-        let hud = ctx.renderer.create_layer(LayerConfig::default())?;
+        engine::log::info!("Clock requesting {FONT}");
+        let font = ctx.assets.load_ttf(FONT);
+        let layer = ctx.renderer.create_layer(LayerConfig::default())?;
         let label = ctx.renderer.create_text(
-            TextInit::new(font, hud).text("0 s").position(vec2(8.0, 8.0)),
+            TextInit::new(font, layer)
+                .text("0 s")
+                .position(vec2(24.0, 24.0))
+                .font_size_px(40),
         )?;
-        Ok(Self { elapsed: 0.0, label })
+        Ok(Self {
+            font,
+            label,
+            elapsed: Duration::ZERO,
+        })
     }
 
-    fn frame(&mut self, ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
-        let before = self.elapsed as u32;
-        self.elapsed += ctx.dt.as_secs_f32();
-        if self.elapsed as u32 != before {
-            // Only change the text when the shown number changes.
-            let text = format!("{} s", self.elapsed as u32);
-            ctx.renderer.update_text(self.label, TextMutation::new().text(text))?;
+    fn frame(&mut self, ctx: &mut FrameContext<'_>) -> engine::Result<()> {
+        if !font_ready(ctx, self.font)? || !ctx.focused {
+            return Ok(());
+        }
+
+        let before = self.elapsed.as_secs();
+        if ctx.input.players().p1().start().pressed() {
+            self.elapsed = Duration::ZERO;
+            engine::log::info!("Clock reset on frame {}", ctx.frame);
+        } else {
+            self.elapsed += ctx.dt;
+        }
+
+        let seconds = self.elapsed.as_secs();
+        if seconds != before {
+            ctx.renderer
+                .update_text(self.label, TextMutation::new().text(format!("{seconds} s")))?;
         }
         Ok(())
     }
 }
 
-engine::run!(SecondsGame);
+engine::run!(Course);
+```
+<!-- END COMPILED: clock -->
+
+From the folder containing `Cargo.toml`, run the clock.
+
+```sh
+cargo run --features native
 ```
 
-`engine::run!(SecondsGame)` supplies the library entry points. Desktop
-and iOS also need the small `src/main.rs` launcher from the Quick Start.
-It names the public game type through your library crate.
+Look for the seconds near the top left. Wait until the number reaches
+two. Press Space and keep it down. The number should go back to zero
+**once** and then start climbing again. `pressed()` catches the start
+of a press. Try `is_down()` in its place to see why the clock would
+stay at zero until you let go. Restore `pressed()` afterwards.
+
+If the background stays empty, check the font path and the
+[error from the load](@/concepts/errors-logging.md#break-one-thing-at-a-time).
+If Space does nothing, check that the game has focus and that `config`
+still connects `KEYS` to `input`.
+
+## Choose Startup Settings
+
+`..GameConfig::default()` fills every field you left out. Here is how
+to decide which settings to change in `config`.
+
+| Goal | Setting | If you leave it out |
+| --- | --- | --- |
+| Name the window or page | `title` | The host gets the engine's default title. Text drawn inside your game is separate. |
+| Pick coordinates for layout | `internal_resolution` | 640 × 480 logical pixels. Both dimensions must be positive and fit the renderer's limits. |
+| Fit a different screen shape | `projection` | `Letterbox` keeps the shape and leaves bars where needed. |
+| Choose how many pixels to draw | `render_resolution` | `Output` targets the output size. The clock requests `Logical` to draw at its own size before scaling. |
+| Connect keys to player buttons | `input` | One player and no keyboard or named action bindings. |
+| Keep progress between runs | `storage_id` | Writes are disabled. Pick a [stable ID](@/reference/storage-id.md) to enable them. |
+
+Try changing `uvec2(640, 360)` to `uvec2(320, 180)`. The same
+40-pixel text now takes twice the fraction of the picture's height.
+You have changed the game's coordinates. The host still controls the
+physical screen.
+
+Use [GameConfig](@/reference/game-config.md) for the other settings,
+including audio, file name matching and texture limits. During play,
+change the [viewport](@/concepts/viewport-projection.md) through
+`ctx.renderer` or [rebind keys](@/concepts/input.md#change-bindings-while-running)
+through `ctx.input_bindings`. Constructing another `GameConfig` has
+no effect on a running game.
 
 ## What Belongs In Your Game Struct
 
-The struct is everything your game remembers between frames:
+`elapsed` holds your rule for time. Keep the fractions of a second
+even though the label shows only whole seconds. If you added
+`ctx.dt.as_secs()` each frame, a step shorter than a second would
+add zero every time.
 
-- **Your game's values:** positions, speeds, health, score, timers, which
-  screen is showing.
-- **IDs of what you put on screen**, such as `ItemId`, so `frame` can change
-  them later.
-- **Handles of loaded files** you will use again, such as a `Sound` to play
-  on every jump or a `Font` for new text.
-
-```rust
-struct Platformer {
-    // Game values.
-    player_position: Vec2,
-    player_speed: Vec2,
-    coins: u32,
-    // What is on screen.
-    player_sprite: ItemId,
-    coin_text: ItemId,
-    // Files used again later.
-    jump_sound: Sound,
-}
-```
-
-A game with several screens (title, levels, game over) keeps the current
-screen in an `enum`, each variant holding that screen's state; the
-[Change screens](@/tutorials/release-a-scene.md) tutorial shows how.
-
-## When Something Goes Wrong
-
-`new` and `frame` return `anyhow::Result`. Use `?` on engine calls, and
-return an error when the game cannot go on, for example when a required data
-file is damaged. Returning an error ends the game:
-
-| Platform | What happens |
-|---|---|
-| Desktop | The window closes and the error is printed in the terminal |
-| Browser | The game stops and the error appears in the developer console |
-| Android, iOS | The app stops; the error is in the device log |
-| RetroArch | The error is shown on screen and the core closes |
-
-For problems the game can survive, such as an optional file that is missing,
-log a warning with [`engine::log`](@/concepts/frame-context.md#logging) and carry
-on instead.
+`font` is the handle you need to check the load. `label` is the ID
+you need to change the text. The renderer keeps drawing the last
+value, so the clock only builds a new string when the number changes.
+Keep both identifiers between calls. Borrow `ctx` again on the next
+call.
 
 ## One Frame Function
 
-There is exactly one per-frame function, and the time between calls varies:
-it is shorter on a 144 Hz screen than on a 60 Hz one. Using `ctx.dt` for
-movement and timers handles that. A game that needs every step to last
-exactly the same time, for physics or replays, runs its own fixed steps inside
-`frame`; [Fixed-step simulation](@/advanced/time-and-simulation.md) shows how.
+You decide how to divide the work inside `frame`. The clock can use
+one time step directly. For rules that need equal steps, see
+[fixed-step simulation](@/advanced/time-and-simulation.md).
 
-**Next:** [The frame context](@/concepts/frame-context.md) lists everything `ctx`
-gives your game. The [Clear Color example](@/examples/clear-color.md) is the
-smallest complete game.
+There is no final `Game` callback for saving. Save when the player
+finishes a round and check completion while the game can still run.
+
+## When Something Goes Wrong
+
+`Ok(())` can mean “nothing to change yet”. It lets the host continue.
+An error returned from `new` rejects startup. An error returned from
+`frame` ends normal play. Try [finding a failed load](@/concepts/errors-logging.md)
+or continue to [time and focus](@/concepts/frame-context.md).

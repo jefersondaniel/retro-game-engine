@@ -2,50 +2,50 @@
 title = "FrameContext"
 +++
 
-`FrameContext` lends a game the current frame's services. It combines elapsed time and immutable sampled input with mutable input bindings and asset, renderer and audio owners. Keep gameplay state and copied resource IDs in your `Game`, rather than trying to retain the borrowed context.
+The host lends `ctx` to `new`, `frame` and `on_graphics_reset`. A
+helper that only reads time or checks a font can take `&FrameContext<'_>`.
+Give it `&mut FrameContext<'_>` if it also needs to change the label.
 
-The input snapshot was captured before the callback. `render_stats` describes the previous render attempt; it is not a prediction for this callback's mutations. Emit host effects during frames or reset callbacks, and use `GameConfig` for initial configuration.
-
-`available_heap_bytes` is what the game could allocate when it was built, on a host whose heap has a fixed size, and `None` on every other. It does not change during a run and says nothing about GPU memory: use it to size caches, not to watch them.
+The game owns its timer and the IDs it keeps between calls. The
+renderer owns the items. Save the label's `ItemId` so you can update
+it through the next call's `ctx.renderer`.
 
 ## Use it
 
-The same context is available during construction, frame callbacks and reset handling; only frame/reset callbacks support host effects.
+This method comes from the [complete clock](@/concepts/game-lifecycle.md#a-complete-small-game).
+It checks the font even on unfocused frames. The timer only runs when
+the font is ready and the game has focus.
 
-The checked example uses `use engine::prelude::*;`. Functions receiving
-`FrameContext`, layers or handles run inside an initialized game callback; the
-parameters identify setup supplied by the caller.
-
-<!-- BEGIN COMPILED: reference-lifecycle -->
+<!-- BEGIN COMPILED: clock-frame -->
 
 ```rust
-pub struct ReferenceGame;
-impl Game for ReferenceGame {
-    fn config() -> GameConfig {
-        GameConfig {
-            title: "Reference",
-            internal_resolution: uvec2(320, 180),
-            ..GameConfig::default()
+    fn frame(&mut self, ctx: &mut FrameContext<'_>) -> engine::Result<()> {
+        if !font_ready(ctx, self.font)? || !ctx.focused {
+            return Ok(());
         }
-    }
-    fn new(ctx: &mut FrameContext<'_>) -> anyhow::Result<Self> {
-        ctx.renderer.set_clear_color(Color::rgb(0.1, 0.15, 0.2));
-        Ok(Self)
-    }
-    fn frame(&mut self, ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
-        if ctx.input.system().back().pressed() {
-            ctx.host_effects.push(engine::HostEffect::RequestQuit);
+
+        let before = self.elapsed.as_secs();
+        if ctx.input.players().p1().start().pressed() {
+            self.elapsed = Duration::ZERO;
+            engine::log::info!("Clock reset on frame {}", ctx.frame);
+        } else {
+            self.elapsed += ctx.dt;
+        }
+
+        let seconds = self.elapsed.as_secs();
+        if seconds != before {
+            ctx.renderer
+                .update_text(self.label, TextMutation::new().text(format!("{seconds} s")))?;
         }
         Ok(())
     }
-}
 ```
-<!-- END COMPILED: reference-lifecycle -->
+<!-- END COMPILED: clock-frame -->
 
 <!-- API: engine::FrameContext -->
 
 ## Continue
 
-Related types: [Game](@/reference/game.md), [GameConfig](@/reference/game-config.md), [HostEffect](@/reference/host-effect.md).
-
-[Game lifecycle](@/concepts/game-lifecycle.md) explains callback ordering. [Quick Start](@/quick-start/_index.md) supplies the runnable host wrappers.
+[Time and focus](@/concepts/frame-context.md) explains when a frame
+can be skipped. [HostEffect](@/reference/host-effect.md) lists requests
+you can send during a frame or a graphics reset.

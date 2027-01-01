@@ -4,45 +4,45 @@ title = "FrameContext"
 generated_by = "docs-generator"
 +++
 
-`FrameContext` lends a game the current frame's services. It combines elapsed time and immutable sampled input with mutable input bindings and asset, renderer and audio owners. Keep gameplay state and copied resource IDs in your `Game`, rather than trying to retain the borrowed context.
+The host lends `ctx` to `new`, `frame` and `on_graphics_reset`. A
+helper that only reads time or checks a font can take `&FrameContext<'_>`.
+Give it `&mut FrameContext<'_>` if it also needs to change the label.
 
-The input snapshot was captured before the callback. `render_stats` describes the previous render attempt; it is not a prediction for this callback's mutations. Emit host effects during frames or reset callbacks, and use `GameConfig` for initial configuration.
-
-`available_heap_bytes` is what the game could allocate when it was built, on a host whose heap has a fixed size, and `None` on every other. It does not change during a run and says nothing about GPU memory: use it to size caches, not to watch them.
+The game owns its timer and the IDs it keeps between calls. The
+renderer owns the items. Save the label's `ItemId` so you can update
+it through the next call's `ctx.renderer`.
 
 ## Use it
 
-The same context is available during construction, frame callbacks and reset handling; only frame/reset callbacks support host effects.
+This method comes from the [complete clock](@/concepts/game-lifecycle.md#a-complete-small-game).
+It checks the font even on unfocused frames. The timer only runs when
+the font is ready and the game has focus.
 
-The checked example uses `use engine::prelude::*;`. Functions receiving
-`FrameContext`, layers or handles run inside an initialized game callback; the
-parameters identify setup supplied by the caller.
-
-<!-- BEGIN COMPILED: reference-lifecycle -->
+<!-- BEGIN COMPILED: clock-frame -->
 
 ```rust
-pub struct ReferenceGame;
-impl Game for ReferenceGame {
-    fn config() -> GameConfig {
-        GameConfig {
-            title: "Reference",
-            internal_resolution: uvec2(320, 180),
-            ..GameConfig::default()
+    fn frame(&mut self, ctx: &mut FrameContext<'_>) -> engine::Result<()> {
+        if !font_ready(ctx, self.font)? || !ctx.focused {
+            return Ok(());
         }
-    }
-    fn new(ctx: &mut FrameContext<'_>) -> anyhow::Result<Self> {
-        ctx.renderer.set_clear_color(Color::rgb(0.1, 0.15, 0.2));
-        Ok(Self)
-    }
-    fn frame(&mut self, ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
-        if ctx.input.system().back().pressed() {
-            ctx.host_effects.push(engine::HostEffect::RequestQuit);
+
+        let before = self.elapsed.as_secs();
+        if ctx.input.players().p1().start().pressed() {
+            self.elapsed = Duration::ZERO;
+            engine::log::info!("Clock reset on frame {}", ctx.frame);
+        } else {
+            self.elapsed += ctx.dt;
+        }
+
+        let seconds = self.elapsed.as_secs();
+        if seconds != before {
+            ctx.renderer
+                .update_text(self.label, TextMutation::new().text(format!("{seconds} s")))?;
         }
         Ok(())
     }
-}
 ```
-<!-- END COMPILED: reference-lifecycle -->
+<!-- END COMPILED: clock-frame -->
 
 <a id="api-engine-3a-3aFrameContext"></a>
 
@@ -60,17 +60,17 @@ Available in the checked configurations: libretro, native, wasm.
 
 | Member | Signature | Description |
 | --- | --- | --- |
-| [engine::FrameContext::field::assets](#api-engine-3a-3aFrameContext-3a-3afield-3a-3aassets) | <code>assets: &amp;'a mut engine::Assets</code> | Mutable asset owner for submitting loads, checking pure-data readiness and releasing generic/binary entries. Retain returned handles, not this borrowed facade. |
-| [engine::FrameContext::field::audio](#api-engine-3a-3aFrameContext-3a-3afield-3a-3aaudio) | <code>audio: &amp;'a mut engine::Audio</code> | Mutable direct-call audio facade. Sound resources and individual playback handles have different lifetimes; loading can remain pending after a play request. |
+| [engine::FrameContext::field::assets](#api-engine-3a-3aFrameContext-3a-3afield-3a-3aassets) | <code>assets: &amp;'a mut engine::Assets</code> | Ask for files and keep their handles. Check pictures and fonts through `renderer`, sounds through `audio` and data files through `assets`. |
+| [engine::FrameContext::field::audio](#api-engine-3a-3aFrameContext-3a-3afield-3a-3aaudio) | <code>audio: &amp;'a mut engine::Audio</code> | Play sounds and control individual playbacks. Keep a `Sound` to play again and a `PlaybackHandle` to control one instance. |
 | [engine::FrameContext::field::available_heap_bytes](#api-engine-3a-3aFrameContext-3a-3afield-3a-3aavailable-5fheap-5fbytes) | <code>available_heap_bytes: core::option::Option&lt;u64&gt;</code> | How many bytes of memory the game could allocate when it was built, on a host whose memory for that has a fixed size; `None` elsewhere. It is the same in every call, for planning caches and what to load, and leaves nothing aside: keep some for what the plan does not count. Images on the GPU are not part of it. |
 | [engine::FrameContext::field::dt](#api-engine-3a-3aFrameContext-3a-3afield-3a-3adt) | <code>dt: core::time::Duration</code> | Frame step, capped at `host::MAX_FRAME_DT`. Variable-rate hosts reset after a hidden or suspended gap. The first game frame can have a nonzero step in a browser while startup waits for storage. Fixed-rate hosts supply their fixed step from the first frame. |
 | [engine::FrameContext::field::focused](#api-engine-3a-3aFrameContext-3a-3afield-3a-3afocused) | <code>focused: bool</code> | True while the game's window or page has focus and is visible. Libretro is always focused. The engine never pauses on focus loss; the game decides. |
-| [engine::FrameContext::field::frame](#api-engine-3a-3aFrameContext-3a-3afield-3a-3aframe) | <code>frame: u64</code> | Host frame counter for this callback. It identifies runtime progression, not a serialized simulation tick or deterministic replay contract. |
+| [engine::FrameContext::field::frame](#api-engine-3a-3aFrameContext-3a-3afield-3a-3aframe) | <code>frame: u64</code> | Number of the game frame, starting at zero. Useful in logs. Construction also uses zero, and a graphics reset can share a frame number. |
 | [engine::FrameContext::field::host_effects](#api-engine-3a-3aFrameContext-3a-3afield-3a-3ahost-5feffects) | <code>host_effects: &amp;'a mut alloc::vec::Vec&lt;engine::HostEffect&gt;</code> | Requests emitted during `frame` or `on_graphics_reset` for the host to apply. Requests emitted during `new` are not supported; use `GameConfig` for initial configuration and return an error to reject startup. |
-| [engine::FrameContext::field::input](#api-engine-3a-3aFrameContext-3a-3afield-3a-3ainput) | <code>input: &amp;'a engine::SampledInputs</code> | Immutable input sampled before this callback: system, players, pointer, actions, keyboard and controllers, with separate control_events and device_events lists. A viewport or binding change now affects later samples, not this value. |
+| [engine::FrameContext::field::input](#api-engine-3a-3aFrameContext-3a-3afield-3a-3ainput) | <code>input: &amp;'a engine::SampledInputs</code> | Input sampled for this frame. Changes to bindings or the viewport affect later samples. Read `control_events` and `device_events` for ordered changes. |
 | [engine::FrameContext::field::input_bindings](#api-engine-3a-3aFrameContext-3a-3afield-3a-3ainput-5fbindings) | <code>input_bindings: &amp;'a mut engine::InputBindings</code> | Keyboard bindings and controller assignment; changes apply from the next frame's input. |
-| [engine::FrameContext::field::render_stats](#api-engine-3a-3aFrameContext-3a-3afield-3a-3arender-5fstats) | <code>render_stats: engine::RenderStats</code> | Read-only observations from the previous host render attempt. Skipped output may report zero; these fields do not control batching. |
-| [engine::FrameContext::field::renderer](#api-engine-3a-3aFrameContext-3a-3afield-3a-3arenderer) | <code>renderer: &amp;'a mut engine::Renderer</code> | Mutable retained renderer owner. Create resources/items once and patch them as game state changes; host extraction occurs outside the callback. |
+| [engine::FrameContext::field::render_stats](#api-engine-3a-3aFrameContext-3a-3afield-3a-3arender-5fstats) | <code>render_stats: engine::RenderStats</code> | Numbers from the previous render attempt. Inspect a change on a later frame. Skipped output can leave zero counts. |
+| [engine::FrameContext::field::renderer](#api-engine-3a-3aFrameContext-3a-3afield-3a-3arenderer) | <code>renderer: &amp;'a mut engine::Renderer</code> | Create layers and items, then use their IDs to update or remove them. The renderer keeps unchanged items between frames. |
 | [engine::FrameContext::field::rumble](#api-engine-3a-3aFrameContext-3a-3afield-3a-3arumble) | <code>rumble: &amp;'a mut engine::Rumble</code> | Controller rumble requests, applied after the frame; the last request for a slot in a frame wins. |
 | [engine::FrameContext::field::storage](#api-engine-3a-3aFrameContext-3a-3afield-3a-3astorage) | <code>storage: &amp;'a mut engine::Storage</code> | Saved game data, loaded before `Game::new`. |
 | [engine::FrameContext::field::time](#api-engine-3a-3aFrameContext-3a-3afield-3a-3atime) | <code>time: engine::FrameTime</code> | Monotonic and wall-clock time, and how the host paces frames. |
@@ -84,7 +84,7 @@ Available in the checked configurations: libretro, native, wasm.
 assets: &'a mut engine::Assets
 ```
 
-Mutable asset owner for submitting loads, checking pure-data readiness and releasing generic/binary entries. Retain returned handles, not this borrowed facade.
+Ask for files and keep their handles. Check pictures and fonts through `renderer`, sounds through `audio` and data files through `assets`.
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L133)
 
@@ -96,7 +96,7 @@ Mutable asset owner for submitting loads, checking pure-data readiness and relea
 audio: &'a mut engine::Audio
 ```
 
-Mutable direct-call audio facade. Sound resources and individual playback handles have different lifetimes; loading can remain pending after a play request.
+Play sounds and control individual playbacks. Keep a `Sound` to play again and a `PlaybackHandle` to control one instance.
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L135)
 
@@ -129,7 +129,7 @@ reset after a hidden or suspended gap. The first game frame can
 have a nonzero step in a browser while startup waits for storage.
 Fixed-rate hosts supply their fixed step from the first frame.
 
-Frame step capped at 250 ms. Variable-rate hosts reset it after a hidden or suspended gap. Libretro supplies 1/60 second on every frame. Convert it explicitly to seconds for velocity integration; implement any fixed-step accumulator in game code.
+Step for movement and timers, capped at 250 ms. Multiply a speed in pixels per second by `dt.as_secs_f32()` to get a distance.
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L112)
 
@@ -155,7 +155,7 @@ the game decides.
 frame: u64
 ```
 
-Host frame counter for this callback. It identifies runtime progression, not a serialized simulation tick or deterministic replay contract.
+Number of the game frame, starting at zero. Useful in logs. Construction also uses zero, and a graphics reset can share a frame number.
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L107)
 
@@ -181,7 +181,7 @@ for initial configuration and return an error to reject startup.
 input: &'a engine::SampledInputs
 ```
 
-Immutable input sampled before this callback: system, players, pointer, actions, keyboard and controllers, with separate control_events and device_events lists. A viewport or binding change now affects later samples, not this value.
+Input sampled for this frame. Changes to bindings or the viewport affect later samples. Read `control_events` and `device_events` for ordered changes.
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L125)
 
@@ -206,7 +206,7 @@ next frame's input.
 render_stats: engine::RenderStats
 ```
 
-Read-only observations from the previous host render attempt. Skipped output may report zero; these fields do not control batching.
+Numbers from the previous render attempt. Inspect a change on a later frame. Skipped output can leave zero counts.
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L132)
 
@@ -218,7 +218,7 @@ Read-only observations from the previous host render attempt. Skipped output may
 renderer: &'a mut engine::Renderer
 ```
 
-Mutable retained renderer owner. Create resources/items once and patch them as game state changes; host extraction occurs outside the callback.
+Create layers and items, then use their IDs to update or remove them. The renderer keeps unchanged items between frames.
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L134)
 
@@ -362,6 +362,6 @@ impl<T> core::convert::From<T> for T
 
 ## Continue
 
-Related types: [Game](@/reference/game.md), [GameConfig](@/reference/game-config.md), [HostEffect](@/reference/host-effect.md).
-
-[Game lifecycle](@/concepts/game-lifecycle.md) explains callback ordering. [Quick Start](@/quick-start/_index.md) supplies the runnable host wrappers.
+[Time and focus](@/concepts/frame-context.md) explains when a frame
+can be skipped. [HostEffect](@/reference/host-effect.md) lists requests
+you can send during a frame or a graphics reset.
