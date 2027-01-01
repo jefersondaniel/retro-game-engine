@@ -199,8 +199,8 @@ impl SampledInputs {
     pub fn capabilities(&self) -> InputCapabilities;   // keyboard? host remaps?
 }
 
-/// Down now, plus any press or release since the previous frame: a tap
-/// shorter than a frame reads pressed + released while not down.
+/// Down now, plus any press or release observed since the previous frame: a
+/// tap the host saw whole reads pressed + released while not down.
 pub struct ButtonState { /* down + pressed/released edges */ }
 impl ButtonState {
     pub fn is_down(self) -> bool;
@@ -992,7 +992,7 @@ let high_score = ctx.storage.get("high_score")
     .map(u32::from_le_bytes)
     .unwrap_or(0);
 ctx.storage.set("high_score", new_score.to_le_bytes())?; // Result<(), StorageError>
-let request = ctx.storage.flush();                       // optional: write now
+let request = ctx.storage.flush();                       // optional: ask for a write now; flush_status tells when it is done
 match ctx.storage.status() {
     StorageStatus::Saved | StorageStatus::Saving => {}
     StorageStatus::Failed(_) => self.show_save_warning = true,
@@ -2175,8 +2175,8 @@ impl SampledInputs {
     pub fn capabilities(&self) -> InputCapabilities;   // keyboard? host remaps?
 }
 
-/// Down now, plus any press or release since the previous frame: a tap
-/// shorter than a frame reads pressed + released while not down.
+/// Down now, plus any press or release observed since the previous frame: a
+/// tap the host saw whole reads pressed + released while not down.
 pub struct ButtonState { /* down + pressed/released edges */ }
 impl ButtonState {
     pub fn is_down(self) -> bool;
@@ -3092,8 +3092,8 @@ Games read three layers:
   `ctx.input.device_events()` lists key, pad button, and connection
   transitions (before bindings) for controls screens. Both share a run-wide
   `sequence` (a device event is numbered just before the control events it
-  caused) and a host `time` on the clock of `ctx.input.sample_time()`. Taps
-  shorter than a frame appear as press and release. At most
+  caused) and a host `time` on the clock of `ctx.input.sample_time()`. A tap
+  the host saw whole appears as press and release. At most
   `MAX_INPUT_EVENTS` per list per frame; past it that list is cut and its
   `*_overflowed()` flag is true while snapshots stay right.
 
@@ -3105,7 +3105,7 @@ down, on keys, pad buttons, player buttons, and actions alike.
 named actions. `ctx.input_bindings` (`InputBindings`) holds the bindings in
 use: `set_keyboard`/`reset_keyboard` replace them (validated with the same
 limits), and `set_controller_player` makes a slot drive another player or
-none (slot N drives player N by default). Changes apply from the next frame;
+none (by default slot 0 drives P1, slot 1 P2, up to the declared players). Changes apply from the next frame;
 keys and pads held across a change drive nothing until released. Saving
 bindings is game data: store `KeyboardKey::code` names through `ctx.storage`.
 
