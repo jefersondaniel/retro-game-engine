@@ -13,7 +13,7 @@ audio, pulled in as needed. Two are in beta and a game adds them itself:
 <!-- x-release-please-start-version -->
 ```toml
 [dependencies]
-rge-engine = "0.13.0"
+rge-engine = "0.14.0"
 
 [features]
 # The desktop and mobile host, for `cargo run --features native`.

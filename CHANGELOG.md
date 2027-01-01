@@ -1,5 +1,29 @@
 # Changelog
 
+## [0.14.0](https://github.com/jefersondaniel/retro-game-engine/compare/v0.13.0...v0.14.0) (2027-01-01)
+
+
+### ⚠ BREAKING CHANGES
+
+* **vita:** a host that builds `FrameContext` itself must set `available_heap_bytes`, `None` where it is not known.
+* `RendererBackendCaps` has a new field, `grey_textures`, for a host outside this repository to set (false keeps RGBA8), and in `rge-gl` `TextureUploadSource::pixels` is now `texels`, which also gives the size and format to upload in. Games need no change.
+
+### Features
+
+* publish rge-vita and rge-net on crates.io, in beta ([#161](https://github.com/jefersondaniel/retro-game-engine/issues/161)) ([f19c7b4](https://github.com/jefersondaniel/retro-game-engine/commit/f19c7b42909d1e4c94b5148ae639553d94414d6a))
+* **vita:** build, run and package games outside this repository ([#160](https://github.com/jefersondaniel/retro-game-engine/issues/160)) ([0dcbd47](https://github.com/jefersondaniel/retro-game-engine/commit/0dcbd47d7498c1df4915dfac3b4180f74fdf8b45))
+
+
+### Bug Fixes
+
+* **renderer:** free the glyph pages an unloaded font leaves on the GPU ([#158](https://github.com/jefersondaniel/retro-game-engine/issues/158)) ([fff4d66](https://github.com/jefersondaniel/retro-game-engine/commit/fff4d6686600f06f392805554601e2219b25bcf1))
+* **renderer:** keep other text on screen and free full-colour pages when a font is unloaded ([#159](https://github.com/jefersondaniel/retro-game-engine/issues/159)) ([c384db6](https://github.com/jefersondaniel/retro-game-engine/commit/c384db62d1c42af16c73d24a68370241641d83b1))
+
+
+### Performance
+
+* keep opaque grey pictures at one byte per texel ([#156](https://github.com/jefersondaniel/retro-game-engine/issues/156)) ([608716d](https://github.com/jefersondaniel/retro-game-engine/commit/608716d2def14be8949612e71b2a358d8e4692b6))
+
 ## [0.13.0](https://github.com/jefersondaniel/retro-game-engine/compare/v0.12.1...v0.13.0) (2026-12-31)
 
 
