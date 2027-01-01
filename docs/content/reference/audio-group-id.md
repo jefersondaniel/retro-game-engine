@@ -41,7 +41,7 @@ Available in the checked configurations: libretro, native, wasm.
 
 | Operation | Signature | Description |
 | --- | --- | --- |
-| [`engine::Audio::create_group`](@/reference/audio.md#api-engine-3a-3aAudio-3a-3acreate-5fgroup) | <code>fn create_group(&amp;mut self) -&gt; engine::Result&lt;engine::AudioGroupId&gt;</code> | Create an empty playback-membership group. Assign voices with PlayParams::group. A group does not supply volume, panning, effects, or ownership of its source sound assets. |
+| [`engine::Audio::create_group`](@/reference/audio.md#api-engine-3a-3aAudio-3a-3acreate-5fgroup) | <code>fn create_group(&amp;mut self) -&gt; engine::Result&lt;engine::AudioGroupId&gt;</code> | Create an empty playback-membership group. Assign voices with PlayParams::group. A group supplies shared volume control. It does not own the sounds or add panning or effects. |
 | [`engine::Audio::stop_group`](@/reference/audio.md#api-engine-3a-3aAudio-3a-3astop-5fgroup) | <code>fn stop_group(&amp;mut self, group: engine::AudioGroupId) -&gt; engine::Result&lt;()&gt;</code> | Stop every current playback assigned to a live group while retaining the group for later voices. A stale or foreign group returns StaleHandle; use destroy_group when the group itself is no longer needed. |
 | [`engine::Audio::destroy_group`](@/reference/audio.md#api-engine-3a-3aAudio-3a-3adestroy-5fgroup) | <code>fn destroy_group(&amp;mut self, group: engine::AudioGroupId) -&gt; engine::Result&lt;()&gt;</code> | Stop this group’s current members and release the group. Repeated destruction and foreign groups are accepted no-ops; later non-cleanup operations on the released group return StaleHandle. |
 

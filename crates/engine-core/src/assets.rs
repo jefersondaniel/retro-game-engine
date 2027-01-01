@@ -266,17 +266,19 @@ impl Assets {
         self.shared.error(binary.handle())
     }
 
-    /// The loaded bytes, moved out of the asset without a copy; a second
-    /// take fails with `BinaryAssetTaken`, and an asset loaded with
+    /// The loaded bytes. A whole-file buffer moves out directly. Taking
+    /// a range can require a copy. A second take fails with
+    /// `BinaryAssetTaken`, and an asset loaded with
     /// `load_binary_mapped` fails with `BinaryAssetMapped`. Wrap them in
     /// `std::io::Cursor::new(bytes)` to read them as a stream.
     pub fn take_binary(&self, binary: BinaryAsset) -> Result<Vec<u8>> {
         self.shared.take_binary(binary)
     }
 
-    /// The loaded bytes with where they sit in the file, moved out like
-    /// `take_binary`. After `load_binary_range` they cover at least the range
-    /// and may be the whole file, when the source could not read just part
+    /// The fetched bytes and their position in the file. Like `take_binary`,
+    /// this consumes the asset's bytes. A range ends at the end of the file
+    /// if it is shorter than requested. The result can be the whole file
+    /// when the source could not read just part
     /// of it. Keep them to serve later ranges without fetching the file
     /// again (ADR 0048).
     pub fn take_binary_range(&self, binary: BinaryAsset) -> Result<BinaryRange> {

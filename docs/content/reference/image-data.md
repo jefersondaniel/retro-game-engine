@@ -43,11 +43,11 @@ Available in the checked configurations: libretro, native, wasm.
 
 | Member | Signature | Description |
 | --- | --- | --- |
-| [engine::ImageData::Rgba8](#api-engine-3a-3aImageData-3a-3aRgba8) | <code>Rgba8 { width: u32, height: u32, pixels: alloc::sync::Arc&lt;[u8]&gt;, alpha: engine::AlphaMode, filter: engine::TextureFilter, source: core::option::Option&lt;engine::PixelSource&gt; }</code> | Straight RGBA pixels with source dimensions and a shared immutable byte allocation. Prefer rgba8 to validate shape before constructing resource data. |
+| [engine::ImageData::Rgba8](#api-engine-3a-3aImageData-3a-3aRgba8) | <code>Rgba8 { width: u32, height: u32, pixels: alloc::sync::Arc&lt;[u8]&gt;, alpha: engine::AlphaMode, filter: engine::TextureFilter, source: core::option::Option&lt;engine::PixelSource&gt; }</code> | RGBA pixels with source dimensions, an alpha mode and a shared immutable byte allocation. Prefer rgba8 to validate shape before constructing resource data. |
 | [engine::ImageData::Rgba8::field::alpha](#api-engine-3a-3aImageData-3a-3aRgba8-3a-3afield-3a-3aalpha) | <code>alpha: engine::AlphaMode</code> | Whether `pixels` are straight or premultiplied. |
 | [engine::ImageData::Rgba8::field::filter](#api-engine-3a-3aImageData-3a-3aRgba8-3a-3afield-3a-3afilter) | <code>filter: engine::TextureFilter</code> | How sprites and meshes of the image sample it. |
 | [engine::ImageData::Rgba8::field::height](#api-engine-3a-3aImageData-3a-3aRgba8-3a-3afield-3a-3aheight) | <code>height: u32</code> | Source-pixel height; a zero dimension is rejected by validated construction or installation. |
-| [engine::ImageData::Rgba8::field::pixels](#api-engine-3a-3aImageData-3a-3aRgba8-3a-3afield-3a-3apixels) | <code>pixels: alloc::sync::Arc&lt;[u8]&gt;</code> | Shared immutable straight RGBA8 bytes, four per pixel in row-major order. The data remains CPU-owned rather than a GPU texture handle. |
+| [engine::ImageData::Rgba8::field::pixels](#api-engine-3a-3aImageData-3a-3aRgba8-3a-3afield-3a-3apixels) | <code>pixels: alloc::sync::Arc&lt;[u8]&gt;</code> | Shared immutable RGBA8 bytes, four per pixel in row-major order. The alpha mode says whether the colors are straight or premultiplied. The data remains CPU-owned rather than a GPU texture handle. |
 | [engine::ImageData::Rgba8::field::source](#api-engine-3a-3aImageData-3a-3aRgba8-3a-3afield-3a-3asource) | <code>source: core::option::Option&lt;engine::PixelSource&gt;</code> | How to make `pixels` again, for an image that needn't keep them. |
 | [engine::ImageData::Rgba8::field::width](#api-engine-3a-3aImageData-3a-3aRgba8-3a-3afield-3a-3awidth) | <code>width: u32</code> | Source-pixel width; use the checked rgba8 constructor so width, height and byte count remain consistent. |
 | [engine::ImageData::alpha_mode](#api-engine-3a-3aImageData-3a-3aalpha-5fmode) | <code>fn alpha_mode(&amp;self) -&gt; engine::AlphaMode</code> | Whether the pixels' colors are straight or already multiplied by their alpha. Every sprite and mesh of the image reads them so. |
@@ -68,7 +68,7 @@ Available in the checked configurations: libretro, native, wasm.
 Rgba8 { width: u32, height: u32, pixels: alloc::sync::Arc<[u8]>, alpha: engine::AlphaMode, filter: engine::TextureFilter, source: core::option::Option<engine::PixelSource> }
 ```
 
-Straight RGBA pixels with source dimensions and a shared immutable byte allocation. Prefer rgba8 to validate shape before constructing resource data.
+RGBA pixels with source dimensions, an alpha mode and a shared immutable byte allocation. Prefer rgba8 to validate shape before constructing resource data.
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/image.rs#L114)
 
@@ -116,7 +116,7 @@ Source-pixel height; a zero dimension is rejected by validated construction or i
 pixels: alloc::sync::Arc<[u8]>
 ```
 
-Shared immutable straight RGBA8 bytes, four per pixel in row-major order. The data remains CPU-owned rather than a GPU texture handle.
+Shared immutable RGBA8 bytes, four per pixel in row-major order. The alpha mode says whether the colors are straight or premultiplied. The data remains CPU-owned rather than a GPU texture handle.
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/image.rs#L117)
 

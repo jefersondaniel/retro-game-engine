@@ -34,7 +34,8 @@ enough for your art:
 | 320 x 240 | 4:3 | 640 x 480, 960 x 720 | A classic console look |
 
 Pixel art looks best when the scale is a whole number. At 2x, every pixel of
-your art covers two screen pixels. At 1.5x, some cover two and some cover one,
+your art covers two screen pixels along each axis. At 1.5x with nearest
+sampling, some columns cover two pixels and some cover one,
 so lines that should be equally thick are not, and moving sprites can shimmer.
 To find the scale, divide the screen's width and height by your game's: the
 smaller result is the one used. If your game is mainly for one device, choose a
@@ -62,10 +63,9 @@ decides how finely it is drawn there. `GameConfig::render_resolution` takes a
 
 | Value | What you see |
 |---|---|
-| `RenderResolution::Output` **(default)** | Drawn straight to the screen at its full resolution. A 320 x 180 game on a 1920 x 1080 screen draws rotated sprites, scaled sprites, and TrueType text with screen pixels, so they look smooth. |
-| `RenderResolution::Logical` | Drawn at `internal_resolution` (320 x 180) first, then that image is enlarged with nearest filtering. Everything, including rotated and scaled sprites, is made of big square game pixels, like an old console. Every host shows exactly the same pixels. |
-
-| `RenderResolution::LogicalCapped` | Drawn like `Logical`, but the image is never larger than what the screen shows: on a smaller screen it takes the screen's size. Drawing costs the same on any larger screen, and doesn't waste pixels on a small one. |
+| `RenderResolution::Output` **(default)** | Drawn at the host's output resolution. Rotated sprites, scaled sprites and TrueType text can use the extra pixels on a large screen. |
+| `RenderResolution::Logical` | Drawn at `internal_resolution` first, then scaled to the output. Nearest filtering is the default. This gives a low-resolution look. Renderer and host differences can still change individual pixels. |
+| `RenderResolution::LogicalCapped` | Like `Logical`, with the drawing size limited to what the output shows. This saves work when the output is smaller than the game. |
 
 Pick `LogicalCapped` when low-end devices matter, `Logical` for a strict pixel-art look and `Output` (or leave the field
 out) for smooth motion and text. Pair `Logical` with
@@ -84,21 +84,21 @@ fn config() -> GameConfig {
 ```
 
 `GameConfig::present_filter` chooses how the image is scaled onto the screen:
-`PresentFilter::Nearest` (the default) keeps hard pixels, and `PresentFilter::Linear`
-gives even, soft ones at a fractional scale. In a browser, with `Letterbox` or
-`Stretch`, the canvas is kept at about the logical size and the browser does
-that last scaling, nearest (`image-rendering: pixelated`) or smooth as the
+`PresentFilter::Nearest` (the default) keeps hard pixels. `PresentFilter::Linear`
+softens the joins at fractional scales where supported. The CPU renderer
+uses nearest sampling. In a browser, with a logical render resolution
+and `Letterbox` or `Stretch`, the canvas is kept near the logical size
+and the browser does the last scaling, nearest (`image-rendering: pixelated`) or smooth as the
 filter says, which costs a weak GPU far less than filling a canvas the size
 of the screen. `IntegerScale` keeps the engine's own scaling.
 
 It can also be a display option. `ctx.renderer.render_resolution()` reads the
 current value, and `ctx.renderer.set_render_resolution(..)` switches from the
-next rendered frame. Libretro ignores the setting, because the frontend does
-the enlarging: it draws at the size its core option "Output size" chooses,
-by default the logical size or, on a smaller screen, no more than the screen
-shows (see [Libretro](@/advanced/libretro.md#output-size)); such a smaller
-frame is drawn at 1.5 times its size and scaled down smoothly by default,
-as its core option "Output quality" says.
+next rendered frame. Libretro ignores the setting. Its
+[Output size](@/advanced/libretro.md#output-size) option chooses the frame
+given to the frontend. For a smaller frame, the default GPU quality can
+draw at up to 1.5 times the frame's width and height, capped at the game
+resolution, then scale down. The CPU renderer draws at the frame's size.
 
 ## Drawing Over The Last Frame
 
@@ -112,27 +112,28 @@ into the render resolution's offscreen image, which the engine keeps.
 `Logical` and `LogicalCapped` have that image anyway, so stopping clearing
 costs no extra pass, and on native hosts the first `Never` frame draws over
 the frame before it. In a browser, a cleared frame that the image would only
-copy 1:1 goes straight to the canvas instead. With `Output`, and under
-libretro, cleared frames go straight to the
-screen: the first `Never` frame starts from the clear color, and every `Never`
-frame pays one copy to the screen. To keep the frames before it there too,
+copy 1:1 can go straight to the canvas instead. With `Output`, and on
+libretro when drawing at the frame's own size, cleared frames normally
+go straight to the screen. Without a kept image the first `Never` frame
+starts from the clear color. Libretro can already have an image when it
+draws larger and scales down. To keep earlier frames explicitly,
 call `ctx.renderer.set_frame_image(FrameImage::Kept)` before they are drawn;
 it costs the same copy while it is set. On phone GPUs, a frame that isn't
 cleared also reads the old pixels back in, so leave clearing on unless the
 game needs it.
 
-The engine draws once per display refresh. If a game's picture builds up
+A host can draw at the display's refresh rate. If a game's picture builds up
 from frame to frame, a translucent sprite would build up faster on a faster
 display. A game whose simulation runs at a fixed rate calls
 `ctx.renderer.repeat_frame()` on a frame where it advanced nothing: the frame
 before is shown again, not drawn over again. Uploads still go on during it.
 A game also calls it on a frame it isn't ready to show, such as a new screen
-whose text waits for a font still downloading: whatever changed, the frame
-before stays on screen, under either clear mode. That needs an image holding
-the frame before: `Logical` and `LogicalCapped` have one on native hosts, and
-in a browser the canvas itself keeps showing the frame before while it keeps
-its size and the page isn't hidden; on `Output` and libretro, set
-`FrameImage::Kept`.
+whose text waits for a font still downloading. The host can repeat a
+frame only while it still has that image. `Logical` and `LogicalCapped`
+normally keep one on native hosts. A browser can reuse an unchanged
+canvas while the page stays visible. A new or resized image has no
+previous frame to show. If showing the changed scene would be wrong,
+set `FrameImage::Kept` before drawing the frame you want to keep.
 
 `ctx.renderer.set_present_color(..)` changes the whole picture as it is
 shown, a screen-wide fade or flash on top of what the layers drew. It changes

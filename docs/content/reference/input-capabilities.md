@@ -6,7 +6,7 @@ generated_by = "docs-generator"
 
 `ctx.input.capabilities()` says what the host's input offers, so a game can adapt its screens instead of checking which platform it runs on.
 
-- `has_keyboard` is false on libretro, where the core receives no keyboard. Desktop, browsers, Android, and iOS report true; on mobile that means a hardware keyboard can work, not that one is attached.
+- `has_keyboard` is false on libretro. Desktop, browsers, Android and iOS report true. This does not detect an attached keyboard. Hardware keyboard input on iOS still needs a device check.
 - `host_remaps_controls` is true on libretro, where the frontend lets the player remap the RetroPad. A game there usually hides its own controls screen.
 
 The value is fixed for the whole run. Hosts set it at startup; games only read it.
@@ -52,7 +52,7 @@ What the host's input offers. Read it with `ctx.input.capabilities()`.
 
 | Member | Signature | Description |
 | --- | --- | --- |
-| [engine::InputCapabilities::has_keyboard](#api-engine-3a-3aInputCapabilities-3a-3ahas-5fkeyboard) | <code>const fn has_keyboard(self) -&gt; bool</code> | True when the host can deliver keyboard keys. Mobile hosts report true because hardware keyboards work there, even if none is attached. |
+| [engine::InputCapabilities::has_keyboard](#api-engine-3a-3aInputCapabilities-3a-3ahas-5fkeyboard) | <code>const fn has_keyboard(self) -&gt; bool</code> | Whether the host reports keyboard input support. This does not detect an attached keyboard. Mobile hosts report true. Hardware keyboard delivery on iOS has not been verified. |
 | [engine::InputCapabilities::host_remaps_controls](#api-engine-3a-3aInputCapabilities-3a-3ahost-5fremaps-5fcontrols) | <code>const fn host_remaps_controls(self) -&gt; bool</code> | True when the host lets the player remap controls (a libretro frontend), so the game's own controls screen is optional. |
 
 <a id="api-engine-3a-3aInputCapabilities-3a-3ahas-5fkeyboard"></a>
@@ -69,10 +69,11 @@ Implementation bounds:
 impl engine::InputCapabilities
 ```
 
-True when the host can deliver keyboard keys. Mobile hosts report
-true because hardware keyboards work there, even if none is attached.
+Whether the host reports keyboard input support. This does not
+detect an attached keyboard. Mobile hosts report true. Hardware
+keyboard delivery on iOS has not been verified.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/capabilities.rs#L38)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/capabilities.rs#L39)
 
 <a id="api-engine-3a-3aInputCapabilities-3a-3ahost-5fremaps-5fcontrols"></a>
 
@@ -91,7 +92,7 @@ impl engine::InputCapabilities
 True when the host lets the player remap controls (a libretro
 frontend), so the game's own controls screen is optional.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/capabilities.rs#L44)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/capabilities.rs#L45)
 
 ### Trait implementation inventory
 

@@ -6,7 +6,7 @@ generated_by = "docs-generator"
 
 `AssetRangePastEnd` is the error of a `load_binary_range` that starts past the end of its file. It tells a bad offset apart from a network error, so a game can treat a damaged file the same way wherever it runs.
 
-A failed handle holds it in place of `AssetLoadFailed`, with `path` as the game wrote it. Recognize it by downcasting: `error.is::<AssetRangePastEnd>()`. Only a range that starts past the end fails. One that runs past the end is shortened, and one that starts exactly at the end reads as empty, on every platform. So a read-ahead that reaches the end of a file is not an error.
+A failed handle holds it in place of `AssetLoadFailed`, with `path` as the game wrote it. Recognize it by downcasting: `error.is::<AssetRangePastEnd>()`. When the file size is known, a range that starts past the end fails, one that runs past it is shortened, and one that starts exactly at the end reads as empty. So a read-ahead that reaches the end of a file is not an error.
 
 `file_length` is the file's size when the source could tell. On the web it can be `None`: a cross-origin server may hide the size, and with no other way to learn it, a range starting exactly at the end also reports this error.
 
@@ -57,7 +57,7 @@ pub fn read_record(ctx: &mut FrameContext<'_>, record: BinaryAsset) -> anyhow::R
 struct AssetRangePastEnd
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L91)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L92)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -87,7 +87,7 @@ file_length: core::option::Option<u64>
 The file's size in bytes, when the source could tell. A cross-origin
 web server may hide it.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L98)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L99)
 
 <a id="api-engine-3a-3aAssetRangePastEnd-3a-3afield-3a-3apath"></a>
 
@@ -99,7 +99,7 @@ path: alloc::string::String
 
 The file that was read.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L93)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L94)
 
 <a id="api-engine-3a-3aAssetRangePastEnd-3a-3afield-3a-3arange"></a>
 
@@ -111,7 +111,7 @@ range: core::ops::Range<u64>
 
 The range that was asked for.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L95)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L96)
 
 ### Trait implementation inventory
 

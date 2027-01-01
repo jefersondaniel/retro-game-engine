@@ -12,10 +12,10 @@ use crate::{Result, Transform2D};
 /// How an item's color combines with what is already drawn (ADR 0032).
 ///
 /// `S` is the item's color after the color transform, `a` its alpha
-/// (texture alpha times `color_mod` alpha), and `D` the destination. Every
-/// mode weights the source by `a`, so fully transparent texels leave the
-/// destination unchanged in every mode: masked sprites never touch their
-/// bounding rectangle. Results clamp to `0.0..=1.0`.
+/// (texture alpha times `color_mod` alpha), and `D` the destination.
+/// Fully transparent texels leave the destination unchanged except with
+/// `None`, which replaces it even when `a` is zero. Results clamp to
+/// `0.0..=1.0`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum BlendMode {
     /// Replace: writes `S·a` and `a`, ignoring the destination.

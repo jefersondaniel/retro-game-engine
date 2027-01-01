@@ -6,7 +6,7 @@ generated_by = "docs-generator"
 
 `AssetPath` makes the base of a loader dependency explicit: Relative means beside the parent asset; Root means inside the mounted game-content root. It separates portable naming from whichever storage mechanism the host uses.
 
-Use forward slashes. A path may start with a source: no prefix is the game's content, `user://` is content the player supplied, and other prefixes name sources mounted with `Assets::mount`. Relative dependencies stay in their parent's source. `..` may move up while it stays inside the source. Absolute paths, URLs, backslashes, and empty components are rejected during resolution. Constructing an AssetPath chooses intent; the dependency request performs validation, so do not treat the enum constructor as a filesystem existence check.
+Use forward slashes. A path may start with a source: no prefix is the game's content, `user://` is content the player supplied, `app://` is the program's own files where available, and other prefixes name sources mounted with `Assets::mount`. Relative dependencies without a prefix stay in their parent's source. `..` may move up while it stays inside the source. Absolute paths, URLs, backslashes, and empty components are rejected during resolution. Constructing an AssetPath chooses intent; the dependency request performs validation, so do not treat the enum constructor as a filesystem existence check.
 
 ## Use it
 
@@ -42,10 +42,10 @@ Available in the checked configurations: libretro, native, wasm.
 
 | Member | Signature | Description |
 | --- | --- | --- |
-| [engine::AssetPath::Relative](#api-engine-3a-3aAssetPath-3a-3aRelative) | <code>Relative(alloc::string::String)</code> | A child path resolved beside the parent asset. Parent traversal, empty components and host-specific separators remain invalid. |
-| [engine::AssetPath::Relative::field::0](#api-engine-3a-3aAssetPath-3a-3aRelative-3a-3afield-3a-3a0) | <code>0: alloc::string::String</code> | Owned slash-separated virtual dependency name. Resolve beside the parent metadata file. Resolution rejects traversal and host-absolute names. |
+| [engine::AssetPath::Relative](#api-engine-3a-3aAssetPath-3a-3aRelative) | <code>Relative(alloc::string::String)</code> | A child path resolved beside the parent asset. A parent component is allowed within the source root. Leaving that root, empty components and host-specific separators are invalid. |
+| [engine::AssetPath::Relative::field::0](#api-engine-3a-3aAssetPath-3a-3aRelative-3a-3afield-3a-3a0) | <code>0: alloc::string::String</code> | Owned slash-separated virtual dependency name. Resolve an unprefixed name beside the parent metadata file. A source prefix selects its own root. Resolution rejects paths that leave the root and host-absolute names. |
 | [engine::AssetPath::Root](#api-engine-3a-3aAssetPath-3a-3aRoot) | <code>Root(alloc::string::String)</code> | A child path resolved from the virtual content root. The host maps this root to storage; game code keeps portable slash-separated names. |
-| [engine::AssetPath::Root::field::0](#api-engine-3a-3aAssetPath-3a-3aRoot-3a-3afield-3a-3a0) | <code>0: alloc::string::String</code> | Owned slash-separated virtual dependency name. Resolve inside the mounted asset root. Resolution rejects traversal and host-absolute names. |
+| [engine::AssetPath::Root::field::0](#api-engine-3a-3aAssetPath-3a-3aRoot-3a-3afield-3a-3a0) | <code>0: alloc::string::String</code> | Owned slash-separated virtual dependency name. Resolve from the selected source root. Parent components may stay inside that root. Leaving it or using a host-absolute name fails. |
 | [engine::AssetPath::relative](#api-engine-3a-3aAssetPath-3a-3arelative) | <code>fn relative(path: impl core::convert::Into&lt;alloc::string::String&gt;) -&gt; Self</code> | Marks a dependency name as relative to its parent metadata directory. Resolution validates the virtual path when LoadDeps submits the request. |
 | [engine::AssetPath::root](#api-engine-3a-3aAssetPath-3a-3aroot) | <code>fn root(path: impl core::convert::Into&lt;alloc::string::String&gt;) -&gt; Self</code> | Marks a dependency name as relative to the mounted game-content root. This is not a host-absolute filesystem or URL path. |
 
@@ -57,7 +57,7 @@ Available in the checked configurations: libretro, native, wasm.
 Relative(alloc::string::String)
 ```
 
-A child path resolved beside the parent asset. Parent traversal, empty components and host-specific separators remain invalid.
+A child path resolved beside the parent asset. A parent component is allowed within the source root. Leaving that root, empty components and host-specific separators are invalid.
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/path.rs#L23)
 
@@ -69,7 +69,7 @@ A child path resolved beside the parent asset. Parent traversal, empty component
 0: alloc::string::String
 ```
 
-Owned slash-separated virtual dependency name. Resolve beside the parent metadata file. Resolution rejects traversal and host-absolute names.
+Owned slash-separated virtual dependency name. Resolve an unprefixed name beside the parent metadata file. A source prefix selects its own root. Resolution rejects paths that leave the root and host-absolute names.
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/path.rs#L23)
 
@@ -93,7 +93,7 @@ A child path resolved from the virtual content root. The host maps this root to 
 0: alloc::string::String
 ```
 
-Owned slash-separated virtual dependency name. Resolve inside the mounted asset root. Resolution rejects traversal and host-absolute names.
+Owned slash-separated virtual dependency name. Resolve from the selected source root. Parent components may stay inside that root. Leaving it or using a host-absolute name fails.
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/path.rs#L24)
 
@@ -246,7 +246,7 @@ impl<T> core::convert::From<T> for T
 
 
 
-`GameConfig::asset_path_case` chooses how hosts match names. `AssetPathCase::Insensitive` suits content authored on Windows: each path component matches regardless of case, an exact match wins, several names that differ only in case are an error, and the same file requested in different cases shares one handle.
+`GameConfig::asset_path_case` chooses how hosts match names. `AssetPathCase::Insensitive` suits content authored on Windows: each path component matches regardless of case, an exact match wins, and several matches without an exact one are ambiguous. The cache shares a key across case variants, so avoid shipping names that differ only in case.
 
 <a id="api-engine-3a-3aAssetPathCase"></a>
 

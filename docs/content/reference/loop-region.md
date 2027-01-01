@@ -6,7 +6,7 @@ generated_by = "docs-generator"
 
 Describe music with an introduction followed by a repeating section. Playback begins at the start of the sound, reaches the region end, then returns to the region start. Bounds are seconds or sample frames from the beginning of the sound; frames count at the sound's own sample rate, the way music tools and loop tags report loop points. An open end (`start..`) loops through the end of the sound.
 
-Choose the region in the original `Audio::play` request. The constructors reject empty or reversed ranges, and seconds that are non-finite or negative; the backend checks the range against the decoded duration. Regions work on resident and streamed sounds; streamed browser media follows the region once per frame, so its seam is accurate to about a frame.
+Choose the region in the original `Audio::play` request. The constructors reject empty or reversed ranges, and seconds that are non-finite or negative; keep the region inside the sound, since streamed playback may not reject an out-of-range end. Regions work on resident and streamed sounds. The browser checks streamed media once per frame and may take longer to seek. Use seconds for a URL-backed MP3 whose source rate is unknown, and a resident sound for a precise seam.
 
 ## Example
 
@@ -68,7 +68,7 @@ replace, or clear a loop region for an existing queued or active voice.
 | [engine::LoopRegion::end_frame](#api-engine-3a-3aLoopRegion-3a-3aend-5fframe) | <code>fn end_frame(self, sample_rate: u32) -&gt; core::option::Option&lt;u64&gt;</code> | The loop end as a sample frame at `sample_rate`, or `None` when the loop runs through the end of the sound. |
 | [engine::LoopRegion::end_seconds](#api-engine-3a-3aLoopRegion-3a-3aend-5fseconds) | <code>fn end_seconds(self, sample_rate: u32) -&gt; core::option::Option&lt;f64&gt;</code> | The loop end in seconds, for a sound at `sample_rate`, or `None` when the loop runs through the end of the sound. |
 | [engine::LoopRegion::frame_range](#api-engine-3a-3aLoopRegion-3a-3aframe-5frange) | <code>fn frame_range(self, sample_rate: u32, total_frames: u64) -&gt; engine::Result&lt;core::ops::Range&lt;u64&gt;&gt;</code> | Resolves the region against a sound of `total_frames` at `sample_rate`: an open end becomes `total_frames`. Fails when the region is empty or reaches past the sound. Seconds compare with the sound's duration at `f32` precision, so an end written as the duration (such as `0.1` for a 0.1 s sound) is the end of the sound. |
-| [engine::LoopRegion::frames](#api-engine-3a-3aLoopRegion-3a-3aframes) | <code>fn frames(range: impl core::ops::RangeBounds&lt;u64&gt;) -&gt; engine::Result&lt;Self&gt;</code> | Builds a loop region from sample frames at the sound's own sample rate: `start..end` (end exclusive), `start..=last`, or `start..` to loop through the end of the sound. An omitted start is frame 0. |
+| [engine::LoopRegion::frames](#api-engine-3a-3aLoopRegion-3a-3aframes) | <code>fn frames(range: impl core::ops::RangeBounds&lt;u64&gt;) -&gt; engine::Result&lt;Self&gt;</code> | Builds a loop region from sample frames: `start..end` (end exclusive), `start..=last`, or `start..` through the end of the sound. An omitted start is frame 0. Frames use the sound's sample rate when known. For a URL-backed browser MP3, use `seconds` to avoid interpreting frames at the audio context's rate. |
 | [engine::LoopRegion::seconds](#api-engine-3a-3aLoopRegion-3a-3aseconds) | <code>fn seconds(range: impl core::ops::RangeBounds&lt;f32&gt;) -&gt; engine::Result&lt;Self&gt;</code> | Builds a loop region from seconds: `start..end`, or `start..` to loop through the end of the sound. An omitted start is 0. |
 | [engine::LoopRegion::start_frame](#api-engine-3a-3aLoopRegion-3a-3astart-5fframe) | <code>fn start_frame(self, sample_rate: u32) -&gt; u64</code> | The loop start as a sample frame at `sample_rate` (seconds round to the nearest frame). |
 | [engine::LoopRegion::start_seconds](#api-engine-3a-3aLoopRegion-3a-3astart-5fseconds) | <code>fn start_seconds(self, sample_rate: u32) -&gt; f64</code> | The loop start in seconds, for a sound at `sample_rate`. |
@@ -90,7 +90,7 @@ impl engine::LoopRegion
 The loop end as a sample frame at `sample_rate`, or `None` when the
 loop runs through the end of the sound.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio/loop_region.rs#L107)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio/loop_region.rs#L110)
 
 <a id="api-engine-3a-3aLoopRegion-3a-3aend-5fseconds"></a>
 
@@ -109,7 +109,7 @@ impl engine::LoopRegion
 The loop end in seconds, for a sound at `sample_rate`, or `None` when
 the loop runs through the end of the sound.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio/loop_region.rs#L124)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio/loop_region.rs#L127)
 
 <a id="api-engine-3a-3aLoopRegion-3a-3aframe-5frange"></a>
 
@@ -131,7 +131,7 @@ region is empty or reaches past the sound. Seconds compare with the
 sound's duration at `f32` precision, so an end written as the duration
 (such as `0.1` for a 0.1 s sound) is the end of the sound.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio/loop_region.rs#L136)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio/loop_region.rs#L139)
 
 <a id="api-engine-3a-3aLoopRegion-3a-3aframes"></a>
 
@@ -147,11 +147,13 @@ Implementation bounds:
 impl engine::LoopRegion
 ```
 
-Builds a loop region from sample frames at the sound's own sample
-rate: `start..end` (end exclusive), `start..=last`, or `start..` to
-loop through the end of the sound. An omitted start is frame 0.
+Builds a loop region from sample frames: `start..end` (end exclusive),
+`start..=last`, or `start..` through the end of the sound. An omitted
+start is frame 0. Frames use the sound's sample rate when known.
+For a URL-backed browser MP3, use `seconds` to avoid interpreting
+frames at the audio context's rate.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio/loop_region.rs#L77)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio/loop_region.rs#L80)
 
 <a id="api-engine-3a-3aLoopRegion-3a-3aseconds"></a>
 
@@ -171,10 +173,11 @@ Builds a loop region from seconds: `start..end`, or `start..` to loop
 through the end of the sound. An omitted start is 0.
 
 Bounds must be finite, `start` must be non-negative, and `start` must
-be less than `end`. Checks against the sound's duration happen when the
-voice starts, since the duration is known only then.
+be less than `end`. The constructor does not know the duration.
+Keep the bounds inside the sound. A streaming backend may not
+reject a region outside it.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio/loop_region.rs#L51)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio/loop_region.rs#L52)
 
 <a id="api-engine-3a-3aLoopRegion-3a-3astart-5fframe"></a>
 
@@ -193,7 +196,7 @@ impl engine::LoopRegion
 The loop start as a sample frame at `sample_rate` (seconds round to
 the nearest frame).
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio/loop_region.rs#L98)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio/loop_region.rs#L101)
 
 <a id="api-engine-3a-3aLoopRegion-3a-3astart-5fseconds"></a>
 
@@ -211,7 +214,7 @@ impl engine::LoopRegion
 
 The loop start in seconds, for a sound at `sample_rate`.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio/loop_region.rs#L115)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio/loop_region.rs#L118)
 
 ### Trait implementation inventory
 

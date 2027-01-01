@@ -4,7 +4,7 @@ title = "PlaybackStatus"
 generated_by = "docs-generator"
 +++
 
-`PlaybackStatus` tells where one playback is in its life: queued while its sound loads, playing, paused, or stopped. Query it with `Audio::playback_status` whenever the game needs to know whether a voice is still sounding, for example to sequence music or to keep a sound from interrupting itself.
+`PlaybackStatus` tells where one playback is in its life: queued while it waits for loading, audio unlock or a playback slot, playing, paused, or stopped. Query it with `Audio::playback_status` whenever the game needs to know whether a voice is still sounding, for example to sequence music or to keep a sound from interrupting itself.
 
 The status is current as of the host's last audio preparation, which runs before every frame. A non-looping voice becomes `Stopped` once it has played to its end on every host; so does a voice that was stopped, failed, or suppressed. A stopped handle stays stopped: `play` returns a new handle.
 
@@ -57,7 +57,7 @@ The lifecycle of one playback (`Audio::playback_status`).
 | --- | --- | --- |
 | [engine::PlaybackStatus::Paused](#api-engine-3a-3aPlaybackStatus-3a-3aPaused) | <code>Paused</code> | Paused with its position kept; `resume` continues it. |
 | [engine::PlaybackStatus::Playing](#api-engine-3a-3aPlaybackStatus-3a-3aPlaying) | <code>Playing</code> | Producing sound, or resuming. |
-| [engine::PlaybackStatus::Queued](#api-engine-3a-3aPlaybackStatus-3a-3aQueued) | <code>Queued</code> | Accepted while its sound is still loading; starts when it is ready. |
+| [engine::PlaybackStatus::Queued](#api-engine-3a-3aPlaybackStatus-3a-3aQueued) | <code>Queued</code> | Waiting for loading, audio unlock, or room to start a queued voice. |
 | [engine::PlaybackStatus::Stopped](#api-engine-3a-3aPlaybackStatus-3a-3aStopped) | <code>Stopped</code> | Finished, stopped, failed, or never started. The handle is dead: a later `play` returns a new one. |
 | [engine::PlaybackStatus::is_alive](#api-engine-3a-3aPlaybackStatus-3a-3ais-5falive) | <code>const fn is_alive(self) -&gt; bool</code> | Queued, playing, or paused: the voice still holds its place. |
 
@@ -93,7 +93,7 @@ Producing sound, or resuming.
 Queued
 ```
 
-Accepted while its sound is still loading; starts when it is ready.
+Waiting for loading, audio unlock, or room to start a queued voice.
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio.rs#L190)
 

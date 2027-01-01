@@ -2,7 +2,11 @@
 title = "Worker"
 +++
 
-A `Worker` is background logic with its own state, such as a physics server, a pathfinder, or a file processor. It runs on a background thread on desktop and libretro and in a Web Worker in the browser, and it talks to the game only through messages. Nothing is shared with the game: a worker cannot reach `Renderer`, `Audio`, `Assets`, `Storage`, or the filesystem, so it works only on what the messages carry.
+A `Worker` is background logic with its own state, such as a physics server, a pathfinder, or a file processor. It runs on a thread on desktop, phones and libretro, and normally in a
+Web Worker in the browser. The browser can fall back to the main thread.
+A worker receives its own state and messages, without a `FrameContext`.
+For portable file access, load the data in the game and send it to the
+worker.
 
 Messages are any `serde` types that are `Send + 'static` ([`WorkerMessage`](#api-engine-3a-3aWorkerMessage)): derive `Serialize` and `Deserialize`. The browser encodes them, because a Web Worker runs its own copy of the game with its own memory. Desktop and libretro move them without encoding.
 
@@ -13,18 +17,18 @@ Messages are any `serde` types that are `Send + 'static` ([`WorkerMessage`](#api
 <!-- BEGIN COMPILED: worker-define -->
 
 ```rust
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct Body {
     pub position: Vec2,
     pub velocity: Vec2,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct Step {
     pub dt: f32,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct Snapshot {
     pub bodies: Vec<Body>,
 }

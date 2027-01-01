@@ -65,7 +65,7 @@ Available in the checked configurations: libretro, native, wasm.
 | [engine::TextOptions::field::max_width](#api-engine-3a-3aTextOptions-3a-3afield-3a-3amax-5fwidth) | <code>max_width: core::option::Option&lt;f32&gt;</code> | Optional logical-pixel line-width constraint. None disables wrapping by a width limit. |
 | [engine::TextOptions::field::palette_lookup_offset](#api-engine-3a-3aTextOptions-3a-3afield-3a-3apalette-5flookup-5foffset) | <code>palette_lookup_offset: engine::Vec2</code> | How far letters from palette-lookup pages are moved from where the layout puts them, in layer units, after the text's scale. Letters from other pages stay where they are. See [`TextOptions::palette_lookup_offset`](@/reference/text-options.md#api-engine-3a-3aTextOptions-3a-3apalette-5flookup-5foffset). |
 | [engine::TextOptions::field::snap](#api-engine-3a-3aTextOptions-3a-3afield-3a-3asnap) | <code>snap: engine::TextSnap</code> | Final glyph-origin pixel alignment policy, default Auto (currently Always). It is applied after projection. |
-| [engine::TextOptions::filter](#api-engine-3a-3aTextOptions-3a-3afilter) | <code>fn filter(self, filter: engine::TextureFilter) -&gt; Self</code> | Selects texture sampling for text pages. Nearest preserves pixel edges; Linear interpolates adjacent texels. |
+| [engine::TextOptions::filter](#api-engine-3a-3aTextOptions-3a-3afilter) | <code>fn filter(self, filter: engine::TextureFilter) -&gt; Self</code> | Selects texture sampling for text pages. Linear interpolates neighboring texels where supported. Palette-lookup pages and CPU drawing use nearest sampling. |
 | [engine::TextOptions::max_width](#api-engine-3a-3aTextOptions-3a-3amax-5fwidth) | <code>fn max_width(self, max_width: f32) -&gt; Self</code> | Selects a logical-pixel wrapping width. It is a layout limit, not a clip rectangle that hides overflowing glyph pixels. |
 | [engine::TextOptions::no_max_width](#api-engine-3a-3aTextOptions-3a-3ano-5fmax-5fwidth) | <code>fn no_max_width(self) -&gt; Self</code> | Removes the wrapping width so lines are no longer constrained by this option. Explicit newline content still separates lines. |
 | [engine::TextOptions::palette_lookup_offset](#api-engine-3a-3aTextOptions-3a-3apalette-5flookup-5foffset) | <code>fn palette_lookup_offset(self, offset: engine::Vec2) -&gt; Self</code> | Move the letters of a font's palette-lookup pages by `offset`, in layer units, whatever the text's scale, and leave its RGBA pages' letters where the layout puts them. For a font holding both kinds of page whose letters meet the pixel grid differently, such as nearest-sampled pixel art beside linearly sampled artwork: one text then draws every letter of a line, in order, so where letters overlap the later one is on top whatever its kind. Zero by default. |
@@ -170,7 +170,7 @@ Implementation bounds:
 impl engine::TextOptions
 ```
 
-Selects texture sampling for text pages. Nearest preserves pixel edges; Linear interpolates adjacent texels.
+Selects texture sampling for text pages. Linear interpolates neighboring texels where supported. Palette-lookup pages and CPU drawing use nearest sampling.
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/text.rs#L115)
 

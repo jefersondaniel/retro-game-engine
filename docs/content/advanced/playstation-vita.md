@@ -250,7 +250,9 @@ A panic somewhere else does what it does on the other hosts: the engine logs it,
 [worker](@/concepts/background-work.md#limits-and-failure) that panics is reported to
 the game, which goes on.
 
-After an error or a panic, also while the game starts, the changes to saved data are written.
+When the saved-data state is dropped, including after a startup error or
+an unwinding panic, the host tries to finish pending writes for up to
+five seconds. A write can still fail or time out.
 
 The text of a panic names a source file. The build script keeps the folders of your
 computer out of the program, so it is a path such as `src/level.rs`.

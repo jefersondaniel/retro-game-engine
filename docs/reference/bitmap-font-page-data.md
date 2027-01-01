@@ -2,7 +2,10 @@
 title = "BitmapFontPageData"
 +++
 
-`BitmapFontPageData` holds one immutable RGBA bitmap-font page identified by BitmapFontPageId. Pages can be supplied directly as RGBA pixels or converted from indexed bytes and a palette.
+`BitmapFontPageData` holds one bitmap-font page identified by
+`BitmapFontPageId`. Supply RGBA pixels directly, convert indexed pixels
+to RGBA, or keep the indices for palette lookup. `rgba_pixels()` is empty
+on a palette-lookup page.
 
 Indexed conversion applies the declared masking/color policy and validates palette lookups. Buffer lengths must match nonzero page dimensions. Page IDs are font-local metadata keys; they are not renderer texture identifiers.
 

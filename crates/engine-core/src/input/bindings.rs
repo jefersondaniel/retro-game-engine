@@ -29,7 +29,7 @@ pub struct InputBindings {
 
 impl InputBindings {
     /// The bindings a game starts with: `InputConfig`'s keyboard bindings and
-    /// controller slot N driving player N.
+    /// slot 0 driving P1, slot 1 P2, and so on up to the declared players.
     pub fn for_host_config(config: &ValidatedInputConfig) -> Self {
         let mut keyboard = Vec::with_capacity(MAX_KEYBOARD_BINDINGS);
         keyboard.extend_from_slice(config.keyboard_bindings());
@@ -97,7 +97,8 @@ impl InputBindings {
         Ok(())
     }
 
-    /// Restore controller slot N driving player N.
+    /// Restore slot 0 driving P1, slot 1 driving P2, and so on up to
+    /// the declared player count. Leave extra slots unassigned.
     pub fn reset_controller_players(&mut self) {
         self.controller_players = default_controller_players(self.player_count);
         self.controller_generation += 1;
@@ -108,7 +109,7 @@ impl InputBindings {
     }
 }
 
-/// Slot N drives player N, for as many players as the game declares.
+/// Slot 0 drives P1, slot 1 P2, for as many players as the game declares.
 fn default_controller_players(player_count: usize) -> [Option<PlayerId>; MAX_CONTROLLERS] {
     std::array::from_fn(|index| (index < player_count).then(|| PlayerId::from_index(index)))
 }

@@ -8,8 +8,9 @@ template = "page.html"
 games and emulators. It runs on PCs, Android, game consoles, and handheld
 gaming devices, and gives every game the same controller setup, video
 filters, and menus. Games plug into it as **cores**: libraries written to a
-shared interface called libretro. Shipping your game as a core puts it on
-every device RetroArch runs on, without a separate port for each.
+shared interface called libretro. You can use the same game code on
+different devices. Each needs a core built for its operating system and
+CPU, a compatible frontend, and support for the threads the engine uses.
 
 The engine builds your game as a core with no changes to your code: the same
 `Game` and the same `engine::run!(MyGame)` line export what RetroArch needs.

@@ -82,9 +82,10 @@ if let Some(size) = ctx.renderer.measure_text(font, 32, "ROUND 1")? {
 ```
 
 The size is in logical pixels: the widest line by the number of lines times
-the line height. It is `None` while the font is still loading (or failed),
-so try again on a later frame. It allocates nothing, so measuring every
-frame is fine.
+the line height. While the font is loading, `None` means try again on a
+later frame. A failed font also gives `None`, so check
+`ctx.renderer.font_error(font)?` before waiting. Reading the metrics
+does not allocate.
 
 `text_size(item)` measures a text item that already exists, after its
 wrapping and scale, for example to size a box drawn behind a label:
@@ -150,10 +151,10 @@ let dialogue = ctx.renderer.create_text(
 
 | Option | Default | What it does |
 |---|---|---|
-| `max_width(w)` | No limit | Wraps lines at spaces so none is wider than `w` pixels. `\n` in the text always starts a new line. |
+| `max_width(w)` | No limit | Wraps at spaces. A word wider than `w` can still overflow. `\n` always starts a new line. |
 | `align(...)` | `Left` | `Left`: lines start at the position. `Center`: lines are centered on the position. `Right`: lines end at it. |
 | `snap(...)` | `Auto` | `Always` and `Auto` keep still text crisp by placing letters on whole screen pixels. Use `Never` for text that slides smoothly, such as a title gliding in, and for text on a layer that a camera moves: snapped text makes its whole layer rebuild whenever the layer moves ([What a layer costs](@/concepts/layers-transforms.md#what-a-layer-costs)). |
-| `filter(...)` | `Nearest` | `Nearest` keeps hard pixel edges; `Linear` smooths text that is scaled up. |
+| `filter(...)` | `Nearest` | `Linear` can smooth scaled text. Palette-lookup pages and the CPU renderer use nearest sampling. |
 
 Font sizes and positions are in game pixels. On a large or high-resolution
 screen the engine draws TrueType letters with more detail automatically, so

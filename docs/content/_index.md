@@ -98,5 +98,8 @@ sprite from it before the file has finished loading.
 | iOS | `cargo rge ios`; see [iOS](@/advanced/ios.md) |
 | RetroArch and other libretro frontends | `cargo build --features libretro --lib`; see [Make a libretro core](@/tutorials/create-a-libretro-core.md) |
 
+There is also an [experimental PlayStation Vita host](@/advanced/playstation-vita.md).
+It has been tried in an emulator only. It uses separate packaging tools.
+
 [Platforms](@/concepts/host-targets.md) lists what behaves differently on each,
 such as browsers needing a click before playing sound.

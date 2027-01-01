@@ -13,7 +13,7 @@ There are two lists, at the same two levels as snapshots:
 
 Each event has a `sequence` number, a host `time`, and a `kind`. Both lists draw `sequence` from one counter that grows for the whole run, and a device event is numbered just before the control events it caused, so code that needs both can merge them by `sequence`.
 
-A tap shorter than a frame appears as a press followed by a release. Event times share a clock with `ctx.input.sample_time()`, so a game can place events between its own ticks; only differences between times are meaningful. Hosts that poll stamp changes with the sample time: browser gamepads use the pad's own timestamp, and libretro uses frame time. A stick crossing the deadzone moves a player direction without a raw button event.
+A tap appears as a press followed by a release when the host observes both. A polled device can miss a tap between samples. Event times share a clock with `ctx.input.sample_time()`, so a game can place events between its own ticks; only differences between times are meaningful. Hosts that poll stamp changes with the sample time: browser gamepads use the pad's own timestamp, and libretro uses frame time. A stick crossing the deadzone moves a player direction without a raw button event.
 
 Each list keeps at most `MAX_INPUT_EVENTS` events per frame. Past that the list is cut short, its flag (`control_events_overflowed()` or `device_events_overflowed()`) is true, and snapshots stay correct.
 
@@ -24,8 +24,8 @@ The example uses `engine::prelude::*`; explicit `engine::` paths name types outs
 <!-- BEGIN COMPILED: input_event -->
 
 ```rust
-/// Player 1's presses since the previous frame, oldest first, including taps
-/// shorter than a frame.
+/// Player 1's observed presses since the previous frame, oldest first.
+/// A polled device can miss a tap between samples.
 pub fn p1_presses(ctx: &FrameContext<'_>, history: &mut Vec<PlayerButton>) {
     for event in ctx.input.control_events() {
         if let ControlEventKind::Player {

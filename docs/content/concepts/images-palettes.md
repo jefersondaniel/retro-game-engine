@@ -18,7 +18,7 @@ renderer:
 
 | Call | Answers |
 |---|---|
-| `ctx.renderer.image_status(image)?` | `Loading`, `Ready`, or `Failed` |
+| `ctx.renderer.image_status(image)?` | `Loading`, `Installing`, `Ready`, or `Failed`. A stale or foreign handle returns an error. |
 | `ctx.renderer.image_error(image)?` | Why it failed, if it did |
 | `ctx.renderer.image_dimensions(image)?` | `Some((width, height))` in pixels, once known |
 

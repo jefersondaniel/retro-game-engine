@@ -13,7 +13,12 @@ The example uses `engine::prelude::*`; explicit `engine::` paths name types outs
 <!-- BEGIN COMPILED: sound -->
 
 ```rust
+/// Whether the sound has loaded. A failed load is an error, so a loading
+/// screen does not wait for it forever.
 pub fn sound_ready(ctx: &mut FrameContext<'_>, sound: Sound) -> anyhow::Result<bool> {
+    if let Some(error) = ctx.audio.sound_error(sound)? {
+        anyhow::bail!("sound failed to load: {error}");
+    }
     Ok(ctx.audio.sound_status(sound)? == ResourceStatus::Ready)
 }
 ```

@@ -2,8 +2,9 @@
 //!
 //! Messages move as typed values through `mpsc` channels; nothing is encoded.
 //! A thread blocks on its inbox, so idle workers cost no CPU. Stopping a
-//! worker drops its inbox sender: the thread finishes its current message and
-//! exits. `shutdown` waits for those exits because libretro frontends may
+//! worker drops its inbox sender. The receiver can drain queued messages
+//! before it sees the disconnect. `shutdown` waits for thread exits because
+//! libretro frontends may
 //! unload the core's code after `retro_unload_game`, and a thread still
 //! running it would crash the frontend.
 
@@ -82,8 +83,8 @@ fn run_worker(
     inbox: Receiver<Payload>,
     events: Sender<LinkEvent>,
 ) {
-    // Send errors mean the game dropped the handle; the worker then stops at
-    // the next `recv`, so they are ignored.
+    // The game may have dropped the handle. Ignore errors sending replies
+    // while the receiver finishes any queued work.
     let mut instance = match registry.start(name, start) {
         Ok((instance, outputs)) => {
             let _ = events.send(LinkEvent::Started);

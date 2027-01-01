@@ -4,7 +4,11 @@ title = "Worker"
 generated_by = "docs-generator"
 +++
 
-A `Worker` is background logic with its own state, such as a physics server, a pathfinder, or a file processor. It runs on a background thread on desktop and libretro and in a Web Worker in the browser, and it talks to the game only through messages. Nothing is shared with the game: a worker cannot reach `Renderer`, `Audio`, `Assets`, `Storage`, or the filesystem, so it works only on what the messages carry.
+A `Worker` is background logic with its own state, such as a physics server, a pathfinder, or a file processor. It runs on a thread on desktop, phones and libretro, and normally in a
+Web Worker in the browser. The browser can fall back to the main thread.
+A worker receives its own state and messages, without a `FrameContext`.
+For portable file access, load the data in the game and send it to the
+worker.
 
 Messages are any `serde` types that are `Send + 'static` ([`WorkerMessage`](#api-engine-3a-3aWorkerMessage)): derive `Serialize` and `Deserialize`. The browser encodes them, because a Web Worker runs its own copy of the game with its own memory. Desktop and libretro move them without encoding.
 
@@ -15,18 +19,18 @@ Messages are any `serde` types that are `Send + 'static` ([`WorkerMessage`](#api
 <!-- BEGIN COMPILED: worker-define -->
 
 ```rust
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct Body {
     pub position: Vec2,
     pub velocity: Vec2,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct Step {
     pub dt: f32,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct Snapshot {
     pub bodies: Vec<Body>,
 }
@@ -67,7 +71,7 @@ impl Worker for PhysicsServer {
 trait Worker: core::marker::Sized + 'static
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker.rs#L74)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker.rs#L72)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -75,12 +79,11 @@ Background logic with its own state, such as a physics server or a file
 processor. Register it in `Game::workers` and start it with
 `ctx.workers.spawn::<MyWorker>(start)`.
 
-`start` and `receive` run on the worker, never on the game thread (except
-in the inline fallback, which `Workers::run_in_background` tells of). They
-cannot reach `Renderer`, `Audio`, `Assets`,
-`Storage`, or the filesystem: work only on what the messages carry.
-`receive` must return in bounded time, because hosts wait for the current
-message before shutting down.
+`start` and `receive` run on the worker, or on the game thread in the
+inline fallback. Check `Workers::run_in_background` when this matters.
+There is no `FrameContext`. Send the data the worker needs in messages
+so the same code works in a browser. Keep each call bounded: hosts
+allow only a limited time for worker shutdown.
 
 ### Members
 
@@ -103,7 +106,7 @@ type In: engine::WorkerMessage
 
 Messages the game sends to the worker.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker.rs#L82)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker.rs#L80)
 
 <a id="api-engine-3a-3aWorker-3a-3aNAME"></a>
 
@@ -117,7 +120,7 @@ Stable name that identifies this worker in every host, including a Web
 Worker that starts it from its own copy of the game. Use letters,
 digits, `.`, `-`, and `_`; names starting with `engine.` are reserved.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker.rs#L78)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker.rs#L76)
 
 <a id="api-engine-3a-3aWorker-3a-3aOut"></a>
 
@@ -129,7 +132,7 @@ type Out: engine::WorkerMessage
 
 Messages the worker sends back.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker.rs#L84)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker.rs#L82)
 
 <a id="api-engine-3a-3aWorker-3a-3aStart"></a>
 
@@ -141,7 +144,7 @@ type Start: engine::WorkerMessage
 
 The message that creates the worker.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker.rs#L80)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker.rs#L78)
 
 <a id="api-engine-3a-3aWorker-3a-3areceive"></a>
 
@@ -155,7 +158,7 @@ Handle one message, sending any number of replies. An error or panic
 stops the worker with `WorkerStatus::Failed`; queued messages are
 dropped. Spawn it again to restart.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker.rs#L92)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker.rs#L90)
 
 <a id="api-engine-3a-3aWorker-3a-3astart"></a>
 
@@ -167,7 +170,7 @@ fn start(start: <Self as engine::Worker>::Start, out: &mut engine::Outbox<<Self 
 
 Build the worker. An error stops it with `WorkerStatus::Failed`.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker.rs#L87)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker.rs#L85)
 
 
 
@@ -179,12 +182,12 @@ Build the worker. An error stops it with `WorkerStatus::Failed`.
 struct Outbox<T>
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker.rs#L98)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker.rs#L96)
 
 Available in the checked configurations: libretro, native, wasm.
 
-Where a worker puts the messages it sends back to the game. They are
-delivered after the current `start` or `receive` call returns.
+Where a worker puts replies. They are forwarded after `start` or
+`receive` succeeds. A failed call loses its replies.
 
 ### Members
 
@@ -208,7 +211,7 @@ impl<T> engine::Outbox<T>
 
 Queue `message` for the game. Messages arrive in the order sent.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker.rs#L110)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker.rs#L108)
 
 ### Trait implementation inventory
 
@@ -307,7 +310,7 @@ impl<T> core::panic::UnwindSafe for engine::Outbox<T> where alloc::vec::Vec<T>: 
 trait WorkerMessage: serde_core::ser::Serialize + serde_core::de::DeserializeOwned + core::marker::Send + 'static
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker.rs#L60)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker.rs#L59)
 
 Available in the checked configurations: libretro, native, wasm.
 

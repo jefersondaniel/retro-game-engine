@@ -10,8 +10,8 @@ stats, sprite sheet descriptions from TexturePacker or Aseprite. You can read
 them yourself, by loading the bytes with `load_binary` and parsing them in
 `frame`. A **loader** does it better:
 
-- it parses in the background, like the engine's own image loading, so a big
-  file never slows a frame;
+- it can parse on a load thread. In a browser a large parse can slow a
+  frame;
 - it can request the files the format mentions, such as the picture a level
   uses, so they load in parallel;
 - the game then loads your format like any other:
@@ -98,8 +98,9 @@ impl Loader for LevelLoader {
   before its picture is.
 - **`AssetPath::relative`** finds the file beside the level file;
   `AssetPath::root` finds it from the game's content folder instead.
-- **The loader runs in the background**, so it only parses: it cannot draw,
-  play, or open files itself. The game builds sprites from the result.
+- **The loader gets the file and `LoadDeps`**, without a `FrameContext`.
+  Request other assets through `LoadDeps` so their paths work on every
+  host. The game builds sprites from the result.
 
 ## Register It And Load Levels
 
@@ -158,9 +159,10 @@ separately ([Freeing resources](@/concepts/resource-lifetime.md)).
 
 ## In The Browser
 
-On desktop and phones loaders run on background threads. In a browser they
-run on the page's main thread between frames, a little at a time, so a
-huge file of your format can still cause a hiccup. For very heavy parsing,
+On desktop and phones loaders run on background threads. In a browser a
+custom loader runs on the main thread between frames. The queue can wait
+between files, but one call to your loader can still hold up a frame.
+For very heavy parsing,
 load the bytes with `load_binary` and parse them in a
 [background job](@/concepts/background-work.md) instead.
 

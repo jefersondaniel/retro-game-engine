@@ -4,7 +4,10 @@ title = "BitmapFontPageData"
 generated_by = "docs-generator"
 +++
 
-`BitmapFontPageData` holds one immutable RGBA bitmap-font page identified by BitmapFontPageId. Pages can be supplied directly as RGBA pixels or converted from indexed bytes and a palette.
+`BitmapFontPageData` holds one bitmap-font page identified by
+`BitmapFontPageId`. Supply RGBA pixels directly, convert indexed pixels
+to RGBA, or keep the indices for palette lookup. `rgba_pixels()` is empty
+on a palette-lookup page.
 
 Indexed conversion applies the declared masking/color policy and validates palette lookups. Buffer lengths must match nonzero page dimensions. Page IDs are font-local metadata keys; they are not renderer texture identifiers.
 
@@ -63,7 +66,7 @@ Available in the checked configurations: libretro, native, wasm.
 | [engine::BitmapFontPageData::alpha_mode](#api-engine-3a-3aBitmapFontPageData-3a-3aalpha-5fmode) | <code>fn alpha_mode(&amp;self) -&gt; engine::AlphaMode</code> | Whether the page's RGBA pixels are straight or premultiplied. |
 | [engine::BitmapFontPageData::dimensions](#api-engine-3a-3aBitmapFontPageData-3a-3adimensions) | <code>fn dimensions(&amp;self) -&gt; engine::UVec2</code> | Returns source-page pixel dimensions used for glyph rectangle containment checks. |
 | [engine::BitmapFontPageData::id](#api-engine-3a-3aBitmapFontPageData-3a-3aid) | <code>fn id(&amp;self) -&gt; engine::BitmapFontPageId</code> | Returns the font-local page key. It is distinct from a renderer texture identity. |
-| [engine::BitmapFontPageData::indexed](#api-engine-3a-3aBitmapFontPageData-3a-3aindexed) | <code>fn indexed(id: engine::BitmapFontPageId, dimensions: engine::UVec2, indices: alloc::vec::Vec&lt;u8&gt;, palette: engine::Palette, color_mode: engine::BitmapFontColorMode) -&gt; engine::Result&lt;Self&gt;</code> | Converts index bytes with the supplied palette and masking/modulation policy into retained RGBA data. Validates dimensions, buffer size and every unmasked palette reference. |
+| [engine::BitmapFontPageData::indexed](#api-engine-3a-3aBitmapFontPageData-3a-3aindexed) | <code>fn indexed(id: engine::BitmapFontPageId, dimensions: engine::UVec2, indices: alloc::vec::Vec&lt;u8&gt;, palette: engine::Palette, color_mode: engine::BitmapFontColorMode) -&gt; engine::Result&lt;Self&gt;</code> | Applies the supplied palette and mask. PreservePalette converts to RGBA. PaletteLookup retains indices and a palette for drawing. Validates dimensions, buffer size and every unmasked palette reference. |
 | [engine::BitmapFontPageData::indices](#api-engine-3a-3aBitmapFontPageData-3a-3aindices) | <code>fn indices(&amp;self) -&gt; core::option::Option&lt;&amp;[u8]&gt;</code> | The page's palette indices, one byte per pixel, when it is drawn by palette lookup (`BitmapFontColorMode::palette_lookup`). |
 | [engine::BitmapFontPageData::premultiplied_rgba](#api-engine-3a-3aBitmapFontPageData-3a-3apremultiplied-5frgba) | <code>fn premultiplied_rgba(id: engine::BitmapFontPageId, dimensions: engine::UVec2, rgba: alloc::vec::Vec&lt;u8&gt;) -&gt; engine::Result&lt;Self&gt;</code> | A page of RGBA8 pixels whose colors are already multiplied by their alpha (`AlphaMode::Premultiplied`). Sampled linearly, a glyph's transparent texels then add nothing to the colors beside them. |
 | [engine::BitmapFontPageData::rgba](#api-engine-3a-3aBitmapFontPageData-3a-3argba) | <code>fn rgba(id: engine::BitmapFontPageId, dimensions: engine::UVec2, rgba: alloc::vec::Vec&lt;u8&gt;) -&gt; engine::Result&lt;Self&gt;</code> | A page of straight-alpha RGBA8 pixels. |
@@ -137,7 +140,7 @@ Implementation bounds:
 impl engine::BitmapFontPageData
 ```
 
-Converts index bytes with the supplied palette and masking/modulation policy into retained RGBA data. Validates dimensions, buffer size and every unmasked palette reference.
+Applies the supplied palette and mask. PreservePalette converts to RGBA. PaletteLookup retains indices and a palette for drawing. Validates dimensions, buffer size and every unmasked palette reference.
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/font/bitmap.rs#L265)
 
@@ -217,7 +220,7 @@ impl engine::BitmapFontPageData
 The page's RGBA pixels. Empty for a page drawn by palette lookup,
 whose pixels are `indices`.
 
-Borrows the immutable converted RGBA bytes without re-running indexed conversion.
+Borrows the RGBA bytes. Returns an empty slice for a palette-lookup page.
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/font/bitmap.rs#L395)
 

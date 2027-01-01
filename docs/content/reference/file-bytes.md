@@ -37,8 +37,15 @@ impl LevelArchive {
     }
 
     pub fn poll(&mut self, ctx: &mut FrameContext<'_>) -> anyhow::Result<Option<&[u8]>> {
-        if self.bytes.is_none() && ctx.assets.binary_status(self.loading)? == ResourceStatus::Ready
-        {
+        if self.bytes.is_none() {
+            match ctx.assets.binary_status(self.loading)? {
+                ResourceStatus::Failed => {
+                    let error = ctx.assets.binary_error(self.loading)?;
+                    anyhow::bail!("loading archive: {error:?}");
+                }
+                ResourceStatus::Ready => {}
+                _ => return Ok(None),
+            }
             let bytes = ctx.assets.take_binary_mapped(self.loading)?;
             if !bytes.is_mapped() {
                 // A browser or a compressed APK asset: these bytes are in the

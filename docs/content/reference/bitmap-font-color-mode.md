@@ -6,7 +6,10 @@ generated_by = "docs-generator"
 
 `BitmapFontColorMode` states how indexed bitmap-font page colors become renderable glyph pixels. PreservePalette keeps the authored palette colors and separately applies an index mask and text-color modulation rule.
 
-This policy belongs to page conversion, not a live palette shader. Text color can still modulate the resulting page according to the supported modulation mode; retain the original indexed metadata in your helper if you need to rebuild a differently colored font.
+`PreservePalette` converts the page to RGBA once. `PaletteLookup` keeps
+the indices and looks up their colors when drawing. Use
+`TextInit::palette` with a lookup page to give different text items
+different palettes. Text color still multiplies the result.
 
 ## Use it
 

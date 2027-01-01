@@ -99,8 +99,8 @@ impl Game for FeedbackGame {
                 .color(Color::rgb(0.15, 0.15, 0.2)),
         )?;
 
-        // The sound to play for each coin. Loading it now means it is ready
-        // by the time the first coin is collected.
+        // Start loading now to give the sound time to arrive before
+        // the first pickup.
         let coin_sound = ctx.assets.load_audio("assets/sounds/coin.wav");
         // ANCHOR_END: feedback-create
 

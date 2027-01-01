@@ -33,12 +33,13 @@ the engine a question, never by checking which platform it is:
 - **Sound starts after the first click in a browser.** Check
   `ctx.audio.is_unlocked()` and show "click to enable sound" while it is
   false.
-- **Some players have no keyboard.** Check
-  `ctx.input.capabilities().has_keyboard()` before showing key names in
-  hints; show button names instead.
+- **Some hosts provide no keyboard input.** Hide keyboard hints when
+  `ctx.input.capabilities().has_keyboard()` is false. A true result
+  does not mean a keyboard is attached. Keep touch or pad controls
+  usable without one.
 - **RetroArch has its own controls menu.** Hide yours when
   `ctx.input.capabilities().host_remaps_controls()` is true.
-- **RetroArch runs exactly 60 frames per second.** Check
+- **RetroArch runs 60 frames per emulated second.** Check
   `ctx.time.pacing()` if your game runs fixed steps
   ([Fixed-step simulation](@/advanced/time-and-simulation.md#on-retroarch-one-step-per-frame)).
 - **Players switch away.** `ctx.focused` turns false when the window or
@@ -53,19 +54,20 @@ the engine a question, never by checking which platform it is:
 - **Requests may be ignored.** Fullscreen on a phone, a cursor on a
   touchscreen: each platform does what it can.
 
-Asking questions like these keeps working as platforms change: a phone with
-a keyboard attached simply answers "yes, there is a keyboard".
+A phone reports keyboard support with or without a keyboard attached.
+Use observed input to choose which control hints to show.
 
 ## Threads
 
 Your game's functions run on one thread, and the engine's renderer and audio
 are only usable there. Background work goes through
-[workers](@/concepts/background-work.md), which become threads on desktop and
-phones and Web Workers in browsers, with the same code.
+[workers](@/concepts/background-work.md), which use threads on desktop and
+phones and normally use Web Workers in browsers. Check
+`ctx.workers.run_in_background()` if a main-thread fallback would be too slow.
 
-File loading is already in the background on every platform; the browser
-does the heaviest part (picture decoding) in the background too, and the
-rest in small steps between frames.
+Browser image decoding can also fall back to the main thread. A custom
+loader can hold up a frame while it parses a large file. Split the file
+or move the expensive work to a worker.
 
 ## Before You Ship
 

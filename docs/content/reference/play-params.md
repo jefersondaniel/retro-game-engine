@@ -48,14 +48,14 @@ Available in the checked configurations: libretro, native, wasm.
 | [engine::PlayParams::field::group](#api-engine-3a-3aPlayParams-3a-3afield-3a-3agroup) | <code>group: core::option::Option&lt;engine::AudioGroupId&gt;</code> | Optional live group membership, default None. Later set_params replaces membership, so preserve this field when changing only gain or pitch. |
 | [engine::PlayParams::field::loop_region](#api-engine-3a-3aPlayParams-3a-3afield-3a-3aloop-5fregion) | <code>loop_region: core::option::Option&lt;engine::LoopRegion&gt;</code> | Optional intro-to-loop bounds in seconds or sample frames, default None. Captured only at the original Audio::play; subsequent parameter updates cannot alter or disable a captured region. |
 | [engine::PlayParams::field::looping](#api-engine-3a-3aPlayParams-3a-3afield-3a-3alooping) | <code>looping: bool</code> | Whole-sound looping flag, default false. A region captured by the original play request forces looping regardless of later replacements. |
-| [engine::PlayParams::field::pan](#api-engine-3a-3aPlayParams-3a-3afield-3a-3apan) | <code>pan: f32</code> | Stereo position, default 0 (center). Conventional range is −1 left through +1 right. The current reference browser backend does not apply pan. |
+| [engine::PlayParams::field::pan](#api-engine-3a-3aPlayParams-3a-3afield-3a-3apan) | <code>pan: f32</code> | Stereo position, default 0 (center). Conventional range is −1 left through +1 right. The browser applies pan to resident and streamed voices. |
 | [engine::PlayParams::field::pitch](#api-engine-3a-3aPlayParams-3a-3afield-3a-3apitch) | <code>pitch: f32</code> | Playback-rate multiplier, default 1. Increasing it raises pitch and shortens playback duration. Native and resident browser playback apply pitch; streamed browser media currently does not. |
 | [engine::PlayParams::field::volume](#api-engine-3a-3aPlayParams-3a-3afield-3a-3avolume) | <code>volume: f32</code> | Linear per-voice gain, default 1. A complete set_params replacement also replaces this value. |
 | [engine::PlayParams::group](#api-engine-3a-3aPlayParams-3a-3agroup) | <code>fn group(self, group: engine::AudioGroupId) -&gt; Self</code> | Assign this parameter set to a live audio group. Audio validates group ownership when the parameters are submitted; constructing this value alone does not change an existing voice’s membership. |
 | [engine::PlayParams::loop_region](#api-engine-3a-3aPlayParams-3a-3aloop-5fregion) | <code>fn loop_region(self, region: engine::LoopRegion) -&gt; Self</code> | Plays an intro, then loops `region` until stopped; implies looping. Works on resident and streamed sounds. |
 | [engine::PlayParams::looped](#api-engine-3a-3aPlayParams-3a-3alooped) | <code>fn looped(self) -&gt; Self</code> | Loops the whole sound and clears any previously selected loop region. |
 | [engine::PlayParams::one_shot](#api-engine-3a-3aPlayParams-3a-3aone-5fshot) | <code>fn one_shot(self) -&gt; Self</code> | Plays the sound once and clears any previously selected loop region. |
-| [engine::PlayParams::pan](#api-engine-3a-3aPlayParams-3a-3apan) | <code>fn pan(self, pan: f32) -&gt; Self</code> | Return parameters with a new stereo position: −1 left, 0 center, +1 right. This changes one value in the parameter set; submit the resulting set through play or set_params. The current reference browser backend does not apply pan. |
+| [engine::PlayParams::pan](#api-engine-3a-3aPlayParams-3a-3apan) | <code>fn pan(self, pan: f32) -&gt; Self</code> | Return parameters with a new stereo position: −1 left, 0 center, +1 right. This changes one value in the parameter set; submit the resulting set through play or set_params. The browser applies pan through the voice's stereo gains. |
 | [engine::PlayParams::pitch](#api-engine-3a-3aPlayParams-3a-3apitch) | <code>fn pitch(self, pitch: f32) -&gt; Self</code> | Return parameters with a new playback-rate ratio. One is normal, two is twice the source rate; use finite positive values for portable playback. This changes duration as well as pitch, not independent time stretching. Native and resident browser playback apply pitch; streamed browser media currently does not. |
 | [engine::PlayParams::volume](#api-engine-3a-3aPlayParams-3a-3avolume) | <code>fn volume(self, volume: f32) -&gt; Self</code> | Return parameters with a new linear gain. One preserves source level, zero is silent; use finite nonnegative gains for ordinary playback. This builder does not mutate an already-playing voice until passed to Audio::set_params. |
 
@@ -103,7 +103,7 @@ Whole-sound looping flag, default false. A region captured by the original play 
 pan: f32
 ```
 
-Stereo position, default 0 (center). Conventional range is −1 left through +1 right. The current reference browser backend does not apply pan.
+Stereo position, default 0 (center). Conventional range is −1 left through +1 right. The browser applies pan to resident and streamed voices.
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio.rs#L91)
 
@@ -223,7 +223,7 @@ Implementation bounds:
 impl engine::PlayParams
 ```
 
-Return parameters with a new stereo position: −1 left, 0 center, +1 right. This changes one value in the parameter set; submit the resulting set through play or set_params. The current reference browser backend does not apply pan.
+Return parameters with a new stereo position: −1 left, 0 center, +1 right. This changes one value in the parameter set; submit the resulting set through play or set_params. The browser applies pan through the voice's stereo gains.
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio.rs#L117)
 

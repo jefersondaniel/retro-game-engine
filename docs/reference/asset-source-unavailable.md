@@ -2,13 +2,13 @@
 title = "AssetSourceUnavailable"
 +++
 
-`AssetSourceUnavailable` is the error of an `app://` load on a host that has no program files. A libretro core is one library with nothing shipped beside it, so it has no `app://`; every other host does. The error says nothing about the file: no `app://` file can load there. That tells a host that can't have the file apart from a deployment that forgot it, which fails with [AssetNotFound](@/reference/asset-not-found.md).
+`AssetSourceUnavailable` is the error of an `app://` load on a host that has no program files. Libretro and the experimental Vita host have no `app://` source. The error says nothing about the file: no `app://` file can load there. That tells a host that can't have the file apart from a deployment that forgot it, which fails with [AssetNotFound](@/reference/asset-not-found.md).
 
 A failed handle holds it in place of `AssetLoadFailed`, with `path` as the game wrote it, `app://` included, and `source_name` without `://`. Recognize it by downcasting: `error.is::<AssetSourceUnavailable>()`. `user://` on a host without player content keeps failing with `AssetNotFound`.
 
 ## Use it
 
-The example takes a large font from `app://`, so the browser downloads it only when a screen needs it, and falls back to a copy compiled into the game where the host has no program files. Any other failure is a broken build and stops the game.
+The example takes a large font from `app://`, so the browser downloads it only when a screen needs it, and falls back to a copy compiled into the game where the host has no program files. The example returns any other error to its caller. A missing file, a network failure or a read error can all cause that.
 
 The checked example uses `use engine::prelude::*;`. Functions receiving
 `FrameContext`, layers or handles run inside an initialized game callback; the

@@ -28,12 +28,11 @@ pub enum RenderResolution {
     /// on large displays.
     #[default]
     Output,
-    /// Draw at the logical size into an offscreen image, then scale that
-    /// image to the output with nearest filtering, as low-resolution games
-    /// did. Every host then shows the same pixels (libretro ignores this and
-    /// draws at its own output size, which is the logical size unless the
-    /// screen is smaller or a core option caps it, ADR 0100). Pair with
-    /// `Projection::IntegerScale` for evenly sized pixels.
+    /// Draw at the logical size and scale to the output with the selected
+    /// present filter, nearest by default. Individual pixels can differ
+    /// between renderers. Libretro uses its own output size and quality.
+    /// Pair with `Projection::IntegerScale` for evenly sized pixels when
+    /// the output is large enough for a whole-number scale.
     Logical,
     /// Draw into an offscreen image, like `Logical`, but never with more
     /// pixels than the output shows: a screen smaller than the logical size

@@ -16,32 +16,39 @@ The engine plays a sound in one of two ways, and picks automatically:
 
 | | **Loaded whole** | **Streamed** |
 |---|---|---|
-| Which files | WAV files, and OGG or MP3 files up to 30 seconds (or 8 MiB once decoded) | OGG and MP3 files longer than that |
-| Memory | The whole decoded sound | A little at a time, while it plays |
-| Starts | Instantly | After a short read |
+| Which files | Short WAV and OGG files, and short MP3 files outside the browser | Long OGG and MP3 files, and all browser MP3 files |
+| Memory | The whole decoded sound | Decode buffers, and sometimes the whole compressed file |
+| Starts | Once loaded and the host allows playback | May need more data before it can play |
 | Typical use | Effects, voice lines, short jingles | Music, long ambience |
 
-A three-minute track loaded whole would take about 30 MiB of memory;
-streamed, it takes a small, fixed amount. So keep effects short and
-uncompressed or OGG, and music in OGG.
+The resident limits are 30 seconds and 8 MiB of decoded 16-bit samples.
+Exceeding either rejects a WAV file. OGG and MP3 can stream instead.
+Streaming saves decoded sample memory. A compressed file supplied as bytes
+still takes memory, and a browser can stream an MP3 directly from its URL.
 
 | Platform | Pitch on streamed music | Loop point accuracy on streamed music |
 |---|---|---|
 | Desktop, Android, iOS, RetroArch | Yes | Exact |
-| Browser | Ignored (plays at normal speed) | Within about one frame |
+| Browser | Ignored (plays at normal speed) | Checked once per frame. Seeking can add a further delay. |
 
-If a loop point in a browser must be exact, keep that track under 30 seconds
-so it is loaded whole.
+For a precise browser loop, use a resident sound such as a WAV within both
+limits. A short MP3 still streams. Give loop points in seconds when the
+browser does not know the file's sample rate.
 
-Desktop plays at most 16 streamed sounds at once (music and long ambience,
-not effects). Starting a 17th returns an error; one that was waiting to
-finish loading waits until a slot frees up.
+The software mixer allows 16 streamed voices at once. Starting another
+ready voice can return an error. A voice already queued while loading
+can wait for a slot.
+
+The browser has a different limit: 16 streamed sounds installed or
+installing, with at most 8 installs pending. A streamed file supplied
+as bytes is limited to 16 MiB. Unload sounds you have finished with.
+The byte limit does not apply to an MP3 streamed directly from a URL.
 
 ## Cues That Must Start On Time
 
-Playing a sound that is still loading starts it late, when it finishes
-loading. That is fine for effects, but music that must start on a beat, or a
-voice line synced to an animation, should wait until the sound is ready:
+Playing a sound that is still loading can start it late. A one-shot effect
+requested before browser audio unlocks is dropped. For music or a voice
+line that goes with an animation, check both the sound and the host:
 
 ```rust
 // In frame, until the music has started:
@@ -49,7 +56,9 @@ if self.music_playback.is_none() {
     if let Some(error) = ctx.audio.sound_error(self.music)? {
         anyhow::bail!("music failed to load: {error}");
     }
-    if ctx.audio.sound_status(self.music)? == ResourceStatus::Ready {
+    if ctx.audio.sound_status(self.music)? == ResourceStatus::Ready
+        && ctx.audio.is_unlocked()
+    {
         self.music_playback = Some(ctx.audio.play(self.music, PlayParams::default().looped())?);
     }
 }
@@ -60,9 +69,9 @@ exact sample: there is no scheduled start.
 
 ## Limiting Overlapping Sounds
 
-Every `play` starts a new playback, so twenty coins collected in one second
-make twenty overlapping coin sounds, and a character who speaks twice
-quickly talks over itself. Games usually want rules such as "at most three
+Separate plays of a sound file can overlap. Many quick pickups can make
+a loud burst, and a character who speaks twice quickly can talk over
+itself. Games usually want rules such as "at most three
 of this sound at once" or "a new voice line stops the previous one". Keep
 the `PlaybackHandle`s you started and decide before each `play`:
 
@@ -81,6 +90,9 @@ impl LimitedSound {
         // Forget playbacks that already ended.
         self.playing
             .retain(|&handle| ctx.audio.playback_status(handle).is_alive());
+        if self.limit == 0 {
+            return Ok(());
+        }
         if self.playing.len() >= self.limit {
             if let Some(oldest) = self.playing.pop_front() {
                 ctx.audio.stop(oldest);

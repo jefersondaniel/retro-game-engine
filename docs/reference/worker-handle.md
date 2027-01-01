@@ -2,11 +2,19 @@
 title = "WorkerHandle"
 +++
 
-`WorkerHandle<W>` is the game's end of one running worker, returned by `ctx.workers.spawn`. `send` queues a message and returns immediately; replies arrive between frames, so `messages`, `next_message`, and `latest` return the same set throughout one `Game::frame`. Dropping the handle stops the worker after its current message.
+`WorkerHandle<W>` is the game's end of one worker, returned by
+`ctx.workers.spawn`. `send` queues a message. Hosts collect replies
+before each frame. `next_message` takes the oldest unread reply.
+`messages` takes replies as you iterate. `latest` takes the newest
+and discards the rest. Dropping the handle disconnects it. A thread can
+still finish queued messages, while a browser worker can stop immediately.
 
 A worker answers in a later frame than the one that sent the message. A common pattern keeps one message in flight, so the worker computes the next result while the game draws the previous one.
 
 ## Send And Read
+
+The example uses `PhysicsServer`, `Body` and `Step` from
+[Worker](@/reference/worker.md#define-a-worker).
 
 <!-- BEGIN COMPILED: worker-use -->
 
@@ -47,11 +55,17 @@ impl Game for PhysicsGame {
 ```
 <!-- END COMPILED: worker-use -->
 
-`send` fails and changes nothing when the worker has failed or [`WORKER_MAILBOX_CAPACITY`](@/reference/worker-limits.md) messages are already waiting; check `can_send` first to skip building a message that would be rejected.
+`send` fails without queuing the message if the worker has failed, the
+[mailbox](@/reference/worker-limits.md) is full, or encoding fails.
+`can_send` checks the worker and mailbox. It cannot check whether a
+message you have yet to build will encode.
 
 ## Report Failures
 
-A worker that returns an error or panics stops with `WorkerStatus::Failed`. Messages it sent before stopping can still be read; messages still queued for it are dropped. Spawn it again to restart it.
+A worker error or caught panic stops the worker with
+`WorkerStatus::Failed`. Replies from earlier successful calls remain
+readable. Replies added during the failed call are lost, as are queued
+requests. Drop the handle and spawn a new worker to restart it.
 
 <!-- BEGIN COMPILED: worker-status -->
 

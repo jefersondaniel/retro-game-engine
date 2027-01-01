@@ -11,7 +11,7 @@ A job's own error is its result and does not stop the pool. If a worker panics, 
 <!-- BEGIN COMPILED: job-define -->
 
 ```rust
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
 pub struct LevelSummary {
     pub width: usize,
     pub height: usize,

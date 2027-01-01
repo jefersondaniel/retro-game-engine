@@ -6,11 +6,11 @@ generated_by = "docs-generator"
 
 `Storage` is the game's saved data, available as `ctx.storage` in every callback. It maps short string keys to byte values. The host loads everything saved for the game before `Game::new` runs, so reads in the constructor already see the previous session's data.
 
-Reads and writes work on memory and return immediately; they never wait for a disk or the browser. The host writes changes in the background, coalescing repeated `set` calls on the same key, and writes everything pending before the game exits where the host allows it. Storage is disabled until [`GameConfig::storage_id`](@/reference/storage-id.md) is set.
+Reads and writes work on memory and return immediately; they never wait for a disk or the browser. The host writes changes in the background, coalescing repeated `set` calls on the same key, and tries to finish pending writes on normal shutdown where the host allows it. A failed write, timeout or abrupt exit can still lose pending changes. Storage is disabled until [`GameConfig::storage_id`](@/reference/storage-id.md) is set.
 
 ## Load And Save
 
-Set a storage id in the configuration and read saved values in `Game::new`. The example stores a high score as four little-endian bytes.
+Set a storage id in the configuration and read saved values in `Game::new`. The example stores a high score as four little-endian bytes. An unreadable score starts at zero. Before replacing it, the save helper keeps its bytes under a backup key that sorts first. If either `set` fails, report the error and let the player carry on.
 
 <!-- BEGIN COMPILED: storage-config -->
 
@@ -30,13 +30,19 @@ impl Game for SavingGame {
     }
 
     fn new(ctx: &mut FrameContext<'_>) -> anyhow::Result<Self> {
-        // Saved data is already loaded when the game is constructed.
-        let high_score = ctx
-            .storage
-            .get("high_score")
-            .and_then(|bytes| bytes.try_into().ok())
-            .map(u32::from_le_bytes)
-            .unwrap_or(0);
+        if let StorageStatus::Failed(reason) = ctx.storage.status() {
+            anyhow::bail!("could not load saved scores: {reason}");
+        }
+        let high_score = match ctx.storage.get("high_score") {
+            None => 0,
+            Some(bytes) => match bytes.try_into() {
+                Ok(score) => u32::from_le_bytes(score),
+                Err(_) => {
+                    engine::log::warn!("Unreadable high score. Starting at zero.");
+                    0
+                }
+            },
+        };
         Ok(Self { high_score })
     }
 
@@ -47,17 +53,18 @@ impl Game for SavingGame {
 ```
 <!-- END COMPILED: storage-config -->
 
-`set` returns an error and changes nothing when storage is disabled, the key breaks the naming rules, or a [size limit](@/reference/storage-limits.md) would be exceeded. `flush` is optional: it asks the host to write now, for example at a checkpoint, instead of whenever the background writer gets to it.
+`set` returns an error and changes nothing when storage is disabled, the key breaks the naming rules, or a [size limit](@/reference/storage-limits.md) would be exceeded. `flush` asks the host to write pending changes as soon as possible and returns a request immediately. Check `flush_status(request)` on later frames before reporting that a checkpoint was saved.
 
 <!-- BEGIN COMPILED: storage-save -->
 
 ```rust
-pub fn save_high_score(storage: &mut Storage, score: u32) -> Result<(), StorageError> {
+pub fn save_high_score(storage: &mut Storage, score: u32) -> Result<StorageFlush, StorageError> {
+    if let Some(old) = storage.get("high_score").filter(|bytes| bytes.len() != 4) {
+        storage.set("backup-high_score", old.to_vec())?;
+    }
     storage.set("high_score", score.to_le_bytes())?;
-    // Optional: write now instead of in the background, for example at a
-    // checkpoint. The host also writes everything pending before exit.
-    storage.flush();
-    Ok(())
+    // Keep the returned request and check flush_status on later frames.
+    Ok(storage.flush())
 }
 ```
 <!-- END COMPILED: storage-save -->
@@ -121,15 +128,16 @@ impl SaveMessage {
 struct Storage
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L119)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L120)
 
 Available in the checked configurations: libretro, native, wasm.
 
 Saved game data for one game, available as `ctx.storage`.
 
 Reads and writes use memory and return immediately. The host writes
-changes in the background and before the game exits; `flush` asks for that
-to happen now, and `status` reports progress or failure.
+changes in the background. Normal shutdown can attempt a final write,
+which may fail or time out. `flush` requests an early write. Use
+`flush_status` to check that request and `status` for the whole store.
 
 ### Members
 
@@ -161,7 +169,7 @@ impl engine::Storage
 
 Whether `key` has a value.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L139)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L140)
 
 <a id="api-engine-3a-3aStorage-3a-3aflush"></a>
 
@@ -182,7 +190,7 @@ after a failure. The returned request tells `flush_status` when
 everything set before it is saved, or that writing it failed; keep it
 only to report that outcome, for example as a "Saved" message.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L194)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L195)
 
 <a id="api-engine-3a-3aStorage-3a-3aflush-5fstatus"></a>
 
@@ -208,7 +216,7 @@ when nothing can be written at all (storage disabled, or saved data
 that never loaded). It doesn't allocate, so it can be asked every
 frame; `status` gives the reason for a failure.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L209)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L210)
 
 <a id="api-engine-3a-3aStorage-3a-3aget"></a>
 
@@ -226,7 +234,7 @@ impl engine::Storage
 
 The saved bytes for `key`, including values set this session.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L134)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L135)
 
 <a id="api-engine-3a-3aStorage-3a-3ais-5fenabled"></a>
 
@@ -244,7 +252,7 @@ impl engine::Storage
 
 Whether `GameConfig::storage_id` is set, so data can be saved.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L228)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L229)
 
 <a id="api-engine-3a-3aStorage-3a-3akeys"></a>
 
@@ -262,7 +270,7 @@ impl engine::Storage
 
 Saved keys in sorted order.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L144)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L145)
 
 <a id="api-engine-3a-3aStorage-3a-3aremove"></a>
 
@@ -280,7 +288,7 @@ impl engine::Storage
 
 Delete `key`. Removing a missing key is a no-op.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L180)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L181)
 
 <a id="api-engine-3a-3aStorage-3a-3aset"></a>
 
@@ -300,7 +308,7 @@ Store `value` under `key`. Fails if storage is disabled, the key is
 invalid, or a size limit would be exceeded; nothing changes then.
 Setting the same bytes again is a no-op and schedules no write.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L151)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L152)
 
 <a id="api-engine-3a-3aStorage-3a-3astatus"></a>
 
@@ -318,7 +326,7 @@ impl engine::Storage
 
 Whether changes are saved, still saving, or failed to save.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L217)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L218)
 
 ### Trait implementation inventory
 

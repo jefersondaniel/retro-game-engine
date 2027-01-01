@@ -2,7 +2,7 @@
 title = "BinaryRange"
 +++
 
-`BinaryRange` is what a ranged read really fetched: `bytes`, where they start in the file (`start`), and the file's size when it is known (`file_length`). `Assets::take_binary_range` returns one. It always covers the range you asked for, and it can hold more.
+`BinaryRange` is what a ranged read really fetched: `bytes`, where they start in the file (`start`), and the file's size when it is known (`file_length`). `Assets::take_binary_range` returns one. It covers the requested bytes up to the end of the file and can hold more. Check the length before reading a fixed-size record.
 
 It holds more when the source had to fetch the whole file to answer: a web server that ignores `Range`, or a mounted source with no `read_range` of its own. `take_binary` throws the rest away, which is what you want for a single read. If you are about to read other parts of the same file, use `take_binary_range` and keep the result, because the next part may already be there. `get(range)` returns a part if these bytes hold it, and `None` if you still need to load it. `is_whole_file()` says whether nothing else is left to fetch.
 
@@ -54,13 +54,17 @@ impl PartReader {
         }
         let loading = *self
             .loading
-            .get_or_insert_with(|| ctx.assets.load_binary_range(&self.path, part));
+            .get_or_insert_with(|| ctx.assets.load_binary_range(&self.path, part.clone()));
         match ctx.assets.binary_status(loading)? {
             ResourceStatus::Ready => {
-                self.fetched = Some(ctx.assets.take_binary_range(loading)?);
+                let read = ctx.assets.take_binary_range(loading)?;
                 ctx.assets.unload_binary(loading)?;
                 self.loading = None;
-                Ok(None) // the next call finds the part in `fetched`
+                // A short read tells the engine where the file ends.
+                // `get` shortens the requested part to that length.
+                let bytes = read.get(part).map(|bytes| bytes.to_vec());
+                self.fetched = Some(read);
+                Ok(bytes)
             }
             ResourceStatus::Failed => {
                 let error = ctx.assets.binary_error(loading)?;

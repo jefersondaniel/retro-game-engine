@@ -24,7 +24,7 @@ and unzip it in your game's folder, next to `Cargo.toml`.
 | --- | --- | --- |
 | [Move a character](@/tutorials/move-a-sprite.md) | A character you walk around with the arrow keys | Loading a picture, putting it on screen, reading the keyboard, moving at the same speed on any computer |
 | [Animate it](@/tutorials/animate-a-spritesheet.md) | The character plays a walk animation and faces the way it moves | Sprite sheets, animation timing, flipping a sprite |
-| [Score and sound](@/tutorials/add-text-and-sound.md) | A score that goes up with a coin sound when you press a key | Drawing and changing text, playing sounds |
+| [Score and sound](@/tutorials/add-text-and-sound.md) | A score that goes up when you collect a coin, with a sound on pickup | Drawing and changing text, playing sounds |
 | [Change screens](@/tutorials/release-a-scene.md) | A title screen and a level, switching with a key | Organizing a game into screens, freeing a level's files when you leave it |
 | [Scroll a bigger level](@/tutorials/scroll-a-level.md) | A level six screens wide with a camera that follows the character | Cameras, grouping pictures in an atlas, keeping big scenes cheap, reading what a frame costs |
 

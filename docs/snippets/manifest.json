@@ -480,6 +480,30 @@
     "block": "reference-text"
   },
   {
+    "page": "docs/reference/font-metrics.md",
+    "source": "docs/snippets/reference-core/src/lib.rs",
+    "anchor": "reference-font-metrics",
+    "block": "reference-font-metrics"
+  },
+  {
+    "page": "docs/reference/font-smoothing.md",
+    "source": "docs/snippets/reference-core/src/lib.rs",
+    "anchor": "reference-font-smoothing",
+    "block": "reference-font-smoothing"
+  },
+  {
+    "page": "docs/content/concepts/input.md",
+    "source": "docs/snippets/reference-audio-input/src/lib.rs",
+    "anchor": "two-player-config",
+    "block": "two-player-config"
+  },
+  {
+    "page": "docs/content/concepts/input.md",
+    "source": "docs/snippets/reference-audio-input/src/lib.rs",
+    "anchor": "join-player-two",
+    "block": "join-player-two"
+  },
+  {
     "page": "docs/reference/viewport-config.md",
     "source": "docs/snippets/reference-core/src/lib.rs",
     "anchor": "reference-viewport",

@@ -15,6 +15,10 @@ starts it on a phone connected by USB. Run the commands in your game's
 folder. `cargo rge apk`, from the `rge-cli` you installed in the Quick Start,
 does the packaging.
 
+The engine has run on Android phones. APKs from this command have been
+checked as files. Installing and launching one on a phone with this
+command still needs a device check.
+
 ## Prepare the build machine
 
 You need four things besides Rust:
@@ -132,8 +136,8 @@ adb logcat -s engine
       ctx.host_effects.push(engine::HostEffect::RequestQuit);
   }
   ```
-- **Gamepads:** buttons and the D-pad drive player 1 through the usual
-  controller mapping.
+- **Gamepads:** with the default one-player configuration, the pad in
+  slot 0 drives player 1. Assign other slots through `ctx.input_bindings`.
 - **Saving:** `ctx.storage` writes into the app's private data directory.
 
 Continue with [Android app support](@/advanced/android.md) for lifecycle, graphics,

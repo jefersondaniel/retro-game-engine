@@ -33,7 +33,7 @@ const RESERVED_SOURCES: &[&str] = &[
 impl Assets {
     /// Serve `name://...` paths from `source`, replacing an earlier mount of
     /// the same name. Names are two or more lowercase letters, digits, or
-    /// `-`; `user` and URL schemes are reserved. Loads already started keep
+    /// `-`. `user`, `app` and URL schemes are reserved. Loads already started keep
     /// the source they started with.
     pub fn mount(&mut self, name: &str, source: impl AssetSource) -> Result<()> {
         anyhow::ensure!(
@@ -48,8 +48,10 @@ impl Assets {
         Ok(())
     }
 
-    /// Stop serving `name://`. Later loads from it fail; handles already
-    /// loaded stay. Returns whether a source was mounted under that name.
+    /// Stop serving new requests for `name://`. Existing handles stay
+    /// valid, and another load of a cached path can return the same handle.
+    /// Unload those entries before loading replacement content under the
+    /// same name. Returns whether a source was mounted under that name.
     pub fn unmount(&mut self, name: &str) -> bool {
         self.shared.unmount(name)
     }

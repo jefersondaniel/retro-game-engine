@@ -146,10 +146,10 @@ Not grouping pictures is never wrong, only slower when there are many: one
 batch per texture change. Grouping has costs too:
 
 - **A new page uploads whole.** The first picture of a page sends the whole
-  page to the GPU (up to 16 MiB for a full-color page). Pictures added to a
-  page already on the GPU send only their own area, so an atlas can grow
-  during play; filling atlases while a loading screen shows still keeps the
-  big uploads off gameplay frames.
+  page to the GPU (up to 16 MiB for a full-color page). Adding a picture
+  can upload just its area and border. Growing the page or missing older
+  changes can require another whole-page upload. Fill large atlases
+  during a loading screen to keep that work off gameplay frames.
 - **Pages take memory in whole rows.** A page is as wide as the page size
   (2048 pixels on most GPUs) and grows taller as pictures arrive, so a
   full-color page starts at 512 KiB and can reach 16 MiB (an indexed page,

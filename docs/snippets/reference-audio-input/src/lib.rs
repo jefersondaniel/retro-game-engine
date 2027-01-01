@@ -100,7 +100,12 @@ pub fn start_tone(ctx: &mut FrameContext<'_>) -> anyhow::Result<Sound> {
 // ANCHOR_END: pcm_stream_config
 
 // ANCHOR: sound
+/// Whether the sound has loaded. A failed load is an error, so a loading
+/// screen does not wait for it forever.
 pub fn sound_ready(ctx: &mut FrameContext<'_>, sound: Sound) -> anyhow::Result<bool> {
+    if let Some(error) = ctx.audio.sound_error(sound)? {
+        anyhow::bail!("sound failed to load: {error}");
+    }
     Ok(ctx.audio.sound_status(sound)? == ResourceStatus::Ready)
 }
 // ANCHOR_END: sound
@@ -118,6 +123,46 @@ pub fn sound_payload(ctx: &mut FrameContext<'_>) -> anyhow::Result<Sound> {
     ctx.audio.create_sound(SoundPayload::Pcm(pcm))
 }
 // ANCHOR_END: sound_payload
+
+// ANCHOR: two-player-config
+const MOVE_LEFT: &str = "move_left";
+const JUMP: &str = "jump";
+
+const KEYS: &[KeyboardBinding] = &[
+    KeyboardBinding::player(KeyboardKey::ArrowLeft, PlayerId::P1, PlayerButton::Left),
+    KeyboardBinding::player(KeyboardKey::Space, PlayerId::P1, PlayerButton::A),
+    KeyboardBinding::system(KeyboardKey::Escape, SystemButton::Back),
+];
+
+const ACTIONS: &[ActionBinding] = &[
+    ActionBinding::player(MOVE_LEFT, PlayerId::P1, PlayerButton::Left),
+    ActionBinding::player(JUMP, PlayerId::P1, PlayerButton::A),
+    ActionBinding::player(JUMP, PlayerId::P2, PlayerButton::A),
+];
+
+pub fn two_player_config() -> GameConfig {
+    GameConfig {
+        input: InputConfig::default()
+            .with_player_count(2)
+            .with_keyboard(KEYS)
+            .with_actions(ACTIONS),
+        ..GameConfig::default()
+    }
+}
+// ANCHOR_END: two-player-config
+
+// ANCHOR: join-player-two
+pub fn join_player_two(ctx: &mut FrameContext<'_>) -> anyhow::Result<Option<ControllerSlot>> {
+    for (slot, pad) in ctx.input.controllers().connected() {
+        if pad.button(ControllerButton::Start).pressed() {
+            ctx.input_bindings
+                .set_controller_player(slot, Some(PlayerId::P2))?;
+            return Ok(Some(slot));
+        }
+    }
+    Ok(None)
+}
+// ANCHOR_END: join-player-two
 
 // ANCHOR: input_config
 pub fn input_config() -> InputConfig {
@@ -246,8 +291,8 @@ pub fn right_stick_aim(ctx: &FrameContext<'_>) -> Vec2 {
 // ANCHOR_END: controller_button
 
 // ANCHOR: input_event
-/// Player 1's presses since the previous frame, oldest first, including taps
-/// shorter than a frame.
+/// Player 1's observed presses since the previous frame, oldest first.
+/// A polled device can miss a tap between samples.
 pub fn p1_presses(ctx: &FrameContext<'_>, history: &mut Vec<PlayerButton>) {
     for event in ctx.input.control_events() {
         if let ControlEventKind::Player {

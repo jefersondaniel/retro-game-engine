@@ -24,8 +24,10 @@ ctx.renderer.update_sprite(tree, SpriteMutation::new().position(vec2(170.0, 90.0
 ```
 
 `create_sprite` returns an `ItemId`; keep it in your game struct to change
-the sprite later. Sprites always show pixels sharp, without smoothing, which
-keeps pixel art crisp at any size.
+the sprite later. Sprites use nearest sampling by default. For a smoother
+scaled image on the GPU, choose `TextureFilter::Linear` with
+`ImageData::with_filter`. A fractional scale can still make pixel widths
+uneven.
 
 ## Where A Sprite's Picture Comes From
 

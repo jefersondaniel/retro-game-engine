@@ -120,9 +120,9 @@ pub fn show_pause_menu(
 
 A hidden item does not keep its picture on the graphics chip (GPU): a
 picture not drawn for a while may be dropped and copied to the GPU again
-when the item shows, which can take a frame. To show something large
-without that delay, prewarm its picture while the item is hidden. Prewarm
-takes the sprite's source, and asks again every frame:
+when the item shows. That upload can make the frame slow. Prewarm a
+large picture while the item is hidden. Pass the sprite's source and
+repeat the request every frame:
 
 ```rust
 // Every frame while the boss waits, hidden, behind the door.

@@ -186,7 +186,7 @@ impl BackendPlaybackId {
 /// The lifecycle of one playback (`Audio::playback_status`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum PlaybackStatus {
-    /// Accepted while its sound is still loading; starts when it is ready.
+    /// Waiting for loading, audio unlock, or room to start a queued voice.
     Queued,
     /// Producing sound, or resuming.
     Playing,
@@ -303,9 +303,9 @@ impl Audio {
 
     /// Whether the host lets sound play yet. Browsers block audio until the
     /// player's first click, tap, or key press; every other host is always
-    /// unlocked. While locked, `play` keeps looping voices (music) queued and
-    /// starts them on unlock, and drops one-shot voices, since a sound effect
-    /// that plays late would be wrong. Games decide whether to prompt.
+    /// unlocked. While locked, `play` queues looping voices and game-fed PCM
+    /// streams for another start attempt on unlock. It drops one-shot effects
+    /// so they do not play late. Games decide whether to prompt.
     pub fn is_unlocked(&self) -> bool {
         self.backend.is_unlocked()
     }

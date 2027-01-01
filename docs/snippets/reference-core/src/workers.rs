@@ -4,22 +4,20 @@
 //! `glam` vectors such as `Vec2` can be used in them directly.
 
 use engine::prelude::*;
-use engine::{MAX_WORKERS, WORKER_MAILBOX_CAPACITY};
-use serde::{Deserialize, Serialize};
 
 // ANCHOR: worker-define
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct Body {
     pub position: Vec2,
     pub velocity: Vec2,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct Step {
     pub dt: f32,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct Snapshot {
     pub bodies: Vec<Body>,
 }
@@ -116,7 +114,7 @@ pub fn step_once() -> Option<Vec<Body>> {
 // ANCHOR_END: worker-test
 
 // ANCHOR: job-define
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
 pub struct LevelSummary {
     pub width: usize,
     pub height: usize,
@@ -168,7 +166,7 @@ pub fn finished_levels(pool: &mut JobPool<MeasureLevel>) -> Vec<(JobId, LevelSum
 
 // ANCHOR: worker-limits
 pub fn worker_limits() -> (usize, usize) {
-    (MAX_WORKERS, WORKER_MAILBOX_CAPACITY)
+    (engine::MAX_WORKERS, engine::WORKER_MAILBOX_CAPACITY)
 }
 // ANCHOR_END: worker-limits
 

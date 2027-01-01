@@ -4,7 +4,7 @@ title = "BinaryRange"
 generated_by = "docs-generator"
 +++
 
-`BinaryRange` is what a ranged read really fetched: `bytes`, where they start in the file (`start`), and the file's size when it is known (`file_length`). `Assets::take_binary_range` returns one. It always covers the range you asked for, and it can hold more.
+`BinaryRange` is what a ranged read really fetched: `bytes`, where they start in the file (`start`), and the file's size when it is known (`file_length`). `Assets::take_binary_range` returns one. It covers the requested bytes up to the end of the file and can hold more. Check the length before reading a fixed-size record.
 
 It holds more when the source had to fetch the whole file to answer: a web server that ignores `Range`, or a mounted source with no `read_range` of its own. `take_binary` throws the rest away, which is what you want for a single read. If you are about to read other parts of the same file, use `take_binary_range` and keep the result, because the next part may already be there. `get(range)` returns a part if these bytes hold it, and `None` if you still need to load it. `is_whole_file()` says whether nothing else is left to fetch.
 
@@ -56,13 +56,17 @@ impl PartReader {
         }
         let loading = *self
             .loading
-            .get_or_insert_with(|| ctx.assets.load_binary_range(&self.path, part));
+            .get_or_insert_with(|| ctx.assets.load_binary_range(&self.path, part.clone()));
         match ctx.assets.binary_status(loading)? {
             ResourceStatus::Ready => {
-                self.fetched = Some(ctx.assets.take_binary_range(loading)?);
+                let read = ctx.assets.take_binary_range(loading)?;
                 ctx.assets.unload_binary(loading)?;
                 self.loading = None;
-                Ok(None) // the next call finds the part in `fetched`
+                // A short read tells the engine where the file ends.
+                // `get` shortens the requested part to that length.
+                let bytes = read.get(part).map(|bytes| bytes.to_vec());
+                self.fetched = Some(read);
+                Ok(bytes)
             }
             ResourceStatus::Failed => {
                 let error = ctx.assets.binary_error(loading)?;
@@ -83,12 +87,13 @@ impl PartReader {
 struct BinaryRange
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L116)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L118)
 
 Available in the checked configurations: libretro, native, wasm.
 
 Bytes of a file as a ranged read fetched them (ADR 0048): at least what
-was asked for, up to the whole file. `Assets::take_binary_range` returns
+was asked for up to the end of the file, possibly the whole file.
+`Assets::take_binary_range` returns
 one, and `AssetSource::read_range` builds one.
 
 A source that cannot read part of a file, or a web server that ignores
@@ -119,7 +124,7 @@ bytes: alloc::vec::Vec<u8>
 
 The bytes, which can begin before and end after the requested range.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L120)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L122)
 
 <a id="api-engine-3a-3aBinaryRange-3a-3afield-3a-3afile-5flength"></a>
 
@@ -132,7 +137,7 @@ file_length: core::option::Option<u64>
 The file's size in bytes, when the source could tell. A cross-origin
 web server may hide it.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L123)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L125)
 
 <a id="api-engine-3a-3aBinaryRange-3a-3afield-3a-3astart"></a>
 
@@ -144,7 +149,7 @@ start: u64
 
 Where `bytes` starts in the file.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L118)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L120)
 
 <a id="api-engine-3a-3aBinaryRange-3a-3afrom-5fslice"></a>
 
@@ -165,7 +170,7 @@ source that keeps the file in memory. A range starting past the end
 is an `AssetRangePastEnd` error naming `path`; one starting exactly at
 the end is empty.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L150)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L152)
 
 <a id="api-engine-3a-3aBinaryRange-3a-3aget"></a>
 
@@ -185,7 +190,7 @@ The part of the file in `range`, or `None` when these bytes do not
 reach it. A range past the end of the file is shortened, when the
 file's size is known.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L173)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L175)
 
 <a id="api-engine-3a-3aBinaryRange-3a-3ais-5fwhole-5ffile"></a>
 
@@ -204,7 +209,7 @@ impl engine::BinaryRange
 Whether `bytes` is the whole file. `false` when the file's size is
 unknown.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L166)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L168)
 
 <a id="api-engine-3a-3aBinaryRange-3a-3anew"></a>
 
@@ -223,7 +228,7 @@ impl engine::BinaryRange
 `bytes` starting at offset `start` of a file of unknown size. Sources
 that know the size add it with [`Self::with_file_length`](@/reference/binary-range.md#api-engine-3a-3aBinaryRange-3a-3awith-5ffile-5flength).
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L129)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L131)
 
 <a id="api-engine-3a-3aBinaryRange-3a-3awhole-5ffile"></a>
 
@@ -241,7 +246,7 @@ impl engine::BinaryRange
 
 A whole file.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L138)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L140)
 
 <a id="api-engine-3a-3aBinaryRange-3a-3awith-5ffile-5flength"></a>
 
@@ -259,7 +264,7 @@ impl engine::BinaryRange
 
 Record the file's size in bytes.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L159)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L161)
 
 ### Trait implementation inventory
 

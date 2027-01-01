@@ -6,7 +6,7 @@ generated_by = "docs-generator"
 
 Play sound effects and music through the audio service in `FrameContext`. `Audio` owns installed sounds, playback instances, and groups; your game decides when a sound should start or stop. One loaded sound can be played several times at once, with a separate `PlaybackHandle` for each voice.
 
-Request content through `Assets::load_audio`, then pass the returned `Sound` to `Audio::play`. A loading sound can queue until ready. On the browser, sound waits for the player's first click, tap, or key press: `is_unlocked` reports it, looping voices requested earlier start on unlock, and earlier one-shots are dropped rather than saved for a late burst. Keep the playback handle if you need transport control.
+Request content through `Assets::load_audio`, then pass the returned `Sound` to `Audio::play`. A loading sound can queue until ready. On the browser, sound waits for the player's first click, tap, or key press: `is_unlocked` reports it, looping voices and game-fed PCM streams wait for unlock, and earlier one-shots are dropped. Keep the playback handle if you need transport control.
 
 ## Example
 
@@ -25,7 +25,9 @@ Call this helper from a game callback with a `Sound` you previously obtained
 from `Assets::load_audio`. It returns one playback handle; keep the original
 sound handle in the scene that owns its eventual unload.
 
-Playing an already-failed sound returns an inactive handle without an error.
+A failed sound can return a playback handle without producing sound.
+While browser audio is locked, even a looping request for a failed sound
+can remain queued until unlock.
 Inspect `sound_status` and `sound_error` when your game needs to report a load
 failure; a successful `play` call alone is not proof of audible playback.
 
@@ -48,15 +50,15 @@ Available in the checked configurations: libretro, native, wasm.
 | Member | Signature | Description |
 | --- | --- | --- |
 | [engine::Audio::config](#api-engine-3a-3aAudio-3a-3aconfig) | <code>fn config(&amp;self) -&gt; engine::AudioConfig</code> | Return the configured software-mixer output format. This is the requested AudioConfig, not a query of the physical device or browser AudioContext format. |
-| [engine::Audio::create_group](#api-engine-3a-3aAudio-3a-3acreate-5fgroup) | <code>fn create_group(&amp;mut self) -&gt; engine::Result&lt;engine::AudioGroupId&gt;</code> | Create an empty playback-membership group. Assign voices with PlayParams::group. A group does not supply volume, panning, effects, or ownership of its source sound assets. |
+| [engine::Audio::create_group](#api-engine-3a-3aAudio-3a-3acreate-5fgroup) | <code>fn create_group(&amp;mut self) -&gt; engine::Result&lt;engine::AudioGroupId&gt;</code> | Create an empty playback-membership group. Assign voices with PlayParams::group. A group supplies shared volume control. It does not own the sounds or add panning or effects. |
 | [engine::Audio::create_pcm_stream](#api-engine-3a-3aAudio-3a-3acreate-5fpcm-5fstream) | <code>fn create_pcm_stream(&amp;mut self, config: engine::PcmStreamConfig) -&gt; engine::Result&lt;engine::Sound&gt;</code> | Creates a sound the game feeds with samples it makes itself, ready to play at once. Play it like any sound: one voice at a time, with no loop region. Its voice never ends on its own; it plays silence while the stream is empty and continues as soon as more samples arrive. |
 | [engine::Audio::create_sound](#api-engine-3a-3aAudio-3a-3acreate-5fsound) | <code>fn create_sound(&amp;mut self, payload: engine::SoundPayload) -&gt; engine::Result&lt;engine::Sound&gt;</code> | Install a pure sound payload and return its owner-scoped handle. Invalid PCM or backend installation failure returns an error without retaining a failed reservation. Some backend installs complete asynchronously; query sound_status before timing-critical use. |
 | [engine::Audio::destroy_group](#api-engine-3a-3aAudio-3a-3adestroy-5fgroup) | <code>fn destroy_group(&amp;mut self, group: engine::AudioGroupId) -&gt; engine::Result&lt;()&gt;</code> | Stop this group’s current members and release the group. Repeated destruction and foreign groups are accepted no-ops; later non-cleanup operations on the released group return StaleHandle. |
 | [engine::Audio::group_volume](#api-engine-3a-3aAudio-3a-3agroup-5fvolume) | <code>fn group_volume(&amp;self, group: engine::AudioGroupId) -&gt; engine::Result&lt;f32&gt;</code> | The volume set with `set_group_volume`; 1 by default. |
-| [engine::Audio::is_unlocked](#api-engine-3a-3aAudio-3a-3ais-5funlocked) | <code>fn is_unlocked(&amp;self) -&gt; bool</code> | Whether the host lets sound play yet. Browsers block audio until the player's first click, tap, or key press; every other host is always unlocked. While locked, `play` keeps looping voices (music) queued and starts them on unlock, and drops one-shot voices, since a sound effect that plays late would be wrong. Games decide whether to prompt. |
+| [engine::Audio::is_unlocked](#api-engine-3a-3aAudio-3a-3ais-5funlocked) | <code>fn is_unlocked(&amp;self) -&gt; bool</code> | Whether the host lets sound play yet. Browsers block audio until the player's first click, tap, or key press; every other host is always unlocked. While locked, `play` queues looping voices and game-fed PCM streams for another start attempt on unlock. It drops one-shot effects so they do not play late. Games decide whether to prompt. |
 | [engine::Audio::pause](#api-engine-3a-3aAudio-3a-3apause) | <code>fn pause(&amp;mut self, handle: engine::PlaybackHandle) -&gt; engine::Result&lt;()&gt;</code> | Pauses a playback handle without destroying its playback position. |
 | [engine::Audio::pcm_stream_free_frames](#api-engine-3a-3aAudio-3a-3apcm-5fstream-5ffree-5fframes) | <code>fn pcm_stream_free_frames(&amp;self, stream: engine::Sound) -&gt; engine::Result&lt;usize&gt;</code> | How many frames `stream` can take now. |
-| [engine::Audio::play](#api-engine-3a-3aAudio-3a-3aplay) | <code>fn play(&amp;mut self, sound: engine::Sound, params: engine::PlayParams) -&gt; engine::Result&lt;engine::PlaybackHandle&gt;</code> | Start an independent voice, or queue it while its sound is loading when the host permits starts. Returns a separate playback handle for each call. Before browser audio unlock, requests are suppressed rather than queued. Stale sounds/groups and synchronous backend rejection return errors; later loading failure removes a queued voice. A loop region is captured only by this original request. An already-failed sound returns an inactive handle successfully; inspect sound_status/sound_error to report asset failure. |
+| [engine::Audio::play](#api-engine-3a-3aAudio-3a-3aplay) | <code>fn play(&amp;mut self, sound: engine::Sound, params: engine::PlayParams) -&gt; engine::Result&lt;engine::PlaybackHandle&gt;</code> | Start an independent voice, or queue it while its sound is loading when the host permits starts. Returns a separate playback handle for each call. Before browser audio unlock, one-shot effects are dropped. Looping voices and game-fed PCM streams wait for unlock. Stale sounds/groups and synchronous backend rejection return errors; later loading failure removes a queued voice. A loop region is captured only by this original request. A successful call does not guarantee audible playback. Check sound_status and sound_error for load failure. A locked looping request can remain queued until unlock. |
 | [engine::Audio::playback_status](#api-engine-3a-3aAudio-3a-3aplayback-5fstatus) | <code>fn playback_status(&amp;self, handle: engine::PlaybackHandle) -&gt; engine::PlaybackStatus</code> | Where a playback is in its life, as of the last `prepare` (which the host runs before every frame). A non-looping voice becomes [`PlaybackStatus::Stopped`](@/reference/playback-status.md#api-engine-3a-3aPlaybackStatus-3a-3aStopped) on every backend once it has played to its end; so does a stopped, failed, or suppressed voice, and a handle from another `Audio`. Use it to sequence music, keep a sound from interrupting itself, or reuse a limited set of voices. |
 | [engine::Audio::push_pcm](#api-engine-3a-3aAudio-3a-3apush-5fpcm) | <code>fn push_pcm(&amp;mut self, stream: engine::Sound, samples: &amp;[i16]) -&gt; engine::Result&lt;usize&gt;</code> | Appends interleaved samples (`frames × channels` values) to `stream` and returns how many frames it took: all of them, or as many as fit. Push every frame, sized with [`Audio::pcm_stream_free_frames`](@/reference/audio.md#api-engine-3a-3aAudio-3a-3apcm-5fstream-5ffree-5fframes), to keep the stream ahead of playback. Samples pushed before `play` wait for it. |
 | [engine::Audio::resume](#api-engine-3a-3aAudio-3a-3aresume) | <code>fn resume(&amp;mut self, handle: engine::PlaybackHandle) -&gt; engine::Result&lt;()&gt;</code> | Resumes a paused playback handle from its preserved playback position. |
@@ -101,7 +103,7 @@ Implementation bounds:
 impl engine::Audio
 ```
 
-Create an empty playback-membership group. Assign voices with PlayParams::group. A group does not supply volume, panning, effects, or ownership of its source sound assets.
+Create an empty playback-membership group. Assign voices with PlayParams::group. A group supplies shared volume control. It does not own the sounds or add panning or effects.
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio/groups.rs#L30)
 
@@ -196,9 +198,9 @@ impl engine::Audio
 
 Whether the host lets sound play yet. Browsers block audio until the
 player's first click, tap, or key press; every other host is always
-unlocked. While locked, `play` keeps looping voices (music) queued and
-starts them on unlock, and drops one-shot voices, since a sound effect
-that plays late would be wrong. Games decide whether to prompt.
+unlocked. While locked, `play` queues looping voices and game-fed PCM
+streams for another start attempt on unlock. It drops one-shot effects
+so they do not play late. Games decide whether to prompt.
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio.rs#L309)
 
@@ -257,7 +259,7 @@ Implementation bounds:
 impl engine::Audio
 ```
 
-Start an independent voice, or queue it while its sound is loading when the host permits starts. Returns a separate playback handle for each call. Before browser audio unlock, requests are suppressed rather than queued. Stale sounds/groups and synchronous backend rejection return errors; later loading failure removes a queued voice. A loop region is captured only by this original request. An already-failed sound returns an inactive handle successfully; inspect sound_status/sound_error to report asset failure.
+Start an independent voice, or queue it while its sound is loading when the host permits starts. Returns a separate playback handle for each call. Before browser audio unlock, one-shot effects are dropped. Looping voices and game-fed PCM streams wait for unlock. Stale sounds/groups and synchronous backend rejection return errors; later loading failure removes a queued voice. A loop region is captured only by this original request. A successful call does not guarantee audible playback. Check sound_status and sound_error for load failure. A locked looping request can remain queued until unlock.
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio.rs#L322)
 

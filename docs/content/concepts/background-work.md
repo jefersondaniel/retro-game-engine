@@ -107,25 +107,32 @@ impl Game for DungeonGame {
 
 For one-off work with one input and one result, such as decoding a level
 file, a [`Job`](@/reference/job-pool.md) run by a `JobPool` is simpler: you
-submit inputs and collect results, without a long-lived worker.
+submit inputs and collect results. The pool keeps its workers between jobs.
 
 ## Messages, Not Shared State
 
-A worker shares nothing with the game. It cannot reach `Renderer`, `Audio`,
-`Assets`, `Storage`, or the filesystem; it works on what its messages carry
-and sends results back. Messages are plain `serde` types: derive
+The engine gives a worker its own state and messages, without a
+`FrameContext`. For portable code, load files through the game and send
+the data to the worker. Native filesystem calls do not give you the
+same access in a browser. Messages are plain `serde` types: derive
 `Serialize` and `Deserialize` (glam vectors such as `Vec2` work).
 
-This is what lets one worker run on every host. In the browser, each worker is
-a Web Worker with its own copy of the game and its own memory, so messages are
-encoded to bytes and copied across. On desktop, Android, iOS, and libretro, workers
+This is what lets one worker run on every host. In the browser, a Web
+Worker has its own memory, so messages are encoded to bytes. The
+main-thread fallback uses the same encoding. On desktop, Android, iOS,
+and libretro, workers
 are OS threads and messages move without encoding.
 
 ## When Replies Arrive
 
-The host collects replies once before each frame, so `messages()` and
-`latest()` return the same set for the whole frame, and a reply arrives in a
-later frame than its message. Two patterns cover most games:
+The host collects replies once before each frame. No new replies arrive
+during `Game::frame`, but reading removes them. `next_message()` takes
+the oldest. `messages()` takes them in order as you iterate. `latest()`
+takes the newest and discards the older unread replies. Save a reply
+yourself if two parts of the game need it. A request sent this frame
+can first be answered on a later frame.
+
+Two patterns cover most games:
 
 - **Pipeline:** keep one message in flight, for example a physics step.
   The worker computes step N+1 while the game draws step N; `latest()` skips
@@ -141,17 +148,20 @@ game needs it, is the game's job.
 
 ## Limits And Failure
 
-A game can run at most 8 workers at once, counting every job pool member, and
-each worker accepts at most 64 waiting messages; `send` fails instead of
-queueing forever. Every worker must be added in `Game::workers` first. The
+A game has 8 worker slots, counting each job pool member. A failed worker
+still occupies a slot until its handle or pool is dropped. Each worker
+accepts at most 64 messages whose completion the game has not yet
+collected. `send` fails when the mailbox is full. Every worker must be
+added in `Game::workers` first. The
 browser starts workers from that list by name, and the same check runs on
 every host, so a missing registration fails on desktop too.
 
-A worker that returns an error or panics stops with `WorkerStatus::Failed` and
-a reason; the game keeps running and can spawn it again. `receive` should
-return in bounded time: desktop, Android, iOS, and libretro wait for the current message
-when the game exits, and libretro must, because the frontend may unload the
-core's code next.
+A worker error or caught panic stops that worker with
+`WorkerStatus::Failed`. Drop its handle before spawning a replacement.
+Keep `receive` short. A thread can finish queued work after its handle
+is dropped. At shutdown desktop and phone hosts wait up to five seconds
+for workers, and libretro up to thirty. A worker still running when a
+frontend unloads the core can crash the frontend.
 
 ## Where Workers Run
 
@@ -159,7 +169,7 @@ core's code next.
 |---|---|---|
 | Desktop | An OS thread | Moved as values |
 | Android, iOS | An OS thread | Moved as values |
-| libretro | An OS thread, joined on unload and soft reset | Moved as values |
+| libretro | An OS thread. Unload and soft reset wait up to 30 seconds for workers. | Moved as values |
 | Web | A module Web Worker running its own copy of the game | Encoded with `postcard` and transferred |
 | Web, workers unavailable | Run on the main thread before each frame, with a console warning | Encoded |
 

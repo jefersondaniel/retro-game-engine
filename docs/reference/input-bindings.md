@@ -2,7 +2,7 @@
 title = "InputBindings"
 +++
 
-`ctx.input_bindings` holds the keyboard bindings and controller assignment in use. It starts from the keyboard bindings in `InputConfig`, with controller slot N driving player N. Change it from a controls screen, or when loading the player's saved settings. Changes take effect from the next frame's input.
+`ctx.input_bindings` holds the keyboard bindings and controller assignment in use. It starts from the keyboard bindings in `InputConfig`, with slot 0 driving P1, slot 1 driving P2, and so on up to the player count. Extra slots start unassigned. Change it from a controls screen, or when loading the player's saved settings. Changes take effect from the next frame's input.
 
 `set_keyboard` replaces the whole binding list and checks it like `InputConfig` does: at most `MAX_KEYBOARD_BINDINGS` entries, and only declared players. `reset_keyboard` restores the declared defaults. `set_controller_player` makes a slot drive another player, or none; several slots may drive one player. Keys and pads held when a change takes effect drive nothing until they are released, so a held button does not jump to its new control.
 

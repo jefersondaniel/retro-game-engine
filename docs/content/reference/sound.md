@@ -15,7 +15,12 @@ The example uses `engine::prelude::*`; explicit `engine::` paths name types outs
 <!-- BEGIN COMPILED: sound -->
 
 ```rust
+/// Whether the sound has loaded. A failed load is an error, so a loading
+/// screen does not wait for it forever.
 pub fn sound_ready(ctx: &mut FrameContext<'_>, sound: Sound) -> anyhow::Result<bool> {
+    if let Some(error) = ctx.audio.sound_error(sound)? {
+        anyhow::bail!("sound failed to load: {error}");
+    }
     Ok(ctx.audio.sound_status(sound)? == ResourceStatus::Ready)
 }
 ```
@@ -39,7 +44,7 @@ Available in the checked configurations: libretro, native, wasm.
 
 | Operation | Signature | Description |
 | --- | --- | --- |
-| [`engine::Audio::play`](@/reference/audio.md#api-engine-3a-3aAudio-3a-3aplay) | <code>fn play(&amp;mut self, sound: engine::Sound, params: engine::PlayParams) -&gt; engine::Result&lt;engine::PlaybackHandle&gt;</code> | Start an independent voice, or queue it while its sound is loading when the host permits starts. Returns a separate playback handle for each call. Before browser audio unlock, requests are suppressed rather than queued. Stale sounds/groups and synchronous backend rejection return errors; later loading failure removes a queued voice. A loop region is captured only by this original request. An already-failed sound returns an inactive handle successfully; inspect sound_status/sound_error to report asset failure. |
+| [`engine::Audio::play`](@/reference/audio.md#api-engine-3a-3aAudio-3a-3aplay) | <code>fn play(&amp;mut self, sound: engine::Sound, params: engine::PlayParams) -&gt; engine::Result&lt;engine::PlaybackHandle&gt;</code> | Start an independent voice, or queue it while its sound is loading when the host permits starts. Returns a separate playback handle for each call. Before browser audio unlock, one-shot effects are dropped. Looping voices and game-fed PCM streams wait for unlock. Stale sounds/groups and synchronous backend rejection return errors; later loading failure removes a queued voice. A loop region is captured only by this original request. A successful call does not guarantee audible playback. Check sound_status and sound_error for load failure. A locked looping request can remain queued until unlock. |
 | [`engine::Audio::sound_status`](@/reference/audio.md#api-engine-3a-3aAudio-3a-3asound-5fstatus) | <code>fn sound_status(&amp;self, sound: engine::Sound) -&gt; engine::Result&lt;engine::ResourceStatus&gt;</code> | Inspect Loading, Installing, Ready, or Failed through the owning audio service. A stale or foreign sound returns StaleHandle. Ready means the payload is installed; browser permission to start playback is a separate condition. |
 | [`engine::Audio::sound_error`](@/reference/audio.md#api-engine-3a-3aAudio-3a-3asound-5ferror) | <code>fn sound_error(&amp;self, sound: engine::Sound) -&gt; engine::Result&lt;core::option::Option&lt;alloc::string::String&gt;&gt;</code> | Return the stored failure description for a failed sound, or None while loading, installing, or ready. A stale or foreign sound is an error rather than a failed resource state. |
 | [`engine::Audio::unload_sound`](@/reference/audio.md#api-engine-3a-3aAudio-3a-3aunload-5fsound) | <code>fn unload_sound(&amp;mut self, sound: engine::Sound) -&gt; engine::Result&lt;()&gt;</code> | Release the sound and its backend data, stop queued and active playbacks, and invalidate copied aliases. Repeated or foreign unloads are accepted no-ops. Stop an individual PlaybackHandle instead when the asset will be reused. |

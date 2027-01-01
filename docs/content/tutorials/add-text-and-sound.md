@@ -47,8 +47,8 @@ These lines are added to `new`:
                 .color(Color::rgb(0.15, 0.15, 0.2)),
         )?;
 
-        // The sound to play for each coin. Loading it now means it is ready
-        // by the time the first coin is collected.
+        // Start loading now to give the sound time to arrive before
+        // the first pickup.
         let coin_sound = ctx.assets.load_audio("assets/sounds/coin.wav");
 ```
 <!-- END COMPILED: feedback-create -->
@@ -64,8 +64,8 @@ These lines are added to `new`:
   ([What a layer costs](@/concepts/layers-transforms.md#what-a-layer-costs)).
 - **`load_ttf`** loads a font file. The text can be created before the font
   has loaded; it appears when the font is ready.
-- **`load_audio`** loads the coin sound and returns a `Sound`. Loading it
-  in `new`, long before the first pickup, means it is ready when needed.
+- **`load_audio`** starts loading the coin sound and returns a `Sound`.
+  Starting in `new` gives it time to load before the first pickup.
 
 ## Detect A Pickup
 
@@ -126,8 +126,8 @@ alongside it.
   collect coins the character does not visibly touch.
 - **`update_text`** replaces the text of the existing item. Only that item
   changes; nothing is recreated.
-- **`ctx.audio.play`** starts the sound once. Every pickup starts a new
-  playback, so quick pickups overlap instead of cutting each other off.
+- **`ctx.audio.play`** asks to play the sound once. Each pickup makes a
+  separate request, so quick pickups can overlap.
   `PlayParams::default()` plays it at full volume, centered; `.volume(0.5)`
   or `.pan(-1.0)` would change that.
 - **The same coin moves** to the next spot in `COIN_SPOTS`, instead of
@@ -160,8 +160,10 @@ cargo rge web --serve
 Walk into the coin: the score goes up, a coin sound plays, and the coin
 jumps to a new spot.
 
-In a browser, the first sound waits until the player has clicked or pressed
-a key on the page; browsers block sound before that.
+In a browser, click, tap or press a key on the page to enable sound.
+A coin sound requested before audio is unlocked is dropped. Collect
+another coin to hear it. Looping music and game-fed PCM streams wait
+for the unlock.
 
 Things to try:
 
@@ -281,8 +283,8 @@ impl Game for FeedbackGame {
                 .color(Color::rgb(0.15, 0.15, 0.2)),
         )?;
 
-        // The sound to play for each coin. Loading it now means it is ready
-        // by the time the first coin is collected.
+        // Start loading now to give the sound time to arrive before
+        // the first pickup.
         let coin_sound = ctx.assets.load_audio("assets/sounds/coin.wav");
 
         Ok(Self {

@@ -19,12 +19,12 @@ Three types take part:
 
 | Type | What it is |
 |---|---|
-| `Sound` | A loaded sound file, returned by `load_audio`. Load it once; play it as often as you like. |
+| `Sound` | A handle to audio data. `load_audio` returns it while the file may still be loading. Keep it for later plays. |
 | `PlaybackHandle` | One playing instance, returned by `play`. Keep it to pause, stop, or change that one playback, such as the music. Sound effects usually ignore it. |
 | `AudioGroupId` | A volume control shared by several playbacks, such as all music ([Volume groups](#volume-groups)). |
 
-Playing the same sound twice plays it twice, overlapping: two quick coin
-pickups make two coin sounds.
+Two plays of the same sound file can overlap. A game-fed PCM stream
+allows only one playback at a time.
 
 ## Volume, Pan, And Pitch
 
@@ -49,21 +49,22 @@ ctx.audio.play(
 )?;
 ```
 
-Pan and pitch sound the same on every platform.
+Pan works on every host. In a browser, streamed music ignores pitch.
+Use a short, fully decoded sound when a pitch change matters there.
 
 ## Which Files To Use
 
 | File | Use it for |
 |---|---|
-| WAV | Short sound effects; no decoding work |
+| WAV | Short sound effects. The engine reads and converts the samples when loading. |
 | OGG (Vorbis) | Effects and music; much smaller than WAV |
 | MP3 | Music, when that is what you have |
 
-Long music (over 30 seconds) is played while it is read, a little at a time,
-instead of being loaded whole into memory, so a three-minute track costs
-little memory. Short sounds are loaded whole and start instantly. The engine
-picks automatically; [Advanced audio](@/advanced/advanced-audio.md) has the
-details.
+A WAV file must fit both limits: 30 seconds and 8 MiB of decoded 16-bit
+samples. A larger WAV fails to load. Use OGG or MP3 for long music.
+The engine can decode these a little at a time as they play. It may still
+keep the whole compressed file in memory. Browsers stream MP3 even when
+it is short. See [Advanced audio](@/advanced/advanced-audio.md).
 
 A game that generates sound itself, such as a synthesizer, can also make a
 `Sound` from raw samples (`ctx.audio.create_sound(SoundPayload::Pcm(...))`) or
@@ -75,7 +76,7 @@ stream them ([Game-fed PCM streams](#game-fed-pcm-streams)).
 
 | Status | Meaning |
 |---|---|
-| `Queued` | `play` was called while the sound is still loading; it starts when the sound is ready. |
+| `Queued` | Waiting for the sound to load, browser audio to unlock, or room to start a queued voice. |
 | `Playing` | It is playing. |
 | `Paused` | `pause` stopped it at its position; `resume` continues. |
 | `Stopped` | It finished, was stopped, failed, or never started. The handle is dead. |
@@ -131,16 +132,18 @@ buffer, plus about 0.15 s scheduled ahead in a browser. See the
 
 ## Sounds That Are Still Loading
 
-You can call `play` before the sound has finished loading: the playback
-waits and starts as soon as the sound is ready. If the file fails to load,
-the playback is dropped and the engine logs why. For most effects that is all
-you need. For a cue that must start on time, such as music on a beat, start
-it only once `ctx.audio.sound_status(sound)? == ResourceStatus::Ready`, and
-show `ctx.audio.sound_error(sound)?` if it failed.
+You can call `play` before a sound has loaded. When the host allows
+playback, the request waits for the sound. A load failure ends the request.
+
+For a cue that must start with an animation, wait for both
+`ctx.audio.sound_status(sound)? == ResourceStatus::Ready` and
+`ctx.audio.is_unlocked()`. Check `ctx.audio.sound_error(sound)?` for a
+failure. Even then, the audio device decides when the sound is heard.
+There is no way to schedule a start on an exact sample.
 
 **In a browser**, sound cannot play until the player's first click, tap, or
 key press: browsers block it. Until then `ctx.audio.is_unlocked()` is false.
-Looping sounds such as music wait and start on the unlock; one-shot effects
+Looping sounds and game-fed PCM streams wait for the unlock. One-shot effects
 requested before it are dropped, so they do not all play at once late, and
 the browser console says so once. Every other platform is always unlocked. Ask for the click on your own screen if
 sound matters:
@@ -244,10 +247,14 @@ let start = region.start_seconds(MUSIC_RATE);
 let end: Option<f64> = region.end_seconds(MUSIC_RATE); // None: loops to the end of the sound
 ```
 
-Loop regions work on resident and streamed sounds. The software mixer loops
-streamed music sample-exactly. Browser media elements can only loop a whole
-file, so a streamed browser voice seeks back to the loop start once per frame,
-which is accurate to about a frame.
+Loop regions work on resident and streamed sounds. The software mixer uses
+sample positions. For streamed browser audio the engine checks the position
+once per frame and seeks when it crosses a loop boundary. The seek can
+take longer than a frame. Use a resident sound for a precise seam.
+
+For an MP3 streamed from a URL, the browser backend may not know the
+original sample rate. It then uses the audio context's rate to interpret
+frame numbers. Give the loop points in seconds for that case.
 
 ## Freeing Sounds
 

@@ -19,7 +19,7 @@ parameters identify setup supplied by the caller.
 ```rust
 /// Builds a level menu from the packs players put in `user://levels/`:
 /// one folder per pack, each with a `level.pak` whose first 64 bytes hold
-/// its title and author. Reads only those bytes, not the whole pack.
+/// its title and author. Requests those bytes. Some sources read the whole pack.
 pub struct LevelMenuScan {
     listing: Option<Handle<AssetListing>>,
     headers: Vec<BinaryAsset>,
@@ -37,9 +37,13 @@ impl LevelMenuScan {
         let Some(listing) = self.listing else {
             return Ok(());
         };
-        let packs: Vec<String> = match ctx.assets.get(listing)? {
-            Some(listing) => listing.directories().map(|dir| dir.name.clone()).collect(),
-            None => return Ok(()), // still listing (or failed: see ctx.assets.error)
+        let packs: Vec<String> = match ctx.assets.readiness(listing)? {
+            AssetReadiness::Loading => return Ok(()),
+            AssetReadiness::Ready(entries) => {
+                entries.directories().map(|dir| dir.name.clone()).collect()
+            }
+            AssetReadiness::Failed(error) if error.is::<AssetNotFound>() => Vec::new(),
+            AssetReadiness::Failed(error) => anyhow::bail!("listing levels: {error:#}"),
         };
         for pack in packs {
             let level = format!("user://levels/{pack}/level.pak");

@@ -14,7 +14,10 @@ What each host does:
 - Browser: the Gamepad API's `vibrationActuator`, in browsers that offer it, such as Chromium browsers. Firefox pads do not rumble.
 - Android: the pad's own vibrator, at one strength for both motors. Android 12 and later use the strength; earlier versions play the pad's motors at a level the system chooses. Pads without a vibrator do not rumble, and the phone itself never vibrates.
 - Libretro: the frontend's rumble interface, on every enabled port when the frontend offers it.
-- iOS: no controllers yet, so nothing rumbles.
+- iOS: extended-profile controller input is implemented, but the host drops rumble requests.
+
+The rumble code has been compiled and unit-tested. Physical vibration
+has not yet been checked with a pad on any host.
 
 ## Example
 

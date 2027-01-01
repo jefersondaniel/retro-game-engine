@@ -6,17 +6,17 @@ generated_by = "docs-generator"
 
 `ctx.input.controllers()` reports every controller slot for the current frame: whether a pad is connected, the name the host gives it, each physical `ControllerButton`, and both sticks. Use it to build a "press a button" prompt, to show which pads are present, or to map pads to your own controls instead of the default `PlayerButton` mapping.
 
-A `ControllerSlot` is a desktop or Android pad, a browser gamepad index, or a libretro port. A pad keeps its slot while it stays connected, and slots are never compacted when another pad leaves; a disconnected pad's slot can be reused by the next pad. There are at most `MAX_CONTROLLERS` slots. Names identify a model, not one physical pad, and may be empty.
+A `ControllerSlot` is a desktop, Android or iOS pad, a browser gamepad index, or a libretro port. A pad keeps its slot while it stays connected, and slots are never compacted when another pad leaves; a disconnected pad's slot can be reused by the next pad. There are at most `MAX_CONTROLLERS` slots. Names identify a model, not one physical pad, and may be empty.
 
 What each host reports:
 
 - Desktop: every pad gilrs sees, with its driver name.
-- Browser: every pad the browser lists. Pads with the W3C standard mapping use it. On Android other pads use it too when they have its 16 or 17 buttons and 4 or more axes: browsers there arrange all pads that way. On desktop systems others use their layout from SDL's mapping databases when the browser's id names a vendor and product they know on that system; any other pad uses a generic layout: buttons 0-3 as West, South, East, North, then the standard order through the stick buttons, axes 0 and 1 as the left stick, and a hat axis as the D-pad. The console says which one each pad gets.
+- Browser: every pad the browser lists. Pads with the W3C standard mapping use it. On Android other pads use it too when they have its 16 or 17 buttons and 4 or more axes: this is a guess based on the number of buttons and axes. On desktop systems others use their layout from SDL's mapping databases when the browser's id names a vendor and product they know on that system; any other pad uses a generic layout: buttons 0-3 as West, South, East, North, then the standard order through the stick buttons, axes 0 and 1 as the left stick, and a hat axis as the D-pad. The console says which one each pad gets.
 - Android: each pad in its own slot, with its name and sticks, within a second of connecting or leaving. A device with only a D-pad and a center key uses a slot until a real pad connects.
 - Libretro: one RetroPad per enabled player port.
-- iOS: every pad with an extended gamepad profile (`GCController`), with its vendor name, within a quarter second of connecting or leaving.
+- iOS: the host scans for `GCController` pads with an extended gamepad profile about every quarter second. The adapter has been type-checked only. It has not been linked or tried in the Simulator or on a device.
 
-Buttons follow the same rule as keys: a press and release between two frames reads as pressed and released but not down. Sticks have no deadzone here.
+When the host observes both a press and a release between frames, the button reads as pressed and released but not down. Polling can miss a short tap. Sticks have no deadzone here.
 
 ## Example
 
@@ -43,7 +43,7 @@ pub fn captured_button(ctx: &FrameContext<'_>) -> Option<(ControllerSlot, Contro
 struct ControllerSet
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/controller.rs#L191)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/controller.rs#L192)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -72,7 +72,7 @@ impl engine::ControllerSet
 
 Connected slots in slot order.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/controller.rs#L220)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/controller.rs#L221)
 
 <a id="api-engine-3a-3aControllerSet-3a-3aslot"></a>
 
@@ -91,7 +91,7 @@ impl engine::ControllerSet
 The slot's snapshot; slots past [`MAX_CONTROLLERS`](@/reference/controller-snapshot.md#api-engine-3a-3aMAX-5fCONTROLLERS) read as
 disconnected.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/controller.rs#L206)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/controller.rs#L207)
 
 ### Engine trait implementations
 
@@ -117,7 +117,7 @@ impl core::default::Default for engine::ControllerSet
 
 [Trait documentation: `core::default::Default`](https://doc.rust-lang.org/stable/core/default/trait.Default.html)
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/controller.rs#L196)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/controller.rs#L197)
 
 ### Trait implementation inventory
 
@@ -251,7 +251,7 @@ One controller slot as sampled for this frame.
 | Member | Signature | Description |
 | --- | --- | --- |
 | [engine::ControllerSnapshot::axis](#api-engine-3a-3aControllerSnapshot-3a-3aaxis) | <code>fn axis(&amp;self, axis: engine::ControllerAxis) -&gt; f32</code> | The stick axis in `-1.0..=1.0` with no deadzone applied. |
-| [engine::ControllerSnapshot::button](#api-engine-3a-3aControllerSnapshot-3a-3abutton) | <code>fn button(&amp;self, button: engine::ControllerButton) -&gt; engine::ButtonState</code> | The button's state this frame. A press and release that both happen between two frames reads as pressed and released but not down. |
+| [engine::ControllerSnapshot::button](#api-engine-3a-3aControllerSnapshot-3a-3abutton) | <code>fn button(&amp;self, button: engine::ControllerButton) -&gt; engine::ButtonState</code> | The button's state this frame. If the host observes both ends of a tap, it reads as pressed and released but not down. Polling can miss a tap between samples. |
 | [engine::ControllerSnapshot::first_pressed](#api-engine-3a-3aControllerSnapshot-3a-3afirst-5fpressed) | <code>fn first_pressed(&amp;self) -&gt; core::option::Option&lt;engine::ControllerButton&gt;</code> | The first button pressed this frame, in [`ControllerButton::ALL`](@/reference/controller-button.md#api-engine-3a-3aControllerButton-3a-3aALL) order. Useful for &quot;press a button&quot; capture. |
 | [engine::ControllerSnapshot::has_rumble](#api-engine-3a-3aControllerSnapshot-3a-3ahas-5frumble) | <code>fn has_rumble(&amp;self) -&gt; bool</code> | True when the host can rumble this pad through `ctx.rumble`. False for pads without motors, on hosts without rumble (iOS, macOS, browsers without the Gamepad haptics API), and for empty slots. Libretro reports true for every connected port when the frontend offers rumble, because it cannot tell which pads have motors. |
 | [engine::ControllerSnapshot::is_connected](#api-engine-3a-3aControllerSnapshot-3a-3ais-5fconnected) | <code>fn is_connected(&amp;self) -&gt; bool</code> | True while a pad occupies this slot. |
@@ -273,7 +273,7 @@ impl engine::ControllerSnapshot
 
 The stick axis in `-1.0..=1.0` with no deadzone applied.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/controller.rs#L175)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/controller.rs#L176)
 
 <a id="api-engine-3a-3aControllerSnapshot-3a-3abutton"></a>
 
@@ -289,10 +289,11 @@ Implementation bounds:
 impl engine::ControllerSnapshot
 ```
 
-The button's state this frame. A press and release that both happen
-between two frames reads as pressed and released but not down.
+The button's state this frame. If the host observes both ends of a
+tap, it reads as pressed and released but not down. Polling can
+miss a tap between samples.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/controller.rs#L165)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/controller.rs#L166)
 
 <a id="api-engine-3a-3aControllerSnapshot-3a-3afirst-5fpressed"></a>
 
@@ -311,7 +312,7 @@ impl engine::ControllerSnapshot
 The first button pressed this frame, in [`ControllerButton::ALL`](@/reference/controller-button.md#api-engine-3a-3aControllerButton-3a-3aALL)
 order. Useful for "press a button" capture.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/controller.rs#L181)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/controller.rs#L182)
 
 <a id="api-engine-3a-3aControllerSnapshot-3a-3ahas-5frumble"></a>
 
@@ -498,8 +499,8 @@ struct ControllerSlot
 
 Available in the checked configurations: libretro, native, wasm.
 
-A host controller slot: a desktop or Android pad, a browser gamepad index, or a
-libretro port. Slots are stable while a pad stays connected and are never
+A host controller slot: a desktop, Android or iOS pad, a browser gamepad
+index, or a libretro port. Slots are stable while a pad stays connected and are never
 compacted when another pad disconnects.
 
 ### Members

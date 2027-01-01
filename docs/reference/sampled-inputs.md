@@ -2,7 +2,11 @@
 title = "SampledInputs"
 +++
 
-Read all controls captured for the current frame through `ctx.input`. The snapshot groups player, system, pointer, text, and named-action queries, every keyboard key (`keyboard`), every controller slot (`controllers`), and the ordered changes since the previous frame (`events`), so game logic never needs to ask a platform API for the current keyboard or mouse state.
+Read the current input through `ctx.input`. The snapshot has player and
+system buttons, pointer state, named actions, keyboard keys and controller
+slots. Read `control_events()` for changes to player and system buttons,
+and `device_events()` for keys, pad buttons and connections. There is no
+text-entry query.
 
 The game receives an immutable view. Repeated reads in one callback see the same sample and do not consume edges. The host updates the underlying state between callbacks. An unavailable controller produces an empty state in its configured slot rather than changing player identities. To change which keys or pads drive players, use `ctx.input_bindings`.
 

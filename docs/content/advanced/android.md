@@ -6,7 +6,12 @@ weight = 90
 On Android, your game runs as a regular app. The engine's native desktop runtime
 runs inside an Android `NativeActivity`, so the game crate, `Game`
 implementation, and `engine::run!(MyGame)` line are the same ones you use on
-desktop. Only the packaging differs.
+desktop. The engine handles the Android window, input and app lifecycle.
+
+Android apps have run on physical devices. APKs built by `cargo rge apk`
+have been checked as files. A device launch from this command still
+needs checking. Android controller tests used virtual pads or injected
+events. A physical pad has not been tried.
 
 ## Requirements
 
@@ -148,7 +153,8 @@ build step by step.
   held until that finger lifts. The Back and Menu keys arrive as
   `SystemButton::Back` and `SystemButton::Menu`.
 - **Controllers:** each pad takes the first free slot and keeps it while
-  connected, so slot 0 drives player 1 and slot 1 player 2, as on desktop.
+  connected. By default slot 0 drives player 1, slot 1 drives player 2
+  if declared, and so on. Extra slots start unassigned.
   Plugging a pad in or out shows in `ctx.input.controllers()` within a second,
   with its name. A pad's Back button is `ControllerButton::Select` there and
   doesn't reach `SystemButton::Back`, so B or Back on a pad never closes your

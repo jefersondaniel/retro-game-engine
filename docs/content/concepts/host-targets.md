@@ -42,13 +42,13 @@ themselves. Each has an API that lets the same code handle all of them:
 | Fullscreen and file pickers open only on a click, tap or key press | Browser | Show a prompt; the request completes on the player's next press ([The frame context](@/concepts/frame-context.md#requesting-host-actions)). `GameConfig::fullscreen = FullscreenPolicy::WHEN_ASKED.on_touchscreens()` enters it at every tap, and `.on_televisions()` at every press on a TV ([HostEffect](@/reference/host-effect.md)) |
 | There is no keyboard | RetroArch | Read player buttons, not keys; hide keyboard hints when `ctx.input.capabilities().has_keyboard()` is false ([Input](@/concepts/input.md)) |
 | The player remaps controls in the frontend | RetroArch | Hide your own controls screen when `ctx.input.capabilities().host_remaps_controls()` is true |
-| Frames come exactly 60 times per second | RetroArch | `ctx.time.pacing()` is `Fixed`; run one simulation step per frame ([The frame context](@/concepts/frame-context.md#time-dates-and-frame-pacing)) |
-| A Back button | Android (elsewhere, a key you bind to `SystemButton::Back`) | Read `ctx.input.system().back()`; it does not quit by itself |
+| 60 frames per emulated second | RetroArch | `ctx.time.pacing()` is `Fixed`. Run one simulation step per frame, even during fast-forward ([The frame context](@/concepts/frame-context.md#time-dates-and-frame-pacing)) |
+| A Back button | Android, RetroArch's L3, or a key bound to `SystemButton::Back` | Read `ctx.input.system().back()`. Your game decides what to do. |
 | Touch instead of a mouse | Android, iOS | The first finger is the pointer: `ctx.input.pointer()` |
-| No gamepads yet | iOS | Offer touch controls |
+| Extended-profile controller input has only been type-checked | iOS | Offer touch controls. Check the controller on a device before depending on it. |
 | Apps should not quit themselves | iOS | Do not show a Quit option there |
-| The game is always fullscreen | Android, iOS, RetroArch | Fullscreen requests are ignored |
-| OpenGL is missing or broken | Desktop, RetroArch | Nothing: the game draws on the processor instead and tells the player. Linear filtering is not applied there ([The CPU renderer](@/advanced/cpu-renderer.md)) |
+| The host controls fullscreen | Android, iOS, RetroArch | Fullscreen requests are ignored. RetroArch can run in a window. |
+| OpenGL cannot be started | Desktop, RetroArch | Automatic renderer selection can fall back to the CPU. Forcing OpenGL can fail. CPU drawing uses nearest sampling ([The CPU renderer](@/advanced/cpu-renderer.md)). |
 | `println!` output is lost | Browser, Android | Log with `engine::log` ([Logging](@/concepts/frame-context.md#logging)) |
 | `std::time::Instant` and `SystemTime` crash | Browser | Use `ctx.time` instead |
 | Reading part of a file can fetch all of it | A web server that ignores `Range`; slow for compressed Android assets | Keep what `take_binary_range` returns; store those files uncompressed on Android ([Assets and loading](@/concepts/assets-loading.md#reading-part-of-a-big-file)) |
@@ -67,7 +67,7 @@ in.
 | Browser | Beside the page, as `cargo rge web` lays them out | The browser's storage for the site | The browser's private storage, filled by imports |
 | Android | Inside the APK | The app's private storage | `Android/data/<package>/files` |
 | iOS | Inside the app bundle | The app's private storage | The app's Documents folder |
-| RetroArch | Next to the `.rge` file | RetroArch's save folder | RetroArch's system folder |
+| RetroArch | Next to the `.rge` file, or the core's content folder for a no-content launch | Frontend save folder, falling back to the content folder | `<system folder>/<storage id>/` when both are available |
 | PlayStation Vita (experimental) | Inside the package, or a folder on the memory card | `ux0:data/rge/` | Not available |
 
 [Saving data](@/concepts/saving-data.md#where-each-host-keeps-it) and

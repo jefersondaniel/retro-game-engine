@@ -30,7 +30,7 @@ Two games run side by side and connect within about a second. Each shows its own
 
 ## Portable Source
 
-The shared `Game` implementation uses only `engine::prelude::*` and `engine_net`. Host launchers and generated web artifacts package that same game code; they do not fork gameplay logic.
+The shared `Game` implementation uses `engine::prelude::*` and `engine_net`. Host launchers and generated web artifacts package that same game code; they do not fork gameplay logic.
 
 ## Run In Browser
 
@@ -38,7 +38,7 @@ The shared `Game` implementation uses only `engine::prelude::*` and `engine_net`
   <canvas id="engine-canvas" tabindex="0" aria-label="Two-Player Link canvas"></canvas>
 </div>
 
-Click or focus the canvas before testing controls or audio. Runtime diagnostics are reported in the developer console.
+Focus the canvas for keyboard controls. Click, tap or press a key to enable audio before testing a sound effect. Runtime diagnostics are reported in the developer console.
 
 ## Run It From The Repository
 
@@ -54,13 +54,13 @@ cargo rge ios -p two-player-link --run
 cargo rge web -p two-player-link --serve
 ```
 
-For the browser, `cargo rge web` builds the example with its files into `target/rge-web/<package>/` and serves it at `http://127.0.0.1:3000/`. It needs the `wasm-bindgen` CLI at the version the repository's `Cargo.lock` pins, and prints the line that installs it when it is missing.
+For the browser, `cargo rge web --serve` builds the example with its files into `target/rge-web/<package>/` and serves it at `http://127.0.0.1:3000/`. It needs the `wasm-bindgen` CLI at the version the repository's `Cargo.lock` pins, and prints the line that installs it when it is missing.
 
 For libretro, load `target/debug/libtwo_player_link.so` in RetroArch on Linux, with an empty `.rge` file at the repository's top folder as the content: the examples load their files by paths such as `examples/assets/...` from there. See [Libretro](@/advanced/libretro.md) for frontend launch, Flatpak access, other operating systems and controls.
 
-For Android, connect a device with USB debugging enabled; `cargo rge apk` packages the example with its files, installs and starts the APK through `adb`, and `adb logcat -s engine` shows host reports. See [Android app support](@/advanced/android.md) for requirements and touch and Back key behavior.
+For Android, connect a device with USB debugging enabled; `cargo rge apk --run` packages the example with its files, installs and starts the APK through `adb`, and `adb logcat -s engine` shows host reports. See [Android app support](@/advanced/android.md) for requirements and touch and Back key behavior.
 
-For iOS, run `cargo rge ios` on a Mac with Xcode; it builds the app into `target/rge-ios/<package>/`, then boots an iOS Simulator, installs, and launches it. See [iOS app support](@/advanced/ios.md) for physical devices, touch, and console output.
+For iOS, run `cargo rge ios --run` on a Mac with Xcode; it builds the app into `target/rge-ios/<package>/`, then boots an iOS Simulator, installs, and launches it. See [iOS app support](@/advanced/ios.md) for physical devices, touch, and console output.
 
 ## Troubleshooting
 
