@@ -121,7 +121,7 @@ Every button reads as a `ButtonState` with three views:
 - `pressed()` is true when it went down since the previous frame;
 - `released()` is true when it went up since the previous frame.
 
-If the host sees both ends of a tap between frames, it reads as pressed
+If the host records both ends of a player button tap between frames, it reads as pressed
 and released while not down. A pad polled once per frame can miss a tap
 between samples. Check `pressed()` for actions such as jumping, and
 `is_down()` for things that last, such as walking.
@@ -174,6 +174,7 @@ For a key that should work even when unbound, read
 
 ## Read Events
 
+<<<<<<< Updated upstream
 Events come in two lists, one per level, so you only ever see the kind you
 asked for:
 
@@ -244,6 +245,12 @@ State could not do this reliably: if all three presses land in one frame,
 `pressed()` is true for all three buttons and their order is lost. A real
 game would also match the end of the list and tolerate extra presses in
 between.
+=======
+[Read ordered input](@/concepts/input-events.md) shows how to match three
+presses in order and recover when events are lost. Use
+`control_events()` for player and system buttons or `device_events()`
+for keys and controllers. Neither list includes pointer changes.
+>>>>>>> Stashed changes
 
 ## Change Bindings While Running
 
@@ -264,6 +271,10 @@ libretro, L3 and R3 on any port are Back and Menu.
 The **pointer** is the mouse on desktop and in browsers, and the first finger
 on phones. Use it for clickable menus, aiming, dragging, or on-screen touch
 buttons. Its position is in game-screen pixels, whatever the window size.
+A fast click or touch can fall entirely between samples and disappear.
+[Read the mouse and touch screen](@/concepts/pointer-touch.md) shows how
+to drag a character and what to do about missed taps.
+
 Call this helper from `frame` to track a position while holding the button.
 
 <!-- BEGIN COMPILED: held-pointer -->

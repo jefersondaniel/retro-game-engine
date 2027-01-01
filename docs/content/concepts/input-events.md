@@ -1,0 +1,137 @@
++++
+title = "Read ordered input"
+weight = 45
++++
+
+Make a counter go up when player one presses Left, A, Left within half
+a second. Even if all three presses arrive in one frame, you can tell
+which came first and count both Left presses.
+
+Start with the [keyboard bindings](@/concepts/input.md#declare-controls-before-startup)
+in your game. Left Arrow means Left and Space means A.
+
+## Choose the list
+
+For a single jump, keep using `p1.a().pressed()`. If a key goes down
+and up between samples and the host records both changes, `pressed()`
+and `released()` can both be true while `is_down()` is false. To count
+two jumps or tell which button came first, read the events.
+
+Choose the list that matches your question.
+
+- `ctx.input.control_events()` lists `ControlEvent`s: player and system
+  button changes, after bindings. Gameplay reads this one.
+- `ctx.input.device_events()` lists `DeviceEvent`s: keys, pad buttons, and
+  pads connecting or leaving, before bindings. Controls screens read this
+  one.
+
+Each event has a `time` on the clock of `ctx.input.sample_time()` and a
+`sequence` number from one counter shared by both lists. A device event is
+numbered just before the control events it caused. Suppose you also bind Right Arrow to P1 Right and leave F1 unbound.
+Pressing Right Arrow and then F1 gives this order.
+
+```text
+#41  device    Right Arrow down
+#42  control   P1 Right down, caused by #41
+#43  device    F1 down
+```
+
+Read across both lists by sequence number if you need to reconstruct
+the order. Equal times are possible. Counting both #41 and #42 as moves
+would count the same press twice.
+
+## Match three presses
+
+In `src/lib.rs`, put this helper outside your `impl Game`. Keep
+`recent: Vec<(PlayerButton, std::time::Duration)>` and `count: u32`
+in your game, starting with `Vec::new()` and zero. Call
+`command(ctx, &mut self.recent)` once per frame. When it returns true,
+increment `self.count` and print it or show it on screen.
+
+<!-- BEGIN COMPILED: sequence-check -->
+
+```rust
+pub fn command(
+    ctx: &FrameContext<'_>,
+    recent: &mut Vec<(PlayerButton, std::time::Duration)>,
+) -> bool {
+    match_presses(
+        ctx.input.control_events(),
+        ctx.input.control_events_overflowed(),
+        recent,
+    )
+}
+
+fn match_presses(
+    events: &[ControlEvent],
+    overflowed: bool,
+    recent: &mut Vec<(PlayerButton, std::time::Duration)>,
+) -> bool {
+    use std::time::Duration;
+    const MOVE: [PlayerButton; 3] = [PlayerButton::Left, PlayerButton::A, PlayerButton::Left];
+    if overflowed {
+        recent.clear();
+        return false;
+    }
+    let mut matched = false;
+    for event in events {
+        if let ControlEventKind::Player {
+            player: PlayerId::P1,
+            button,
+            down: true,
+        } = event.kind
+        {
+            recent.push((button, event.time));
+            if recent.len() == 3 {
+                let elapsed = event.time.saturating_sub(recent[0].1);
+                if elapsed <= Duration::from_millis(500)
+                    && recent.iter().map(|(button, _)| *button).eq(MOVE)
+                {
+                    matched = true;
+                    recent.clear();
+                } else {
+                    recent.remove(0);
+                }
+            }
+        }
+    }
+    matched
+}
+```
+<!-- END COMPILED: sequence-check -->
+
+Release each key before repeating it. Only P1 presses enter the list.
+The helper compares the first and last event times, so a slow frame
+doesn't stretch the half-second window. A match uses up all three
+presses. Several matches in one frame give one counter increase.
+
+| Time | P1 press | What remains in memory |
+| --- | --- | --- |
+| 0 ms | A | A |
+| 100 ms | Left | A, Left |
+| 250 ms | A | Left, A after discarding the oldest miss |
+| 600 ms | Left | Empty after one match |
+
+Try waiting a full second before the final Left. The count should stay
+the same. If even a quick sequence fails, check that P1 gets a release
+between the two Left presses. A second control holding Left can keep it down.
+
+## Recover from overflow
+
+Suppose you have Left, A in memory and the next frame reports Left
+along with `control_events_overflowed()`. You cannot tell whether another
+press broke the pattern. The helper clears its memory and skips that
+whole frame. Start again with three fresh presses. For continuous
+movement, read `ctx.input.players().p1().left().is_down()` to resume
+from the final state.
+
+Each list holds up to 512 events (`MAX_INPUT_EVENTS`). Check the flag
+even for a shorter list. The host can run out of room earlier while
+collecting changes, in which case both flags are set. A key picker
+should check `device_events_overflowed()` and ask for another press.
+
+An empty list with no overflow only tells you what the host recorded.
+A polled pad can miss a quick tap. Neither list reports
+[mouse or touch presses](@/concepts/pointer-touch.md#when-a-tap-disappears).
+For a game with several updates per frame, see
+[fixed steps](@/advanced/time-and-simulation.md#keep-presses-until-a-step-uses-them).
