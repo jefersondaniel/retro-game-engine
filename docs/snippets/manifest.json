@@ -1333,9 +1333,45 @@
   },
   {
     "page": "docs/content/concepts/assets-loading.md",
-    "source": "docs/snippets/reference-core/src/lib.rs",
-    "anchor": "reference-asset-not-found",
-    "block": "reference-asset-not-found"
+    "source": "docs/snippets/course/00/src/lib.rs",
+    "anchor": "new-still",
+    "block": "load-first-image"
+  },
+  {
+    "page": "docs/content/concepts/assets-loading.md",
+    "source": "docs/snippets/course/00/src/lib.rs",
+    "anchor": "image-ready",
+    "block": "load-check-image"
+  },
+  {
+    "page": "docs/content/concepts/assets-loading.md",
+    "source": "docs/snippets/course/00/examples/loading.rs",
+    "anchor": "loading-side",
+    "block": "loading-side"
+  },
+  {
+    "page": "docs/content/concepts/loading-screens.md",
+    "source": "docs/snippets/course/00/examples/loading.rs",
+    "anchor": "loading-game",
+    "block": "loading-game"
+  },
+  {
+    "page": "docs/content/concepts/resource-lifetime.md",
+    "source": "docs/snippets/course/00/examples/loading.rs",
+    "anchor": "loading-leave",
+    "block": "loading-leave"
+  },
+  {
+    "page": "docs/content/advanced/content-driven-games.md",
+    "source": "docs/snippets/reference-core/src/tables.rs",
+    "anchor": "data-0",
+    "block": "data-0"
+  },
+  {
+    "page": "docs/content/advanced/content-driven-games.md",
+    "source": "docs/snippets/reference-core/src/tables.rs",
+    "anchor": "data-1",
+    "block": "data-1"
   },
   {
     "page": "docs/content/tutorials/scroll-a-level.md",

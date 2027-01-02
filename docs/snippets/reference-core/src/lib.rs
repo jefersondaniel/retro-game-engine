@@ -7,6 +7,8 @@
 use engine::prelude::*;
 
 mod storage;
+#[allow(dead_code)]
+mod tables;
 mod text;
 mod workers;
 pub use storage::*;

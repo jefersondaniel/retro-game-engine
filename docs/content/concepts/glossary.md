@@ -132,7 +132,7 @@ page can need a whole upload.
 **Prewarm.** Asking the engine to upload a picture before anything draws it
 (`ctx.renderer.prewarm(&source)`), so its first visible draw has less
 work to do. Repeat the request while loading. See
-[Loading screens](@/concepts/assets-loading.md#loading-screens).
+[Loading screens](@/concepts/loading-screens.md).
 
 **Texture budget.** Settings for upload work and the pictures kept on
 the GPU. Visible draws can exceed the upload budget. Prewarming uses

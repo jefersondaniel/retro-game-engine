@@ -1,108 +1,127 @@
 +++
-title = "Freeing Resources"
+title = "Unload a level safely"
 weight = 160
 +++
 
+When the player goes back to the menu, you want the level's sprites
+to disappear and its music to stop. You might still need the font for
+the menu and the last sound effect for the score. Decide who will
+release each resource before you write the screen change.
+
 ## Do You Need This?
 
-Everything your game loads or puts on screen stays until you remove it. A
-small game can simply keep everything for its whole run: a few levels' worth
-of pictures and sounds fits easily in memory.
+A small game can load a fixed set of pictures and sounds once and keep
+them until exit. If each new level adds another set, keep shared handles
+on the game and level-only handles on the level. See [Change screens](@/tutorials/release-a-scene.md)
+for a game that keeps the menu working between rounds.
 
-Freeing things matters when:
+## Handles Are Labels, Not Owners
 
-- **the game has many levels or areas**, and keeping all of their files would
-  use more and more memory;
-- **it runs on phones or handhelds**, which have far less memory than a PC;
-- **players play for hours**, loading new content as they go.
+Copying an `Image` gives you another way to name the same picture.
+Dropping both copies leaves the picture loaded. Conversely, unloading
+through either copy invalidates both. Two screens can even get the
+same handle by loading the same path with the same settings.
 
-The usual moment is a screen change: when the player leaves a level, free
-what only that level used. The [Change screens](@/tutorials/release-a-scene.md)
-tutorial does exactly that.
+Here is one sprite showing part of a picture packed in an atlas.
+Follow each arrow to see what else disappears when you destroy
+something. The renderer keeps the sprite between frames, which is
+why it is called a retained item.
+
+```text
+level atlas
+    │
+    ▼
+  image ──► sprite sheet ──► region
+                               │
+                               ▼
+  layer ───────────────────► sprite (retained item)
+```
+
+The arrows go one way. Destroying the layer removes the sprite but
+leaves the region available for another layer. Destroying the sheet
+removes the region and sprite but leaves the image. Unloading the
+image can remove sprites on **other layers** too. A sprite showing
+the whole image depends directly on it and skips the sheet and region.
 
 ## What To Free, And How
-
-There are two kinds of things to free: what is **on screen**, and what was
-**loaded**.
 
 | To free | Call | Also removes |
 |---|---|---|
 | One sprite, text, or mesh | `ctx.renderer.destroy_item(id)` | |
 | A whole layer | `ctx.renderer.destroy_layer(layer)` | Every item on it |
-| An image | `ctx.renderer.unload_image(image)` | Sprites, meshes, and sprite regions that show it |
+| An image | `ctx.renderer.unload_image(image)` | Its sheets and regions, and sprites and meshes using it |
 | An indexed image | `ctx.renderer.unload_indexed_image(image)` | Its palette variants and what shows them |
 | A sprite sheet | `ctx.renderer.destroy_sprite_sheet(sheet)` | Its regions and what shows them |
 | An atlas | `ctx.renderer.destroy_atlas(atlas)` | Every image in it, their palette variants and sprite sheets, and what shows them |
-| An image, only if nothing shows it | `ctx.renderer.unload_image_if_unused(image)` | Nothing: it returns `false` and keeps the image while a sprite or mesh, hidden or not, shows it |
+| An image, only if nothing shows it | `ctx.renderer.unload_image_if_unused(image)` | Its sprite sheets and regions. If any sprite or mesh uses the image, even while hidden, the call returns `false` and removes nothing |
 | A font | `ctx.renderer.unload_font(font)` | Text using it |
 | A sound | `ctx.audio.unload_sound(sound)` | Every playback of it (they stop) |
 | A volume group | `ctx.audio.destroy_group(group)` | Stops its playbacks |
 | Raw bytes or your own format | `ctx.assets.unload_binary(file)`, `ctx.assets.unload(handle)` | |
 
-A level that loaded a sprite sheet, a music track, and an effect, and put a
-world layer and a HUD layer on screen, frees itself like this:
+First stop updating the old level. Destroy its layers, then release its
+private files. For many pictures, use `load_image_in` with a
+[level atlas](@/concepts/sprite-sheets-atlases.md) and destroy that
+atlas once. Keep menu pictures in a separate atlas. If you unload
+one packed picture, other pictures can still occupy the same page.
 
-```rust
-fn leave_level(&self, ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
-    // What is on screen: destroying the layers removes their items.
-    ctx.renderer.destroy_layer(self.world)?;
-    ctx.renderer.destroy_layer(self.hud)?;
-    // What was loaded.
-    ctx.renderer.destroy_sprite_sheet(self.sheet)?;
-    ctx.renderer.unload_image(self.sheet_image)?;
-    ctx.audio.unload_sound(self.music)?; // also stops the music
-    ctx.audio.unload_sound(self.hit_sound)?;
-    Ok(())
-}
-```
-
-A level that loads many separate pictures has a shorter way: load them into
-one atlas with `load_image_in(level_atlas, path)`, and free them all with
-one `ctx.renderer.destroy_atlas(level_atlas)`
-([Sprite sheets and atlases](@/concepts/sprite-sheets-atlases.md)).
-
-Freed pictures leave the graphics chip's memory in the next frame, not
-right away; the handles stop working at once.
-
-Keep things every screen uses, such as the UI font or the menu sound, in
-your game struct and never free them; load them once in `new`.
-
-## Handles Are Labels, Not Owners
-
-A handle such as `Image`, `Sound`, or `ItemId` is a small label, and you can
-copy it freely. Copying does not copy the file, and dropping a copy does not
-free anything: only the calls above free things. So:
-
-- forgetting to free something keeps it in memory (a leak, but harmless in a
-  small game);
-- freeing something while a copy of its label is still in use makes that
-  copy point at nothing.
-
-Freeing something twice does nothing the second time, so cleanup code does
-not need to track what is already gone.
+If you are unsure what still uses an image, try
+`unload_image_if_unused`. A hidden sprite can make it return `false`.
+A copy of the image handle in your menu struct can't protect it.
+The game must still decide whether the menu will need it later.
 
 ## When A Label Points At Nothing
 
-Using a label whose thing was freed returns an error from the engine call:
-for example, updating a sprite that was removed when its layer was destroyed.
-That usually means the game kept an ID it should have dropped, and `?` will
-end the game with an error that says what kind of handle it was.
+A handle left over after cleanup is **stale**. Here is the exit test
+from the [repeating level](@/concepts/loading-screens.md#the-complete-game).
+Run it when leaving play, while you still have the old IDs.
 
-If your game expects this sometimes, for example an enemy whose sprite may
-already be gone, check for that one error and carry on:
+<!-- BEGIN COMPILED: loading-leave -->
 
 ```rust
-let result = ctx.renderer.update_sprite(enemy.sprite, SpriteMutation::new().position(enemy.position));
-if let Err(error) = result {
-    if error.downcast_ref::<engine::StaleHandle>().is_none() {
-        return Err(error); // a different problem: report it
-    }
-    enemy.alive = false; // its sprite is gone; stop updating it
+fn leave(
+    ctx: &mut FrameContext<'_>,
+    layer: LayerId,
+    sprite: ItemId,
+    image: Image,
+) -> engine::Result<()> {
+    ctx.renderer.destroy_layer(layer)?;
+    let error = ctx
+        .renderer
+        .update_sprite(sprite, SpriteMutation::new())
+        .unwrap_err();
+    assert!(error.is::<engine::StaleHandle>());
+
+    assert_eq!(ctx.renderer.image_status(image)?, ResourceStatus::Ready);
+    ctx.renderer.unload_image(image)?;
+    let error = ctx.renderer.image_status(image).unwrap_err();
+    assert!(error.is::<engine::StaleHandle>());
+    Ok(())
 }
 ```
+<!-- END COMPILED: loading-leave -->
 
-The cleaner fix is to remove the enemy from your own list at the moment you
-destroy its sprite.
+The first update must fail because the layer took its sprite with it.
+The picture must still be ready at that point. After unloading, even
+asking for its status must fail. Both errors must be `StaleHandle`.
+Calling a cleanup method twice would be a poor test because destroying
+an already removed layer is harmless.
 
-**Next:** [Background work](@/concepts/background-work.md) runs heavy
-calculations without slowing the game.
+These assertions deliberately stop the example on an unexpected result.
+In a game, discard the old IDs when you replace the level. If a normal
+update returns a stale handle error, look for an enemy still in the
+update list or a shared picture released by the last level.
+
+## Repeat the change
+
+Run the repeating level for twenty rounds. Alternate `left` and `right`
+in `assets/side.txt` between rounds. Check that the previous character
+is gone each time. If both positions stay occupied, check that you
+destroyed the right layer and only created one layer per round.
+
+Compare memory at the same point in play after several rounds and
+again near the end. Look for growth that repeats with each change.
+Handle checks establish which objects are usable. They can't measure
+when the host releases a texture or when the system reclaims memory.
+If usage keeps climbing, check for a new atlas each round and for
+binary requests left loaded after taking their bytes.
