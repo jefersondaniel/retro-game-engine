@@ -47,6 +47,7 @@ pub fn run() -> Result<(), String> {
             Ok(())
         }
         "check" => {
+            validate::check_conflicts(&root.join("docs"))?;
             let mut outputs = render::render_outputs(&root, &model)?;
             merge_reference_outputs(&root, &mut outputs)?;
             fs_ops::check_outputs(&root, &outputs)?;

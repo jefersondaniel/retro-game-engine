@@ -9,9 +9,9 @@ Evidence describes what readers can inspect: a `compiled tutorial` is exercised 
 | guide §1-§2 | Engine ownership model and data flow | [/concepts/engine-model/](content/concepts/engine-model.md) | clear-color / course-00::game | compiled tutorial + documented API |
 | guide §1, §6 Core Game trait | Game lifecycle and engine::run! | [/concepts/game-lifecycle/](content/concepts/game-lifecycle.md) | clear-color / course-00::game | compiled tutorial + published example |
 | guide §1 FrameContext, §6 FrameContext | FrameContext and per-frame services | [/concepts/frame-context/](content/concepts/frame-context.md) | platform-scene / course-00::frame-still | compiled tutorial + published example |
-| guide §3.1, §6 Assets | Assets, loading, loaders, images | [/concepts/assets-loading/](content/concepts/assets-loading.md) | bouncing-sprite / quick-start existing example | documented API + published example |
+| guide §3.1, §6 Assets | Assets, loading, loaders, images | [/concepts/assets-loading/](content/concepts/assets-loading.md) | bouncing-sprite / course-00::new-still | compiled tutorial + published example |
 | guide §3.1, §6 Asset handles | Indexed images, palettes, palette variants | [/concepts/images-palettes/](content/concepts/images-palettes.md) | palette-sprite / example source | documented API + published example |
-| guide §3.3 | Sprite sheets and sprite regions | [/concepts/atlases-sprites/](content/concepts/atlases-sprites.md) | sprite-animation / example source | documented API + published example |
+| guide §3.3 | Sprite sheets and sprite regions | [/concepts/sprite-sheets-atlases/](content/concepts/sprite-sheets-atlases.md) | sprite-animation / example source | documented API + published example |
 | guide §3.4 | Sprites and SpriteSource | [/concepts/atlases-sprites/](content/concepts/atlases-sprites.md) | bouncing-sprite / example source | documented API + published example |
 | guide §3.2 | Typed mutations and render stats | [/concepts/typed-mutations-diagnostics/](content/concepts/typed-mutations-diagnostics.md) | blend-clip / example source | documented API + published example |
 | guide §3.8 | Layers, z-order, transforms | [/concepts/layers-transforms/](content/concepts/layers-transforms.md) | platform-scene / example source | documented API + published example |
@@ -23,7 +23,7 @@ Evidence describes what readers can inspect: a `compiled tutorial` is exercised 
 | guide §3.11, §6 Audio | Sound effects, music, pause and browser unlock | [/concepts/audio/](content/concepts/audio.md) | platform-scene, pcm-stream / course/00/examples/volume.rs::music-keys | compiled tutorial + documented API |
 | guide §3.11, §6 Audio | Volume groups and saved settings | [/concepts/audio-settings/](content/concepts/audio-settings.md) | concept docs / course/00/examples/volume.rs::volume-menu | compiled tutorial + documented API |
 | guide §6 Inputs | Input, keyboard bindings, controllers, pointer | [/concepts/input/](content/concepts/input.md) | bouncing-sprite, logical-viewport / example source | documented API + published example |
-| guide §3.12, §6 Errors | Resource release and stale handles | [/concepts/resource-lifetime/](content/concepts/resource-lifetime.md) | concept docs / illustrative | documented API |
+| guide §3.12, §6 Errors | Resource release and stale handles | [/concepts/resource-lifetime/](content/concepts/resource-lifetime.md) | concept docs / course/00/examples/loading.rs::loading-leave | compiled tutorial + documented API |
 | guide §1, Appendix B | Host targets and packaging boundaries | [/concepts/host-targets/](content/concepts/host-targets.md) | all examples / course-00::game | compiled tutorial + documented API |
 | guide §2, §6 Renderer | Batching and performance model | [/advanced/batching-performance/](content/advanced/batching-performance.md) | mesh-basics / example source | documented API + published example |
 | guide §6 Loaders | Custom asset pipelines | [/advanced/custom-asset-pipelines/](content/advanced/custom-asset-pipelines.md) | custom-loader-sprite-sheet / example source | documented API + published example |
@@ -35,4 +35,5 @@ Evidence describes what readers can inspect: a `compiled tutorial` is exercised 
 | guide §3.11 | Advanced audio guidance | [/advanced/advanced-audio/](content/advanced/advanced-audio.md) | platform-scene / example source | documented API + published example |
 | guide §3.10 | Advanced text guidance | [/advanced/advanced-text/](content/advanced/advanced-text.md) | text-hud / example source | documented API + published example |
 | guide §1, Appendix B | Portability guidance | [/advanced/portability/](content/advanced/portability.md) | all examples / course-00::game | compiled tutorial + documented API |
-| guide Appendix B | Host integration and packaging boundaries | [/advanced/host-integration/](content/advanced/host-integration.md) | host target docs / illustrative | documented API |
+| guide Appendix B | Custom host lifecycle and graphics reset | [/advanced/writing-a-host/](content/advanced/writing-a-host.md) | host target docs / reference-core/tests/host.rs::host-loop | compiled tutorial + documented API |
+| guide §1 | Game folders and launchers | [/advanced/host-integration/](content/advanced/host-integration.md) | host target docs / course/00/src/main.rs::launcher | compiled tutorial + documented API |

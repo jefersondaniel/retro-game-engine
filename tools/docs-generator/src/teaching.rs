@@ -20,9 +20,17 @@ pub fn for_example(package: &str) -> Result<ExampleTeaching, String> {
             uses_audio: false,
         },
         "bouncing-sprite" => ExampleTeaching {
-            expected: "A flag sprite moves and bounces inside the logical viewport. A jump sound plays when it reaches an edge.",
-            controls: &["Arrow keys change movement direction", "Space toggles between slow and fast movement", "Hold the primary pointer button to move the sprite under the pointer"],
-            concepts: &["Submit-and-forget image and sound loading", "Creating and mutating one retained sprite", "Direct player and logical pointer snapshots"],
+            expected: "The flag starts moving diagonally. Click near the middle of the canvas and release. Let the flag reach an edge. The game reverses one direction of travel and asks for a sound. At a corner it reverses both directions and still asks for just one sound.",
+            controls: &[
+                "Tap Right and release. The flag keeps moving horizontally. Release before the edge so the next frame can keep the bounce.",
+                "Tap Space with no arrow held. The flag keeps its pace. Tap Right again to apply the faster speed. Repeat to slow down.",
+                "Hold the mouse button and drag. Each frame the game centers the flag on the pointer, then moves it a small step. Release to let it travel on its own.",
+            ],
+            concepts: &[
+                "In [the shared source](#source-files), find `create_sprite` in `new`. Keep the returned ID so `update_sprite` can move that same flag each frame. See [Draw sprites](@/concepts/atlases-sprites.md) and [`SpriteMutation`](@/reference/sprite-mutation.md).",
+                "Follow `speed` in `frame`. Space changes it once per press. Only a nonzero direction copies that speed into `velocity`. Compare [pressed and held buttons](@/concepts/input.md).",
+                "Find `max`. The position marks the top left of the flag, so its rightmost position is the screen width minus the flag width. The game waits for image dimensions before testing edges.",
+            ],
             uses_audio: true,
         },
         "sprite-animation" => ExampleTeaching {
