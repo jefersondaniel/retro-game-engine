@@ -1564,5 +1564,41 @@
     "source": "docs/snippets/learning-paths/src/internet.rs",
     "anchor": "internet-config",
     "block": "internet-config"
+  },
+  {
+    "page": "docs/content/concepts/saving-data.md",
+    "source": "docs/snippets/reference-core/src/storage.rs",
+    "anchor": "score-format",
+    "block": "score-format"
+  },
+  {
+    "page": "docs/content/concepts/saving-data.md",
+    "source": "docs/snippets/reference-core/src/storage.rs",
+    "anchor": "score-state",
+    "block": "score-state"
+  },
+  {
+    "page": "docs/content/advanced/save-formats.md",
+    "source": "docs/snippets/reference-core/src/storage.rs",
+    "anchor": "score-migrate",
+    "block": "score-migrate"
+  },
+  {
+    "page": "docs/content/advanced/save-formats.md",
+    "source": "docs/snippets/reference-core/src/storage.rs",
+    "anchor": "score-tests",
+    "block": "score-tests"
+  },
+  {
+    "page": "docs/content/advanced/state-snapshots.md",
+    "source": "docs/snippets/reference-core/src/storage.rs",
+    "anchor": "rewind-history",
+    "block": "rewind-history"
+  },
+  {
+    "page": "docs/content/advanced/state-snapshots.md",
+    "source": "docs/snippets/reference-core/src/storage.rs",
+    "anchor": "rewind-test",
+    "block": "rewind-test"
   }
 ]

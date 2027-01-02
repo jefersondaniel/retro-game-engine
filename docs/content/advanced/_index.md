@@ -19,6 +19,7 @@ For everyday tasks, start with [How do I…](@/concepts/_index.md).
 | --- | --- |
 | Movement or simulation changes with the frame rate | [Fixed simulation steps](@/advanced/time-and-simulation.md) |
 | Levels or characters should come from data files | [Data-driven games](@/advanced/content-driven-games.md) |
+| An older save needs to load in a newer build | [Keep old saves working](@/advanced/save-formats.md) |
 | I need to restore a game to an earlier state | [Quick-save and rewind](@/advanced/state-snapshots.md) |
 | A calculation takes too long for one frame | [Background work](@/concepts/background-work.md) |
 | Two players need to see the same world | [Keeping two games in step](@/advanced/networked-games.md) |
