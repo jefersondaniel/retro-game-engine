@@ -90,7 +90,10 @@ pub fn snippet_outputs(root: &Path) -> Result<Vec<GeneratedFile>> {
     for entry in entries {
         safe_relative(&entry.page)?;
         safe_relative(&entry.source)?;
-        if !entry.page.starts_with("docs/content/") && !entry.page.starts_with("docs/reference/") {
+        if !entry.page.starts_with("docs/content/")
+            && !entry.page.starts_with("docs/reference/")
+            && entry.page != "crates/engine/README.md"
+        {
             return Err(format!(
                 "snippet page outside authored docs: {}",
                 entry.page

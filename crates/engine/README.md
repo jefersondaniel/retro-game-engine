@@ -1,14 +1,12 @@
 # rge-engine
 
-A portable 2D Rust game engine. A game implements one `Game`, and the same
-code runs on native desktop (Linux, macOS, Windows), Android and iOS apps, the
-web (wasm) and libretro frontends such as RetroArch.
+Use `rge-engine` to write a 2D game in Rust. Implement `Game` once for
+desktop, Android, iOS, the web and libretro. The API can still change.
 
-This is the crate a game depends on. Its library is called `engine`, so code
-says `engine::…`. The other `rge-*` crates are its parts: hosts, renderers and
-audio, pulled in as needed. Two are in beta and a game adds them itself:
-[rge-net](https://crates.io/crates/rge-net) connects two players, and
-[rge-vita](https://crates.io/crates/rge-vita) runs a game on the PlayStation Vita.
+Add this package as `engine`. Cargo brings in the core, renderer and audio
+crates as needed. For an optional two-player connection, add the beta
+[rge-net](https://jefersondaniel.com/retro-game-engine/concepts/networking/)
+crate separately.
 
 ## Open a window
 
@@ -20,7 +18,8 @@ cargo new --lib my-game
 cd my-game
 ```
 
-Replace `Cargo.toml` with:
+The library holds the game. A separate desktop program starts it.
+Replace the contents of `Cargo.toml` with the following.
 
 <!-- x-release-please-start-version -->
 ```toml
@@ -41,9 +40,11 @@ crate-type = ["cdylib", "rlib"]
 ```
 <!-- x-release-please-end -->
 
-Replace `src/lib.rs` with:
+Put the game in `src/lib.rs`. It needs no asset files.
 
-```rust,ignore
+<!-- BEGIN COMPILED: blank-game -->
+
+```rust
 use engine::prelude::*;
 
 pub struct Course;
@@ -70,12 +71,17 @@ impl Game for Course {
 
 engine::run!(Course);
 ```
+<!-- END COMPILED: blank-game -->
 
-Create `src/main.rs` with:
+Create `src/main.rs` for the desktop launcher. Rust spells the package
+name `my-game` with an underscore here.
 
-```rust,ignore
+<!-- BEGIN COMPILED: launcher -->
+
+```rust
 engine::run!(my_game::Course);
 ```
+<!-- END COMPILED: launcher -->
 
 Run the game from the folder containing `Cargo.toml`.
 
@@ -83,18 +89,13 @@ Run the game from the folder containing `Cargo.toml`.
 cargo run --features native
 ```
 
-You should see a blue window. `new` sets up the game. `frame` is
-where you can read input and change what is on screen.
+The game sets a blue background in `new` and leaves it unchanged in
+`frame`. If the launcher asks for the native feature, check both the
+`[features]` section and the flag on the run command.
 
 The [Quick Start](https://jefersondaniel.com/retro-game-engine/quick-start/)
 adds a picture and builds the browser version. The
 [course](https://jefersondaniel.com/retro-game-engine/tutorials/)
 makes the character walk, collect coins and play another round.
 
-The [documentation](https://jefersondaniel.com/retro-game-engine) has a
-quick start, tutorials, concepts, the API reference and examples that run in
-the browser. The source is on
-[GitHub](https://github.com/jefersondaniel/retro-game-engine).
-
-Licensed under either of the [Apache License, Version 2.0](LICENSE-APACHE) or
-the [MIT license](LICENSE-MIT), at your option.
+Licensed under MIT or Apache-2.0, at your option.
