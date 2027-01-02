@@ -139,7 +139,10 @@ cargo run --release --features native,engine/frame-stages -- --renderer opengl
    another run can overwrite it.
 3. Set `LAYERS` to `32`, leave `CHANGE` alone and repeat. Save `split.csv`.
    The picture should match. Compare `extraction_cpu_ns` and
-   `uploaded_vertex_bytes`. Both runs can rebuild just one layer.
+   `uploaded_vertex_bytes`. On Windows, `extraction_cpu_ns` is always
+   empty. Compare `extraction_ns` instead in both runs. It measures
+   elapsed time, including time the thread spent waiting.
+   Both runs can rebuild just one layer.
    The size of that layer is the difference. Check `scene_draw_calls`
    too. Drawing separate layers can take more calls.
 4. For the still comparison set `CHANGE` to `false` and repeat both
@@ -222,7 +225,7 @@ children counts time twice.
 | --- | --- |
 | `preparation_ns` when entering a room | Check for a graphics reset or finishing loads. Enter again with the pictures already ready. |
 | `application_ns` | This includes your game callback. Freeze one expensive calculation while keeping the same picture. |
-| `audio_fill_ns` | Play fewer simultaneous sounds. Check `audio_underrun_samples` too. A gap in sound can also follow a long frame elsewhere. |
+| `audio_fill_ns` | Check the audio log and `audio_underrun_samples`. With output active, this stage checks output diagnostics. Mixing runs on a separate thread outside this timer. Only when output is inactive does the timer also cover the fallback mixer. |
 | `extraction_ns` or `geometry_upload_ns` | Compare rebuilt layers and vertex bytes. Separate the moving items as in the trial. |
 | `planning_ns` or `submission_ns` | Check texture bytes and draw calls. Try [prewarming](@/concepts/loading-screens.md) for a first appearance or [batching](@/advanced/batching-performance.md) for repeated switches. |
 | `present_ns` or slow drawing with steady counters | Try a smaller output window at the same game resolution, then remove a full-screen translucent overlay. Each pass over the same pixels can cost time. |
