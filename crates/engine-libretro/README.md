@@ -4,8 +4,10 @@
 frontend. The frontend decides when to run each frame, supplies input
 and plays the audio. The core can draw with OpenGL or on the CPU.
 
-Depend on `rge-engine` and enable its `libretro` feature for the
-library build. Your game's `engine::run!` supplies the entry points.
+Depend on `rge-engine` as `engine`. In your game's `Cargo.toml`, add
+`libretro = ["engine/libretro"]` under `[features]` and enable the
+game's `libretro` feature for the library build. Without it,
+`engine::run!` omits the entry points the frontend needs to load the core.
 You don't need to depend on this crate directly.
 
 [Build the core](https://jefersondaniel.com/retro-game-engine/tutorials/create-a-libretro-core/)

@@ -4,9 +4,11 @@
 window or drawing surface, delivers input to the game and sends sound
 to the audio device.
 
-Depend on `rge-engine` and enable its `native` feature. The launcher
-created by `engine::run!` uses this host. Games don't need a direct
-dependency on its internal API.
+Depend on `rge-engine` as `engine`. In your game's `Cargo.toml`, add
+`native = ["engine/native"]` under `[features]` and enable the game's
+`native` feature when building. Without it, `engine::run!` reports an
+error at desktop startup and omits the Android entry point.
+You don't need to depend on this crate directly.
 
 Start with the [desktop launcher](https://jefersondaniel.com/retro-game-engine/quick-start/).
 If it runs only from your project folder, check that the
