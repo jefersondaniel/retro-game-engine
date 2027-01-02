@@ -56,9 +56,14 @@ the image. Set `GameConfig::present_filter` or call
 `Renderer::set_present_filter`. Individual pixels can differ between
 renderers. Libretro has its own output size and quality options.
 
-In a browser, with a logical render resolution and `Letterbox` or
-`Stretch`, the canvas holds roughly the logical number of pixels. The
-browser scales it onto the page using `pixelated` or `auto` according to
+In a browser, `Logical` and `LogicalCapped` limit the picture to the
+game's logical size with `Stretch` or `Letterbox`. With `Stretch`, the
+picture fills the canvas. With `Letterbox`, the canvas keeps the output's
+shape, so its pixel count includes the bars. For a 320 × 180 game on a
+390 × 844 output, the canvas holds 320 × 693 pixels, nearly four times
+as many as the picture alone.
+
+The browser scales the canvas onto the page using `pixelated` or `auto` according to
 the filter. When a cleared frame would only need a 1:1 copy, the engine
 can draw it straight onto the canvas.
 
@@ -98,12 +103,18 @@ color. This is common with `Output`. Libretro may already have an image
 if it drew at a larger size and scaled down. Logical resolutions usually
 keep an image, except for the direct browser path described above.
 
-Call `Renderer::repeat_frame` when nothing changed or the next picture
-isn't ready. Either clear mode allows a repeat. Without a saved picture,
-the host draws as usual. In a browser, the canvas itself can repeat a
-frame drawn directly to it while its size stays the same and the page
-remains visible. Changes to the present color or a switch to `Never`
-during such repeats take effect when drawing resumes.
+`Renderer::repeat_frame` asks to show the last picture for one more
+render. Without a saved picture, the host draws as usual. With the
+default `Output` and `FrameImage::WhenNeeded` settings, the browser
+clears and redraws even if the canvas stays visible at the same size.
+If an unfinished frame must stay hidden, set `FrameImage::Kept` before
+drawing the frame you want to repeat.
+
+With `Logical` or `LogicalCapped`, the browser can also repeat a frame
+drawn directly to the canvas with the identity present color. The canvas
+must keep its size and the page must stay visible. Changes to the present
+color or a switch to `Never` during such repeats take effect when drawing
+resumes.
 
 <!-- API: engine::ClearMode -->
 
