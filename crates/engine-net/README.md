@@ -1,45 +1,36 @@
 # rge-net
 
-A WebRTC link between two players of a game made with
-[rge-engine](https://crates.io/crates/rge-engine), a portable 2D game engine. The same
-code is made for desktop, phones, the browser and, as an experiment, the PlayStation
-Vita, and for play between any two of them.
+Add `rge-net` directly to a game when two players need to exchange
+bytes over WebRTC. Match the version of `rge-engine` and import the
+library as `engine_net`.
 
-**This crate is in beta.** So far it was tested on one computer, with Linux programs,
-Chrome, Firefox and the Vita3K emulator. It was not yet tried between two computers, over
-the Internet, on phones, in Safari or on a console. Its API can still change.
+**This crate is in beta.** Its API can change. Tests on one computer
+have connected desktop programs, browsers and an emulator. Connections
+between computers, over the Internet or on physical mobile and console
+hardware remain unverified. The experimental handheld port needs
+[extra build steps](https://jefersondaniel.com/retro-game-engine/advanced/playstation-vita/#build-your-own).
 
-Use it in the version of your `rge-engine`. The library is called `engine_net`:
+## Connect two players
 
-```rust,ignore
-use engine_net::{Event, Link, LinkConfig, Side};
+Your game needs a way to pass setup text between players before the
+link works. A lobby can do this. The crate doesn't find opponents or
+keep their games in sync.
 
-let mut link = Link::new(LinkConfig::new(Side::Offer));
+1. Keep one `Link` per player for the match. Create it with `Link::new`
+   and a `LinkConfig` using `Side::Offer` on one end and `Side::Answer`
+   on the other.
+2. Each frame, pass incoming setup texts to `signal`. Call `poll` until
+   it returns `None`. Forward every `Event::Signal` text to the other
+   player through the lobby.
+3. Wait for `Event::Connected`. Use `send_message` for ordered events
+   like choosing a level. Use `send_datagram` for updates that may
+   arrive late or go missing, like a cursor position.
 
-// In every frame, what the lobby brought from the other player:
-while let Some(text) = lobby.next_signal() {
-    link.signal(&text);
-}
-while let Some(event) = link.poll() {
-    match event {
-        Event::Signal(text) => lobby.send_signal(text),
-        Event::Connected => start_match(),
-        Event::Message(bytes) => handle_message(&bytes),
-        Event::Datagram(bytes) => handle_datagram(&bytes),
-        Event::Closed(reason) => show_menu(&reason.to_string()),
-    }
-}
-```
-
-It gives you the connection and nothing else: how players find each other, and how your
-game keeps both in step, is up to you. The
-[networking guide](https://jefersondaniel.com/retro-game-engine/concepts/networking/)
-explains both.
-
-A PlayStation Vita program has to be built with the engine's script, which corrects two
-of the libraries this crate uses there.
+If the link closes, inspect the reason in `Event::Closed`.
+[Build a two-player game](https://jefersondaniel.com/retro-game-engine/tutorials/play-with-a-friend/)
+or [troubleshoot a connection](https://jefersondaniel.com/retro-game-engine/concepts/network-trouble/).
 
 ## Licence
 
-MIT or Apache-2.0, at your choice. Parts of it come from the
-[webrtc-rs](https://github.com/webrtc-rs) project: see `LICENSE-webrtc`.
+MIT or Apache-2.0, at your choice. See the bundled `LICENSE-webrtc`
+for third-party attribution.
