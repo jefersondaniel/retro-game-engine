@@ -87,10 +87,14 @@ Once that works, a backend that caches geometry can use
 of draws the renderer hands over together. Compare its key and stamp
 with the cached copy to decide whether to reuse the geometry.
 For new or changed geometry, `extract_run_into` appends to your sink.
-Clear a reused vector before refilling it. On every draw, even when
-reusing geometry, apply the current `RenderRun::transform` and
-`RenderRun::color`. A layer can scroll or fade without changing its
-run's key or stamp. Finish with `extract_prewarm_into`.
+Clear a reused vector before refilling it. For freshly extracted
+geometry, apply the returned `RunExtraction::transform`. Clipping or
+text snapping can change whether extraction has already applied the
+transform to the positions. The run list reflects the previous
+extraction, so use `RenderRun::transform` only for cached geometry.
+Apply the current `RenderRun::color` in both cases. A layer can scroll
+or fade without changing its run's key or stamp. Finish with
+`extract_prewarm_into`.
 Compare the same moving scene on both paths before relying on reuse.
 
 If the GPU reads texture pages after submission, report submissions
