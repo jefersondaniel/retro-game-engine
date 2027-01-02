@@ -163,344 +163,59 @@ as it gets `Some`. See [who should unload](@/concepts/resource-lifetime.md).
 
 ### What it is for
 
-Some games let players bring their own files: levels they built, custom
-skins, their own music, mods. Those files are not part of your build, and
-every player has different ones. `user://` is the path prefix that means
-"the folder where this player's own files are". Your game reads from it with
-the same calls it uses for everything else:
-
-```rust
-let level = ctx.assets.load_binary("user://levels/castle/level.pak");
-let tiles = ctx.assets.load_image("user://levels/castle/tiles.png");
-```
-
-Three things to keep in mind:
-
-- **The game reads `user://`; it never writes to it.** Only the player adds
-  files, by copying them in or, in a browser, by importing them (below).
-  Save games and settings that your game writes belong in
-  [`ctx.storage`](@/concepts/saving-data.md), not here.
-- **The engine does not interpret the files.** Formats, folder layout, and
-  what counts as a valid level pack are your game's rules.
-- **There is no fixed list of files.** Your game discovers what is there with
-  listings and probes ([Finding Files Before Loading Them](#finding-files-before-loading-them)).
+[List and inspect player files](@/concepts/player-content.md).
 
 ### Where players put the files
 
-`user://` uses a folder on hosts that provide one. The browser imports
-files into private storage. Vita has no separate `user://` source.
-Tell players where their files go:
-
-| Host | `user://` is | What players do |
-|---|---|---|
-| Desktop | `user-content/` in the folder the game runs from; `--user-content <dir>` or the `RGE_USER_CONTENT` variable picks another | Copy files into that folder |
-| iOS | The app's Documents folder | Copy files with the Files app or Finder |
-| Android | The app's external files folder, `Android/data/<package>/files` | Copy files from a computer over USB |
-| Libretro | `<frontend system folder>/<storage id>/`, only when the frontend supplies that folder and the game sets `storage_id` | Copy files into that folder |
-| Browser | Private storage inside the browser, kept for your site between visits | Import files through your game, or drop them on the game |
-
-On the desktop, mobile, and libretro hosts nothing else is needed: files
-copied there are visible the next time your game lists the folder.
+[Find the player folder on each host](@/concepts/player-content.md#where-players-put-the-files).
 
 ### Importing files in a browser
 
-A web page cannot read the player's disk. The player has to choose the files
-in the browser's file picker, and the engine then copies them into the
-browser's private storage for your game, where `user://` finds them on this
-and every later visit. Three pieces of the API take part:
-
-- **`HostEffect`** is a request from your game to the host (the window, the
-  browser) that the engine carries out after the frame. Your game pushes it
-  onto `ctx.host_effects`; fullscreen and the mouse cursor work the same way.
-- **`HostEffect::ImportUserContent(UserContentImport::Folder)`** asks the
-  player to choose a folder. It arrives with its name and subfolders: a
-  folder called `levels` becomes `user://levels/...`.
-  **`UserContentImport::Files`** asks for one or more files instead; they
-  arrive at the top of `user://` (`user://castle.pak`). Files dropped on the
-  game canvas are imported the same way, without any code.
-- **`ctx.assets.user_content_revision()`** is a number that goes up each
-  time an import or drop finishes. Remember the last value you saw; when it
-  differs, new files have arrived and you should list the folder again.
-
-Browsers open a file picker only in direct response to a click or key press,
-and your frame code never runs inside one. So the picker opens on the
-player's **next** click or key press after you push the effect. Show a
-prompt for that second press:
-
-```rust
-// The player selected "Add levels" in your menu:
-ctx.host_effects.push(engine::HostEffect::ImportUserContent(
-    engine::UserContentImport::Folder,
-));
-self.prompt = Some("Press any key to choose your levels folder");
-
-// Every frame: new files arrived, so look again.
-if ctx.assets.user_content_revision() != self.seen_revision {
-    self.seen_revision = ctx.assets.user_content_revision();
-    self.prompt = None;
-    self.listing = Some(ctx.assets.list("user://levels"));
-}
-```
-
-If the player cancels the picker, nothing happens and the revision stays the
-same, so clear the prompt on your own "Back" as well. Importing a file with
-the same name as one already there replaces it. There is no call to delete
-imported files yet; players remove them by clearing the site's data in the
-browser. On the other hosts the import effect does nothing and the revision
-never changes, so show the folder from the table instead of an import
-button.
+[Open the picker and refresh after an import](@/concepts/player-content.md#importing-files-in-a-browser).
 
 ## Finding Files Before Loading Them
 
-Your own content is known ahead of time; player content is not. Three calls
-look at files before (or instead of) loading them:
+[List a folder or check one entry](@/concepts/player-content.md#why-refresh-takes-two-steps).
 
-| Call | Answers | Typical use |
-|---|---|---|
-| `ctx.assets.list("user://levels")` | Which files and folders are here? | Build a menu with one entry per level pack |
-| `ctx.assets.probe("user://levels/castle/level.pak")` | Does it exist? Is it a file or a folder? How big is it? | Skip a pack that is missing its main file |
-| `ctx.assets.load_binary_range(path, 0..64)` | What are these bytes of the file? | Read a header or table of contents without loading the whole file ([more below](#reading-part-of-a-big-file)) |
-
-They work like loads: each returns a handle that becomes ready on a later
-frame. Probes and listings are fresh questions every time, so `unload` each
-handle once you have read it.
-
-```rust
-// Frame 1: ask.
-self.listing = Some(ctx.assets.list("user://levels"));
-
-// Later frames: read the answer when it is ready.
-if let Some(handle) = self.listing {
-    let packs = match ctx.assets.readiness(handle)? {
-        AssetReadiness::Loading => None,
-        AssetReadiness::Ready(listing) => {
-            Some(listing.directories().map(|dir| dir.name.clone()).collect())
-        }
-        AssetReadiness::Failed(error) if error.is::<AssetNotFound>() => Some(Vec::new()),
-        AssetReadiness::Failed(error) => anyhow::bail!("listing levels: {error:#}"),
-    };
-    if let Some(packs) = packs {
-        self.packs = packs;
-        ctx.assets.unload(handle)?;
-        self.listing = None;
-    }
-}
-```
-
-A missing file probes as "not found"; listing a missing folder fails. The
-web origin and Android's APK cannot list their own files: they answer from an
-`asset-index.txt` that `cargo rge asset-index <dir>` writes (`cargo rge web`
-and Android packaging write it for you).
+Shipped web and Android package files use `asset-index.txt` for listings.
+`cargo rge web` and Android packaging generate it. For a separate root,
+run `cargo rge asset-index <dir>` after changing its files.
 
 ## Reading Part Of A Big File
 
-Some file formats begin with a table of contents that says where everything
-is. For those, `load_binary_range` asks for the bytes you name. A menu can
-usually read the title of each level pack without fetching the whole pack:
-
-```rust
-// Frame 1: ask for the first 64 bytes. Keep an Option<BinaryAsset>.
-self.header = Some(ctx.assets.load_binary_range("levels/castle.pak", 0..64));
-
-// Later frames: read the header once.
-if let Some(header) = self.header {
-    match ctx.assets.binary_status(header)? {
-        ResourceStatus::Ready => {
-            let bytes = ctx.assets.take_binary(header)?;
-            ctx.assets.unload_binary(header)?;
-            self.header = None;
-            anyhow::ensure!(bytes.len() == 64, "short level header");
-            // Read the header here.
-        }
-        ResourceStatus::Failed => {
-            let error = ctx.assets.binary_error(header)?;
-            anyhow::bail!("loading level header: {error:?}");
-        }
-        _ => {}
-    }
-}
-```
+[Check the first bytes of a pack](@/advanced/large-files.md#reading-part-of-a-big-file).
 
 ### What it really costs
 
-The call looks the same everywhere, but what it does depends on where the file
-lives. Most of the time it reads only those bytes. Three cases cost more, and
-you can do something about each of them:
-
-| The file is | What a ranged read does | What to do |
-|---|---|---|
-| On disk (desktop, iOS, RetroArch), or in `user://` | Reads only those bytes | Nothing |
-| On a web server that supports `Range` (most production servers) | Downloads only those bytes | Nothing |
-| On a web server that ignores `Range` | **Downloads the whole file, possibly once per read** | Keep what `take_binary_range` returns, below |
-| In an APK, stored uncompressed | Reads only those bytes | Nothing |
-| In an APK, compressed (the default) | Keeps memory low, but **decompresses everything before those bytes, on every read** | Store the file uncompressed, below |
-| In a source you mounted, with no `read_range` of its own | **Reads the whole file, once per read** | Write `read_range`, or keep what `take_binary_range` returns |
-
-`cargo rge web --serve` answers `Range` as production servers do.
-`python3 -m http.server`, another common choice for testing a browser build,
-ignores it. So a game that feels slow to load with such a server may be fine in
-production, and the reverse is also possible if your real server does not
-support it.
+[Compare the work each source does](@/advanced/large-files.md#what-it-really-costs).
 
 ### Reading several parts of one file
 
-`take_binary` gives you the requested part, shortened at the end of the file.
-Check its length before reading a fixed-size header. When a server ignored
-`Range`, the rest of the file has already arrived, and `take_binary` lets it go.
-If you are about to read other parts of the same file, ask for everything with
-`take_binary_range` instead:
-
-```rust
-// In the Ready arm above, in place of take_binary:
-let read = ctx.assets.take_binary_range(header)?; // a BinaryRange
-let bytes = read.get(0..64).unwrap_or_default();
-if let Some(entry) = read.get(1_000..1_064) {
-    // Already here: this source fetched more than the header.
-}
-```
-
-`read.get(part)` returns the bytes if they are there and `None` if you still need
-to load them. With a server that supports `Range`, you get the bytes you asked
-for and nothing else, so nothing is lost by writing your code this way. The
-[BinaryRange](@/reference/binary-range.md) reference has a complete reader. Measured
-on a server that ignores `Range`, reading three parts this way made one transfer
-of the whole file in both Chrome and Firefox; reading them one by one makes three
-in Firefox.
-
-A browser may already be holding the whole response outside your game's
-memory. `take_binary` takes just the requested part. `take_binary_range`
-takes everything fetched, which can be the whole file when the server
-ignored `Range`. Take or unload the handle soon after it is ready.
+[Reuse a whole response](@/advanced/large-files.md#reading-several-parts-of-one-file).
 
 ### Android: store these files uncompressed
 
-Android's packaging compresses most files in the APK. To reach a late part of a
-compressed file, a read has to decompress everything before it, every time. So
-it stays light on memory, but it can take almost as long as loading the whole
-file. Reading 64 KiB near the end of a 32 MiB file, on low-end devices:
-
-| The file in the APK | moto e5 play | An Android 5.1 device |
-|---|---|---|
-| Compressed to 57% of its size | 650 ms | 900 ms |
-| Stored uncompressed | 1 frame | 1 frame |
-| Loading the whole compressed file, for comparison | 800 ms | 1000 ms |
-
-If your game reads parts of a file on Android, store that kind of file
-uncompressed when you build the APK:
-
-```bash
-cargo rge apk --no-compress pak
-```
-
-The price is a bigger APK, so do this only for the files you read in parts.
-Files you always load whole are better left compressed.
+[Choose which APK entries to store uncompressed](@/advanced/large-files.md#android-store-these-files-uncompressed).
 
 ### At the end of a file
 
-Reading ahead near the end of a file normally follows these rules.
-In a browser, an HTTP 416 response can also produce `AssetRangePastEnd`
-at exactly EOF when the file's size is unknown. Expose `Content-Range`
-on a cross-origin server to let the engine distinguish these cases.
-
-| The range | Result |
-|---|---|
-| Runs past the end (`90..200` of a 100-byte file) | Shortened: 10 bytes |
-| Starts exactly at the end (`100..200`) | Empty: 0 bytes |
-| Starts past the end (`150..200`) | Fails with [AssetRangePastEnd](@/reference/asset-range-past-end.md) |
-
-Offsets that come from a damaged file are the usual cause of the last one. Test
-for it with `error.is::<AssetRangePastEnd>()` to handle it apart from a network
-error.
+[Handle short reads and invalid offsets](@/advanced/large-files.md#at-the-end-of-a-file).
 
 ### Hosting on another domain
 
-When the game's files come from another domain (a CDN, say), the browser hides
-most reply headers from your game unless the server lets it read them. The
-engine uses two to check ranged reads: `Content-Range`, to confirm the reply
-starts where it asked and to learn the file's size, and `Content-Encoding`, to
-notice a reply it cannot use. To allow both, have the server send:
-
-```text
-Access-Control-Expose-Headers: Content-Range, Content-Encoding
-```
-
-Without this, reads still work on a well-behaved server, but `file_length` is
-`None` when the engine cannot find the size another way, and a reply from the
-wrong offset goes unnoticed. The engine does notice a wrong offset when it can
-read the header, and fails the load rather than hand your game the wrong bytes.
+[Expose the reply headers](@/advanced/large-files.md#hosting-on-another-domain).
 
 ## Keeping Big Files Out Of Memory
 
-A game that keeps a big file for a whole level, and reads pictures or sounds
-from it as it goes, holds the whole file in its memory with `load_binary`. On a
-phone with 1 GB of memory, a few such files are what gets a game closed.
-`load_binary_mapped` loads the whole file too, but where it can, the engine asks
-the system to *map* it instead: the file's bytes are read in when your game
-touches them, and the system can drop them again when memory runs short, since
-the file still has them. They don't count as your game's memory.
-
-```rust
-// Frame 1: ask for the file.
-self.archive = ctx.assets.load_binary_mapped("levels/castle.pak");
-
-// Later frames: the bytes, once they are there.
-if self.pack.is_none() {
-    match ctx.assets.binary_status(self.archive)? {
-        ResourceStatus::Ready => {
-            let bytes = ctx.assets.take_binary_mapped(self.archive)?;
-            let header = bytes.get(..64)
-                .ok_or_else(|| anyhow::anyhow!("short archive header"))?;
-            // Read the header here.
-            ctx.assets.unload_binary(self.archive)?;
-            self.pack = Some(bytes);
-        }
-        ResourceStatus::Failed => {
-            let error = ctx.assets.binary_error(self.archive)?;
-            anyhow::bail!("loading archive: {error:?}");
-        }
-        _ => {}
-    }
-}
-```
-
-`FileBytes` reads like a `&[u8]`, clones cheaply, and can move to another
-thread. The mapping goes away with the last clone. `take_binary` and
-`take_binary_range` refuse a mapped load (`BinaryAssetMapped`), on every
-platform, so it is never copied into memory by mistake.
+[Choose when to map a file](@/advanced/large-files.md#keeping-big-files-out-of-memory).
 
 ### Where it maps
 
-| The file is | What you get |
-|---|---|
-| On disk where the host supports mapping, including disk-backed `user://` files | A mapping when available, otherwise bytes in memory |
-| In an APK, stored uncompressed | A mapping |
-| In an APK, compressed (the default) | A copy in memory, as `load_binary` makes |
-| In a browser | A copy in memory: a browser can't map files |
-| In a source you mounted, with no `read_mapped` of its own | A copy in memory |
-
-`bytes.is_mapped()` tells which one you got. Where it says `false`, the file is
-in your game's memory after all, so on the web and in a compressed APK a big file
-is better [read in parts](#reading-part-of-a-big-file). On Android, store the
-file uncompressed to have it mapped, as for ranged reads
-([above](#android-store-these-files-uncompressed)):
-
-```bash
-cargo rge apk --no-compress pak
-```
+[Check for a copy](@/advanced/large-files.md#where-it-maps).
 
 ### Only for files that stay as they are
 
-A mapped file must not change while your game holds it. If another program cuts
-it short, your game crashes the next time it reads the missing part (on Linux,
-macOS, Android and iOS), and Windows won't let anyone delete or replace the file
-while it is mapped. That is fine for the game's own fixed content. Use
-`load_binary` for a file the player or another program might edit while
-the game is using it.
-
-On a 32-bit device a mapping still takes address space: a few hundred megabytes
-of mapped files fit, but drop the last level's `FileBytes` before mapping the
-next level's. A mapping refused for want of address space fails the load rather
-than read the whole file into the same space.
+[Avoid changing a mapped file](@/advanced/large-files.md#only-for-files-that-stay-as-they-are).
 
 ## Your Own Archives: Mounting A Source
 
