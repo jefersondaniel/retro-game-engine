@@ -4,13 +4,15 @@ title = "Asset queries"
 
 `Assets::probe(path)` asks whether a file or directory exists and its size; `Assets::list(dir)` lists a directory. Both return handles that become ready like any load, holding an `AssetProbe` or `AssetListing`. They are fresh queries every call, never shared, so `unload` each handle once read. A missing file probes as `None`; a missing directory fails its listing.
 
-`Assets::load_binary_range(path, start..end)` reads part of a file, for formats that keep an index of their contents: read the header, then only the parts you need. A range past the end is shortened, and one starting exactly at the end is empty; one that starts past the end fails with [AssetRangePastEnd](@/reference/asset-range-past-end.md). Requests for the same path and range share a handle. `take_binary` returns exactly the range; `take_binary_range` returns a [BinaryRange](@/reference/binary-range.md) with everything that was fetched, which can be the whole file. [Reading part of a big file](@/concepts/assets-loading.md#reading-part-of-a-big-file) shows what this costs on each platform.
+`Assets::load_binary_range(path, start..end)` reads part of a file, for formats that keep an index of their contents: read the header, then only the parts you need. A range that extends beyond the file is shortened. When the file size is known, starting exactly at the end returns no bytes and starting past it fails with [AssetRangePastEnd](@/reference/asset-range-past-end.md). On the web, if the server returns HTTP 416 and the engine cannot determine the file size, even a request starting exactly at the end fails with `AssetRangePastEnd`. Requests for the same path and range share a handle. `take_binary` returns exactly the range; `take_binary_range` returns a [BinaryRange](@/reference/binary-range.md) with everything that was fetched, which can be the whole file. [Reading part of a big file](@/concepts/assets-loading.md#reading-part-of-a-big-file) shows what this costs on each platform.
 
 Entry names keep the case the source stores, which matters under `AssetPathCase::Insensitive`. The web origin and the Android APK cannot list themselves: they answer from `asset-index.txt`, which `cargo rge asset-index <dir>` writes (`cargo rge web` and Android packaging write it for you). Without the index, web probes use HTTP `HEAD` and listings fail.
 
 ## Use it
 
-Pass a ready probe to `file_size` to get the size of a file in bytes. To find all the level packs instead, start a folder scan and call `poll` each frame while the listing loads.
+Pass a ready probe to `file_size` to get the reported size in bytes. On the web without an asset index, `file_size` returns `Some(0)` if the HTTP `HEAD` response omits `Content-Length`. Do not reject a file as empty on that result alone.
+
+To find all the level packs instead, start a folder scan and call `poll` each frame while the listing loads.
 
 <!-- BEGIN COMPILED: reference-asset-queries -->
 

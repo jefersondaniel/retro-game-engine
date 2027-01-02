@@ -35,6 +35,6 @@ pub fn sheet_frame(ctx: &mut FrameContext<'_>, image: Image) -> anyhow::Result<S
 
 ## Continue
 
-Related types: [Atlas](@/reference/sprite-sheet.md), [SpriteRegion](@/reference/sprite-region.md), [SpriteSource](@/reference/sprite-source.md).
+Related types: [Atlas](@/reference/atlas.md), [SpriteRegion](@/reference/sprite-region.md), [SpriteSource](@/reference/sprite-source.md).
 
 [Animate the walk](@/tutorials/animate-a-spritesheet.md) creates and switches regions. [Sprites and sprite sheets](@/concepts/atlases-sprites.md) explains pending validation and ownership.
