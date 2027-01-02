@@ -812,14 +812,14 @@
   {
     "page": "docs/reference/projection.md",
     "source": "docs/snippets/reference-core/src/lib.rs",
-    "anchor": "reference-viewport",
-    "block": "reference-viewport"
+    "anchor": "choose-fit",
+    "block": "choose-fit"
   },
   {
     "page": "docs/reference/invalid-logical-viewport.md",
     "source": "docs/snippets/reference-core/src/lib.rs",
-    "anchor": "reference-viewport",
-    "block": "reference-viewport"
+    "anchor": "try-viewport",
+    "block": "try-viewport"
   },
   {
     "page": "docs/content/concepts/text-fonts.md",

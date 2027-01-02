@@ -3,10 +3,10 @@
 //! [`AssetIndex`] parses `asset-index.txt`, the listing that sources which
 //! cannot list themselves (the web origin, the Android APK) ship at their
 //! root, and answers lookups, probes, and listings from it under either path
-//! case policy. [`DirectorySource`] serves a directory tree with blocking
+//! case policy. `DirectorySource` serves a directory tree with blocking
 //! filesystem calls for the hosts that have one (desktop, iOS, libretro, and
 //! user directories), and maps whole files with the function its host gives
-//! it ([`MapFile`], ADR 0098). Both take paths already normalized by
+//! it (`MapFile`, ADR 0098). Both take paths already normalized by
 //! `Assets`.
 
 use crate::{AssetEntry, AssetNotFound, AssetPathCase, Result};

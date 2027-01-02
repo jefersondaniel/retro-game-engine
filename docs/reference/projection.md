@@ -2,54 +2,68 @@
 title = "Projection"
 +++
 
-`Projection` selects the policy for fitting logical content to physical pixels. It makes the choice between preserved aspect ratio, crisp integer enlargement and full-area stretching explicit in startup or runtime viewport configuration.
+Choose a `Projection` to fit the game area into the space the host gives
+it. The choice changes where game coordinates land on the screen.
+It leaves the camera and the positions of your objects alone.
 
-Projection does not change the game's logical positions or create a camera. Letterbox bars and output scaling also affect pointer mapping, which the host applies when building the next sampled input snapshot.
+## Compare three fits {#use-it}
 
-## Use it
+For a 320 × 180 game in an 800 × 600 output, the fit calculation gives
+these sizes in physical pixels.
 
-The integer-scale constructor selects Projection::IntegerScale while supplying a logical size. Use the other ViewportConfig constructors for alternative fitting policies.
+| Projection | Picture | Unused space |
+| --- | --- | --- |
+| `Letterbox` (default) | 800 × 450 at 2.5× | 75 above and below |
+| `IntegerScale` | 640 × 360 at 2× | 80 on each side and 120 above and below |
+| `Stretch` | 800 × 600 | None. A circle becomes taller than it is wide. |
 
-The checked example uses `use engine::prelude::*;`. Functions receiving
-`FrameContext`, layers or handles run inside an initialized game callback; the
-parameters identify setup supplied by the caller.
+`IntegerScale` uses the largest whole multiplier that fits. If even 1×
+is too large, it falls back to the letterbox calculation.
 
-<!-- BEGIN COMPILED: reference-viewport -->
+Import `engine::prelude::*` and pass your settings to `choose_fit` before
+returning them from `Game::config`. To change the fit during play, use
+[ViewportConfig](@/reference/viewport-config.md).
+
+<!-- BEGIN COMPILED: choose-fit -->
 
 ```rust
-pub fn resize_logical(ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
-    ctx.renderer
-        .set_logical_viewport(ViewportConfig::integer_scale(uvec2(320, 180)))?;
-    // Input was sampled before this callback; the next frame uses the new fit.
-    Ok(())
+pub fn choose_fit(config: &mut GameConfig) {
+    config.internal_resolution = uvec2(320, 180);
+    config.projection = Projection::IntegerScale;
 }
 ```
-<!-- END COMPILED: reference-viewport -->
+<!-- END COMPILED: choose-fit -->
 
 <!-- API: engine::Projection -->
 
 ## Render resolution
 
-`RenderResolution` has three values. `RenderResolution::Output`, the default,
-rasterizes at the output's physical resolution, so rotated or scaled sprites
-and TrueType text stay smooth on large screens.
-`RenderResolution::Logical` (in `GameConfig::render_resolution`, or
-`Renderer::set_render_resolution` at run time) renders each frame at the
-logical size and scales it to the output, using nearest filtering by
-default. Individual pixels can differ between renderers. Libretro uses
-its own output size and quality options. Pair `Logical` with
-`Projection::IntegerScale` for even pixels when the screen is large
-enough for a whole-number scale.
-`RenderResolution::LogicalCapped` also draws offscreen, but limits the image to
-what the output shows, so a screen smaller than the logical size sets its size.
-`PresentFilter` (`GameConfig::present_filter`,
-`Renderer::set_present_filter`) chooses nearest or linear scaling of the image.
+Projection sets the space the picture occupies. `RenderResolution`
+chooses how many pixels the renderer draws to fill that space.
+Set `GameConfig::render_resolution` at startup or call
+`Renderer::set_render_resolution` during play.
+
+- `Output` (default) draws at the output resolution. Rotated sprites and
+  text can use the extra pixels on a large screen.
+- `Logical` draws at the game's size and scales the image for display.
+  Pair it with `IntegerScale` for evenly sized pixels when the output is
+  large enough.
+- `LogicalCapped` also draws into an image, but limits its size to the
+  space the picture occupies on a smaller output.
+
+`PresentFilter` chooses nearest (default) or linear filtering when scaling
+the image. Set `GameConfig::present_filter` or call
+`Renderer::set_present_filter`. Individual pixels can differ between
+renderers. Libretro has its own output size and quality options.
+
 In a browser, with a logical render resolution and `Letterbox` or
-`Stretch`, the canvas's backing store is
-kept at about the logical size and the browser scales it onto the page, with
-the canvas's `image-rendering` set from the filter (`pixelated` or `auto`);
-a cleared frame that the image would only copy 1:1 is drawn straight onto the
-canvas.
+`Stretch`, the canvas holds roughly the logical number of pixels. The
+browser scales it onto the page using `pixelated` or `auto` according to
+the filter. When a cleared frame would only need a 1:1 copy, the engine
+can draw it straight onto the canvas.
+
+Call this helper from `Game::frame` to switch resolution. It leaves the
+projection and filter alone.
 
 <!-- BEGIN COMPILED: reference-render-resolution -->
 
@@ -72,27 +86,24 @@ pub fn set_pixel_perfect(ctx: &mut FrameContext<'_>, pixel_perfect: bool) {
 
 ## Clear mode
 
-`ClearMode::Always`, the default, starts every frame from the clear color.
-`ClearMode::Never` (`Renderer::set_clear_mode`) draws each frame over the one
-before, for trails or pictures painted over several frames. Screens keep
-nothing between frames, so those frames go into the offscreen image, which
-the engine keeps. `Logical` and `LogicalCapped` have it anyway, except that
-in a browser a cleared frame the image would only copy 1:1 goes straight to
-the canvas. `Output` and libretro normally start from the clear color
-when no earlier image was kept. Libretro can already have an image when
-drawing larger and scaling down. `FrameImage::Kept`
-(`Renderer::set_frame_image`) keeps cleared frames too. Set it before
-drawing the frame you want to preserve. A new or resized image starts
-without the old pixels.
-`Renderer::repeat_frame` shows the last frame again instead of drawing it,
-under either clear mode: for frames in which a game changed nothing, and for
-frames it isn't ready to show yet. Only an image that holds the last frame
-can show it again. Without one the host draws as usual. Use
-`FrameImage::Kept` before the frame you need to preserve. In a browser,
-a frame that went
-straight to the canvas is shown again by the canvas itself, while the canvas
-keeps its size and the page wasn't hidden; a present color or `Never` asked
-on such a repeated frame shows once the repeats end.
+`ClearMode::Always` starts each frame with the clear color by default.
+For trails or a picture painted over several frames, use
+`Renderer::set_clear_mode` with `ClearMode::Never`. The renderer keeps
+an image to draw over. A new or resized image has no old pixels.
+
+To keep a particular frame even when clearing, set
+`Renderer::set_frame_image` to `FrameImage::Kept` **before** drawing
+that frame. Otherwise, switching to `Never` can start with the clear
+color. This is common with `Output`. Libretro may already have an image
+if it drew at a larger size and scaled down. Logical resolutions usually
+keep an image, except for the direct browser path described above.
+
+Call `Renderer::repeat_frame` when nothing changed or the next picture
+isn't ready. Either clear mode allows a repeat. Without a saved picture,
+the host draws as usual. In a browser, the canvas itself can repeat a
+frame drawn directly to it while its size stays the same and the page
+remains visible. Changes to the present color or a switch to `Never`
+during such repeats take effect when drawing resumes.
 
 <!-- API: engine::ClearMode -->
 
@@ -100,15 +111,15 @@ on such a repeated frame shows once the repeats end.
 
 ## Present color
 
-`Renderer::set_present_color` changes the whole picture as it is shown,
-after every layer drew: each channel is multiplied, then added to, as a
-screen-wide fade. It never changes the image itself, so a kept image shown
-again with `PresentColor::identity()` looks as it was drawn. It is applied in
-the copy that already brings the offscreen image to the screen, so it adds
-no image or pass there: two uniforms the copy multiplies and adds with, under
-the identity too. `Output` and libretro use an image, and a copy each frame,
-while it is not the identity; back at the identity they draw straight to the
-output again, and the image stays allocated.
+Use `Renderer::set_present_color` for a fade across all layers. At
+presentation the renderer multiplies each color channel and then adds
+an offset. The stored pixels stay unchanged. Repeat a kept image with
+`PresentColor::identity()` to restore its original colors.
+
+When the renderer already copies an image to the screen, it applies
+the color in that pass. With `Output` or libretro, a nonidentity color
+requires an image and a copy each frame. Returning to the identity
+allows direct drawing again. The image stays allocated.
 
 <!-- API: engine::PresentColor -->
 

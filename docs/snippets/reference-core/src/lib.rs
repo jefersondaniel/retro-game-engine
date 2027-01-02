@@ -688,13 +688,33 @@ pub fn weighted_out_of_256(
 // ANCHOR_END: reference-blend-weight
 
 // ANCHOR: reference-viewport
-pub fn resize_logical(ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
+pub fn resize_logical(ctx: &mut FrameContext<'_>) -> engine::Result<()> {
     ctx.renderer
         .set_logical_viewport(ViewportConfig::integer_scale(uvec2(320, 180)))?;
     // Input was sampled before this callback; the next frame uses the new fit.
     Ok(())
 }
 // ANCHOR_END: reference-viewport
+
+// ANCHOR: choose-fit
+pub fn choose_fit(config: &mut GameConfig) {
+    config.internal_resolution = uvec2(320, 180);
+    config.projection = Projection::IntegerScale;
+}
+// ANCHOR_END: choose-fit
+
+// ANCHOR: try-viewport
+pub fn try_size(ctx: &mut FrameContext<'_>, size: UVec2) -> engine::Result<bool> {
+    match ctx
+        .renderer
+        .set_logical_viewport(ViewportConfig::letterbox(size))
+    {
+        Ok(()) => Ok(true),
+        Err(error) if error.is::<InvalidLogicalViewport>() => Ok(false),
+        Err(error) => Err(error),
+    }
+}
+// ANCHOR_END: try-viewport
 
 // ANCHOR: reference-render-resolution
 /// A display option: chunky pixels at the game's resolution, or smooth

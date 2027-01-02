@@ -35222,7 +35222,7 @@
       "symbol": "engine::host::sources",
       "kind": "module",
       "signature": "mod sources",
-      "docs": "Host building blocks for asset sources (ADR 0039).\n\n[`AssetIndex`] parses `asset-index.txt`, the listing that sources which\ncannot list themselves (the web origin, the Android APK) ship at their\nroot, and answers lookups, probes, and listings from it under either path\ncase policy. [`DirectorySource`] serves a directory tree with blocking\nfilesystem calls for the hosts that have one (desktop, iOS, libretro, and\nuser directories), and maps whole files with the function its host gives\nit ([`MapFile`], ADR 0098). Both take paths already normalized by\n`Assets`.",
+      "docs": "Host building blocks for asset sources (ADR 0039).\n\n[`AssetIndex`] parses `asset-index.txt`, the listing that sources which\ncannot list themselves (the web origin, the Android APK) ship at their\nroot, and answers lookups, probes, and listings from it under either path\ncase policy. `DirectorySource` serves a directory tree with blocking\nfilesystem calls for the hosts that have one (desktop, iOS, libretro, and\nuser directories), and maps whole files with the function its host gives\nit (`MapFile`, ADR 0098). Both take paths already normalized by\n`Assets`.",
       "source": "crates/engine-core/src/host/sources.rs#L1",
       "dependency": false,
       "members": [],
