@@ -49,6 +49,7 @@ Check the tools you need and which parts have been tried on your target.
 [Your game's files and folders](@/advanced/host-integration.md) explains
 what belongs in the package. [Portable games](@/advanced/portability.md)
 covers choices that affect more than one host.
+Look up [cargo rge options and output folders](@/advanced/cli.md).
 
 ### Shipping On More Platforms
 
