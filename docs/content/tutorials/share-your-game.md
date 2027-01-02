@@ -420,7 +420,7 @@ Pick something you would like to change.
 - [Draw a different kind of score or use another font](@/concepts/text-fonts.md).
 - [Add music, volume controls or another sound](@/concepts/audio.md).
 - [Make the next level come from a file](@/advanced/content-driven-games.md).
-- [Find out what makes a scene slow](@/advanced/batching-performance.md).
+- [Find out what makes a scene slow](@/advanced/diagnose-performance.md).
 - [Try two players in separate desktop windows](@/tutorials/play-with-a-friend.md).
   Networking is in beta.
 - [Install on Android](@/tutorials/run-on-android.md).

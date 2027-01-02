@@ -1,5 +1,17 @@
 [
   {
+    "page": "docs/content/advanced/diagnose-performance.md",
+    "source": "docs/snippets/course/00/examples/layers.rs",
+    "anchor": "layer-trial",
+    "block": "layer-trial"
+  },
+  {
+    "page": "docs/content/advanced/memory.md",
+    "source": "docs/snippets/reference-core/src/lib.rs",
+    "anchor": "admit-picture",
+    "block": "admit-picture"
+  },
+  {
     "page": "docs/content/advanced/vita-package.md",
     "source": "docs/snippets/course/00/examples/vita.rs",
     "anchor": "vita-launcher",
