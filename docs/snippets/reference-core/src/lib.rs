@@ -11,6 +11,7 @@ mod details;
 pub use details::*;
 mod drawing;
 pub use drawing::*;
+pub mod simulation;
 mod storage;
 #[allow(dead_code)]
 mod tables;

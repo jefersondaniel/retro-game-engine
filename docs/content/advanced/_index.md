@@ -17,6 +17,7 @@ For everyday tasks, start with [How do I…](@/concepts/_index.md).
 
 | Problem | Guide |
 | --- | --- |
+| My frame function handles rules, menus and drawing | [Organize a growing game](@/advanced/organizing-a-game.md) |
 | Movement or simulation changes with the frame rate | [Fixed simulation steps](@/advanced/time-and-simulation.md) |
 | Build a room from a level file | [Data-driven games](@/advanced/content-driven-games.md) |
 | Find the first level in a content folder | [Index and load levels](@/advanced/content-tools.md) |

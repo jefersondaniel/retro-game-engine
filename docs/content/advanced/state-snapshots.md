@@ -8,9 +8,10 @@ point must disappear, and the player can choose a different coin.
 This example gives you a short history and a test you can run
 without a window.
 
-Start with rules you can advance one [fixed step](@/advanced/time-and-simulation.md)
-at a time. The game decides what belongs in each snapshot.
-The engine does not automatically record frames for rewind.
+Start with the two blocks from [Organize a growing game](@/advanced/organizing-a-game.md).
+Append the history and test below to the same `src/simulation.rs`.
+You can test one move at a time without the clock. In a running
+game you choose when to take each snapshot.
 
 ## What A Snapshot Is
 
@@ -32,20 +33,14 @@ consumes it. The abandoned future cannot turn up on the next rewind.
 
 ## Keep The Rules' State In One Place
 
-Put these types beside your rules in `src/lib.rs`. Keep a `Moment`
-and a `History::default()` in your game. Coin numbers are stable
-level data. Keep renderer and audio handles outside the moment.
+Use `Moment` for both the live round and each saved copy. The
+`History` below holds the last 20 copies. Keep a `History::default()`
+beside the round in your game. Putting the history inside each
+snapshot would copy older saves along with every new one.
 
 <!-- BEGIN COMPILED: rewind-history -->
 
 ```rust
-#[derive(Clone, Debug, PartialEq)]
-pub struct Moment {
-    pub tick: u64,
-    pub coins: Vec<u32>,
-    pub points: u32,
-}
-
 #[derive(Default)]
 pub struct History {
     past: std::collections::VecDeque<Moment>,
@@ -77,10 +72,18 @@ Keep the level identity too, or clear history when changing levels.
 
 ## Rewind
 
-Call `remember` immediately **before** a forward move. On a rewind
+For the table above, call `history.remember(&now)` immediately
+**before** each call to `now.step`. On a rewind
 press call `rewind` instead. Skip ordinary input and forward simulation
 for that step. A false result means the history is empty. Recording
 while rewinding can leave you restoring the same moment repeatedly.
+
+If you use the [fixed-step clock](@/advanced/time-and-simulation.md),
+pass the history into the loop and record there. A step with no
+pickup still advances the tick. At 60 steps per second, keeping
+every step gives you just a third of a second of history. If you
+want Undo to return to the last decision, record only before a
+take request. Decide whether a missed attempt counts as a move.
 
 For continuous movement, recording every 30 steps at 60 steps per
 second gives half-second intervals. Twenty snapshots cover up to
@@ -114,6 +117,12 @@ moment separately. Clone it back on load so the same save can be
 used twice. Clear the rewind history on load to avoid jumping into a
 different run. Apply the same screen updates as for rewind.
 
+Handle a load before reading ordinary play controls. Reset the clock
+to its default so a pending press from the abandoned run cannot
+take a restored coin. Return to Playing if you loaded a round with
+coins left from the Results screen. Skip forward play for this frame.
+This gives the player the saved position before a new move.
+
 To survive a restart, [encode the moment](@/advanced/save-formats.md)
 as one versioned value and [wait for confirmation](@/concepts/saving-data.md).
 Check the level and coin numbers before replacing the running game.
@@ -124,32 +133,34 @@ when a round becomes final before submitting that record.
 
 ## Getting It Right
 
-Add this test beside `Moment` and run `cargo test --lib`. It checks
-that a collected coin returns and that the next choice can differ.
+Run `cargo test --lib restore_and_choose_again` after adding this
+test. It checks two ways back to the start. Rewind consumes the
+last entry. Repeating the same move must then reproduce the entire
+first moment. Loading the separate save lets you take coin 9 instead
+and finish with coin 7 still present.
 
 <!-- BEGIN COMPILED: rewind-test -->
 
 ```rust
 #[test]
-fn rewind_and_take_a_different_coin() {
+fn restore_and_choose_again() {
     let mut history = History::default();
-    let mut now = Moment {
-        tick: 0,
-        coins: vec![7, 9],
-        points: 0,
-    };
+    let mut now = Moment::start();
+    let saved = now.clone();
     history.remember(&now);
-    now.coins.remove(0);
-    now.points += 1;
-    now.tick += 1;
+    assert_eq!(now.step(false, true), Some(7));
+    let first = now.clone();
     assert!(history.rewind(&mut now));
-    assert_eq!(now.coins, [7, 9]);
-    assert_eq!((now.tick, now.points), (0, 0));
+    assert_eq!(now, saved);
     assert!(!history.rewind(&mut now));
+
     history.remember(&now);
-    now.coins.remove(1);
-    now.points += 1;
-    now.tick += 1;
+    now.step(false, true);
+    assert_eq!(now, first);
+    now = saved.clone();
+    history = History::default();
+    assert!(!history.rewind(&mut now));
+    assert_eq!(now.step(true, true), Some(9));
     assert_eq!(now.coins, [7]);
     assert_eq!((now.tick, now.points), (1, 1));
 }
