@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="rge-asset-base" content="./">
+  <meta name="rge-app-base" content="./app/">
+  <title>Collect coins</title>
+  <style>
+    body { margin: auto; max-width: 640px; background: #142236;
+           color: white; font: 1rem system-ui; text-align: center }
+    canvas { display: block; width: 100%; height: auto }
+    a { color: #ffdd73 }
+  </style>
+</head>
+<body>
+  <p>Press Enter to start. Use the left and right arrows to move.</p>
+  <canvas id="engine-canvas" width="640" height="360" tabindex="0"
+          aria-label="Collect coins"></canvas>
+  <p><a href="./assets/CREDITS.txt">Art and sound credits</a></p>
+  <script type="module">
+    import("./pkg/game.js")
+      .then(({ default: init }) => init())
+      .catch(error => console.error("Could not start the game", error));
+  </script>
+</body>
+</html>
