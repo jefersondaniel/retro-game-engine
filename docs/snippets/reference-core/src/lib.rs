@@ -6,6 +6,7 @@
 
 use engine::prelude::*;
 
+pub mod archive;
 mod details;
 pub use details::*;
 mod drawing;

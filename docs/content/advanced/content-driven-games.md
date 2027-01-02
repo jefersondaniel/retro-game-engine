@@ -14,7 +14,8 @@ players can then add content without touching code, and a game can even let
 players install new levels.
 
 This page builds on [Your own file formats](@/advanced/custom-asset-pipelines.md),
-which writes a loader for a level file like this one:
+where a level names one map. A larger level could describe several
+resources and the places to use them in a single JSON file:
 
 ```json
 {
