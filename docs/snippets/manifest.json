@@ -1,5 +1,23 @@
 [
   {
+    "page": "docs/content/concepts/host-targets.md",
+    "source": "docs/snippets/course/00/src/lib.rs",
+    "anchor": "config-still",
+    "block": "platform-config"
+  },
+  {
+    "page": "docs/content/advanced/host-integration.md",
+    "source": "docs/snippets/course/00/src/main.rs",
+    "anchor": "launcher",
+    "block": "layout-launcher"
+  },
+  {
+    "page": "docs/content/advanced/portability.md",
+    "source": "docs/snippets/course/00/examples/clock.rs",
+    "anchor": "clock-frame",
+    "block": "portable-clock"
+  },
+  {
     "page": "docs/content/quick-start/_index.md",
     "source": "docs/snippets/course/00/src/lib.rs",
     "anchor": "new-still",
