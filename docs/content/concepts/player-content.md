@@ -208,10 +208,13 @@ count and warnings, then list again. An old copy may still be there.
 
 A listing covers one directory. `files()` skips subfolders. Use
 `directories()` for a pack per folder, or `probe` for one known path.
-Read `entry()` on the ready probe. `None` means the path is missing.
-Listing a missing directory
-fails, so check the folder exists before treating a failed scan as an
-empty menu. Neither operation needs an index for `user://`.
+Read `entry()` on the ready probe. `None` can mean the path is missing
+or the host couldn't access it. Desktop probes can return `None` when
+they can't read file details, and browser probes can return it when
+both file and folder lookups fail. If a probe finds no entry or a
+listing fails, offer to retry. Show an empty menu only after a
+successful listing finds no matching files or folders. Neither
+operation needs an index for `user://`.
 
 Each [query](@/reference/asset-queries.md) gets a fresh handle.
 A second request for the same byte range can share the first handle,
