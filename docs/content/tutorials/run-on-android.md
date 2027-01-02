@@ -11,8 +11,9 @@ and a fresh start.
 | Evidence | What was checked |
 | --- | --- |
 | Artifact checked | The 32-bit ARM APK for lesson 07 passed signature verification. It contains the game library, launcher picture, font, music and coin sound. |
-| Run on hardware | Earlier apps drew the game, handled touch and resumed on 32-bit Android 8.1 with a Mali-T720. |
-| Untested | Installing and playing this APK on a phone, hearing the sounds and reading back a record. |
+| Run on hardware | On a Cortex-A73/A53-class CPU with Adreno 506 running 32-bit Android 10, `cargo rge apk --run` installed the default two-target APK and opened the title in landscape. Injected touches played a round. A saved time survived a restart. |
+| Resume | Sending the same `MAIN/LAUNCHER` request through adb before and after Home kept the round. Sending it after a CLI start lost the round. |
+| Untested in this trial | A real finger, sound by ear, the coin ping separately, recent apps, tapping the app icon, icon appearance, controllers and other Android versions. |
 
 Start with `my-game` from [Quick Start](@/quick-start/_index.md).
 Keep its `Cargo.toml`, `src/main.rs` and the entire tutorial `assets/`
@@ -100,15 +101,27 @@ icon = "assets/characters/beige_idle.png"
 ## Build, install, and start it
 
 ```sh
-cargo rge apk --run
+cargo rge apk --install
 ```
 
 The tool builds both ARM libraries, bundles the assets and signs the
 APK with a development key. It creates the key on first use. Look for
 the printed APK path, normally `target/rge-android/my-game.apk`. Then
-the tool asks Android to install and open the app. With several devices,
+the tool asks Android to install the app. With several devices,
 add `--device SERIAL` using the serial from `adb devices`. Use
 `adb -s SERIAL` for the other phone commands too.
+
+For the pause test, use adb to ask Android to start the app with the
+`MAIN` action and `LAUNCHER` category. Repeat this command after Home.
+
+```sh
+adb shell am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n org.example.cointrial/android.app.NativeActivity
+```
+
+The shortcut `cargo rge apk --run` installs and starts the game, but
+[using the adb command above to return can lose your round](@/advanced/android.md#when-returning-starts-a-new-game).
+If you already used it, finish any round you care about, then run
+`adb shell am force-stop org.example.cointrial` before the command above.
 
 Look for **Collect the coins**, **Best --** on a clean install and
 **Tap here to play**. If the app closes or stays blank, run
@@ -148,19 +161,29 @@ Slide up off the ground to stop. The bottom 64 rows of the 640 × 360
 picture count even when your finger misses the letters. The camera
 moves the scenery while the touch areas stay put.
 
-Tap **MENU** to return to the title. Android Back only does the same
+![Android 10 after the first pickup. Coins 1/8 and LEFT appear above the character. The next coin is just visible at the left edge.](../../course/android-first-coin.png)
+
+On the phone, `adb shell input` supplied the touches. One continuous
+slide from right to left collected the first two coins. Lifting or
+sliding up off the ground stopped the character.
+
+Tap **MENU** to return to the title. In the Android 10 trial, an injected
+tap on **MENU** and a Back key sent with `adb shell input keyevent`
+each returned to the title. Back only works here
 if the game receives it. On Android 16 or newer, apps targeting API 36
 or higher [do not receive that key by default](@/advanced/android.md#policies-your-game-owns).
-This follows from the code and Android documentation and has not been
-checked on a device. Start another round and use Home for the next test.
+The Android 16 limit comes from code and Android documentation.
+It was not tested on that version. Start another round and use Home for the next test.
 
 ## Check a pause and a fresh start separately
 
 1. Collect one coin and lift your finger. Note the time and score.
-   Press Home for five seconds. Listen for the music to stop. Return
-   through recent apps and compare the score and clock. If Android
-   kept the process alive, look for the same round without five seconds
-   lost. Check that music returns and the next touch still moves you.
+   Send Home with `adb shell input keyevent KEYCODE_HOME` and wait
+   five seconds. Listen for the music to stop. Repeat the
+   `adb shell am start` command above. On the test phone the same process
+   kept the round and score, and the clock skipped the five seconds
+   away. Android's `dumpsys audio` showed the player started, paused
+   and started again. Listen for yourself and check the next touch.
 2. Tap **MENU** and start a fresh round. Follow the hint after each
    pickup. Go right, left, right, right, left, right, right, left.
    Keep holding when the direction repeats. Collect all eight within
@@ -173,8 +196,13 @@ checked on a device. Start another round and use Home for the next test.
 
 ```sh
 adb shell am force-stop org.example.cointrial
-adb shell am start -n org.example.cointrial/android.app.NativeActivity
+adb shell am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n org.example.cointrial/android.app.NativeActivity
 ```
+
+![The Android result screen shows New best! 21.4 s and Saved beside the best time.](../../course/android-saved.png)
+
+After the forced stop and restart, the phone showed **Best 21.4 s**
+on the title screen. Compare your own time across the two screens.
 
 When finished, `adb uninstall org.example.cointrial` removes the
 test app **and its private saves**. Keep it installed if you want to

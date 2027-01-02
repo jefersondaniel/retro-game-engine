@@ -11,7 +11,8 @@ a playable test, start with [Run on Android](@/tutorials/run-on-android.md).
 | --- | --- |
 | Artifact checked | Signed lesson 07 APKs with a single 32-bit ARM library and with both ARM libraries. The second included an adaptive icon definition and foreground. |
 | Run on hardware | Earlier native apps installed, drew frames, ran audio and paused and resumed on Cortex-A7 with Mali-450, Adreno 308 and Mali-T720 hardware. Touch mapping worked on a 32-bit Mali-T720 system. |
-| Untested | Launch and save recovery with these CLI builds, launcher cropping and physical gamepads. Earlier phone controller checks used software pads. |
+| CLI on hardware | The default APK installed and launched on a Cortex-A73/A53-class CPU with Adreno 506 running 32-bit Android 10 (`armeabi-v7a`). Injected touches included MENU. Back and Home were sent with `adb shell input keyevent`. Back returned to the title. Saving, loading after a forced stop and uninstall worked. Resume depended on how the game started. |
+| Untested in this trial | Finger input, recent apps, tapping the app icon, icon appearance, controllers and other Android versions. Android reported the audio player pausing and restarting. Nobody listened or checked the coin sound separately. Earlier controller checks used software pads. |
 
 ## Requirements
 
@@ -50,7 +51,7 @@ Run **one** of these commands beside the game's `Cargo.toml`.
 | --- | --- |
 | `cargo rge apk` | Build and sign without a phone |
 | `cargo rge apk --install` | Also install or replace the app through USB |
-| `cargo rge apk --run` | Also start the installed app |
+| `cargo rge apk --run` | Also start the installed app. [Check the resume limitation](#when-returning-starts-a-new-game) before testing Home. |
 | `cargo rge apk --release --out trial.apk` | Build an optimized copy for timing tests |
 
 The default file is `rge-android/<package>.apk` under Cargo's target
@@ -192,6 +193,34 @@ large packs. Repeating `--no-compress` replaces that list.
 | Update incompatible | Check which key signed the installed copy. Use the original key or a separate test ID to avoid deleting saves. |
 | Version downgrade | Check the installed version code and raise yours. |
 | App opens then closes | Read `adb logcat -s engine` while launching. Verify asset paths and case against the archive. |
+
+## When returning starts a new game
+
+On the Android 10 phone, the trial started the game with
+`cargo rge apk --run` and sent Home during play with `adb shell input keyevent`.
+To return, the tester sent a start request with `adb shell am start`
+using the `MAIN` action and `LAUNCHER` category. The round was lost.
+This happened twice. The log showed `EventLoop can't be recreated`,
+the process exited and Android started a fresh game at the title.
+The saved record survived. The desktop advice in that error does
+not apply to Android.
+
+For a pause test, use `--install` and [the adb start command](@/tutorials/run-on-android.md#build-install-and-start-it)
+for both the first start and the return. With the same `MAIN/LAUNCHER` request
+both times, the phone kept the process, round and score across five
+seconds on Home. The game clock did not count that time.
+
+The code explains the difference. The CLI runs `am start -n` with
+the activity name alone. The trial’s return command also specified the
+`MAIN` action and `LAUNCHER` category. The manifest leaves the launch mode at Android's
+default (`standard`), which permits a second activity. In the failed
+trial Android created one in the running process. The host tried to
+create a second event loop, which the process cannot do.
+
+The same limit applies if a configuration change outside the manifest's
+handled list starts the host again in the same process. This follows
+from the code. The trial did not trigger a configuration change.
+A fresh process can create its own loop.
 
 ## What the host does for you
 
