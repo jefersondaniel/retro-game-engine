@@ -78,7 +78,7 @@ For `cargo rge`, install the [command-line tool](@/advanced/cli.md).
 
 | Destination | First build | What to take from the build |
 | --- | --- | --- |
-| [Desktop](@/quick-start/_index.md) including [Windows](@/advanced/windows.md) | `cargo build --features native` | Executable plus a separate copy of the content it loads |
+| [Desktop](@/advanced/desktop.md) including [Windows](@/advanced/windows.md) | `cargo build --features native` | Executable plus a separate copy of the content it loads |
 | [Browser](@/advanced/web.md) | `cargo rge web` | Serve the entire export folder, including the page, scripts, WebAssembly and assets |
 | [Android](@/tutorials/run-on-android.md) | `cargo rge apk` | Development-signed APK with assets, for testing |
 | [iOS](@/advanced/ios.md) | `cargo rge ios` on macOS | Simulator app bundle by default. A device needs a separate build and signing. |

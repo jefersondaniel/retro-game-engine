@@ -1,5 +1,23 @@
 [
   {
+    "page": "docs/content/advanced/desktop.md",
+    "source": "docs/tutorial-assets/src/icon.rs",
+    "anchor": "icon-bytes",
+    "block": "icon-bytes"
+  },
+  {
+    "page": "docs/content/advanced/desktop.md",
+    "source": "docs/snippets/course/00/examples/desktop.rs",
+    "anchor": "desktop-icon",
+    "block": "desktop-icon"
+  },
+  {
+    "page": "docs/content/advanced/windows.md",
+    "source": "docs/snippets/course/00/examples/desktop.rs",
+    "anchor": "console",
+    "block": "desktop-console"
+  },
+  {
     "page": "docs/content/tutorials/run-on-android.md",
     "source": "docs/snippets/course/07/src/lib.rs",
     "anchor": "touch-walk",
