@@ -46,9 +46,15 @@ file the game loads once:
 ```
 
 The Rust side has one `Enemy` type that reads its numbers from that table,
-instead of one Rust type per enemy:
+instead of one Rust type per enemy. Put the next two Rust blocks in
+the same module so they share the map import. Enable the `derive` feature
+of `serde` in your game's dependencies.
+
+<!-- BEGIN COMPILED: data-0 -->
 
 ```rust
+use std::collections::HashMap;
+
 #[derive(serde::Deserialize)]
 struct EnemyKind {
     speed: f32,
@@ -64,6 +70,7 @@ struct Animation {
     looping: bool,
 }
 ```
+<!-- END COMPILED: data-0 -->
 
 At load time, turn each animation's rectangles into sprite regions once
 (`ctx.renderer.sprite_regions(&sheet, rects)`) and keep them with the
@@ -75,9 +82,13 @@ timings can be added to each frame the same way.
 ## Sounds By Name
 
 Data files refer to sounds by name ("hit", "coin"), so the game keeps a
-small map from names to loaded sounds:
+small map from names to loaded sounds. Add this below the types above.
+
+<!-- BEGIN COMPILED: data-1 -->
 
 ```rust
+use engine::prelude::*;
+
 struct SoundBank {
     sounds: HashMap<String, Sound>,
 }
@@ -86,12 +97,17 @@ impl SoundBank {
     fn load(ctx: &mut FrameContext<'_>, names: &[&str]) -> Self {
         let sounds = names
             .iter()
-            .map(|name| (name.to_string(), ctx.assets.load_audio(&format!("game/sounds/{name}.ogg"))))
+            .map(|name| {
+                (
+                    name.to_string(),
+                    ctx.assets.load_audio(&format!("game/sounds/{name}.ogg")),
+                )
+            })
             .collect();
         Self { sounds }
     }
 
-    fn play(&self, ctx: &mut FrameContext<'_>, name: &str) -> anyhow::Result<()> {
+    fn play(&self, ctx: &mut FrameContext<'_>, name: &str) -> engine::Result<()> {
         match self.sounds.get(name) {
             Some(&sound) => ctx.audio.play(sound, PlayParams::default()).map(|_| ()),
             None => {
@@ -102,6 +118,7 @@ impl SoundBank {
     }
 }
 ```
+<!-- END COMPILED: data-1 -->
 
 The same place can hold rules such as "at most three coin sounds at once" or
 "a new voice line stops the previous one", by keeping the `PlaybackHandle`s

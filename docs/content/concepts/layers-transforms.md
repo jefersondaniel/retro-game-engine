@@ -71,7 +71,7 @@ everything in it: items off screen are skipped automatically and cost
 almost nothing. A picture that only appears off screen is copied to the
 GPU when it first needs drawing, unless its texture is already there.
 A large upload can make that frame slow. To do the work early, prewarm it
-([Loading screens](@/concepts/assets-loading.md#loading-screens)). The
+([Loading screens](@/concepts/loading-screens.md)). The
 [scrolling lesson](@/tutorials/scroll-a-level.md#follow-with-a-camera)
 shows how to follow a character, stop at both ends of a level and
 keep the score in place.

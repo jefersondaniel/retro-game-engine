@@ -25,7 +25,7 @@ Run it in your game's folder. It compiles the game's library for the
 | `pkg/game.js` | The JavaScript that loads the game, with `game_bg.wasm` (the game) and `snippets/` beside it |
 | `assets/…` | Your asset folders, at the same paths as in your game's folder |
 | `asset-index.txt` | The list of those files, which the game reads to list folders and to match names without regard to case |
-| `app/…` | Your `app://` files, when `app-dir` names their folder ([Program files](@/concepts/assets-loading.md#program-files-app)) |
+| `app/…` | Your `app://` files, when `app-dir` names their folder ([Program files](@/concepts/asset-paths.md#program-files-app)) |
 | anything else in `web/` | Copied as it is: your page's styles, icons and scripts |
 
 `cargo rge` owns this folder: each build empties and rewrites it, so keep

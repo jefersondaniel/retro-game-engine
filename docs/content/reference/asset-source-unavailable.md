@@ -246,4 +246,4 @@ impl<T> thiserror::provide::ThiserrorProvide for T where T: core::error::Error +
 
 Related types: [AssetNotFound](@/reference/asset-not-found.md), [AssetLoadFailed](@/reference/asset-load-failed.md), [BinaryAsset](@/reference/binary-asset.md).
 
-[Program files: `app://`](@/concepts/assets-loading.md#program-files-app) explains where each host keeps them.
+[Program files: `app://`](@/concepts/asset-paths.md#program-files-app) explains where each host keeps them.

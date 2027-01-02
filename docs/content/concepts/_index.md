@@ -44,9 +44,11 @@ If you are building your first game, follow the
 | --- | --- |
 | Play a short sound or loop music | [Play effects and music](@/concepts/audio.md) |
 | Adjust music and effects separately and keep the settings | [Add saved volume controls](@/concepts/audio-settings.md) |
-| Load a file and check whether it arrived | [Assets and loading](@/concepts/assets-loading.md) |
+| Load a file and check whether it arrived | [Load a file](@/concepts/assets-loading.md) |
+| Prepare pictures before play | [Wait for a level](@/concepts/loading-screens.md) |
+| Check where a path starts on each host | [Find the right file](@/concepts/asset-paths.md) |
 | Remember a setting or a best score | [Saving data](@/concepts/saving-data.md) |
-| Leave a level and free its pictures and sounds | [Freeing resources](@/concepts/resource-lifetime.md) |
+| Leave a level and free its pictures and sounds | [Unload a level safely](@/concepts/resource-lifetime.md) |
 
 ## Polish And Special Effects
 

@@ -1,22 +1,22 @@
 +++
-title = "Assets And Loading"
+title = "Load a file"
 weight = 110
 +++
 
+Suppose the player can choose which side of the screen to start on.
+If the position file is missing, starting on the left is fine. If the
+character picture is missing, the player can't see where to move.
+
+Decide what your game can do without before you ask for either file.
+The [complete loading screen](@/concepts/loading-screens.md) uses both
+rules. Start with the [Quick Start](@/quick-start/_index.md) project
+and its asset pack.
+
 ## Ask Now, Use Right Away
 
-Games need files: pictures, sounds, fonts, level data. Reading a file takes
-time, and a game that waited for each file would freeze. So the engine never
-makes your code wait. You ask for a file and get a **handle** back at once,
-like a ticket; the file loads in the background, and the handle starts
-working when it is ready.
-
-```rust
-let player = ctx.assets.load_image("game/sprites/player.png"); // Image
-let jump = ctx.assets.load_audio("game/sounds/jump.ogg");      // Sound
-let font = ctx.assets.load_ttf("game/fonts/ui.ttf");           // Font
-let level = ctx.assets.load_binary("game/levels/1.dat");      // BinaryAsset: raw bytes
-```
+In `Game::new`, ask for each file once. Keep the returned **handle**
+in your game struct. It's a way to refer to the request while work
+continues and to the result afterwards.
 
 | Call | Loads | Handle |
 |---|---|---|
@@ -27,234 +27,137 @@ let level = ctx.assets.load_binary("game/levels/1.dat");      // BinaryAsset: ra
 | `load_binary` | Any file, as raw bytes | `BinaryAsset` |
 | `load::<T>` | Your own file formats, read by your loader | `Handle<T>` ([Your own file formats](@/advanced/custom-asset-pipelines.md)) |
 
-The paths are explained in [Writing paths](#writing-paths); the short
-version is that they start from your game's content folder and use `/`.
-
 ## Use A Handle Before It Is Ready
 
-You do not need to wait for a picture before using it. Make the sprite right
-away; it shows nothing until the picture has loaded, then appears:
+Here is the Quick Start's whole `new` method inside `impl Game for Course`.
+Its `image` field has type `Image`. The renderer remembers the sprite,
+skips its picture while it loads and can draw it once ready.
+
+<!-- BEGIN COMPILED: load-first-image -->
 
 ```rust
-let image = ctx.assets.load_image("game/sprites/player.png");
-let world = ctx.renderer.create_layer(LayerConfig::default())?;
-let player = ctx.renderer.create_sprite(
-    SpriteSource::Image(image),
-    SpriteInit::new(world).position(vec2(48.0, 48.0)),
-)?;
+    fn new(ctx: &mut FrameContext<'_>) -> anyhow::Result<Self> {
+        ctx.renderer.set_clear_color(Color::rgb(0.55, 0.78, 0.95));
+
+        let image = ctx.assets.load_image("assets/characters/beige_idle.png");
+        let world = ctx.renderer.create_layer(LayerConfig { priority: 0 })?;
+
+        ctx.renderer.create_sprite(
+            SpriteSource::Image(image),
+            SpriteInit::new(world)
+                .position(vec2(96.0, 168.0))
+                .origin(vec2(64.0, 0.0)),
+        )?;
+
+        Ok(Self { image })
+    }
 ```
+<!-- END COMPILED: load-first-image -->
 
-Text can also wait for a font. A playback can wait for a sound to load.
-Before browser audio unlocks, one-shot effects are dropped. Looping
-sounds and PCM streams wait.
+A missing picture can leave you with an invisible character forever.
+Keep the Quick Start's check in `frame`. It calls this helper with
+`self.image` and the same path each frame.
 
-Repeated loads share a live handle when they ask for the same path and
-kind of asset with the same settings. A different atlas, binary range
-or output type can give you a separate handle. Probes and directory
-listings are fresh requests every time.
+<!-- BEGIN COMPILED: load-check-image -->
 
-If a file is missing or broken, its sprite or sound never appears and the
-engine logs a warning that names the file ([Logging](@/concepts/errors-logging.md#where-to-look)).
-To react to a missing file in code, for example to look in another folder,
-see [When a file is missing](#when-a-file-is-missing).
+```rust
+fn image_ready(ctx: &FrameContext<'_>, image: Image, path: &str) -> anyhow::Result<bool> {
+    if let Some(error) = ctx.renderer.image_error(image)? {
+        anyhow::bail!("Could not load {path}: {error}");
+    }
+    Ok(ctx.renderer.image_status(image)? == ResourceStatus::Ready)
+}
+```
+<!-- END COMPILED: load-check-image -->
 
-Files load on background threads on desktop and phones. In a browser,
-PNG and JPEG decoding can run in Web Workers. If workers are unavailable,
-decoding falls back to the main thread. Other loading work can also run
-there between frames. A single large decode can delay a frame. For heavy processing, load
-the bytes with `load_binary` and work on them in a
-[background job](@/concepts/background-work.md).
+A return value of `false` means try again next frame. The error branch
+reports the path and stops play. To try this, close the game, rename
+`assets/characters/beige_idle.png`, then run `cargo run --features native`.
+Look for the original path in the terminal. Restore the name and restart.
+If that fails too, check [the content folder](@/concepts/asset-paths.md).
+
+For fonts use `ctx.renderer.font_status` and `font_error`. For sounds
+use `ctx.audio.sound_status` and `sound_error`. A sound can wait for
+loading, though the browser drops one-shot effects before audio unlocks.
 
 ## Loading Screens
 
-A sprite appears late if its file is still loading. Once its picture is
-ready, the first visible draw uploads it to the graphics chip (GPU), even
-if that takes the frame over its
-[texture budget](@/advanced/batching-performance.md#texture-budgets).
-Showing many new pictures at once can make that frame slow.
-
-A loading screen lets you do that work early. The budget spreads the
-prewarm uploads over several frames:
-
-1. Every frame of the loading screen, call `ctx.renderer.prewarm(&source)`
-   for each sprite source the next scene needs. This asks the next render
-   to upload its textures without drawing it. Pictures on the same atlas
-   page share the page upload.
-2. After those calls, wait for `ctx.renderer.has_pending_work()` to be
-   false. Check that the required files loaded successfully before
-   starting the scene. A failed file counts as finished.
-
-A culled item does not cause a draw upload. The renderer can keep
-items up to half a screen beyond a camera's view, so an off-screen
-picture can upload before it becomes visible. Prewarm large pictures
-during loading to keep that work off gameplay frames.
-
-```rust
-// Every frame while the loading screen shows:
-for source in &self.round_sprites {
-    ctx.renderer.prewarm(source);
-}
-if !ctx.renderer.has_pending_work() {
-    self.start_round(ctx)?;
-}
-```
-
-`has_pending_work()` stays true while any of these holds:
-
-- the last render encountered an item or prewarm request waiting for a load;
-- the host has not reported the last render yet, or that render put off
-  a prewarm upload;
-- a source requested for prewarming this frame is still waiting for
-  loading or for its upload to be confirmed.
-
-Hidden items alone do not keep the loading screen open. Request their
-pictures explicitly if you need them for the next scene.
-
-Call it after the frame's `prewarm` calls. Sources that failed to load count
-as done, so the loading screen never waits forever; check asset errors
-separately. Don't wait for `ctx.render_stats.deferred_texture_uploads` to
-reach 0 instead: it only describes the previous frame, so it reads 0 on the
-loading screen's first frame, and it does not see images that are still
-loading.
+To keep the player out of a half-built level, [wait for the level](@/concepts/loading-screens.md).
+That also gives the renderer time to prepare pictures before the first move.
 
 ## Waiting For Data Before Going On
 
-Pictures and sounds can be used before they are ready, but some data cannot:
-your game cannot build a level before it has read the level file. For those,
-check the handle each frame until it is ready.
+Unlike a sprite, your level builder needs actual data. For a custom
+[loader](@/advanced/custom-asset-pipelines.md), match the result of
+`ctx.assets.readiness(handle)?`. On `Loading`, return for this frame.
+On `Failed(error)`, report the problem. On `Ready(data)`, build once
+and change screens. A dependency can still fail independently, so check
+each required file.
 
-**Raw bytes** (`load_binary`): wait for `Ready`, then take the bytes:
+## When A File Is Missing
+
+For raw bytes, the loading screen saves
+`ctx.assets.load_optional_binary(SIDE)` in a field. Here `SIDE` names
+`assets/side.txt`, a file you can add yourself. This helper goes beside
+the game struct. Call it each loading frame until it returns a position.
+
+<!-- BEGIN COMPILED: loading-side -->
 
 ```rust
-// In the game struct: `level_file: Option<BinaryAsset>`.
-if let Some(file) = self.level_file {
-    match ctx.assets.binary_status(file)? {
+fn read_side(ctx: &mut FrameContext<'_>, file: BinaryAsset) -> engine::Result<Option<f32>> {
+    let x = match ctx.assets.binary_status(file)? {
         ResourceStatus::Ready => {
-            let bytes = ctx.assets.take_binary(file)?; // a Vec<u8>
-            self.level_file = None;
-            self.start_level(ctx, &bytes)?;
+            let bytes = ctx.assets.take_binary(file)?;
+            match std::str::from_utf8(&bytes)?.trim() {
+                "left" => 96.0,
+                "right" => 416.0,
+                _ => anyhow::bail!("Expected left or right in {SIDE}"),
+            }
         }
         ResourceStatus::Failed => {
-            let error = ctx.assets.binary_error(file)?;
-            anyhow::bail!("level file could not be loaded: {error:?}");
+            let error = ctx.assets.binary_error(file)?.expect("failed load");
+            if !error.is::<AssetNotFound>() {
+                anyhow::bail!("{SIDE}: {error:#}");
+            }
+            96.0
         }
-        _ => {} // still loading: try again next frame
-    }
+        _ => return Ok(None),
+    };
+    ctx.assets.unload_binary(file)?;
+    Ok(Some(x))
 }
 ```
+<!-- END COMPILED: loading-side -->
 
-`take_binary` moves out a whole file's byte buffer. Taking a range can
-require a copy. A take works once across all copies of the handle.
-Unload the entry before loading it again. To read the bytes as a stream,
-wrap them:
-`std::io::Cursor::new(bytes)`.
+Only `AssetNotFound` selects the default. An unreadable file or a word
+other than `left` or `right` needs attention. Image, font and sound
+error queries give messages. Use a binary or generic load when you need
+to distinguish absence by type.
 
-**Your own formats** (`load::<T>`): `ctx.assets.readiness(handle)?` returns
-`Loading`, `Ready(data)`, or `Failed(error)`:
+Optional loads (`load_optional_binary`, `load_optional_binary_range`
+and `load_optional`) still fail on a miss. They log it at debug level.
+Other failures still warn. A required load of the same missing file
+later warns once. See [search several folders](@/reference/asset-not-found.md)
+for a fallback that tries another path.
 
-```rust
-match ctx.assets.readiness(self.level)? {
-    AssetReadiness::Loading => {} // show the loading screen
-    AssetReadiness::Ready(level) if self.world.is_none() => {
-        // Copy what you need out of `level`, then build the world once.
-        let layout = level.layout.clone();
-        self.world = Some(World::build(ctx, &layout)?);
-    }
-    AssetReadiness::Ready(_) => {} // already built
-    AssetReadiness::Failed(error) => anyhow::bail!("level failed: {error}"),
-}
-```
-
-Build from ready data **once**: keep a flag or an `Option`, as above,
-because the handle stays ready on every later frame and building again
-would duplicate everything on screen.
-
-**Pictures, sounds, and fonts** have the same kind of check when you need
-it: `ctx.renderer.image_status(image)?`, `ctx.audio.sound_status(sound)?`,
-`ctx.renderer.font_status(font)?`, each with a matching `_error` call.
+Matching live requests can share a handle, including a failed result.
+Changing the atlas, range or output type can make a separate request.
+A whole-file `take_binary` moves the buffer out **once across all copies**.
+Unload the entry before requesting fresh bytes. Here the helper unloads
+after either usable answer, so the game must stop calling it as soon
+as it gets `Some`. See [who should unload](@/concepts/resource-lifetime.md).
 
 ## Where Files Come From
 
-Every asset path names a **source**, chosen by its prefix:
-
-| Path | Source | Who puts the files there |
-|---|---|---|
-| `sprites/hero.png` (no prefix) | The game's content | You, when you ship the game |
-| `user://levels/castle/level.pak` | Player content | The player |
-| `app://fonts/japanese.ttf` | Program files | You, beside the program |
-| `pack://title.png` | A source your game mounted | Your code, for example from a zip file |
-
-Every `load_*` call, probe, listing, and ranged read accepts all of them, so
-the rest of the game does not care where a file came from.
-
-**Game content** is what you ship. Each host serves it from its natural
-place: the working directory on desktop, the `.app` bundle on iOS, the APK's
-`assets/` on Android, the page's own address in a browser, and the folder of
-the loaded content on libretro. To try other content without rebuilding,
-start a desktop build with `--content <dir>` (or `RGE_CONTENT_DIR`). In a
-browser, the page names where the content is with
-`<meta name="rge-asset-base" content="./">`: the page `cargo rge web` writes
-says "beside this page", so the game works at any address
-([Browser games](@/advanced/web.md)).
-
-**Player content** (`user://`) has a section of its own below.
+[Choose the content, player, program or mounted folder](@/concepts/asset-paths.md#where-files-come-from).
 
 ### Program files: `app://`
 
-Some files belong to the program rather than to the content it plays: a
-large font for one language, a sound bank only some screens use. Compiling
-them in makes every download carry them, even for players who never see
-them. `app://` names files shipped beside the program instead, so a browser
-fetches one only when the game asks for it:
-
-| Host | `app://` is |
-|---|---|
-| Desktop | The executable's folder; `--app-dir <dir>` or `RGE_APP_DIR` picks another |
-| iOS | `app/` in the `.app` bundle |
-| Android | `assets/app/` in the APK |
-| Browser | The page's own folder; `<meta name="rge-app-base" content="pkg/">` picks another |
-| Libretro | None: a core is one library |
-| PlayStation Vita | None |
-
-On libretro and Vita an `app://` load fails with
-[AssetSourceUnavailable](@/reference/asset-source-unavailable.md) rather than
-`AssetNotFound`, so a game can fall back to a copy it compiled in only where
-the host can't have the file, and still notice a build that forgot one.
-A browser answers `app://` listings and case-insensitive lookups from an
-`asset-index.txt` of its own, like the content's.
+[Find program files on each host](@/concepts/asset-paths.md#program-files-app).
 
 ## Writing Paths
 
-- Use `/` as the separator on every host. Backslashes, absolute paths, URLs,
-  and empty components are rejected.
-- A relative dependency without a source prefix stays in the parent's
-  source. An explicit prefix chooses another root. A level loaded from
-  `user://levels/castle/level.pak` that
-  asks for `tiles.png` gets `user://levels/castle/tiles.png`.
-- `..` moves up a folder as long as it stays inside the source:
-  `user://levels/castle/../shared/sky.png` is
-  `user://levels/shared/sky.png`, but `user://../x` is an error.
-
-**Upper and lower case.** By default names must match exactly, as on Linux,
-Android, and the web. Content made on Windows often mixes case
-(`Tiles.PNG` in one place, `tiles.png` in another). For such content, opt in
-to case-insensitive lookup:
-
-```rust
-fn config() -> GameConfig {
-    GameConfig {
-        asset_path_case: AssetPathCase::Insensitive,
-        ..GameConfig::default()
-    }
-}
-
-// Now this finds `user://levels/Castle/Tiles.PNG`:
-let tiles = ctx.assets.load_image("user://levels/castle/tiles.png");
-```
-
-An exact match wins. Without one, several matches that differ only in
-case are ambiguous. Avoid shipping such names together. The load cache
-also treats different spellings of the same path as one key.
+[Check separators, relative names and case](@/concepts/asset-paths.md#writing-paths).
 
 ## Player Content: `user://`
 
@@ -388,69 +291,6 @@ A missing file probes as "not found"; listing a missing folder fails. The
 web origin and Android's APK cannot list their own files: they answer from an
 `asset-index.txt` that `cargo rge asset-index <dir>` writes (`cargo rge web`
 and Android packaging write it for you).
-
-### When A File Is Missing
-
-For binary and generic loads, you can distinguish a missing file from
-other failures without probing first. Check the stored error for
-`AssetNotFound`. The dedicated image, font and sound error queries
-return messages, so use a binary or generic load when your fallback
-depends on that distinction. That lets a game look for a file
-in several places, such as the player's mods first and its own files
-second, and move on only when the file is not there:
-
-<!-- BEGIN COMPILED: reference-asset-not-found -->
-
-```rust
-/// Looks for a file in several folders, in order: the player's mods first,
-/// then the game's own files. Start with `load_optional_binary` of the first
-/// folder's file, then call it each frame with the handle of the current
-/// attempt; a missing file moves on to the next folder, and any other
-/// failure stops the search. Optional loads log no warning for a missing
-/// file, so the search reports its own outcome, once.
-pub fn find_in_folders(
-    ctx: &mut FrameContext<'_>,
-    folders: &[&str],
-    name: &str,
-    attempt: &mut (usize, BinaryAsset),
-) -> anyhow::Result<Option<Vec<u8>>> {
-    let (folder, file) = *attempt;
-    match ctx.assets.binary_status(file)? {
-        ResourceStatus::Ready => Ok(Some(ctx.assets.take_binary(file)?)),
-        ResourceStatus::Failed => {
-            let error = ctx
-                .assets
-                .binary_error(file)?
-                .expect("failed loads keep their error");
-            if !error.is::<AssetNotFound>() {
-                anyhow::bail!("{error:#}");
-            }
-            let Some(next) = folders.get(folder + 1) else {
-                anyhow::bail!("{name} is in none of {folders:?}");
-            };
-            *attempt = (
-                folder + 1,
-                ctx.assets.load_optional_binary(&format!("{next}/{name}")),
-            );
-            Ok(None)
-        }
-        _ => Ok(None),
-    }
-}
-```
-<!-- END COMPILED: reference-asset-not-found -->
-
-A missing file loaded with `load_binary` or `load` logs a warning, which is
-how a mistyped path shows up. One place of a search is different: there, a
-missing file is an expected answer, and the search reports what it found in
-the end. `load_optional_binary`, `load_optional_binary_range` and
-`load_optional` load the same way and keep the `AssetNotFound` error, but log
-a missing file at debug level only; any other failure is still a warning. A
-plain load of the same path later still warns about the miss, once.
-A dependency requested through `LoadDeps` has its own handle. If that file
-is missing, check the dependency's error. Its parent can still load.
-If the loader itself returns `AssetNotFound` for a different path, the
-parent load reports `AssetLoadFailed`.
 
 ## Reading Part Of A Big File
 

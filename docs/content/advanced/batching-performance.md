@@ -172,7 +172,7 @@ Two things follow:
 - A picture uploads when the renderer first keeps a draw that needs it.
   On a camera layer this can happen before it enters the screen.
   Prewarm large pictures during loading
-  ([Loading screens](@/concepts/assets-loading.md#loading-screens)).
+  ([Loading screens](@/concepts/loading-screens.md)).
 - Hiding an item (`visible(false)`) is still how to take an item out of
   view on purpose; `culled_items` counts only what the camera cannot see.
 
@@ -392,7 +392,7 @@ frame slower, and `texture_bytes_over_upload_budget` says by how much it went
 past the [upload budget](#texture-budgets). To keep that cost off frames
 that matter, use a loading screen that **prewarms** the content: prewarm
 uploads are what the budget paces, a few MiB per frame.
-[Loading screens](@/concepts/assets-loading.md#loading-screens) shows how.
+[Loading screens](@/concepts/loading-screens.md) shows how.
 
 ## Textures That Change During Play
 
