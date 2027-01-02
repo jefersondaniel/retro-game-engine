@@ -18,7 +18,9 @@ every frame can change the timing you're trying to measure.
 
 ## Start once, then refuse to start
 
-Use a fresh save location reserved for testing. Run the probe through
+Give `Probe` a [storage ID](@/concepts/saving-data.md) reserved for
+testing in `Game::config`. With the default unset ID, the host skips
+loading saved data. Run the probe through
 your host's normal construction path. For these trials replace the
 probe's fixed timing assertions with log entries and remove the whole
 request match, including the third-frame panic. Use your platform's
@@ -101,7 +103,7 @@ backend or actually lost a device. They exercise different code.
 
 ## Close with work outstanding
 
-Set a [storage ID](@/concepts/saving-data.md) and [register a worker](@/advanced/jobs-and-workers.md).
+Keep the same storage ID and [register a worker](@/advanced/jobs-and-workers.md).
 Write a distinct value to a test save, start the worker and ask to
 quit. Record the last frame, the worker shutdown result and the
 outcome of the write. The `Game` trait has no shutdown callback.
