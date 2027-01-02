@@ -78,5 +78,9 @@ for what has run on a device, in a simulator or in an emulator.
 
 [Choose where to extend the engine](@/advanced/extend.md) before changing
 a launcher. A [loader](@/advanced/custom-asset-pipelines.md) may be enough.
-For a new platform, [drive a game in a test](@/advanced/writing-a-host.md)
-and [check the host on its target](@/advanced/host-verification.md).
+For a custom save destination, [write a save backend](@/advanced/storage-backend.md).
+
+For a new platform, [drive a game in a test](@/advanced/writing-a-host.md),
+[present a frame and recover graphics](@/advanced/host-rendering.md),
+then [connect input, loading, audio and workers](@/advanced/host-services.md).
+Finally, [check the host on its target](@/advanced/host-verification.md).

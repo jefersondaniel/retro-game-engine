@@ -1,5 +1,17 @@
 [
   {
+    "page": "docs/content/advanced/storage-backend.md",
+    "source": "docs/snippets/reference-core/tests/backend.rs",
+    "anchor": "delayed-backend",
+    "block": "delayed-backend"
+  },
+  {
+    "page": "docs/content/advanced/storage-backend.md",
+    "source": "docs/snippets/reference-core/tests/backend.rs",
+    "anchor": "delayed-test",
+    "block": "delayed-test"
+  },
+  {
     "page": "docs/content/advanced/writing-a-host.md",
     "source": "docs/snippets/reference-core/tests/host.rs",
     "anchor": "host-probe",
