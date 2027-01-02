@@ -106,13 +106,15 @@ ctx.renderer.destroy_atlas(level)?;
 - **Full-color and palette pictures both fit.** An atlas keeps separate pages
   for full-color images and for indexed images
   ([Images and palettes](@/concepts/images-palettes.md)), because the GPU draws
-  them differently. Indexed sprites of one atlas batch together whatever
-  their palettes.
+  them differently. Indexed sprites can share a batch only when their images
+  share a texture and their palettes sit on the same palette page.
 - **Size limits are the engine's job.** Pages are at most 2048 pixels on a
   side, less on GPUs that accept less. A picture too big for a page gets a
   texture of its own that still belongs to the atlas and goes with it.
 - **One image can leave early.** `unload_image` removes one picture from an
-  atlas, and the next picture added takes its space. A page is freed when
+  atlas. A new picture can reuse the space if it fits. The engine prefers
+  pages the GPU has finished reading, so even a picture that fits can
+  need a new page. Check `atlas_memory` after replacing pictures. A page is freed when
   every picture on it is gone, or when the atlas is destroyed.
 - **An atlas can be a cache.** A game that shows more pictures over time
   than it can keep, such as the frames of a long animation, keeps the ones
@@ -132,7 +134,8 @@ ctx.renderer.destroy_atlas(level)?;
 | Packed sheets that should batch with a level's other pictures | Both: `load_image_in(level, "hero.png")`, then a sprite sheet over it |
 
 The last row combines them. A sprite sheet loaded into an atlas works as
-usual, and its frames batch with everything else on that atlas's pages:
+usual. Its frames can batch with neighboring sprites on the same atlas
+page when their drawing settings and any palette page match.
 
 ```rust
 let hero_image = ctx.assets.load_image_in(level, "hero-sheet.png");
