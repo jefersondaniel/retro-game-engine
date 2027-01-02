@@ -8,15 +8,22 @@ weight = 180
 You write the rules in Rust. A **host** opens a window or uses a page,
 reads input and calls your game once per frame. Start with the row that
 matters most to your players. A working host and a working installer
-need separate tests.
+need separate tests. These results come from earlier builds. They tell
+you which combinations have worked before. Check your own build on
+the hardware you plan to support.
 
 | Host | What has been tried | What still needs a check |
 | --- | --- | --- |
-| Desktop | Games ran on Linux and macOS. A Windows build ran under Wine and unit tests passed on Windows. | Windows graphics drivers on hardware |
-| Browser | Games ran in a browser. A headless test forced loss and recovery of the graphics context. | Your browser, mobile controls and physical gamepads |
-| Android | Rendering, touch and resume on Mali-T720, audio on Adreno 308. The CLI's APK contents and signature were checked. | Launch of that CLI package on hardware and physical controller input |
-| iOS | The CLI app launched in the Simulator. An earlier packaging tool produced an app that ran on A11 hardware. | Device signing and installation with this CLI. Controller support was only type-checked. |
-| Libretro | Games ran in a frontend and graphics tests exercised GLES2 and GLES3. File selection was checked in an Android frontend. | Other frontends, target CPUs and video setups |
+| Desktop | Games ran on Linux and macOS. Tests on M1 captured frames and checked the audio callback. A Windows build ran under Wine and unit tests passed on Windows. | Windows graphics drivers on hardware |
+| Browser | A game ran and performance was measured on 32-bit ARM with Mali-G52 and in a WebGL 1 web view on Mali-450. A separate headless test forced loss and recovery of the graphics context. | Touch controls and the corrected gamepad mapping on a phone. The phone test only recorded what the browser reported for a controller. |
+| Android app | Installation, drawing, audio, pause and resume worked on Cortex-A7 with Mali-450, on Adreno 308 and on Mali-T720. Touch coordinates were checked on Mali-T720. Controller tests used virtual pads. | Physical controllers and launching an APK from the current CLI on hardware. Its package contents and signature were checked. |
+| iOS | The CLI app launched in the Simulator. An earlier packaging tool produced an app that ran on A11 hardware. | Device signing and installation with this CLI, touch and audio on hardware. Controller support was only type-checked. |
+| Libretro | Games ran on Cortex-A53 with Mali-450 at 1280 × 720 and 960 × 540, and on Cortex-A7 with Mali-400 MP2 on a 480 × 272 screen. Cores also drew on Cortex-A7 with Mali-450, Mali-T720 and Adreno 308. | Other frontends and combinations of CPU, GPU and video settings. Measure your game's speed at the resolution you plan to use. |
+
+For libretro, the Cortex-A53 and Mali-450 tests measured speed and
+memory use with OpenGL ES 2.0. Separate graphics tests covered GLES2
+and GLES3. Testers heard audio on Cortex-A7 and Cortex-A53 and checked
+screen orientation and loading from the frontend menu on Android.
 
 ## Is this engine right for me?
 
@@ -77,11 +84,12 @@ For `cargo rge`, install the [command-line tool](@/advanced/cli.md).
 | [iOS](@/advanced/ios.md) | `cargo rge ios` on macOS | Simulator app bundle by default. A device needs a separate build and signing. |
 | [Libretro](@/tutorials/create-a-libretro-core.md) | `cargo build --features libretro --lib` | Shared library for the player's frontend, plus the `.rge` file and its content folder for a content launch |
 
-Two other hosts have narrower evidence. The experimental
-[Vita package](@/advanced/playstation-vita.md) has run only in an emulator.
-The Allwinner host was tested on one system without a GPU and relies on
-specific display and audio hardware. Neither has a `cargo rge` packaging
-command.
+Two other hosts have no `cargo rge` packaging command.
+
+| Host | What has been tried | What still needs a check |
+| --- | --- | --- |
+| [Experimental Vita host](@/advanced/playstation-vita.md) | Games ran in an emulator. | A run on physical hardware |
+| Allwinner | Two Cortex-A7 systems without a GPU ran games with CPU rendering. One test covered two gamepads and returning to the system menu. The other covered built-in controls and a rotated screen. | Display, controls and audio on other systems, even if they use the same CPU |
 
 ## What Behaves Differently
 
