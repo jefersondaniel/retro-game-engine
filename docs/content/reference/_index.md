@@ -22,8 +22,12 @@ For a walkthrough, [find a task](@/concepts/_index.md).
 
 These crates have their own imports.
 
+<!-- x-release-please-start-version -->
+
 - [Networking guide](@/advanced/networked-games.md) · [`rge-net` API](https://docs.rs/rge-net/0.14.0/engine_net/)
 - [Vita guide](@/advanced/playstation-vita.md) · [`engine_vita::run` and `run_from` source](https://docs.rs/crate/rge-vita/0.14.0/source/src/lib.rs). The hosted API build targets Linux, where this crate is empty.
+
+<!-- x-release-please-end -->
 
 If you supply the game loop yourself, start with [writing a host](@/advanced/writing-a-host.md)
 and the [host interfaces](#host-interfaces).
