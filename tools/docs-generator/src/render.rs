@@ -83,33 +83,49 @@ fn render_examples_index(model: &WorkspaceModel) -> String {
     out.push_str(
         "+++\ntitle = \"Examples\"\ntemplate = \"index.html\"\nsort_by = \"title\"\n+++\n\n",
     );
-    out.push_str("Choose a feature to try in your browser. Each example has a playable version and its Rust source. You can read the code beside the result.\n\n");
-    out.push_str("To use a feature in your own game, [find its guide](@/concepts/_index.md). To build your first game from an empty folder, follow the [Quick Start](@/quick-start/_index.md) and the [course](@/tutorials/_index.md).\n\n");
-    out.push_str("## Suggested Learning Path\n\n");
-    out.push_str("1. [`Clear Color`](@/examples/clear-color.md) - lifecycle, configuration, and the smallest visible result.\n");
-    out.push_str("2. [`Bouncing Sprite`](@/examples/bouncing-sprite.md) - loading, a retained sprite, direct input, pointer mapping, and sound.\n");
-    out.push_str("3. [`Sprite Animation`](@/examples/sprite-animation.md) - sprite regions and source mutation.\n");
-    out.push_str("4. [`Palette Sprite`](@/examples/palette-sprite.md) and [`Text HUD`](@/examples/text-hud.md) - specialized resources on the retained renderer.\n");
-    out.push_str("5. [`Logical Viewport`](@/examples/logical-viewport.md), [`Blend and Clip`](@/examples/blend-clip.md), and [`Mesh Basics`](@/examples/mesh-basics.md) - output and advanced draw state.\n");
-    out.push_str("6. [`Platform Scene`](@/examples/platform-scene.md) - integrated layers, actions, sprite mutation, text, and audio.\n");
-    out.push_str("7. [`Custom Loader Sprite Sheet`](@/examples/custom-loader-sprite-sheet.md) - typed custom data and dependent assets.\n");
-    out.push_str("8. [`Background Worker`](@/examples/background-worker.md) - simulation in a worker with message passing.\n");
-    out.push_str("9. [`Two-Player Link`](@/examples/two-player-link.md) - two games connected over WebRTC.\n\n");
-    for category in &model.categories {
-        out.push_str(&format!(
-            "## {}\n\n{}\n\n",
-            category.name, category.description
-        ));
-        for example in model
-            .public_examples()
-            .filter(|example| example.category == category.name)
-        {
+    out.push_str("Open an example and scroll to **Run In Browser**. Try one change, then look under **Source Files** for the code that explains it. You can do this without installing anything. To start your own project, follow the [Quick Start](@/quick-start/_index.md) and [course](@/tutorials/_index.md).\n\n");
+    let mut remaining: Vec<_> = model.public_examples().collect();
+    for (heading, choices) in [
+        ("Start with one picture", &[
+            ("clear-color", "Find the color chosen for an empty screen."),
+            ("bouncing-sprite", "Tap an arrow, let go and watch what happens at the edge. Then try Space followed by an arrow."),
+            ("sprite-animation", "Follow three frames back to three rectangles in one image."),
+        ][..]),
+        ("Compare drawing techniques", &[
+            ("palette-sprite", "Watch the colors change while the pattern stays in place."),
+            ("text-hud", "Compare how lines wrap and where the text lines up."),
+            ("blend-clip", "Compare changing how colors mix with cutting away part of a picture."),
+            ("mesh-basics", "Look for the card turned in perspective."),
+        ]),
+        ("Try the controls", &[
+            ("logical-viewport", "Press V and move the pointer from the picture into a border."),
+            ("platform-scene", "Compare what moves with the camera and what stays fixed on the screen."),
+            ("pcm-stream", "Use Left and Right to change the pitch of a tone made from samples."),
+        ]),
+        ("Follow data through a game", &[
+            ("custom-loader-sprite-sheet", "Trace a rectangle in an XML file to the picture it selects."),
+            ("background-worker", "Find where the game takes the latest ball positions from a worker."),
+            ("two-player-link", "Compare the two views of a WebRTC connection on one page."),
+        ]),
+    ] {
+        out.push_str(&format!("## {heading}\n\n"));
+        for &(slug, hint) in choices {
+            if let Some(i) = remaining.iter().position(|e| e.slug == slug) {
+                let example = remaining.remove(i);
+                out.push_str(&format!("- [{}](@/examples/{slug}.md) — {hint}\n", example.display_name));
+            }
+        }
+        out.push('\n');
+    }
+    // Keep newly published examples reachable before they have a guided exercise.
+    if !remaining.is_empty() {
+        out.push_str("## More examples\n\n");
+        for example in remaining {
             out.push_str(&format!(
-                "- [`{}`](@/examples/{}.md) - {}\n",
+                "- [{}](@/examples/{}.md) — {}\n",
                 example.display_name, example.slug, example.description
             ));
         }
-        out.push('\n');
     }
     out
 }

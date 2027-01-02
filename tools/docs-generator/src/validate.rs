@@ -100,6 +100,63 @@ fn rust_sources(directory: &Path) -> Result<Vec<std::path::PathBuf>, String> {
     Ok(sources)
 }
 
+pub fn check_conflicts(directory: &Path) -> Result<(), String> {
+    for entry in fs::read_dir(directory).map_err(|e| e.to_string())? {
+        let entry = entry.map_err(|e| e.to_string())?;
+        let path = entry.path();
+        let kind = entry.file_type().map_err(|e| e.to_string())?;
+        if kind.is_dir() {
+            if !matches!(
+                path.file_name().and_then(|s| s.to_str()),
+                Some("public" | "target" | ".git")
+            ) {
+                check_conflicts(&path)?;
+            }
+        } else if kind.is_file()
+            && matches!(
+                path.extension().and_then(|s| s.to_str()),
+                Some("md" | "html" | "css" | "js" | "toml" | "rs" | "json" | "svg" | "txt")
+            )
+        {
+            let text = fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+            if let Some(line) = conflict_line(&text, path.extension().is_some_and(|e| e == "md")) {
+                return Err(format!(
+                    "{}:{line}: unresolved merge conflict marker",
+                    path.display()
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
+fn conflict_line(text: &str, markdown: bool) -> Option<usize> {
+    let mut previous = "";
+    for (i, line) in text.lines().enumerate() {
+        // A Setext heading can have exactly seven equals signs under its title.
+        let underline = markdown && !previous.trim().is_empty();
+        if line.starts_with("<<<<<<<")
+            || line.starts_with("||||||| ")
+            || line.starts_with(">>>>>>>")
+            || (line == "=======" && !underline)
+        {
+            return Some(i + 1);
+        }
+        previous = line;
+    }
+    None
+}
+
+#[test]
+fn distinguishes_conflicts_from_markdown() {
+    for marker in ["<<<<<<< ours", "||||||| base", "=======", ">>>>>>> theirs"] {
+        assert_eq!(conflict_line(&format!("text\n\n{marker}\n"), true), Some(3));
+    }
+    assert_eq!(conflict_line("Heading\n=======\n", true), None);
+    assert_eq!(conflict_line("text\n=======\n", false), Some(2));
+    assert_eq!(conflict_line("======= example\n", false), None);
+}
+
 pub fn validate_required_docs(root: &Path) -> Result<(), String> {
     for page in coverage::required_pages() {
         let path = root.join(&page);

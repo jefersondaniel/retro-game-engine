@@ -43,8 +43,8 @@ pub fn rows() -> &'static [CoverageRow] {
             feature: "Assets, loading, loaders, images",
             page: "/concepts/assets-loading/",
             example: "bouncing-sprite",
-            snippet: "quick-start existing example",
-            status: "prose/API + source example checked",
+            snippet: "course-00::new-still",
+            status: "compiled snippet + source example checked",
         },
         CoverageRow {
             guide: "guide §3.1, §6 Asset handles",
@@ -57,7 +57,7 @@ pub fn rows() -> &'static [CoverageRow] {
         CoverageRow {
             guide: "guide §3.3",
             feature: "Sprite sheets and sprite regions",
-            page: "/concepts/atlases-sprites/",
+            page: "/concepts/sprite-sheets-atlases/",
             example: "sprite-animation",
             snippet: "example source",
             status: "prose/API + source example checked",
@@ -155,8 +155,8 @@ pub fn rows() -> &'static [CoverageRow] {
             feature: "Resource release and stale handles",
             page: "/concepts/resource-lifetime/",
             example: "concept docs",
-            snippet: "illustrative",
-            status: "prose/API checked",
+            snippet: "course/00/examples/loading.rs::loading-leave",
+            status: "compiled snippet + prose/API checked",
         },
         CoverageRow {
             guide: "guide §1, Appendix B",
@@ -248,11 +248,19 @@ pub fn rows() -> &'static [CoverageRow] {
         },
         CoverageRow {
             guide: "guide Appendix B",
-            feature: "Host integration and packaging boundaries",
+            feature: "Custom host lifecycle and graphics reset",
+            page: "/advanced/writing-a-host/",
+            example: "host target docs",
+            snippet: "reference-core/tests/host.rs::host-loop",
+            status: "compiled snippet + prose/API checked",
+        },
+        CoverageRow {
+            guide: "guide §1",
+            feature: "Game folders and launchers",
             page: "/advanced/host-integration/",
             example: "host target docs",
-            snippet: "illustrative",
-            status: "prose/API checked",
+            snippet: "course/00/src/main.rs::launcher",
+            status: "compiled snippet + prose/API checked",
         },
     ]
 }

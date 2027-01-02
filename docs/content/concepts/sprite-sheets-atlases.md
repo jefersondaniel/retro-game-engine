@@ -5,21 +5,21 @@ weight = 55
 
 ## Why Pictures Are Grouped
 
-Every picture your game shows lives on the graphics chip (GPU) as a
-**texture**. Each frame, the engine sends the GPU **draw calls**, requests to
-draw a group of shapes from one texture. A draw call costs time no matter how
-few sprites it draws, so the engine puts sprites that are drawn one after
-another and use the same texture into one draw call, a **batch**. It never
-reorders sprites to group them, because that would change what covers what.
+On the GPU, switching pictures can cost more than moving them. Imagine
+drawing a row of coins and trees in turn. With a separate texture for
+each kind of picture, the renderer has to switch textures at every step.
+Put both pictures on one texture and the renderer can draw the whole
+row in one request, called a **draw call**.
 
-So, sprites from one texture are cheap to draw together, and sprites that
-keep switching textures cost one draw call each. Every file you load with
-`load_image` gets a texture of its own, so a scene drawn from 200 separate
-PNG files can cost up to 200 draw calls, while the same scene drawn from one
-shared texture can cost one. A screen with a few dozen pictures never
-notices. A game that draws hundreds of small pictures at once, such as
-tiles, bullets, icons, or a character's animation frames, gets faster when
-those pictures share a texture, especially on phones.
+That group of sprites is a **batch**. The sprites need to be neighbors
+in drawing order on the same layer and use compatible settings. For
+example, changing the blend mode splits the batch even if the texture
+stays the same. The engine keeps your drawing order so the right picture
+stays in front.
+
+Use [the drawing counters](@/advanced/batching-performance.md) to check
+whether sharing a texture helps your scene. This page describes GPU
+drawing. For software drawing see [the CPU renderer](@/advanced/cpu-renderer.md).
 
 Three words keep coming back on this page:
 
@@ -49,9 +49,8 @@ let tree = ctx.renderer.create_image(tree_pixels)?;      // its own texture
 ```
 
 This is the right choice for a few pictures, and for big ones such as a
-background or a title screen. Each image is uploaded once, by itself, and
-unloading it frees its GPU memory at once. Godot, Bevy and LÖVE work the
-same way.
+background or a title screen. You can release one image without keeping an entire
+atlas page around for the others.
 
 ## A Sprite Sheet: Pictures Someone Already Packed
 
@@ -142,8 +141,7 @@ let hero = ctx.renderer.create_sprite_sheet(hero_image)?;
 
 ## What It Costs
 
-Not grouping pictures is never wrong, only slower when there are many: one
-batch per texture change. Grouping has costs too:
+Sharing a texture can save draw calls, but packing the pictures has costs too.
 
 - **A new page uploads whole.** The first picture of a page sends the whole
   page to the GPU (up to 16 MiB for a full-color page). Adding a picture
