@@ -1758,14 +1758,38 @@
     "block": "score-tests"
   },
   {
+    "page": "docs/content/advanced/organizing-a-game.md",
+    "source": "docs/snippets/reference-core/src/simulation.rs",
+    "anchor": "round-rules",
+    "block": "round-rules"
+  },
+  {
+    "page": "docs/content/advanced/organizing-a-game.md",
+    "source": "docs/snippets/reference-core/src/simulation.rs",
+    "anchor": "round-test",
+    "block": "round-test"
+  },
+  {
+    "page": "docs/content/advanced/time-and-simulation.md",
+    "source": "docs/snippets/reference-core/src/simulation.rs",
+    "anchor": "step-clock",
+    "block": "step-clock"
+  },
+  {
+    "page": "docs/content/advanced/time-and-simulation.md",
+    "source": "docs/snippets/reference-core/src/simulation.rs",
+    "anchor": "step-test",
+    "block": "step-test"
+  },
+  {
     "page": "docs/content/advanced/state-snapshots.md",
-    "source": "docs/snippets/reference-core/src/storage.rs",
+    "source": "docs/snippets/reference-core/src/simulation.rs",
     "anchor": "rewind-history",
     "block": "rewind-history"
   },
   {
     "page": "docs/content/advanced/state-snapshots.md",
-    "source": "docs/snippets/reference-core/src/storage.rs",
+    "source": "docs/snippets/reference-core/src/simulation.rs",
     "anchor": "rewind-test",
     "block": "rewind-test"
   },
