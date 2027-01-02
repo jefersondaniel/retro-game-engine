@@ -123,8 +123,10 @@ ring = "=0.17.14"
 rtc-shared = "=0.21.5"
 ```
 
-With an unsupported version the build script stops and says which to write. After a change to
-`[dependencies]`, run `cargo update` in `vita`, so that the lock file has it too.
+With an unsupported version the build script stops and says which to write.
+For a new launcher, write `main.rs` first. The `cargo generate-lockfile`
+step in the packaging guide includes both pins. If you add these
+pins to an existing launcher with a lock file, run `cargo update` in `vita`.
 
 The script patches copies of those libraries. Cargo may warn about
 their changed dependencies. Keep the nightly selected by the script.
