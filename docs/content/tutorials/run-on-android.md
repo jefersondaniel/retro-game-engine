@@ -4,24 +4,29 @@ weight = 90
 template = "page.html"
 +++
 
-An Android build is your game packaged as an app you can install on a phone
-or tablet. The app loads your game as a library, and the engine provides the
-screen, touch, gamepad, and sound. Your game code does not change: the same
-`Game` and the same `engine::run!(Course)` line work on the phone.
+Build an APK, the file Android installs as an app. Use one finger
+to collect coins and check what survives a trip to the Home screen
+and a fresh start.
 
-This tutorial packages the `my-game` folder from the
-[Quick Start](@/quick-start/_index.md) (or any game you made from it) and
-starts it on a phone connected by USB. Run the commands in your game's
-folder. If you skipped the browser part of Quick Start, install the
-packaging tool first with `cargo install rge-cli --locked`.
+| Evidence | What was checked |
+| --- | --- |
+| Artifact checked | The 32-bit ARM APK for lesson 07 passed signature verification. It contains the game library, launcher picture, font, music and coin sound. |
+| Run on hardware | On a Cortex-A73/A53-class CPU with Adreno 506 running 32-bit Android 10, `cargo rge apk --run` installed the default two-target APK and opened the title in landscape. Injected touches played a round. A saved time survived a restart. |
+| Resume | Sending the same `MAIN/LAUNCHER` request through adb before and after Home kept the round. Sending it after a CLI start lost the round. |
+| Untested in this trial | A real finger, sound by ear, the coin ping separately, recent apps, tapping the app icon, icon appearance, controllers and other Android versions. |
 
-The engine has run on Android phones. APKs from this command have been
-checked as files. Installing and launching one on a phone with this
-command still needs a device check.
+Start with `my-game` from [Quick Start](@/quick-start/_index.md).
+Keep its `Cargo.toml`, `src/main.rs` and the entire tutorial `assets/`
+folder. Use [the complete lesson 07 game](@/tutorials/touch-controls.md#the-complete-game)
+as `src/lib.rs`. The standing character from Quick Start alone has
+no touch controls. You can skip browser export.
+
+Run commands from `my-game`. If you haven't installed the packaging
+tool yet, run `cargo install rge-cli --locked`.
 
 ## Prepare the build machine
 
-You need four things besides Rust:
+Install these four tools alongside Rust.
 
 - **The Android SDK**, with a platform, the build-tools and the
   platform-tools (for `adb`). The easiest way is
@@ -39,22 +44,18 @@ You need four things besides Rust:
   native library: the same SDK Manager installs it into the SDK's `ndk/`
   folder.
 - **A JDK** (Java 17 or newer), whose `java` runs the SDK's signing tool and
-  whose `keytool` makes your development key. Android Studio brings one; or
-  install one, for example `sudo apt install openjdk-17-jdk` on Debian and
-  Ubuntu, `sudo dnf install java-17-openjdk-devel` on Fedora, or
-  [Temurin](https://adoptium.net) on Windows and macOS. Set `JAVA_HOME` to the
-  JDK's folder (the one that holds `bin/`), or put its `bin` folder on the
-  `PATH`.
+  whose `keytool` makes your development key. Android Studio includes one.
+  Set `JAVA_HOME` to the JDK folder that holds `bin/` or put its
+  `bin` folder on the PATH.
 - **The Rust targets** for 32-bit and 64-bit ARM phones:
 
   ```sh
   rustup target add thumbv7neon-linux-androideabi aarch64-linux-android
   ```
 
-`cargo rge apk` finds the SDK in the folder Android Studio installs it to
-(`~/Android/Sdk` on Linux, `~/Library/Android/sdk` on macOS,
-`%LOCALAPPDATA%\Android\Sdk` on Windows), or wherever `ANDROID_HOME` points,
-and uses the newest NDK inside it unless `ANDROID_NDK_HOME` names another.
+The tool looks in the SDK location used by Android Studio. Set
+`ANDROID_HOME` if you installed the SDK elsewhere. It uses the newest
+NDK in the SDK unless `ANDROID_NDK_HOME` names another.
 
 ## Prepare the phone
 
@@ -65,84 +66,144 @@ by USB, and accept the prompt that asks whether to allow this computer.
 `adb devices` (in the SDK's `platform-tools` folder) should now list it as
 `device`.
 
+Put the SDK's `platform-tools` on your PATH. With just one phone
+connected, check which app formats it accepts and whether the test
+app already exists.
+
+```sh
+adb devices
+adb shell getprop ro.product.cpu.abilist
+adb shell pm path org.example.cointrial
+```
+
+If you see `unauthorized`, unlock the phone and accept the USB prompt.
+Look for `armeabi-v7a` or `arm64-v8a` in the second command's output.
+Even a 64-bit processor can have a 32-bit Android installation.
+[Choose by the list Android reports](@/advanced/android.md#choose-a-target).
+
 ## Name your app
 
-Every Android app has a unique id, written like a reversed web address, and
-a name shown under its icon. Add them to your game's `Cargo.toml`:
+If the last command prints a package path, choose another unused ID
+everywhere below. The installer can replace an app with the same ID.
+
+Append this table to `Cargo.toml`. The launcher label is independent
+of the title drawn in the game. Use a square picture from the pack.
 
 ```toml
 [package.metadata.rge.android]
-app-id = "com.example.my_game"
-label = "My Game"
+app-id = "org.example.cointrial"
+label = "Coin Trial"
+orientation = "sensorLandscape"
+version-code = 1
+icon = "assets/characters/beige_idle.png"
 ```
-
-Use a domain you own for the id, or anything unique for apps you only try
-on your own phone. Without these lines the app is called after your package
-and gets a placeholder id. Two more settings are worth knowing:
-`orientation = "portrait"` for a game held upright (the default is landscape,
-either way up), and `version-code`, a whole number you raise for each release
-you hand out. To give the app a picture of its own, see
-[The app's icon](@/advanced/android.md#the-app-s-icon).
 
 ## Build, install, and start it
 
 ```sh
-cargo rge apk --run
+cargo rge apk --install
 ```
 
-The command builds your game library with the `native` feature for both
-32-bit and 64-bit ARM, so the app covers 32-bit ARM phones (armeabi-v7a
-with NEON) and 64-bit ARM phones, including 64-bit-only devices. It writes an app manifest, copies your `assets`
-folder into the app, signs it with your development key (it makes one the
-first time), installs it on the phone with `adb`, and starts it full screen.
-Your files keep their paths inside the app. The first game requests
-`assets/characters/beige_idle.png` on the phone just as it does on
-desktop.
+The tool builds both ARM libraries, bundles the assets and signs the
+APK with a development key. It creates the key on first use. Look for
+the printed APK path, normally `target/rge-android/my-game.apk`. Then
+the tool asks Android to install the app. With several devices,
+add `--device SERIAL` using the serial from `adb devices`. Use
+`adb -s SERIAL` for the other phone commands too.
 
-With the Quick Start file, look for a character standing still against
-the blue sky. The walking lesson needs direction buttons. Packaging a
-game does not add touch controls to it.
-
-The app is written to `target/rge-android/my-game.apk`; you can send that file
-to other phones and install it there. A few useful options:
-
-- `--device SERIAL` picks one phone when several are connected; `adb devices`
-  lists their serials.
-- `--target aarch64-linux-android` builds for that one target only, which
-  is faster while you test on a phone you know: most phones of the last years
-  are 64-bit (`aarch64-linux-android`); older ones need
-  `thumbv7neon-linux-androideabi`.
-- `--release` builds the faster release version. It is still signed with your
-  development key: it is for testing on your own devices, not for an app
-  store.
-- `--install` installs the app without starting it; leave out both to only
-  build it.
-
-Press Home and reopen the app: it resumes where it was, still full screen.
-
-Read engine reports and panic messages from the phone:
+For the pause test, use adb to ask Android to start the app with the
+`MAIN` action and `LAUNCHER` category. Repeat this command after Home.
 
 ```sh
-adb logcat -s engine
+adb shell am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n org.example.cointrial/android.app.NativeActivity
 ```
+
+The shortcut `cargo rge apk --run` installs and starts the game, but
+[using the adb command above to return can lose your round](@/advanced/android.md#when-returning-starts-a-new-game).
+If you already used it, finish any round you care about, then run
+`adb shell am force-stop org.example.cointrial` before the command above.
+
+Look for **Collect the coins**, **Best --** on a clean install and
+**Tap here to play**. If the app closes or stays blank, run
+`adb logcat -s engine` and open **Coin Trial** again. Check the first
+error for a missing file or graphics failure.
+[Inspect the APK](@/advanced/android.md#inspect-the-apk) if the
+wrong files reached the phone.
 
 ## Make it feel like a phone game
 
-- **Touch:** the first finger is `ctx.input.pointer()`. Its primary button
-  stays down until that finger lifts. Draw your own on-screen buttons if the
-  game needs more than pointing.
-- **Back:** the phone's Back button arrives as the system Back button and
-  does not close the app by itself, so it can mean "back to the menu" in your
-  game. No binding is needed. To quit from the title screen:
+![Control diagram with LEFT and RIGHT across the bottom and MENU at the top right.](../../course/07-controls.svg)
 
-  ```rust
-  if ctx.input.system().back().pressed() {
-      ctx.host_effects.push(engine::HostEffect::RequestQuit);
-  }
-  ```
-- **Gamepads:** with the default one-player configuration, the pad in
-  slot 0 drives player 1. Assign other slots through `ctx.input_bindings`.
-- **Saving:** `ctx.storage` writes into the app's private data directory.
+The engine reports the first finger as a pointer. The game decides
+where walking works. Here is the start of `direction` in `src/lib.rs`,
+already in the complete game.
 
-Continue with [Android app support](@/advanced/android.md) for lifecycle, graphics,
-and current limits.
+<!-- BEGIN COMPILED: android-walk -->
+
+```rust
+    let pointer = ctx.input.pointer();
+
+    if pointer.primary().is_down() {
+        if let Some(position) = pointer.position() {
+            if position.y >= 296.0 {
+                return if position.x < 320.0 { -1.0 } else { 1.0 };
+            }
+        }
+    }
+```
+<!-- END COMPILED: android-walk -->
+
+Tap **Tap here to play** and lift. Turn up media volume and listen
+for music. Hold **RIGHT** on the ground until the first coin disappears.
+Listen for a ping and check for **Coins 1/8** with a **LEFT** hint.
+Slide left across the middle without lifting. The character should turn.
+Slide up off the ground to stop. The bottom 64 rows of the 640 × 360
+picture count even when your finger misses the letters. The camera
+moves the scenery while the touch areas stay put.
+
+![Android 10 after the first pickup. Coins 1/8 and LEFT appear above the character. The next coin is just visible at the left edge.](../../course/android-first-coin.png)
+
+On the phone, `adb shell input` supplied the touches. One continuous
+slide from right to left collected the first two coins. Lifting or
+sliding up off the ground stopped the character.
+
+Tap **MENU** to return to the title. In the Android 10 trial, an injected
+tap on **MENU** and a Back key sent with `adb shell input keyevent`
+each returned to the title. Back only works here
+if the game receives it. On Android 16 or newer, apps targeting API 36
+or higher [do not receive that key by default](@/advanced/android.md#policies-your-game-owns).
+The Android 16 limit comes from code and Android documentation.
+It was not tested on that version. Start another round and use Home for the next test.
+
+## Check a pause and a fresh start separately
+
+1. Collect one coin and lift your finger. Note the time and score.
+   Send Home with `adb shell input keyevent KEYCODE_HOME` and wait
+   five seconds. Listen for the music to stop. Repeat the
+   `adb shell am start` command above. On the test phone the same process
+   kept the round and score, and the clock skipped the five seconds
+   away. Android's `dumpsys audio` showed the player started, paused
+   and started again. Listen for yourself and check the next touch.
+2. Tap **MENU** and start a fresh round. Follow the hint after each
+   pickup. Go right, left, right, right, left, right, right, left.
+   Keep holding when the direction repeats. Collect all eight within
+   25 seconds. On a first win look for **New best!** and wait for
+   **Saved**. Write down the time. **Session only** or **Save failed**
+   means you cannot count on finding it after a restart.
+3. Stop the app and start a new process with the commands below.
+   Look for the title with the same **Best** time. Only the record
+   is saved. Returning from Home alone cannot prove it reached storage.
+
+```sh
+adb shell am force-stop org.example.cointrial
+adb shell am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n org.example.cointrial/android.app.NativeActivity
+```
+
+![The Android result screen shows New best! 21.4 s and Saved beside the best time.](../../course/android-saved.png)
+
+After the forced stop and restart, the phone showed **Best 21.4 s**
+on the title screen. Compare your own time across the two screens.
+
+When finished, `adb uninstall org.example.cointrial` removes the
+test app **and its private saves**. Keep it installed if you want to
+try [updating the APK or changing its icon](@/advanced/android.md#build-and-run-an-apk).

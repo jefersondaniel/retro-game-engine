@@ -3,23 +3,22 @@ title = "Android app support"
 weight = 90
 +++
 
-On Android, your game runs as a regular app. The engine's native desktop runtime
-runs inside an Android `NativeActivity`, so the game crate, `Game`
-implementation, and `engine::run!(MyGame)` line are the same ones you use on
-desktop. The engine handles the Android window, input and app lifecycle.
+Choose which phones can install your APK, give it a launcher icon and
+check the file before handing it to a tester. For a first install and
+a playable test, start with [Run on Android](@/tutorials/run-on-android.md).
 
-Android apps have run on physical devices. APKs built by `cargo rge apk`
-have been checked as files. A device launch from this command still
-needs checking. Android controller tests used virtual pads or injected
-events. A physical pad has not been tried.
+| Evidence | Scope |
+| --- | --- |
+| Artifact checked | Signed lesson 07 APKs with a single 32-bit ARM library and with both ARM libraries. The second included an adaptive icon definition and foreground. |
+| Run on hardware | Earlier native apps installed, drew frames, ran audio and paused and resumed on Cortex-A7 with Mali-450, Adreno 308 and Mali-T720 hardware. Touch mapping worked on a 32-bit Mali-T720 system. |
+| CLI on hardware | The default APK installed and launched on a Cortex-A73/A53-class CPU with Adreno 506 running 32-bit Android 10 (`armeabi-v7a`). Injected touches included MENU. Back and Home were sent with `adb shell input keyevent`. Back returned to the title. Saving, loading after a forced stop and uninstall worked. Resume depended on how the game started. |
+| Untested in this trial | Finger input, recent apps, tapping the app icon, icon appearance, controllers and other Android versions. Android reported the audio player pausing and restarting. Nobody listened or checked the coin sound separately. Earlier controller checks used software pads. |
 
 ## Requirements
 
 - Android 5.1 (API 22) or newer. Audio output uses OpenSL ES.
-- 32-bit (`armeabi-v7a`) ARM with NEON, or 64-bit (`arm64-v8a`) ARM. The
-  32-bit build requires NEON. Every Android device that shipped with
-  Android 5.0 or later has it; a device that shipped with an older version
-  and was updated to 5.1 is not covered by that, and has not been checked.
+- OpenGL ES 2.0 or newer and an ARM app format from the table below.
+  Use a processor with NEON for the default 32-bit build.
 - On the build machine: [`rge-cli`](https://crates.io/crates/rge-cli)
   (`cargo install rge-cli --locked`), the Android SDK (a platform,
   build-tools and platform-tools), an NDK, a JDK for `apksigner` and
@@ -39,87 +38,138 @@ walks through installing them.
 
 ## Build and run an APK
 
-Your game library needs `crate-type = ["cdylib", "rlib"]` and the same local
-`native` feature that forwards to `engine/native` on desktop. Then, in the
-game's folder:
+Keep the [Quick Start manifest](@/quick-start/_index.md) settings
+`crate-type = ["cdylib", "rlib"]` under `[lib]` and
+`native = ["engine/native"]` under `[features]`. The tool builds the
+library with `native`. Android's `NativeActivity` loads that library
+through the entry point supplied by `engine::run!`. Keep the same
+game and desktop launcher.
 
-```bash
-cargo rge apk --run
-```
+Run **one** of these commands beside the game's `Cargo.toml`.
 
-The command builds the `cdylib`, writes a manifest with no Java code, copies
-the game's asset folders (`assets/`, or the `assets` list in
-`[package.metadata.rge]`) into the APK's `assets/` folder at the same paths,
-signs the APK with the development key (`~/.android/debug.keystore`, made
-the first time), and with `--run` installs and starts it through `adb`. A
-game that loads `assets/player.png` on desktop loads the same path from the
-APK. The APK is `target/rge-android/<package>.apk`.
+| Command | Result |
+| --- | --- |
+| `cargo rge apk` | Build and sign without a phone |
+| `cargo rge apk --install` | Also install or replace the app through USB |
+| `cargo rge apk --run` | Also start the installed app. [Check the resume limitation](#when-returning-starts-a-new-game) before testing Home. |
+| `cargo rge apk --release --out trial.apk` | Build an optimized copy for timing tests |
 
-The app's settings live in the game's `Cargo.toml`. Most have a flag of the same
-name that overrides them for one build (`cargo rge apk --help` lists them):
+The default file is `rge-android/<package>.apk` under Cargo's target
+directory. Another build of that package can overwrite it, even if
+you change targets or profiles. Use distinct `--out` names for copies
+you want to compare.
+
+Edit the existing Android table in the game's `Cargo.toml`, or add it
+once. Here is a second build of the tutorial app.
 
 ```toml
 [package.metadata.rge.android]
-app-id = "com.example.my_game"   # default: dev.retrogameengine.<package>, a placeholder
-label = "My Game"                # default: the package name
-orientation = "sensorLandscape"  # the default; any android:screenOrientation value
+app-id = "org.example.cointrial"
+label = "Coin Trial"
+orientation = "sensorLandscape"
+version-code = 2
 targets = ["thumbv7neon-linux-androideabi", "aarch64-linux-android"]
-no-compress = ["pak"]            # file endings stored uncompressed
-version-code = 1                 # raise it for each release
-permissions = ["android.permission.INTERNET"]  # for games that use the network
-icon = "icons/icon.png"          # default: Android's own icon
-icon-foreground = "icons/icon-foreground.png"  # for Android 8 and newer
-icon-background = "#1e2933"      # the color behind the foreground
+icon = "assets/characters/beige_idle.png"
 ```
 
-Useful options:
+Keep the ID and signing key stable to update the installed copy and
+keep its private data. Changing the ID creates a separate app. Choose
+an ID under a domain you control before sharing your own game. The
+default `dev.retrogameengine.<package>` is a placeholder. The launcher
+label defaults to the package name. Android gets the version name from
+Cargo. Raise the integer version code (default 1) for each update.
 
-| Option | Default |
-|---|---|
-| `--target aarch64-linux-android` (repeatable) | both `thumbv7neon-linux-androideabi` and `aarch64-linux-android` |
-| `--orientation portrait` | `sensorLandscape` |
-| `--app-id com.example.mygame` | `dev.retrogameengine.<package>`, a placeholder |
-| `--version-code 2` | `1` |
-| `--icon icons/icon.png` | Android's own icon |
-| `--release` | debug profile, still signed with the development key |
-| `--no-compress pak` (repeatable) | The build tools choose: most files are compressed |
-| `--device SERIAL` | the only connected device |
-| `--out path/to/game.apk` | `target/rge-android/<package>.apk` |
+The default `sensorLandscape` allows either landscape direction.
+Try `--orientation portrait` for an upright game. Flags override the
+corresponding settings for one build. For a network game, add
+`permissions = ["android.permission.INTERNET"]` to the table.
 
-The development key is for your own devices, not for a store: `--release`
-changes the build profile, not the signing.
+The tool creates a debug key in the user's `.android/debug.keystore`
+if missing. Set `ANDROID_DEBUG_KEYSTORE` to choose another debug
+keystore. Even `--release` uses development signing. Store signing
+is outside this command.
 
-### The app's icon
+## Choose a target
 
-`icon` is a square PNG, best at 192×192 pixels. Its path starts from the
-folder of the game's `Cargo.toml`. Android 7 and older show it as it is.
+Run `adb shell getprop ro.product.cpu.abilist`. Each entry names a
+binary format (ABI) accepted by this Android installation.
 
-Android 8 and newer show an **adaptive icon**: the phone's launcher cuts it to
-a circle, a rounded square or another shape. Give it two layers:
+| Reported ABI | Rust target for a single build |
+| --- | --- |
+| `armeabi-v7a` with NEON | `thumbv7neon-linux-androideabi` |
+| `arm64-v8a` | `aarch64-linux-android` |
 
-- `icon-foreground`, a square PNG of 432×432 pixels with your picture inside
-  the middle 264 pixels. Launchers may cut anything outside them.
-- `icon-background`, the color that fills the rest.
+For a 32-bit Android installation on a Cortex-A53, for example, run
 
-Without the two layers, those versions show `icon` smaller, on a white shape.
-`--icon`, `--icon-foreground` and `--icon-background` replace all three
-settings together. Their paths start from the current folder. Put the color in
-quotes, as in `--icon-background '#1e2933'`, or the shell reads `#` as the
-start of a comment.
+```sh
+rustup target add thumbv7neon-linux-androideabi
+cargo rge apk --target thumbv7neon-linux-androideabi --run
+```
 
-By default the APK holds both 32-bit and 64-bit code, so it installs on
-phones that run only 64-bit apps as well as on 32-bit ones. `--target` (or
-`targets` in the settings) builds only the targets you name: one target is
-faster while testing on a phone you know. For a 32-bit build that does not assume NEON, ask for
+A single target saves build time. If both formats appear, either
+can be used. Keep both defaults for a mixed group of
+testers. Each `--target` contributes to a new list replacing the entire
+manifest list. An x86-only device has no matching target.
+
+For a 32-bit build that does not assume NEON, ask for
 `--target armv7-linux-androideabi` (after
 `rustup target add armv7-linux-androideabi`). Both 32-bit targets go into the
-APK's `lib/armeabi-v7a/` folder, so an APK holds one or the other. The
-NEON-free build is there to measure what NEON changes: loops the compiler
-would have turned into NEON code stay scalar. It is not known to reach the
-rare old chips without NEON: they have 16 double registers, and both the code
-Rust builds for this target and its prebuilt standard library use 32. Only
-its Rust code is NEON-free; C that a dependency builds with the NDK's
-compiler can still use NEON.
+APK's `lib/armeabi-v7a/` folder, so an APK holds one or the other. Use
+this alternative to compare performance. It does not establish support
+for older processors without NEON. Rust can still need more registers
+than those chips have, and C dependencies may still use NEON.
+
+## The app's icon
+
+The tutorial's 128 × 128 square PNG is enough to test packaging.
+For finished artwork put these files under `icons/` beside `Cargo.toml`
+and replace the single icon line in the Android table.
+
+```toml
+icon = "icons/icon.png"
+icon-foreground = "icons/foreground.png"
+icon-background = "#1e2933"
+```
+
+- Draw a complete square PNG, ideally 192 × 192, for Android 7 and older.
+- For Android 8 and newer, draw a transparent square PNG at 432 × 432.
+  Keep important details inside the central circle 264 pixels across.
+  The launcher can crop the foreground and background to different shapes.
+  Check the outline on the launcher after installation.
+
+The foreground and color go together and require the older icon too.
+Omit both to use just the single picture, which newer launchers may
+shrink onto a white background. Omit all three for Android's default.
+
+Any icon flag replaces **all three** settings. Paths in the table start
+beside the manifest. Flag paths start in the current directory.
+To test both layers in a shell, quote the color so the shell keeps the
+`#`.
+
+```sh
+cargo rge apk --icon icons/icon.png --icon-foreground icons/foreground.png --icon-background '#1e2933'
+```
+
+## Inspect the APK
+
+Open the APK as a ZIP or use the SDK build tools on your PATH.
+For the tutorial's default output, run
+
+```sh
+apksigner verify target/rge-android/my-game.apk
+aapt dump badging target/rge-android/my-game.apk
+unzip -l target/rge-android/my-game.apk
+```
+
+Check the verifier's exit status, then compare the package ID, version
+code, launch activity (`android.app.NativeActivity`) and `native-code`
+list with your choices. Look under `lib/<ABI>/` for each game library.
+
+The default `assets/` folder goes inside Android's own `assets/`.
+Expect `assets/assets/sounds/coin.wav` in the archive and keep
+`assets/sounds/coin.wav` in game code. To bundle different folders,
+set `assets` under `[package.metadata.rge]` or repeat `--assets` with
+paths relative to the content root. The flags replace the list.
 
 Packaging compresses most assets, which keeps the APK small and is what you
 want for files you load whole. A file you read in small parts with
@@ -133,9 +183,44 @@ exception: stored, it is mapped from the APK instead of copied into the game's
 memory; compressed, it is copied
 ([Keeping big files out of memory](@/concepts/assets-loading.md#keeping-big-files-out-of-memory)).
 
-Read the host's reports and any panic message with `adb logcat -s engine`.
-[Run a game on Android](@/tutorials/run-on-android.md) walks through the first
-build step by step.
+For example, put `no-compress = ["pak"]` in the Android table for
+large packs. Repeating `--no-compress` replaces that list.
+
+| Symptom | What to check |
+| --- | --- |
+| NDK cannot link API 22 | Select an NDK that still has API 22 libraries, such as r27, with `ANDROID_NDK_HOME`. |
+| No matching ABIs | Compare the phone's list with the APK's `native-code` line. Rebuild for a shared format. |
+| Update incompatible | Check which key signed the installed copy. Use the original key or a separate test ID to avoid deleting saves. |
+| Version downgrade | Check the installed version code and raise yours. |
+| App opens then closes | Read `adb logcat -s engine` while launching. Verify asset paths and case against the archive. |
+
+## When returning starts a new game
+
+On the Android 10 phone, the trial started the game with
+`cargo rge apk --run` and sent Home during play with `adb shell input keyevent`.
+To return, the tester sent a start request with `adb shell am start`
+using the `MAIN` action and `LAUNCHER` category. The round was lost.
+This happened twice. The log showed `EventLoop can't be recreated`,
+the process exited and Android started a fresh game at the title.
+The saved record survived. The desktop advice in that error does
+not apply to Android.
+
+For a pause test, use `--install` and [the adb start command](@/tutorials/run-on-android.md#build-install-and-start-it)
+for both the first start and the return. With the same `MAIN/LAUNCHER` request
+both times, the phone kept the process, round and score across five
+seconds on Home. The game clock did not count that time.
+
+The code explains the difference. The CLI runs `am start -n` with
+the activity name alone. The trial’s return command also specified the
+`MAIN` action and `LAUNCHER` category. The manifest leaves the launch mode at Android's
+default (`standard`), which permits a second activity. In the failed
+trial Android created one in the running process. The host tried to
+create a second event loop, which the process cannot do.
+
+The same limit applies if a configuration change outside the manifest's
+handled list starts the host again in the same process. This follows
+from the code. The trial did not trigger a configuration change.
+A fresh process can create its own loop.
 
 ## What the host does for you
 
@@ -147,10 +232,11 @@ build step by step.
   hide again by themselves. The host re-applies immersive mode on resume and
   whenever the app regains focus.
 - **Pause and resume:** when the app goes to the background, the host stops
-  frames and pauses audio. The GL context and every loaded texture survive,
-  so nothing reloads on resume.
+  frames and pauses audio. The host keeps textures if the
+  graphics context survives. If Android ends the process, the next
+  launch creates a new game. Save important progress during play.
 - **Input:** the first finger down is the pointer, and its primary button is
-  held until that finger lifts. The Back and Menu keys arrive as
+  held until that finger lifts. The host maps Back and Menu key events it receives to
   `SystemButton::Back` and `SystemButton::Menu`.
 - **Controllers:** each pad takes the first free slot and keeps it while
   connected. By default slot 0 drives player 1, slot 1 drives player 2
@@ -167,15 +253,18 @@ build step by step.
 
 ## Policies your game owns
 
-- **Back.** The Back gesture or button does not close the app; your game
-  sees it as `ctx.input.system().back()`. Go back one screen, and on the
-  title screen push `engine::HostEffect::RequestQuit` onto
-  `ctx.host_effects` to quit
-  ([Run on Android](@/tutorials/run-on-android.md) shows this).
+- **Back.** Provide an on-screen way back. The host relies on
+  `KEYCODE_BACK` for `ctx.input.system().back()`. On Android 16 or newer,
+  [Android stops sending that key by default](https://developer.android.com/about/versions/16/behavior-changes-16#predictive-back)
+  to apps targeting API 36 or higher. The CLI targets the newest installed
+  SDK platform and the generated manifest does not opt out of predictive
+  back. Installing a newer SDK can therefore change Back behavior when
+  you rebuild. This conclusion comes from the code and Android's documented
+  change. It has not been verified on a device.
 - **Touch controls.** There is no on-screen gamepad. Design for the pointer, or
   draw your own touch buttons and read the pointer position.
 - **Quitting** ends the app process, and the next launch starts fresh.
 
-Not covered yet: analog trigger values, multi-touch,
-store-ready release signing, and devices that lose the GL context on resume
-(the game then stops with an error instead of rebuilding its textures).
+The host does not expose multiple simultaneous touches or analog
+trigger values. If the graphics context is lost on resume, the game
+stops with an error. The host cannot rebuild its textures.

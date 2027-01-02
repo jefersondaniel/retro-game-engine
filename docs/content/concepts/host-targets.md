@@ -16,7 +16,7 @@ the hardware you plan to support.
 | --- | --- | --- |
 | Desktop | Games ran on Linux and macOS. Tests on M1 captured frames and checked the audio callback. A Windows build ran under Wine and unit tests passed on Windows. | Windows graphics drivers on hardware |
 | Browser | A game ran and performance was measured on 32-bit ARM with Mali-G52 and in a WebGL 1 web view on Mali-450. A separate headless test forced loss and recovery of the graphics context. | Touch controls and the corrected gamepad mapping on a phone. The phone test only recorded what the browser reported for a controller. |
-| Android app | Installation, drawing, audio, pause and resume worked on Cortex-A7 with Mali-450, on Adreno 308 and on Mali-T720. Touch coordinates were checked on Mali-T720. Controller tests used virtual pads. | Physical controllers and launching an APK from the current CLI on hardware. Its package contents and signature were checked. |
+| Android app | Installation, drawing, audio, pause and resume worked on Cortex-A7 with Mali-450, on Adreno 308 and on Mali-T720. Touch coordinates were checked on Mali-T720. On Adreno 506, the CLI installed and started the game. Injected touch and save recovery worked. [Sending a `MAIN/LAUNCHER` request with adb after a CLI start and an injected Home key lost the round](@/advanced/android.md#when-returning-starts-a-new-game). | Physical controllers (earlier tests used virtual pads), finger input, tapping the app icon and audible sound with this APK. |
 | iOS | The CLI app launched in the Simulator. An earlier packaging tool produced an app that ran on A11 hardware. | Device signing and installation with this CLI, touch and audio on hardware. Controller support was only type-checked. |
 | Libretro | Games ran on Cortex-A53 with Mali-450 at 1280 × 720 and 960 × 540, and on Cortex-A7 with Mali-400 MP2 on a 480 × 272 screen. Cores also drew on Cortex-A7 with Mali-450, Mali-T720 and Adreno 308. | Other frontends and combinations of CPU, GPU and video settings. Measure your game's speed at the resolution you plan to use. |
 
@@ -103,7 +103,7 @@ themselves. Each has an API that lets the same code handle all of them:
 | The host supplies no keyboard input | Libretro | Read player buttons, not keys; hide keyboard hints when `ctx.input.capabilities().has_keyboard()` is false ([Input](@/concepts/input.md)) |
 | The player remaps controls in the frontend | Libretro | Hide your own controls screen when `ctx.input.capabilities().host_remaps_controls()` is true |
 | 60 frames per emulated second | Libretro | `ctx.time.pacing()` is `Fixed`. Run one simulation step per frame, even during fast-forward ([The frame context](@/concepts/frame-context.md#time-dates-and-frame-pacing)) |
-| A Back button | Android, L3 in a libretro frontend, or a key bound to `SystemButton::Back` | Read `ctx.input.system().back()`. Your game decides what to do. |
+| A Back button | [Android when it delivers the key](@/advanced/android.md#policies-your-game-owns), L3 in a libretro frontend, or a key bound to `SystemButton::Back` | Read `ctx.input.system().back()`. Your game decides what to do. |
 | Touch instead of a mouse | Android, iOS | The first finger is the pointer: `ctx.input.pointer()` |
 | Extended-profile controller input has only been type-checked | iOS | Offer touch controls. Check the controller on a device before depending on it. |
 | Apps should not quit themselves | iOS | Do not show a Quit option there |

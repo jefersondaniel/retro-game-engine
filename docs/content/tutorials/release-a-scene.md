@@ -301,7 +301,7 @@ one action when the button goes down.
 `pressed()` gives you that action. Keeping Enter held after a win
 should not start another round until you press it again.
 
-The system Back button returns to the title. So does the right-hand
+When the game receives a system Back press, it returns to the title. So does the right-hand
 face button on a controller. The engine calls that button `B`. Its
 printed letter can differ. On the RetroPad it is A.
 

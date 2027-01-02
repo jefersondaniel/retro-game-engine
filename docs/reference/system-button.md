@@ -6,7 +6,7 @@ Name a system-level navigation control such as Back or Menu. These controls do n
 
 The enum describes intent, not a built-in action. Pressing Back does not automatically quit, and Menu does not automatically pause simulation. Your game handles their sampled states and may issue a `HostEffect` when an actual host action is appropriate.
 
-Where they come from: keys you bind with `KeyboardBinding::system`, Android's Back and Menu keys, and on libretro the RetroPad's L3 (Back) and R3 (Menu) on any port, which players can remap in the frontend.
+Where they come from: keys you bind with `KeyboardBinding::system`, [Back and Menu key events delivered by Android](@/advanced/android.md#policies-your-game-owns), and on libretro the RetroPad's L3 (Back) and R3 (Menu) on any port, which players can remap in the frontend.
 
 ## Example
 
