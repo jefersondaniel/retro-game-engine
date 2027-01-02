@@ -225,7 +225,8 @@ input, silent audio, default storage and no registered work. It
 doesn't draw the retained scene. A different game might spend every
 frame waiting for a load that nobody serves.
 
-Start by replacing one assumption at a time. For example, feed a
-known input change and record which frame sees it before you connect
-a physical button. Use [the host verification checklist](@/advanced/host-verification.md)
+Start by [presenting a frame](@/advanced/host-rendering.md).
+Then [connect the host services](@/advanced/host-services.md) one
+at a time. Feed a known input change and record which frame sees it
+before you connect a physical button. Use [the host verification checklist](@/advanced/host-verification.md)
 to decide what to measure and what you can claim after each test.

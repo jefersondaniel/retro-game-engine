@@ -20,7 +20,7 @@ game can't do what you need.
 | What the bytes in a file mean | [An asset loader](@/advanced/custom-asset-pipelines.md) |
 | Where those bytes come from | [An asset source](@/advanced/archive-source.md) |
 | What a saved record contains | [A save format](@/advanced/save-formats.md) |
-| Where saved records go | [A storage backend](@/reference/storage-backend.md) |
+| Where saved records go | [A storage backend](@/advanced/storage-backend.md) |
 | Who calls the game and presents each frame | [A host](@/advanced/writing-a-host.md) |
 
 ## Try one level first
