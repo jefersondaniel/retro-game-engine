@@ -33,11 +33,14 @@ impl Worker for PhysicsServer {
     type In = Step;
     type Out = Snapshot;
 
-    fn start(bodies: Vec<Body>, _out: &mut Outbox<Snapshot>) -> anyhow::Result<Self> {
+    fn start(bodies: Vec<Body>, _out: &mut Outbox<Snapshot>) -> engine::Result<Self> {
         Ok(Self { bodies })
     }
 
-    fn receive(&mut self, step: Step, out: &mut Outbox<Snapshot>) -> anyhow::Result<()> {
+    fn receive(&mut self, step: Step, out: &mut Outbox<Snapshot>) -> engine::Result<()> {
+        if !step.dt.is_finite() || step.dt < 0.0 {
+            return Err(std::io::Error::other("invalid step duration").into());
+        }
         for body in &mut self.bodies {
             body.position += body.velocity * step.dt;
         }
@@ -120,7 +123,7 @@ pub struct LevelSummary {
     pub height: usize,
 }
 
-/// Measures a text level file, one row per line, off the game thread.
+/// Measures rows in bytes. Use one ASCII character per tile.
 pub struct MeasureLevel;
 
 impl Job for MeasureLevel {
@@ -128,7 +131,7 @@ impl Job for MeasureLevel {
     type Input = Vec<u8>;
     type Output = LevelSummary;
 
-    fn run(file: Vec<u8>) -> anyhow::Result<LevelSummary> {
+    fn run(file: Vec<u8>) -> engine::Result<LevelSummary> {
         let text = std::str::from_utf8(&file)?;
         let width = text.lines().map(str::len).max().unwrap_or(0);
         Ok(LevelSummary {
@@ -140,27 +143,35 @@ impl Job for MeasureLevel {
 // ANCHOR_END: job-define
 
 // ANCHOR: job-use
-pub fn start_level_pool(ctx: &mut FrameContext<'_>) -> Result<JobPool<MeasureLevel>, WorkerError> {
-    // Register it first, in Game::workers: `registry.add_job::<MeasureLevel>()`.
-    ctx.workers.pool::<MeasureLevel>(2)
+#[derive(Default)]
+pub struct Preview {
+    wanted: Option<JobId>,
+    pub shown: Option<Result<LevelSummary, String>>,
 }
 
-pub fn measure_levels(
-    pool: &mut JobPool<MeasureLevel>,
-    files: Vec<Vec<u8>>,
-) -> Result<Vec<JobId>, WorkerError> {
-    files.into_iter().map(|file| pool.submit(file)).collect()
-}
+impl Preview {
+    pub fn select(
+        &mut self,
+        pool: &mut JobPool<MeasureLevel>,
+        file: Vec<u8>,
+    ) -> Result<bool, WorkerError> {
+        self.wanted = None;
+        self.shown = None;
+        if pool.pending() >= 2 {
+            return Ok(false);
+        }
+        self.wanted = Some(pool.submit(file)?);
+        Ok(true)
+    }
 
-pub fn finished_levels(pool: &mut JobPool<MeasureLevel>) -> Vec<(JobId, LevelSummary)> {
-    let mut levels = Vec::new();
-    for (id, result) in pool.finished() {
-        match result {
-            Ok(summary) => levels.push((id, summary)),
-            Err(reason) => eprintln!("level {id:?} could not be measured: {reason}"),
+    pub fn collect(&mut self, pool: &mut JobPool<MeasureLevel>) {
+        for (id, result) in pool.finished() {
+            if self.wanted == Some(id) {
+                self.shown = Some(result);
+                self.wanted = None;
+            }
         }
     }
-    levels
 }
 // ANCHOR_END: job-use
 
@@ -178,3 +189,57 @@ mod tests {
         assert_eq!(bodies[0].position, engine::vec2(1.0, 0.0));
     }
 }
+
+// ANCHOR: preview-test
+#[test]
+fn preview_under_load() -> engine::Result<()> {
+    let mut registry = WorkerRegistry::new();
+    registry.add_job::<MeasureLevel>();
+    registry.add::<PhysicsServer>();
+    let mut workers = Workers::inline(registry);
+    let mut pool = workers.pool::<MeasureLevel>(2)?;
+    let mut preview = Preview::default();
+
+    assert!(preview.select(&mut pool, b"old".to_vec())?);
+    assert!(preview.select(&mut pool, b"new".to_vec())?);
+    assert!(!preview.select(&mut pool, b"abc\nde".to_vec())?);
+    workers.pump();
+    assert_eq!(pool.pending(), 2);
+    preview.collect(&mut pool);
+    assert_eq!(pool.pending(), 0);
+    assert!(preview.shown.is_none());
+
+    assert!(preview.select(&mut pool, b"abc\nde".to_vec())?);
+    workers.pump();
+    preview.collect(&mut pool);
+    let level = preview.shown.take().unwrap().unwrap();
+    assert_eq!((level.width, level.height), (3, 2));
+
+    assert!(preview.select(&mut pool, vec![255])?);
+    workers.pump();
+    preview.collect(&mut pool);
+    assert!(preview.shown.unwrap().is_err());
+    assert!(pool.can_submit());
+
+    let mut physics = workers.spawn::<PhysicsServer>(vec![])?;
+    for _ in 0..engine::WORKER_MAILBOX_CAPACITY {
+        physics.send(Step { dt: 0.0 })?;
+    }
+    assert!(matches!(
+        physics.send(Step { dt: 0.0 }),
+        Err(WorkerError::MailboxFull { .. })
+    ));
+    workers.pump();
+    assert_eq!(physics.pending(), 0);
+    assert_eq!(physics.messages().count(), engine::WORKER_MAILBOX_CAPACITY);
+
+    physics.send(Step { dt: -1.0 })?;
+    workers.pump();
+    assert!(matches!(physics.status(), WorkerStatus::Failed(_)));
+    assert!(!physics.can_send());
+    assert_eq!(workers.running(), 3);
+    drop(physics);
+    assert_eq!(workers.running(), 2);
+    Ok(())
+}
+// ANCHOR_END: preview-test

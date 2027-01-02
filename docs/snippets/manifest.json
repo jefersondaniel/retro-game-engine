@@ -1894,5 +1894,29 @@
     "source": "docs/snippets/reference-core/src/archive.rs",
     "anchor": "pack-queue",
     "block": "pack-queue"
+  },
+  {
+    "page": "docs/content/advanced/jobs-and-workers.md",
+    "source": "docs/snippets/reference-core/src/workers.rs",
+    "anchor": "job-define",
+    "block": "job-define"
+  },
+  {
+    "page": "docs/content/advanced/jobs-and-workers.md",
+    "source": "docs/snippets/reference-core/src/workers.rs",
+    "anchor": "job-use",
+    "block": "job-use"
+  },
+  {
+    "page": "docs/content/advanced/jobs-and-workers.md",
+    "source": "docs/snippets/reference-core/src/workers.rs",
+    "anchor": "worker-define",
+    "block": "worker-define"
+  },
+  {
+    "page": "docs/content/advanced/jobs-and-workers.md",
+    "source": "docs/snippets/reference-core/src/workers.rs",
+    "anchor": "preview-test",
+    "block": "preview-test"
   }
 ]
