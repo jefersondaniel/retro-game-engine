@@ -124,7 +124,7 @@ to try an APK.
 ## iOS
 
 Run on macOS with Xcode. Start with `cargo rge ios --run` for the
-Simulator. Read the [signing instructions](@/advanced/ios.md) before
+Simulator. Read the [signing instructions](@/advanced/ios-device.md) before
 switching to a physical device.
 
 | Option | Effect |
