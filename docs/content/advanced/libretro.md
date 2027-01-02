@@ -130,7 +130,11 @@ second at full size in RetroArch 1.7.4. Drawing at 480×270 on the
 480×272 screen brought that to 60. Older frontends can round the
 largest frame size up substantially when reserving memory.
 
-On ARM, Auto starts small. If the screen needs more pixels, the core
+Auto starts small only with OpenGL on ARM devices running Linux or
+Android. On the CPU, Auto starts at game resolution, so allow memory
+for a full frame even on a small screen.
+
+If the initial OpenGL frame is too small for the screen, the core
 requests a larger maximum. RetroArch can restart its video driver at
 that point, triggering a [graphics reset](#resets-and-shutdown).
 Growing the game's logical viewport can also trigger a request.
@@ -234,9 +238,12 @@ working, and `Game::on_graphics_reset` runs in case your game made anything
 of its own.
 
 **Soft reset** (Restart in RetroArch's menu) starts your game over.
-The host drops the old runtime, tries to finish pending storage writes
-for up to five seconds, and starts the game again. A failed or timed-out
-write can lose recent changes. Check important saves during play.
+The host first tries to finish pending storage writes for up to five
+seconds. It then creates the new session before dropping the old one.
+When `Game::new` runs, the old game's workers may still be running and
+the old game may still hold resources that only one session can use.
+A failed or timed-out write can lose recent changes. Check important
+saves during play.
 Saved data uses the frontend's save folder or, without one, the content
 folder.
 
