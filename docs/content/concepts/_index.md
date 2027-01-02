@@ -49,6 +49,7 @@ If you are building your first game, follow the
 | Load a file and check whether it arrived | [Load a file](@/concepts/assets-loading.md) |
 | Prepare pictures before play | [Wait for a level](@/concepts/loading-screens.md) |
 | Check where a path starts on each host | [Find the right file](@/concepts/asset-paths.md) |
+| Let players supply a level pack | [Let players add files](@/concepts/player-content.md) |
 | Remember a setting or a best score | [Saving data](@/concepts/saving-data.md) |
 | Leave a level and free its pictures and sounds | [Unload a level safely](@/concepts/resource-lifetime.md) |
 

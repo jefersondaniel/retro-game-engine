@@ -1452,6 +1452,18 @@
     "block": "loading-side"
   },
   {
+    "page": "docs/content/concepts/player-content.md",
+    "source": "docs/snippets/course/00/examples/packs.rs",
+    "anchor": "pack-scan",
+    "block": "pack-scan"
+  },
+  {
+    "page": "docs/content/advanced/large-files.md",
+    "source": "docs/snippets/course/00/examples/packs.rs",
+    "anchor": "pack-header",
+    "block": "pack-header"
+  },
+  {
     "page": "docs/content/concepts/loading-screens.md",
     "source": "docs/snippets/course/00/examples/loading.rs",
     "anchor": "loading-game",
