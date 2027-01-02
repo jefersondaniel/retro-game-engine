@@ -8,11 +8,7 @@ Choose the policy before build rather than relying on an undocumented map insert
 
 ## Use it
 
-This complete pure-data builder creates one glyph from a one-pixel indexed page. A real helper supplies its parsed pages and glyphs through the same API.
-
-The checked example uses `use engine::prelude::*;`. Functions receiving
-`FrameContext`, layers or handles run inside an initialized game callback; the
-parameters identify setup supplied by the caller.
+Choose `Reject` to catch repeated characters when you build the font. Adding a second definition of `!` would then make `build()` fail.
 
 <!-- BEGIN COMPILED: reference-bitmap-font -->
 

@@ -8,11 +8,7 @@ The view retains the payload allocation, but its borrow is still tied to the Ass
 
 ## Use it
 
-The Ready branch reads dimensions through its AssetRead. A larger scene builder can copy setup data there and perform mutations after the match.
-
-The checked example uses `use engine::prelude::*;`. Functions receiving
-`FrameContext`, layers or handles run inside an initialized game callback; the
-parameters identify setup supplied by the caller.
+In the `Ready` branch, use the read view to get the image dimensions without copying its pixels.
 
 <!-- BEGIN COMPILED: reference-assets -->
 

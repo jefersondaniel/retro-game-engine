@@ -10,11 +10,7 @@ Use explicit clear operations to remove clips or color transforms. For animation
 
 ## Use it
 
-Import engine::prelude::* and call the helper with resources from the current runtime. Keep the handles your scene owns for explicit cleanup.
-
-The checked example uses `use engine::prelude::*;`. Functions receiving
-`FrameContext`, layers or handles run inside an initialized game callback; the
-parameters identify setup supplied by the caller.
+Pass the flag’s ID and just the changes you want. This update flips it horizontally and sets its z value to two without moving it.
 
 <!-- BEGIN COMPILED: reference-sprite -->
 

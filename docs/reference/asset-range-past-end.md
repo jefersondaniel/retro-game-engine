@@ -12,10 +12,6 @@ A failed handle holds it in place of `AssetLoadFailed`, with `path` as the game 
 
 The example reads a record that a file's table of contents points at. A damaged file can point past its end; that is reported as damage, while any other failure stops the game's loading.
 
-The checked example uses `use engine::prelude::*;`. Functions receiving
-`FrameContext`, layers or handles run inside an initialized game callback; the
-parameters identify setup supplied by the caller.
-
 <!-- BEGIN COMPILED: reference-asset-range-past-end -->
 
 ```rust

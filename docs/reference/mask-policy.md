@@ -8,11 +8,7 @@ Opaque requires every index, including zero, to reference a palette entry. Index
 
 ## Use it
 
-The example shows this data or handle in its owner workflow. Retain source handles if your scene must later release or recolor them.
-
-The checked example uses `use engine::prelude::*;`. Functions receiving
-`FrameContext`, layers or handles run inside an initialized game callback; the
-parameters identify setup supplied by the caller.
+Choose `Index0Transparent` to hide the first pixel even though palette entry zero is black. The second pixel stays white.
 
 <!-- BEGIN COMPILED: reference-palette -->
 

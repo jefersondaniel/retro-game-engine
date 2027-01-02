@@ -8,11 +8,7 @@ The total currently equals quads plus meshes, but remains the all-primitives fie
 
 ## Use it
 
-Read the owner's actual status or previous-frame statistics. Handle query errors separately from a resource's stored failure state.
-
-The checked example uses `use engine::prelude::*;`. Functions receiving
-`FrameContext`, layers or handles run inside an initialized game callback; the
-parameters identify setup supplied by the caller.
+Compare `primitives.total` with `draw_calls` to see how many shapes the renderer grouped into draws in the last frame.
 
 <!-- BEGIN COMPILED: reference-stats -->
 

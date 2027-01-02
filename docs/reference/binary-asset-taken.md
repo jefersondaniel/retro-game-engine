@@ -10,10 +10,6 @@ Do not retry take through another copied BinaryAsset alias. Keep or move the byt
 
 Supply a ready binary handle. The example takes its bytes, checks that a second take before unload reports `BinaryAssetTaken`, then releases the entry. Taking through that handle after unload instead reports `StaleHandle`; the bytes the first take returned remain usable.
 
-The checked example uses `use engine::prelude::*;`. Functions receiving
-`FrameContext`, layers or handles run inside an initialized game callback; the
-parameters identify setup supplied by the caller.
-
 <!-- BEGIN COMPILED: reference-binary-taken -->
 
 ```rust

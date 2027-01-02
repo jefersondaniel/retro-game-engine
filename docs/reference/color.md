@@ -8,11 +8,7 @@ Use color modulation for tint/opacity and ColorTransform for effects such as add
 
 ## Use it
 
-The helper composes the setting with existing retained state. Apply sprite updates only to sprite ItemIds; other item types have their own mutation builders.
-
-The checked example uses `use engine::prelude::*;`. Functions receiving
-`FrameContext`, layers or handles run inside an initialized game callback; the
-parameters identify setup supplied by the caller.
+Keep red and alpha at full strength and reduce green and blue to tint the sprite red without changing its opacity.
 
 <!-- BEGIN COMPILED: reference-draw-state -->
 

@@ -8,11 +8,7 @@ Owner queries may return a StaleHandle error rather than the Stale enum value fo
 
 ## Use it
 
-Read the owner's actual status or previous-frame statistics. Handle query errors separately from a resource's stored failure state.
-
-The checked example uses `use engine::prelude::*;`. Functions receiving
-`FrameContext`, layers or handles run inside an initialized game callback; the
-parameters identify setup supplied by the caller.
+Check the region’s status before relying on it. If it is still loading, check again next frame and ask for the stored error if it fails.
 
 <!-- BEGIN COMPILED: reference-sprite-sheet -->
 

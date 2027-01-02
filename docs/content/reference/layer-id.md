@@ -10,11 +10,7 @@ The layer is owned by Renderer; copying its ID does not extend lifetime. Destroy
 
 ## Use it
 
-Import engine::prelude::* and call the helper with resources from the current runtime. Keep the handles your scene owns for explicit cleanup.
-
-The checked example uses `use engine::prelude::*;`. Functions receiving
-`FrameContext`, layers or handles run inside an initialized game callback; the
-parameters identify setup supplied by the caller.
+Pass the layer ID to `destroy_layer` when leaving the scene. Unload the image separately if no other scene needs it.
 
 <!-- BEGIN COMPILED: reference-release -->
 

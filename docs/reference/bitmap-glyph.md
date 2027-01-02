@@ -8,11 +8,7 @@ Build it fluently while parsing font metadata. Validation occurs when the font i
 
 ## Use it
 
-This complete pure-data builder creates one glyph from a one-pixel indexed page. A real helper supplies its parsed pages and glyphs through the same API.
-
-The checked example uses `use engine::prelude::*;`. Functions receiving
-`FrameContext`, layers or handles run inside an initialized game callback; the
-parameters identify setup supplied by the caller.
+Tell the builder where to find `!` and how far to move after drawing it. A two-pixel advance leaves one pixel of space after this one-pixel glyph.
 
 <!-- BEGIN COMPILED: reference-bitmap-font -->
 

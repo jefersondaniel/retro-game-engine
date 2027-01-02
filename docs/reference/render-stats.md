@@ -8,11 +8,7 @@ The current callback has not yet been extracted, so these values describe the pr
 
 ## Use it
 
-Read the owner's actual status or previous-frame statistics. Handle query errors separately from a resource's stored failure state.
-
-The checked example uses `use engine::prelude::*;`. Functions receiving
-`FrameContext`, layers or handles run inside an initialized game callback; the
-parameters identify setup supplied by the caller.
+Read `ctx.render_stats` before changing the scene. Compare the next frame’s counts to see whether the change caused more layer rebuilds or uploads.
 
 <!-- BEGIN COMPILED: reference-stats -->
 

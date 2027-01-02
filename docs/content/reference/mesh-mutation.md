@@ -10,11 +10,7 @@ Validation considers the resulting combination, including sprite-region UV and w
 
 ## Use it
 
-The triangle uses a complete image with clamped UVs. Supply an existing layer and image from this runtime; the helper returns a retained ItemId.
-
-The checked example uses `use engine::prelude::*;`. Functions receiving
-`FrameContext`, layers or handles run inside an initialized game callback; the
-parameters identify setup supplied by the caller.
+Pass the mesh ID to `update_mesh` to move the triangle to (16, 16) without rebuilding its vertices.
 
 <!-- BEGIN COMPILED: reference-mesh -->
 

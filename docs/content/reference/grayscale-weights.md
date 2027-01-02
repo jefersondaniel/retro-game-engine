@@ -12,10 +12,6 @@ Custom weights are finite, non-negative, and sum to one, so white stays white. W
 
 The helper builds a palette-style flash, `(color + add) * mul`, as `color_mod = mul` with an add of `add * mul`, half-desaturated with custom gray weights, and draws a shadow sprite with a weighted blend that only darkens its visible pixels.
 
-The checked example uses `use engine::prelude::*;`. Functions receiving
-`FrameContext`, layers or handles run inside an initialized game callback; the
-parameters identify setup supplied by the caller.
-
 <!-- BEGIN COMPILED: reference-palette-effect -->
 
 ```rust

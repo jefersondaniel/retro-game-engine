@@ -10,11 +10,7 @@ Reservation is not a blocking wait for decoding. Generic child failures appear o
 
 ## Use it
 
-This helper requests sheet.png beside the metadata being decoded. Store the resulting Image in your parsed asset and materialize atlas regions on the game thread.
-
-The checked example uses `use engine::prelude::*;`. Functions receiving
-`FrameContext`, layers or handles run inside an initialized game callback; the
-parameters identify setup supplied by the caller.
+Call `child_image` inside your loader to request `sheet.png` beside the file you are reading. Store the returned image handle so you can create the sheet later.
 
 <!-- BEGIN COMPILED: reference-dependency -->
 

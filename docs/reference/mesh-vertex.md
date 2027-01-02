@@ -10,11 +10,7 @@ Position is transformed by the mesh and then its layer. UVs use the mesh source'
 
 ## Use it
 
-The triangle uses a complete image with clamped UVs. Supply an existing layer and image from this runtime; the helper returns a retained ItemId.
-
-The checked example uses `use engine::prelude::*;`. Functions receiving
-`FrameContext`, layers or handles run inside an initialized game callback; the
-parameters identify setup supplied by the caller.
+Give each corner a position, a point in the image and a tint. The second vertex maps (32, 0) to the top right of the image and white keeps its colors.
 
 <!-- BEGIN COMPILED: reference-mesh -->
 

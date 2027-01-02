@@ -10,11 +10,7 @@ Updating a variant changes what every alias renders. Create a separate palette v
 
 ## Use it
 
-The example shows this data or handle in its owner workflow. Retain source handles if your scene must later release or recolor them.
-
-The checked example uses `use engine::prelude::*;`. Functions receiving
-`FrameContext`, layers or handles run inside an initialized game callback; the
-parameters identify setup supplied by the caller.
+Pass the returned `variant` to `SpriteSource::PaletteVariant` to draw these pixels with the chosen colors and mask.
 
 <!-- BEGIN COMPILED: reference-palette -->
 

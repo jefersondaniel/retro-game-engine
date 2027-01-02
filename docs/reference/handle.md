@@ -8,11 +8,7 @@ Copying or dropping a handle does not change resource lifetime. The owning Asset
 
 ## Use it
 
-The function parameter is the retained handle from an earlier request. It remains valid across frames until the owner unloads it.
-
-The checked example uses `use engine::prelude::*;`. Functions receiving
-`FrameContext`, layers or handles run inside an initialized game callback; the
-parameters identify setup supplied by the caller.
+Save the handle from `request_pixels` and pass it to `inspect_pixels` on later frames. Unload it once you no longer need the pixels.
 
 <!-- BEGIN COMPILED: reference-assets -->
 

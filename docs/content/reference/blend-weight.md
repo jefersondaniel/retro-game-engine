@@ -12,10 +12,6 @@ Weights compare and hash by their value, so blend modes stay usable as batching 
 
 The helper draws a sprite with weights written out of 256, as a content format might store them.
 
-The checked example uses `use engine::prelude::*;`. Functions receiving
-`FrameContext`, layers or handles run inside an initialized game callback; the
-parameters identify setup supplied by the caller.
-
 <!-- BEGIN COMPILED: reference-blend-weight -->
 
 ```rust

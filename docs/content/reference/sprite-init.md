@@ -10,11 +10,7 @@ This is complete initialization rather than a patch: omitted properties use cons
 
 ## Use it
 
-Import engine::prelude::* and call the helper with resources from the current runtime. Keep the handles your scene owns for explicit cleanup.
-
-The checked example uses `use engine::prelude::*;`. Functions receiving
-`FrameContext`, layers or handles run inside an initialized game callback; the
-parameters identify setup supplied by the caller.
+Set the position and origin before creating the sprite. Here the point eight pixels across and down the flag goes at (32, 48).
 
 <!-- BEGIN COMPILED: reference-sprite -->
 

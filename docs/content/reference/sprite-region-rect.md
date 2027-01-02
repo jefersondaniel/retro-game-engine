@@ -10,11 +10,7 @@ The constructor validates rectangle shape; sprite_region additionally validates 
 
 ## Use it
 
-Import engine::prelude::* and call the helper with resources from the current runtime. Keep the handles your scene owns for explicit cleanup.
-
-The checked example uses `use engine::prelude::*;`. Functions receiving
-`FrameContext`, layers or handles run inside an initialized game callback; the
-parameters identify setup supplied by the caller.
+Give `new` the left edge, top edge, width and height in image pixels. This selects the top-left 16 by 16 tile.
 
 <!-- BEGIN COMPILED: reference-sprite-sheet -->
 
@@ -246,6 +242,6 @@ impl<T> core::convert::From<T> for T
 
 ## Continue
 
-Related types: [Atlas](@/reference/sprite-sheet.md), [SpriteRegion](@/reference/sprite-region.md), [SpriteSource](@/reference/sprite-source.md).
+Related types: [Atlas](@/reference/atlas.md), [SpriteRegion](@/reference/sprite-region.md), [SpriteSource](@/reference/sprite-source.md).
 
 [Animate the walk](@/tutorials/animate-a-spritesheet.md) creates and switches regions. [Sprites and sprite sheets](@/concepts/atlases-sprites.md) explains pending validation and ownership.

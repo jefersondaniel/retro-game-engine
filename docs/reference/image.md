@@ -8,11 +8,7 @@ Copying Image copies only an owner-tagged key. Query dimensions/readiness/errors
 
 ## Use it
 
-The example shows this data or handle in its owner workflow. Retain source handles if your scene must later release or recolor them.
-
-The checked example uses `use engine::prelude::*;`. Functions receiving
-`FrameContext`, layers or handles run inside an initialized game callback; the
-parameters identify setup supplied by the caller.
+Keep the image handle when you create the flag sprite. You will need it to unload the picture when the scene ends.
 
 <!-- BEGIN COMPILED: reference-sprite -->
 

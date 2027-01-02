@@ -10,11 +10,7 @@ Implement it for game-owned metadata such as a caption, level description or atl
 
 ## Use it
 
-Caption is a small game-defined payload. The loader can parse it on a load pump while construction of visual resources stays in the Game callback.
-
-The checked example uses `use engine::prelude::*;`. Functions receiving
-`FrameContext`, layers or handles run inside an initialized game callback; the
-parameters identify setup supplied by the caller.
+Implement `Asset` for the value your loader returns. Here each caption file becomes a `Caption` containing its text.
 
 <!-- BEGIN COMPILED: reference-loader -->
 

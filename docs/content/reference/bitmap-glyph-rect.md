@@ -10,11 +10,7 @@ The checked constructor requires nonzero dimensions. Font construction validates
 
 ## Use it
 
-This complete pure-data builder creates one glyph from a one-pixel indexed page. A real helper supplies its parsed pages and glyphs through the same API.
-
-The checked example uses `use engine::prelude::*;`. Functions receiving
-`FrameContext`, layers or handles run inside an initialized game callback; the
-parameters identify setup supplied by the caller.
+Count pixels from the top left of the page. The rectangle here takes just the first pixel.
 
 <!-- BEGIN COMPILED: reference-bitmap-font -->
 

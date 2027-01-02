@@ -8,11 +8,7 @@ Blend mode belongs to retained draw state, not the image resource. It can change
 
 ## Use it
 
-The helper composes the setting with existing retained state. Apply sprite updates only to sprite ItemIds; other item types have their own mutation builders.
-
-The checked example uses `use engine::prelude::*;`. Functions receiving
-`FrameContext`, layers or handles run inside an initialized game callback; the
-parameters identify setup supplied by the caller.
+Set `blend` on the sprite mutation to change how the sprite mixes with the background. Here `Alpha` restores the usual transparency.
 
 <!-- BEGIN COMPILED: reference-draw-state -->
 

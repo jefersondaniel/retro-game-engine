@@ -13,11 +13,7 @@ different palettes. Text color still multiplies the result.
 
 ## Use it
 
-This complete pure-data builder creates one glyph from a one-pixel indexed page. A real helper supplies its parsed pages and glyphs through the same API.
-
-The checked example uses `use engine::prelude::*;`. Functions receiving
-`FrameContext`, layers or handles run inside an initialized game callback; the
-parameters identify setup supplied by the caller.
+Choose `PreservePalette` to keep the page colors. Here index zero is transparent and index one starts out white.
 
 <!-- BEGIN COMPILED: reference-bitmap-font -->
 

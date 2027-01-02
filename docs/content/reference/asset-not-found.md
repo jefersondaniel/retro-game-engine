@@ -12,10 +12,6 @@ Generic and binary handles preserve this error. Read it through `Assets::error` 
 
 The example looks for one file in a list of folders, in order. Call it every frame with the current attempt; it starts the next folder's load when the file is missing, and gives up on any other failure. Each place is loaded with `load_optional_binary`, so a missing file there logs no warning and the search reports its own outcome; a plain `load_binary` warns about every missing file.
 
-The checked example uses `use engine::prelude::*;`. Functions receiving
-`FrameContext`, layers or handles run inside an initialized game callback; the
-parameters identify setup supplied by the caller.
-
 <!-- BEGIN COMPILED: reference-asset-not-found -->
 
 ```rust

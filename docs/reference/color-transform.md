@@ -8,11 +8,7 @@ Identity adds no RGB, performs no inversion and desaturates by zero. Additive co
 
 ## Use it
 
-The helper composes the setting with existing retained state. Apply sprite updates only to sprite ItemIds; other item types have their own mutation builders.
-
-The checked example uses `use engine::prelude::*;`. Functions receiving
-`FrameContext`, layers or handles run inside an initialized game callback; the
-parameters identify setup supplied by the caller.
+Pass `0.5` to `grayscale` to move the sprite halfway toward gray before applying the red tint.
 
 <!-- BEGIN COMPILED: reference-draw-state -->
 

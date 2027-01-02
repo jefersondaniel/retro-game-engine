@@ -8,11 +8,7 @@ Construction checks finite positions/UVs, complete triangles, vertex references 
 
 ## Use it
 
-The triangle uses a complete image with clamped UVs. Supply an existing layer and image from this runtime; the helper returns a retained ItemId.
-
-The checked example uses `use engine::prelude::*;`. Functions receiving
-`FrameContext`, layers or handles run inside an initialized game callback; the
-parameters identify setup supplied by the caller.
+List the vertices, then give three indices for each triangle. Here the only triangle uses all three vertices in order.
 
 <!-- BEGIN COMPILED: reference-mesh -->
 

@@ -8,11 +8,7 @@ A stale or foreign handle is a failure of the readiness query itself, not anothe
 
 ## Use it
 
-Match the enum once per update while waiting. Transition game state after materialization so Ready does not create resources repeatedly.
-
-The checked example uses `use engine::prelude::*;`. Functions receiving
-`FrameContext`, layers or handles run inside an initialized game callback; the
-parameters identify setup supplied by the caller.
+Match the result each frame while the file loads. Here `Loading` does nothing, `Ready` prints the image size and `Failed` prints the error.
 
 <!-- BEGIN COMPILED: reference-assets -->
 

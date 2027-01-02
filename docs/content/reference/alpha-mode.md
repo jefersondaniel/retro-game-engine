@@ -31,10 +31,6 @@ when it loads them, rounding as its pictures expect.
 The function premultiplies decoded pixels, rounding down, and creates an image
 that sprites sample linearly.
 
-The checked example uses `use engine::prelude::*;`. Functions receiving
-`FrameContext`, layers or handles run inside an initialized game callback; the
-parameters identify setup supplied by the caller.
-
 <!-- BEGIN COMPILED: reference-alpha-mode -->
 
 ```rust

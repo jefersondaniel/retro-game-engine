@@ -12,10 +12,6 @@ Every platform refuses, whether or not it could map the file, so a game that wor
 
 Supply a ready handle from `ctx.assets.load_binary_mapped`. The example shows the refusal and then takes the bytes the right way.
 
-The checked example uses `use engine::prelude::*;`. Functions receiving
-`FrameContext`, layers or handles run inside an initialized game callback; the
-parameters identify setup supplied by the caller.
-
 <!-- BEGIN COMPILED: reference-binary-mapped -->
 
 ```rust

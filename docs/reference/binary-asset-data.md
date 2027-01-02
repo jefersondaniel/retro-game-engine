@@ -8,26 +8,18 @@ Bytes are consumed through the owner's BinaryAsset operation rather than borrowe
 
 ## Use it
 
-The convenience handle and generic BinaryAssetData route refer to the same one-shot entry. This consumer uses the convenience facade.
+Return `BinaryAssetData` from a custom loader when the game should take the decoded bytes once. This helper removes a four-byte header first.
 
-The checked example uses `use engine::prelude::*;`. Functions receiving
-`FrameContext`, layers or handles run inside an initialized game callback; the
-parameters identify setup supplied by the caller.
-
-<!-- BEGIN COMPILED: reference-binary -->
+<!-- BEGIN COMPILED: reference-binary-asset-data -->
 
 ```rust
-pub fn read_binary(ctx: &mut FrameContext<'_>, binary: BinaryAsset) -> anyhow::Result<Vec<u8>> {
-    // The loaded bytes themselves, not a copy.
-    let bytes = ctx.assets.take_binary(binary)?;
-    ctx.assets.unload_binary(binary)?;
-    Ok(bytes)
-}
-pub fn was_already_taken(error: &anyhow::Error) -> bool {
-    error.is::<engine::BinaryAssetTaken>()
+pub fn strip_header(mut bytes: Vec<u8>) -> engine::Result<engine::BinaryAssetData> {
+    anyhow::ensure!(bytes.len() >= 4, "missing header");
+    bytes.drain(..4);
+    Ok(engine::BinaryAssetData::new(bytes))
 }
 ```
-<!-- END COMPILED: reference-binary -->
+<!-- END COMPILED: reference-binary-asset-data -->
 
 <!-- API: engine::BinaryAssetData -->
 

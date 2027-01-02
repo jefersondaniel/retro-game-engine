@@ -10,36 +10,20 @@ Types implementing both standard traits receive the blanket implementation. This
 
 ## Use it
 
-ReadSeek is used behind the loader's StreamPayload parameter. The example exercises its Read capability without requiring a particular concrete stream.
+Accept `ReadSeek` when a parser needs to inspect a file header and rewind the stream for the next step.
 
-The checked example uses `use engine::prelude::*;`. Functions receiving
-`FrameContext`, layers or handles run inside an initialized game callback; the
-parameters identify setup supplied by the caller.
-
-<!-- BEGIN COMPILED: reference-loader -->
+<!-- BEGIN COMPILED: reference-read-seek -->
 
 ```rust
-pub struct Caption(pub String);
-impl Asset for Caption {}
-pub struct CaptionLoader;
-impl Loader for CaptionLoader {
-    type Output = Caption;
-    fn extensions(&self) -> &'static [&'static str] {
-        &["caption"]
-    }
-    fn load(&self, mut stream: StreamPayload, _deps: &LoadDeps) -> anyhow::Result<Caption> {
-        use std::io::Read;
-        let mut text = String::new();
-        stream.read_to_string(&mut text)?;
-        Ok(Caption(text))
-    }
-}
-pub fn game_loaders() -> Vec<BoxedLoader> {
-    // Return this from Game::loaders, before Game::new submits loads.
-    vec![BoxedLoader::new(CaptionLoader)]
+pub fn signature(reader: &mut impl engine::ReadSeek) -> std::io::Result<[u8; 4]> {
+    reader.rewind()?;
+    let mut header = [0; 4];
+    reader.read_exact(&mut header)?;
+    reader.rewind()?;
+    Ok(header)
 }
 ```
-<!-- END COMPILED: reference-loader -->
+<!-- END COMPILED: reference-read-seek -->
 
 <a id="api-engine-3a-3aReadSeek"></a>
 

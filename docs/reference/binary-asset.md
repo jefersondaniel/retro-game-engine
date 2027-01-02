@@ -10,10 +10,6 @@ Call `take_binary` only when ready; it returns a `Vec<u8>`. A whole-file buffer 
 
 Supply a ready handle from `ctx.assets.load_binary`. The example consumes the bytes and explicitly unloads the central entry.
 
-The checked example uses `use engine::prelude::*;`. Functions receiving
-`FrameContext`, layers or handles run inside an initialized game callback; the
-parameters identify setup supplied by the caller.
-
 <!-- BEGIN COMPILED: reference-binary -->
 
 ```rust
