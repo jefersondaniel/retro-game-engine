@@ -1,198 +1,193 @@
 +++
-title = "Saving Data"
+title = "Save a high score"
 weight = 120
 +++
 
+A player beats the record and starts another round immediately. Keep
+the new score on screen while the host writes it. Show **Saved** only
+when the host confirms the request for that score.
+
+Start with a game that already ends a round and displays points.
+For a complete game that measures time instead, follow
+[Keep the best time](@/tutorials/finish-the-game.md#keep-the-best-time).
+
 ## Save Between Sessions
 
-Settings, high scores, unlocked levels, and save slots live in
-`ctx.storage`: a small store of named values that survives after the game
-closes. Each value is a list of bytes under a **key** (a name such as
-`high-score` or `settings`).
-
-**Storage is off until you name your game.** Give it a `storage_id` in
-`config`; without one, saving returns an error. The ID names the folder (or
-browser database) your saves go in, so pick one that will not change and will
-not clash with other games, such as a reversed web address:
-
-```rust
-fn config() -> GameConfig {
-    GameConfig {
-        title: "Space Dodge",
-        storage_id: StorageId::new("com.example.space-dodge"),
-        ..GameConfig::default()
-    }
-}
-```
+In `Game::config`, set the `storage_id` field of `GameConfig` to
+`StorageId::new("org.example.points")`. Choose your own
+[stable ID](@/reference/storage-id.md) before shipping. Changing the ID
+opens a different store. Leaving it unset disables saving.
 
 ## A High Score
 
-The engine reads the saves before `new` runs, so `new` can read last
-session's values right away:
+Put both blocks in `src/lib.rs` after your engine prelude import.
+Each name in `ctx.storage` holds bytes. Here the key `score` holds
+a format number followed by four bytes of points, least significant
+byte first. Choose a maximum your rules allow.
+
+<!-- BEGIN COMPILED: score-format -->
 
 ```rust
-struct SpaceDodge {
-    score: u32,
-    high_score: u32,
+const SCORE: &str = "score";
+const MAX_SCORE: u32 = 1_000_000;
+
+fn encode(score: u32) -> [u8; 5] {
+    let [a, b, c, d] = score.to_le_bytes();
+    [2, a, b, c, d]
 }
 
-impl Game for SpaceDodge {
-    // config as above
+fn decode(bytes: &[u8]) -> Option<u32> {
+    let &[2, a, b, c, d] = bytes else {
+        return None;
+    };
+    let score = u32::from_le_bytes([a, b, c, d]);
+    (score <= MAX_SCORE).then_some(score)
+}
 
-    fn new(ctx: &mut FrameContext<'_>) -> anyhow::Result<Self> {
-        // Avoid overwriting a score we could not read.
-        if let StorageStatus::Failed(reason) = ctx.storage.status() {
-            anyhow::bail!("could not load saved scores: {reason}");
+fn starting_score(storage: &Storage) -> Option<u32> {
+    match storage.get(SCORE) {
+        Some(bytes) => decode(bytes),
+        None => Some(0),
+    }
+}
+```
+<!-- END COMPILED: score-format -->
+
+At startup, distinguish these cases before writing anything.
+
+| What you find | What this game does |
+| --- | --- |
+| Successful load, no score | Start at zero and allow saves |
+| Valid score | Start with those points |
+| Wrong length, unknown format or impossible score | Play from zero and leave the original bytes alone |
+| Disabled storage or failed load | Use any readable score, keep new records in this session only |
+
+The host tries to load before `Game::new`. A file read error can leave
+the store empty. A [partial load](@/reference/storage-limits.md) can
+leave some keys readable. Both report `StorageStatus::Failed`. The
+engine can give you that status without logging the read error. Check it
+in `new` and keep your decision. A later successful write can clear the
+failure without recovering missing entries.
+
+<!-- BEGIN COMPILED: score-state -->
+
+```rust
+pub struct HighScore {
+    pub best: u32,
+    pub message: &'static str,
+    writable: bool,
+    pending: Option<StorageFlush>,
+}
+
+impl HighScore {
+    pub fn load(storage: &Storage) -> Self {
+        let loaded = starting_score(storage);
+        let writable = storage.is_enabled()
+            && !matches!(storage.status(), StorageStatus::Failed(_))
+            && loaded.is_some();
+        Self {
+            best: loaded.unwrap_or(0),
+            message: if writable { "" } else { "Session only" },
+            writable,
+            pending: None,
         }
-        let high_score = match ctx.storage.get("high-score") {
-            None => 0,
-            Some(bytes) => match bytes.try_into() {
-                Ok(score) => u32::from_le_bytes(score),
-                Err(_) => {
-                    engine::log::warn!("Unreadable high score. Starting at zero.");
-                    0
-                }
-            },
-        };
-        Ok(Self { score: 0, high_score })
     }
 
-    fn frame(&mut self, ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
-        // ... gameplay increases self.score ...
-        if self.score > self.high_score {
-            self.high_score = self.score;
-            if let Err(error) = save_score(ctx.storage, self.high_score) {
-                engine::log::warn!("Could not save the high score: {error}");
+    pub fn finish(&mut self, storage: &mut Storage, score: u32) {
+        if score <= self.best || score > MAX_SCORE {
+            return;
+        }
+        self.best = score;
+        if !self.writable {
+            return;
+        }
+        match storage.set(SCORE, encode(score)) {
+            Ok(()) => {
+                self.pending = Some(storage.flush());
+                self.message = "Saving...";
+            }
+            Err(_) => {
+                self.pending = None;
+                self.message = "Session only";
             }
         }
-        Ok(())
     }
-}
 
-fn save_score(storage: &mut Storage, score: u32) -> Result<(), StorageError> {
-    if let Some(old) = storage.get("high-score").filter(|bytes| bytes.len() != 4) {
-        storage.set("backup-high-score", old.to_vec())?;
-    }
-    storage.set("high-score", score.to_le_bytes())
-}
-```
-
-If the store failed to load, stop before writing anything. If just the
-score is unreadable, let the player play. Keep its bytes under a backup
-key before replacing it. If the backup is refused, the old score stays
-where it was. The backup key comes first alphabetically because the
-engine writes changes in key order.
-
-Keys use letters, digits, `.`, `-`, and `_`, start with a letter or digit,
-and are at most 64 characters, so they work as file names everywhere.
-
-## Saving Whole Structs
-
-For settings or a save slot with many fields, turn a struct into bytes with
-[serde](https://serde.rs) and a format crate such as
-[serde_json](https://docs.rs/serde_json) (readable) or
-[postcard](https://docs.rs/postcard) (compact):
-
-```rust
-#[derive(serde::Serialize, serde::Deserialize, Default)]
-#[serde(default)]
-struct Settings {
-    music_volume: f32,
-    effects_volume: f32,
-    fullscreen: bool,
-}
-
-// Loading, in new.
-if let StorageStatus::Failed(reason) = ctx.storage.status() {
-    anyhow::bail!("could not load settings: {reason}");
-}
-let settings: Settings = match ctx.storage.get("settings") {
-    None => Settings::default(),
-    Some(bytes) => serde_json::from_slice(bytes).unwrap_or_else(|error| {
-        engine::log::warn!("Unreadable settings. Using defaults: {error}");
-        Settings::default()
-    }),
-};
-
-// Saving, when the player leaves the settings menu.
-if let Err(error) = save_settings(ctx.storage, &settings) {
-    engine::log::warn!("Could not save settings: {error}");
-}
-
-fn save_settings(storage: &mut Storage, settings: &Settings) -> anyhow::Result<()> {
-    if let Some(old) = storage.get("settings") {
-        if serde_json::from_slice::<Settings>(old).is_err() {
-            storage.set("backup-settings", old.to_vec())?;
+    pub fn poll(&mut self, storage: &Storage) {
+        if let Some(request) = self.pending {
+            self.message = match storage.flush_status(request) {
+                StorageFlushStatus::Saving => "Saving...",
+                StorageFlushStatus::Failed => "Save failed",
+                StorageFlushStatus::Saved => {
+                    self.pending = None;
+                    "Saved"
+                }
+            };
         }
     }
-    storage.set("settings", serde_json::to_vec(settings)?)?;
-    Ok(())
 }
 ```
+<!-- END COMPILED: score-state -->
 
-`#[serde(default)]` fills in fields that an older version of the game
-did not save. The player's other settings survive. If the settings
-cannot be decoded, use defaults and keep the unreadable bytes before
-saving new settings. Renaming a field or changing its type can require
-reading the old format yourself.
+Add a `HighScore` field to your game. Initialize it with
+`HighScore::load(ctx.storage)` in `new`. Call its `finish` method with
+`ctx.storage` and the round's points once when the round ends.
+Call `poll(ctx.storage)` every frame, including on menus. Update your
+label when `best` or `message` changes. Clear an old “Saved” label
+when starting a round, keeping pending requests and warnings intact.
 
 ## Never Wait On A Disk
 
-The host loads everything saved for the game before `Game::new`, so the
-constructor already sees the previous session. After that, `get` and `set`
-work on memory and return immediately. The host writes changes in the
-background, with at most one write in flight; several `set` calls on the same
-key before the next write only write the latest value. Calling `set` every
-frame with unchanged bytes schedules nothing.
+`set` changes memory. You can read the new value immediately, even
+while the previous value is still on disk. `flush` requests a write
+and returns a handle. Here is one possible sequence.
 
-`flush` asks for pending changes to be written as soon as possible. It
-returns immediately. A crash before the write finishes can still lose the
-checkpoint. Keep the request if you want to tell the player when it is saved:
+| Event | Best | Message | Request to check |
+| --- | ---: | --- | --- |
+| Load 80 points | 80 | blank | none |
+| Finish with 90 | 90 | Saving… | first |
+| Finish with 100 before confirmation | 100 | Saving… | second |
+| Only the first write finishes | 100 | Saving… | second |
+| Second write fails | 100 | Save failed | keep second |
+| Retry succeeds | 100 | Saved | none |
 
-```rust
-// The player reached a checkpoint.
-ctx.storage.set("slot-1", serde_json::to_vec(&self.progress)?)?;
-let request = ctx.storage.flush();
-// Keep `request` in your game and check flush_status(request) on later frames.
-```
-
-On normal shutdown, desktop, Android, iOS and libretro try to finish
-pending writes for up to five seconds. A write can fail or time out.
-A phone can kill a background app without calling that shutdown code.
-A browser tab can close while a write is pending. Save during play and
-wait for `StorageFlushStatus::Saved` before confirming a checkpoint.
+The host can combine changes to the same key. You may never see a
+separate write for 90. Tracking the latest request prevents an old
+confirmation from promising that 100 is safe.
 
 ## Failure Is Visible, Not Fatal
 
-`set` returns a `StorageError` and changes nothing when storage is disabled
-(no `storage_id`), the key is invalid, or a size limit would be exceeded: 64
-bytes per key, 1 MiB per value, 16 MiB in total.
+A rejected `set` leaves storage unchanged. The game keeps the points
+and drops any older confirmation. A failed background write leaves the
+change in memory for retry. Keep polling the same request. Calling
+`flush` every frame can defeat the delay between retries.
 
-A failed write never stops the game. The data stays in memory, the
-engine retries the write, and `status()` reports `StorageStatus::Failed` with
-a reason until a write succeeds. A game can show a "progress could not be
-saved" warning from that status.
+Save during play. Closing a tab or losing a process can interrupt a
+write. Desktop, mobile and libretro try to finish pending writes for
+up to five seconds on normal shutdown. A background app may never get
+that chance.
 
-To report one save, such as a "Saved" message on a settings screen, keep
-what `flush` returns and ask `flush_status(request)` each frame. It reads
-`Saving` until a write holding everything set before the request finishes,
-then `Saved` or `Failed`; an older failure doesn't count against it, and a
-failed request turns `Saved` once a retry succeeds.
+If a backend keeps reporting a pending load for ten seconds, desktop,
+mobile and libretro stop startup. This timeout cannot interrupt a
+synchronous file read. The web host abandons a timed-out backend,
+starts with an empty store and reports failure. Changes then stay
+in memory only.
 
-[Keep the best time](@/tutorials/finish-the-game.md#keep-the-best-time)
-shows a complete game that keeps playing while a save finishes.
-It also checks a record before using it and keeps the old bytes
-when the record cannot be read as a time.
+## Verify A Restart
 
-If the startup read returns an error, the game starts with empty storage
-and a `Failed` status. Check that status before treating an empty store
-as a new game.
+Use a fresh test ID. For the [finished tutorial](@/tutorials/finish-the-game.md),
+use its best time in place of points.
 
-If a backend keeps reporting that the startup load is pending for ten
-seconds, desktop, Android, iOS and libretro fail startup. This timeout
-does not interrupt a synchronous read by the default file backend.
-The browser instead starts with empty storage, reports failure and
-keeps changes in memory only, so it cannot overwrite data it never loaded.
+1. Run `cargo run --features native`. Set a record, wait for **Saved**
+   and write down the number. Quit the program completely. Run the
+   same command again and compare the record before playing.
+2. [Export and serve the web build](@/tutorials/share-your-game.md).
+   Set a record there, wait for confirmation and reload the same address
+   in the same browser profile. Compare again. Desktop and browser
+   have separate stores.
+3. If the number disappears, check the ID and desktop user, or the
+   browser's scheme, host and port. Check startup status before
+   assuming a first run. Restarting a round only tests memory.
 
 ## Where Each Host Keeps It
 
@@ -206,17 +201,15 @@ keeps changes in memory only, so it cannot overwrite data it never loaded.
 | libretro | The frontend save directory, or the content directory when the frontend has none |
 | Web | An IndexedDB database named `retro-game-engine/<storage id>` in the page's origin |
 
-File backends store each key as `<key>.bin` and replace files atomically, so
-a crash leaves either the old value or the new one. Browsers may clear
-IndexedDB under storage pressure; the web host asks the browser to keep it,
-but the browser decides.
+File stores use `<key>.bin`. On the web, look in the `entries` store.
+A browser can evict saved data. A custom
+[storage backend](@/reference/storage-backend.md) can change where
+values go. `MemoryStorage` loses them when the game closes.
 
-To keep data somewhere else, return a backend from `Game::storage()`:
-`MemoryStorage` for builds that must not write anything, `FileStorage` with a
-custom root, or a custom `StorageBackend`. See
-[Storage](@/reference/storage.md) and [StorageBackend](@/reference/storage-backend.md)
-for the full API.
+## Saving Whole Structs
 
-**Next:** [Screen size and scaling](@/concepts/viewport-projection.md) fits the
-game to any screen. To save the whole state of a game in progress, see
-[Quick-save and rewind](@/advanced/state-snapshots.md).
+Keep fields that must agree in one value. Two separate keys can be
+written only partly if a file write fails. See
+[Keep old saves working](@/advanced/save-formats.md) for migration
+and recovery, or [Quick-save and rewind](@/advanced/state-snapshots.md)
+for restoring a moment in play.

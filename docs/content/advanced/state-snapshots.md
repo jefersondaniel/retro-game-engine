@@ -1,142 +1,164 @@
 +++
-title = "Quick-Save And Rewind"
+title = "Quick-save and rewind"
 weight = 40
 +++
 
+Rewind one move. A coin the player collected must reappear, the
+point must disappear, and the player can choose a different coin.
+This example gives you a short history and a test you can run
+without a window.
+
+Start with rules you can advance one [fixed step](@/advanced/time-and-simulation.md)
+at a time. The game decides what belongs in each snapshot.
+The engine does not automatically record frames for rewind.
+
 ## What A Snapshot Is
 
-A **snapshot** is a copy of the exact state of a game in progress: where
-everything is, every timer, the score, which screen is showing. With
-snapshots a game can offer:
+A snapshot holds enough information to continue from one moment.
+For this small game a move takes one coin and earns one point.
+Numbers 7 and 9 identify places in the level where coins start.
 
-- **quick-save and quick-load** in the middle of a level;
-- **rewind**, by keeping a snapshot every second and stepping back through
-  them;
-- **replays and rollback netplay**, which restore a past moment and
-  simulate forward again.
+| Action | Step | Coins still present | Points | History, oldest first |
+| --- | ---: | --- | ---: | --- |
+| Begin | 0 | 7, 9 | 0 | empty |
+| Remember, then take 7 | 1 | 9 | 1 | step 0 |
+| Remember, then take 9 | 2 | none | 2 | steps 0, 1 |
+| Rewind once | 1 | 9 | 1 | step 0 |
+| Rewind again | 0 | 7, 9 | 0 | empty |
+| Remember, then take 9 | 1 | 7 | 1 | step 0 |
 
-The engine has no snapshot feature, because what must be saved differs per
-game. It does not need one: if your rules keep their state in plain Rust
-values, a snapshot is a copy of those values. This page shows how to
-organize a game so that copy is easy. Saving the copy to disk uses
-[Saving data](@/concepts/saving-data.md).
+The two versions of step 1 are different. Popping a snapshot
+consumes it. The abandoned future cannot turn up on the next rewind.
 
 ## Keep The Rules' State In One Place
 
-Split your game struct in two:
+Put these types beside your rules in `src/lib.rs`. Keep a `Moment`
+and a `History::default()` in your game. Coin numbers are stable
+level data. Keep renderer and audio handles outside the moment.
 
-- the **core**: everything the rules need, as plain data. Positions, speeds,
-  health, timers, the random-number generator, the current level's name.
-  It can be copied, compared, and saved.
-- the **view**: what is on screen and playing, as engine IDs. Layers,
-  sprite IDs, the music's playback handle. It is rebuilt from the core and
-  never saved.
+<!-- BEGIN COMPILED: rewind-history -->
 
 ```rust
-#[derive(Clone, serde::Serialize, serde::Deserialize)]
-struct Core {
-    level: String,                 // which level, by name
-    player: Player,                // position, speed, health
-    enemies: Vec<Enemy>,
-    coins_left: Vec<Vec2>,
-    score: u32,
-    rng_seed: u64,                 // your random-number generator's state
-    step: u64,                     // fixed steps simulated so far
+#[derive(Clone, Debug, PartialEq)]
+pub struct Moment {
+    pub tick: u64,
+    pub coins: Vec<u32>,
+    pub points: u32,
 }
 
-struct View {
-    world: LayerId,
-    player_sprite: ItemId,
-    enemy_sprites: Vec<ItemId>,
-    coin_sprites: Vec<ItemId>,
-    music: PlaybackHandle,
+#[derive(Default)]
+pub struct History {
+    past: std::collections::VecDeque<Moment>,
 }
 
-struct MyGame {
-    core: Core,
-    view: View,
-}
-```
+impl History {
+    pub fn remember(&mut self, now: &Moment) {
+        if self.past.len() == 20 {
+            self.past.pop_front();
+        }
+        self.past.push_back(now.clone());
+    }
 
-Each frame, your rules change `core`, then the game updates `view` to match.
-`ItemId`, `PlaybackHandle`, and other engine IDs never go into `core`: they
-mean nothing after a restart.
-
-## Quick-Save And Quick-Load
-
-Saving copies the core into storage:
-
-```rust
-fn quick_save(&self, ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
-    let bytes = serde_json::to_vec(&self.core)?;
-    ctx.storage.set("quick-save", bytes)?;
-    ctx.storage.flush();
-    Ok(())
+    pub fn rewind(&mut self, now: &mut Moment) -> bool {
+        let Some(earlier) = self.past.pop_back() else {
+            return false;
+        };
+        *now = earlier;
+        true
+    }
 }
 ```
+<!-- END COMPILED: rewind-history -->
 
-Loading reads the core back, throws the old view away, and builds a new one
-from the loaded core:
-
-```rust
-fn quick_load(&mut self, ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
-    let Some(bytes) = ctx.storage.get("quick-save") else {
-        return Ok(()); // nothing saved yet
-    };
-    let core: Core = serde_json::from_slice(bytes)?;
-
-    ctx.renderer.destroy_layer(self.view.world)?;   // removes every old sprite
-    ctx.audio.stop(self.view.music);
-    self.view = View::build(ctx, &core)?;            // sprites from the loaded state
-    self.core = core;
-    Ok(())
-}
-```
-
-`View::build` is the same function the game uses when a level starts: it
-creates a sprite for the player, one per enemy and coin, and starts the
-level's music. Writing it once and using it for both is what makes loading
-reliable.
-
-If the loaded level needs pictures that are not loaded yet, `View::build`
-can create the sprites right away: they appear when their pictures are
-ready. Data the rules need, such as a level file, must be ready before
-`core` is used; see [Waiting for data](@/concepts/assets-loading.md#waiting-for-data-before-going-on).
+For a moving character, include position, velocity and timers.
+For random events, keep the generator's current state. Its starting
+seed alone loses track of how many numbers the game has used.
+Keep the level identity too, or clear history when changing levels.
 
 ## Rewind
 
-Rewind keeps recent snapshots in memory, no disk involved:
+Call `remember` immediately **before** a forward move. On a rewind
+press call `rewind` instead. Skip ordinary input and forward simulation
+for that step. A false result means the history is empty. Recording
+while rewinding can leave you restoring the same moment repeatedly.
 
-```rust
-// Every 30 fixed steps (half a second at 60 steps per second):
-if self.core.step % 30 == 0 {
-    self.history.push(self.core.clone());
-    if self.history.len() > 20 {
-        self.history.remove(0); // keep the last 10 seconds
-    }
-}
+For continuous movement, recording every 30 steps at 60 steps per
+second gives half-second intervals. Twenty snapshots cover up to
+ten seconds. Check the interval inside the simulation loop so a slow
+frame that runs several steps cannot skip a recording boundary.
+Between boundaries, the first jump can be shorter than half a second.
+Each copy duplicates the coin list. Measure the cost with a crowded
+level before increasing the history length.
 
-// When the player holds the rewind button:
-if let Some(past) = self.history.pop() {
-    self.core = past;
-    self.view.update_from(ctx, &self.core)?; // move sprites to the restored positions
-}
-```
+### Make the screen match
 
-Rewinding only moves existing sprites, so it can reuse a cheaper update
-instead of rebuilding the view.
+Keep a table mapping each live coin number to its sprite handle.
+After a successful rewind, compare that table with the restored list.
+
+| Difference | What to do |
+| --- | --- |
+| 9 is back in the list but has no sprite | Create its sprite at position 9 from the level data |
+| 7 has a sprite but is absent from the list | Remove its sprite and table entry |
+| A coin appears in both | Keep the sprite and restore its position if it moves |
+
+Update the points label even when no coins remain. Stop sounds from
+the discarded future. Play the pickup sound only on a new pickup.
+For a small scene you can instead rebuild the whole world layer
+from the restored data. Keep menus on a separate layer so rebuilding
+the world leaves the controls available.
+
+## Quick-Save And Quick-Load
+
+For one in-memory quick-save, keep an optional clone of the current
+moment separately. Clone it back on load so the same save can be
+used twice. Clear the rewind history on load to avoid jumping into a
+different run. Apply the same screen updates as for rewind.
+
+To survive a restart, [encode the moment](@/advanced/save-formats.md)
+as one versioned value and [wait for confirmation](@/concepts/saving-data.md).
+Check the level and coin numbers before replacing the running game.
+If the level changes, [wait for its data](@/concepts/assets-loading.md#waiting-for-data-before-going-on)
+before rebuilding. Keep the current scene available if loading fails.
+Rewinding memory cannot undo an already saved high score. Decide
+when a round becomes final before submitting that record.
 
 ## Getting It Right
 
-- **Do not replay effects.** Restoring a moment should not play every sound
-  that happened before it. Play sounds when rules decide them, not when a
-  view is built.
-- **Version your saves.** Put a version number in `Core`, or use
-  `#[serde(default)]` for new fields, so saves from an older version of the
-  game still load, or fail with a clear message.
-- **Test the round trip.** Save, run 100 steps, load, run the same 100
-  steps with the same input, and check the core is identical both times. With
-  `#[derive(PartialEq)]` on `Core` this is a short test.
-- **Same input, same result.** Rewind and replays depend on the rules
-  repeating exactly; [Fixed-step simulation](@/advanced/time-and-simulation.md#same-inputs-same-result)
-  lists what breaks that.
+Add this test beside `Moment` and run `cargo test --lib`. It checks
+that a collected coin returns and that the next choice can differ.
+
+<!-- BEGIN COMPILED: rewind-test -->
+
+```rust
+#[test]
+fn rewind_and_take_a_different_coin() {
+    let mut history = History::default();
+    let mut now = Moment {
+        tick: 0,
+        coins: vec![7, 9],
+        points: 0,
+    };
+    history.remember(&now);
+    now.coins.remove(0);
+    now.points += 1;
+    now.tick += 1;
+    assert!(history.rewind(&mut now));
+    assert_eq!(now.coins, [7, 9]);
+    assert_eq!((now.tick, now.points), (0, 0));
+    assert!(!history.rewind(&mut now));
+    history.remember(&now);
+    now.coins.remove(1);
+    now.points += 1;
+    now.tick += 1;
+    assert_eq!(now.coins, [7]);
+    assert_eq!((now.tick, now.points), (1, 1));
+}
+```
+<!-- END COMPILED: rewind-test -->
+
+If the test passes but the coin stays invisible, inspect the sprite
+table after restoring. If the next move differs even with the same
+input, compare timers and random state first. For a longer check,
+restore the same moment twice, feed both runs the same 100 inputs
+and compare the moments after each step. The first difference tells
+you where to look.
