@@ -1792,5 +1792,23 @@
     "source": "docs/snippets/reference-core/src/details.rs",
     "anchor": "tiled-floor",
     "block": "tiled-floor"
+  },
+  {
+    "page": "docs/content/advanced/advanced-audio.md",
+    "source": "docs/snippets/reference-audio-input/src/lib.rs",
+    "anchor": "bounded_pickups",
+    "block": "bounded_pickups"
+  },
+  {
+    "page": "docs/content/advanced/pcm-streams.md",
+    "source": "docs/snippets/reference-audio-input/src/lib.rs",
+    "anchor": "pcm_stream_config",
+    "block": "pcm_stream_config"
+  },
+  {
+    "page": "docs/content/advanced/pcm-streams.md",
+    "source": "docs/snippets/reference-audio-input/src/lib.rs",
+    "anchor": "stereo_frames",
+    "block": "stereo_frames"
   }
 ]

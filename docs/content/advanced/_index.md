@@ -40,6 +40,7 @@ Networking is in beta.
   renderer and where you can use it.
 - [Advanced audio](@/advanced/advanced-audio.md) covers audio formats,
   longer sounds and limits on simultaneous playback.
+- [Fill a PCM stream](@/advanced/pcm-streams.md) shows how to size and test a buffer.
 - [Advanced text](@/advanced/advanced-text.md) covers bitmap fonts,
   character coverage and text limitations.
 
