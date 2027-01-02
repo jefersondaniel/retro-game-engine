@@ -1774,5 +1774,23 @@
     "source": "docs/snippets/course/00/examples/paint.rs",
     "anchor": "paint-clip",
     "block": "paint-clip"
+  },
+  {
+    "page": "docs/content/advanced/advanced-text.md",
+    "source": "docs/snippets/reference-core/src/details.rs",
+    "anchor": "pixel-sign",
+    "block": "pixel-sign"
+  },
+  {
+    "page": "docs/content/advanced/advanced-text.md",
+    "source": "docs/snippets/reference-core/src/details.rs",
+    "anchor": "covered-title",
+    "block": "covered-title"
+  },
+  {
+    "page": "docs/content/concepts/meshes.md",
+    "source": "docs/snippets/reference-core/src/details.rs",
+    "anchor": "tiled-floor",
+    "block": "tiled-floor"
   }
 ]

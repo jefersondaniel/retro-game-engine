@@ -1,98 +1,153 @@
 +++
-title = "Meshes"
+title = "Draw and deform a mesh"
 weight = 150
 +++
 
-## When A Sprite Is Not Enough
+Turn an eight-pixel tile into a floor that narrows into the distance.
+You'll set the outline with four points, repeat the tile across two
+triangles and control how quickly the rows get smaller.
 
-A sprite is always a rectangle (or a rectangle scaled, rotated, or slanted).
-A **mesh** is a picture on any shape you build from triangles. Games use
-meshes for:
+## When a sprite is not enough
 
-- a floor that narrows into the distance, for a pseudo-3D look;
-- a wavy strip of water, or a flag rippling in the wind;
-- a light cone that fades from bright to transparent;
-- a circular cooldown indicator, or a polygon-shaped health gauge.
+Use a [sprite](@/concepts/atlases-sprites.md) to move, turn or stretch
+a rectangular picture. Use a **mesh** when you need to pull its corners
+apart independently. You still choose a layer and get back an `ItemId`.
+The renderer keeps the shape until you change or remove it.
 
-A mesh behaves like any other item: it lives on a layer, has an `ItemId`,
-a position, rotation, scale, `z`, blend mode, clip, and color effects. Only
-its shape is yours to describe.
+## Describing a shape
 
-## Describing A Shape
+Start with [Quick Start](@/quick-start/_index.md) at 640 × 360.
+In `src/lib.rs`, place this helper below the imports. In `Course::new`,
+add `add_floor(ctx.renderer, world)?;` immediately after creating `world`.
+Keep the character as a size reference. The loops make a dark tile with
+a gold top and left edge, so you don't need a picture file.
 
-A mesh is a list of **vertices** (corner points) and a list of
-**triangles**, each made of three vertices. Every vertex has:
-
-- `position`: where the corner is, in pixels, relative to the mesh's
-  position;
-- `uv`: which point of the picture is shown at that corner, from `(0, 0)`
-  for the picture's top-left to `(1, 1)` for its bottom-right;
-- `color`: a tint for that corner; colors blend smoothly across the triangle.
-
-Triangles are given as **indices**: positions in the vertex list. Two
-triangles make a four-sided shape.
-
-A floor that narrows toward the horizon, from a ground picture:
+<!-- BEGIN COMPILED: tiled-floor -->
 
 ```rust
-let ground = ctx.assets.load_image("game/sprites/ground.png");
+pub fn add_floor(renderer: &mut engine::Renderer, layer: LayerId) -> engine::Result<ItemId> {
+    let mut pixels = Vec::new();
+    for y in 0..8 {
+        for x in 0..8 {
+            let color = if x == 0 || y == 0 {
+                [255, 210, 90, 255]
+            } else {
+                [25, 45, 80, 255]
+            };
+            pixels.extend(color);
+        }
+    }
+    let tile = ImageData::rgba8(8, 8, pixels)?.with_filter(TextureFilter::Nearest);
+    let image = renderer.create_image(tile)?;
+    let corner = |x, y, u, v, depth| MeshVertex::new(vec2(x, y), vec2(u, v), Color::WHITE).w(depth);
+    let shape = MeshGeometry::indexed_triangles(
+        vec![
+            corner(150.0, 0.0, 0.0, 0.0, 4.0),
+            corner(250.0, 0.0, 4.0, 0.0, 4.0),
+            corner(0.0, 200.0, 0.0, 4.0, 1.0),
+            corner(400.0, 200.0, 4.0, 4.0, 1.0),
+        ],
+        vec![0, 1, 2, 2, 1, 3],
+    )?;
+    renderer.create_mesh(
+        MeshInit::new(layer, MeshSource::Image(image), shape)
+            .position(vec2(200.0, 120.0))
+            .wrap(TextureWrap::Repeat),
+    )
+}
+```
+<!-- END COMPILED: tiled-floor -->
 
-let corner = |x: f32, y: f32, u: f32, v: f32| MeshVertex::new(vec2(x, y), vec2(u, v), Color::WHITE);
-let floor = MeshGeometry::indexed_triangles(
-    vec![
-        corner(120.0, 0.0, 0.0, 0.0),   // 0: far left
-        corner(200.0, 0.0, 1.0, 0.0),   // 1: far right
-        corner(0.0, 80.0, 0.0, 1.0),    // 2: near left
-        corner(320.0, 80.0, 1.0, 1.0),  // 3: near right
-    ],
-    vec![0, 1, 2, 2, 1, 3], // two triangles: 0-1-2 and 2-1-3
-)?;
+Run `cargo run --features native`. On the right, check for four columns
+and four rows. Count the dark spaces. Only two sides of each tile have
+a gold line. The far edge should occupy 100 game pixels and the near
+edge 400. If the outline is right but the pattern is wrong, leave the
+first two numbers of each corner alone.
 
-let floor_mesh = ctx.renderer.create_mesh(
-    MeshInit::new(world, MeshSource::Image(ground), floor).position(vec2(0.0, 100.0)),
-)?;
+```text
+              0────────1       y = 0
+             /       ╱  \
+            /  0 1 2╱    \
+           /      ╱       \
+          /     ╱  2 1 3   \
+         2──────────────────3  y = 200
 ```
 
-## Gradients And Light
+*Local positions before moving the floor. The diagonal joins corners
+2 and 1. Both triangles read those same two entries in the list.*
 
-Vertex colors tint each corner, and the tint blends across the triangle. A
-light cone from a lamp, bright at the lamp and transparent at the floor,
-drawn with additive blending so it brightens what is behind it:
+A **vertex** is one entry. The first two numbers give its local position.
+Add the mesh position to find it on this untransformed layer. Corner 0
+lands at (350, 120). Each group of three **indices** selects three
+entries, counting from zero. To check which half you built first, remove
+the last three indices and run again. Restore them before continuing.
 
-```rust
-let warm = |alpha: f32| Color::rgba(1.0, 0.85, 0.5, alpha);
-let cone = MeshGeometry::indexed_triangles(
-    vec![
-        MeshVertex::new(vec2(0.0, 0.0), vec2(0.5, 0.0), warm(0.6)),   // lamp
-        MeshVertex::new(vec2(-60.0, 120.0), vec2(0.0, 1.0), warm(0.0)), // floor left
-        MeshVertex::new(vec2(60.0, 120.0), vec2(1.0, 1.0), warm(0.0)),  // floor right
-    ],
-    vec![0, 1, 2],
-)?;
-let light = ctx.renderer.create_mesh(
-    MeshInit::new(effects, MeshSource::Image(white_pixel), cone)
-        .position(lamp_position)
-        .blend(BlendMode::Add),
-)?;
-```
+## Pictures on a mesh
 
-`white_pixel` is a 1 x 1 white image (`ImageData::rgba8(1, 1, vec![255; 4])`),
-so the vertex colors alone decide the look.
+The next two numbers, **u** across and **v** down, select a point in the
+picture. From 0 to 1 covers the whole image, whatever its pixel size.
+From 0 to 4 covers four copies with `Repeat`. The renderer calculates
+the values between corners for each triangle.
 
-## Moving Shapes
+Try these changes separately, starting from the original each time.
 
-Changing a mesh's position, rotation, or scale is as cheap as for a sprite.
-There are two ways to change its shape:
+| Change | What to check |
+|---|---|
+| Set the third argument of corners 1 and 3 to `2.0`. | Count two wider columns. The outline stays put. |
+| Remove `.wrap(TextureWrap::Repeat)`. | The default clamps to the edge. Beyond the first copy the last column or row supplies the color. |
+| Use `.wrap(MeshWrap::new(TextureWrap::Repeat, TextureWrap::ClampToEdge))` and change the fourth argument of both bottom corners to `1.0`. | Look for one strip four tiles across. |
 
-- **`update_mesh_vertices`** edits the vertices the mesh already has: move
-  them, change their UVs or colors. The triangles and the number of
-  vertices stay the same. Use it for shapes that move every frame, such as
-  water, a flag, or a scrolling floor.
-- **`MeshMutation::new().geometry(...)`** replaces the whole shape. Use it
-  when the number of vertices or the triangles change.
+Use an image or a palette variant for repeating art. A sprite sheet
+region rejects repeat even with all coordinates in range. It also
+rejects UVs outside 0 through 1. Make the tile a separate image if you
+need to repeat just that part of a sheet.
 
-A wavy water strip keeps its columns and moves their top vertices each
-frame. Build the strip once when the scene starts, then edit it:
+Repeating a packed image can require a separate texture. Linear filtering
+also needs a copy with a border so samples at a seam can blend with the
+opposite edge. Allow room for that copy when
+[budgeting textures](@/advanced/batching-performance.md).
+
+## Give the floor perspective
+
+The last number is `w`, a relative depth. Here the far edge is a quarter
+as wide as the near one. For a floor of constant real width, treat the
+far corners as four times as distant. Give them weight 4 and the near
+corners weight 1. The renderer uses the reciprocal of each weight when
+blending UVs and colors inside a triangle.
+
+For a comparison, change **only the last argument** of corners 0 and 1
+to `1.0`. With equal weights, the halfway point down an outside edge
+samples halfway down the picture. With the original weights, halfway
+down that edge samples four fifths of the way through the picture.
+Use the row spacing and the direction of lines crossing the diagonal
+to compare the two. The outline should match exactly.
+
+You supply the projected positions yourself. Weight changes how the
+triangles are filled. It won't move a corner or put another item behind
+the floor. Use layer priority and `z` for draw order.
+
+## Gradients and light
+
+`Color::WHITE` leaves the source colors alone. To shade the distant
+edge, give corners 0 and 1 a darker tint and leave 2 and 3 white.
+For a cone of light use one triangle, a white image, a bright tip
+and two transparent corners at the base. Choose
+[additive blending](@/concepts/blending-clipping.md) to brighten the
+scene beneath it.
+
+## Moving shapes
+
+To move the whole floor, keep its ID and change the mesh position.
+To animate the surface, use `update_mesh_vertices`. The closure gets
+the current vertices in their original order. For example, to switch
+perspective while playing, assign the new weight to entries 0 and 1
+in a single edit. Keep the original indices.
+
+The [water example](@/examples/mesh-basics.md) uses a different order.
+Each column has a top point followed by a bottom point. This helper
+belongs beside the game's other functions. Call it from `frame` with
+the water ID and elapsed seconds. Don't pass the floor ID. Its first
+pair is the entire far edge.
 
 <!-- BEGIN COMPILED: reference-mesh-vertices -->
 
@@ -110,58 +165,27 @@ pub fn wave_water(ctx: &mut FrameContext<'_>, water: ItemId, time: f32) -> anyho
 ```
 <!-- END COMPILED: reference-mesh-vertices -->
 
-The closure receives the current vertices, so it changes only what it
-needs to. The edit is checked like new geometry (positions and UVs must be
-finite; a sprite sheet region's UVs must stay between 0 and 1); if it is
-invalid, the call returns an error and the mesh keeps its previous shape.
-After the first call, editing vertices allocates no memory, while sending
-new geometry builds new vertex and index lists every time. The
-[Mesh Basics example](@/examples/mesh-basics.md) waves a strip this way.
+An invalid vertex edit returns an error and leaves the previous shape
+in place. The renderer reuses a second buffer for edits once warmed
+up. Keeping clones of old geometry can force another allocation.
+To add a column or change the triangles, replace the whole shape with
+`MeshMutation::new().geometry(...)`. Keep frequently changing water
+apart from a large [still layer](@/advanced/batching-performance.md#unchanged-layers-cost-nothing).
 
-A mesh whose vertices change every frame makes its layer rebuild every
-frame ([Performance](@/advanced/batching-performance.md#unchanged-layers-cost-nothing)),
-so keep animated meshes on their own layer, away from many still items.
+## Large pictures on a mesh
 
-## Pictures On A Mesh
+If a small test tile works but the real picture disappears, check
+`ctx.renderer.max_texture_size()` against both dimensions. A sprite
+can be cut into pieces. A mesh triangle can cross those cuts anywhere,
+so the renderer skips an oversized source and warns once for that mesh.
 
-`MeshSource` takes the same three kinds of picture as a sprite: an image,
-a sprite sheet region, or a palette variant. With an image or palette
-variant, `uv` values outside 0 to 1 repeat the picture when the mesh uses
-`.wrap(TextureWrap::Repeat)`, handy for a long floor from a small tile. With
-a sprite sheet region, keep `uv` between 0 and 1, so the mesh never shows the
-neighboring pictures of the sheet.
-
-## Large Pictures On A Mesh
-
-Every picture the engine draws is copied to the graphics chip (GPU) as a
-**texture**, and each GPU has a largest texture it accepts. Desktop GPUs
-usually take 16384 pixels per side, but older phones, handhelds, and some
-browsers stop at 4096 or even 2048. `ctx.renderer.max_texture_size()` tells
-you the limit of the device the game is running on.
-
-A sprite can show a larger picture: the engine cuts the picture into tiles
-that fit and draws one piece per tile. **A mesh cannot**, because its
-triangles can cross the tile edges at any angle. A mesh whose picture is
-larger than the limit draws nothing, and the engine logs a warning once
-for that mesh, naming the picture size and the limit:
-
-```text
-mesh 7 draws nothing: its image is 6000x1200, larger than this GPU's maximum texture size of 4096; ...
-```
-
-The engine never shrinks a picture for you: that would quietly lose detail
-on some devices and not others. If a mesh needs a large picture, pick one
-of these:
-
-1. **Make the picture smaller before you ship it.** Pictures for meshes no
-   larger than 4096 pixels per side work on nearly every device; keep to 2048
-   to also cover the oldest phones and browsers. Resize them in your image
-   editor. This is the most reliable choice.
-2. **Split the picture and the mesh.** A long background can be several
-   pictures, each under the limit, drawn by several meshes side by side.
-3. **Shrink the picture when the game loads, only where needed.** Load the
-   file as `ImageData` instead of an `Image`, then shrink it to this device's
-   limit before creating the image:
+Resize the file before shipping, divide the surface into separate
+meshes with smaller images, or fit the image while loading. For the
+last option, put this helper beside `add_floor`. Request your file
+with `ctx.assets.load::<ImageData>(path)` in `new` and keep the handle.
+Call the helper during loading until it returns `Some(image)`, then
+use that image instead of building the tile. Stop calling it once
+you have the image or you'll keep creating more images.
 
 <!-- BEGIN COMPILED: reference-shrink-filter -->
 
@@ -184,27 +208,14 @@ pub fn mesh_image(
 ```
 <!-- END COMPILED: reference-shrink-filter -->
 
-On a device whose limit is large enough, `shrunk_to_fit` returns the picture
-unchanged; elsewhere the player sees a less detailed picture, but sees it.
-The mesh needs no other change, because `uv` values measure the picture
-from 0 to 1 whatever its size. Load the file in `new` with
-`ctx.assets.load::<ImageData>("backgrounds/sky.png")` and call the function
-on a loading screen, since shrinking a large picture takes a moment.
-`ShrinkFilter::Average` blends pixels, which suits painted pictures;
-`ShrinkFilter::Nearest` keeps hard pixel-art edges. Indexed pictures shrink
-with `IndexedImageData::shrunk_to_fit`.
+`Average` blends pixels when reducing the image. Try `Nearest` to keep
+hard edges. The UVs still cover the same fraction of the picture.
+Indexed images have their own `IndexedImageData::shrunk_to_fit`.
 
 ## Limits
 
-- One mesh can have up to 16,384 vertices and 65,532 indices; split bigger
-  shapes into several meshes.
-- Every triangle needs three valid indices, and positions and `uv` values must
-  be ordinary numbers (not infinite or NaN); `indexed_triangles` returns an
-  error otherwise.
-- A mesh draws nothing from a picture larger than the device's maximum
-  texture size (`ctx.renderer.max_texture_size()`). See
-  [Large pictures on a mesh](#large-pictures-on-a-mesh).
-
-**Next:** [Freeing resources](@/concepts/resource-lifetime.md) explains when and
-how to unload what a level used. The [Mesh Basics example](@/examples/mesh-basics.md)
-shows meshes with each kind of picture.
+[Geometry creation](@/reference/mesh-geometry.md) needs at least one
+triangle. Supply complete triples of valid indices, finite positions
+and UVs, and finite weights greater than zero. Split a larger surface
+before it exceeds 16,384 vertices or 65,532 indices per mesh.
+When leaving the scene, [release its resources](@/concepts/resource-lifetime.md).
