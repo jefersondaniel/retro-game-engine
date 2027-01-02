@@ -31,12 +31,12 @@ rustup target add aarch64-apple-ios
    once you have chosen a device.
 
 ```bash
-cargo rge ios --device --out target/device-check
+cargo rge ios --device --out target/rge-ios/device-check
 ```
 
 Reserve that folder for the CLI. It replaces the contents on each
 export. For the Quick Start package the result is
-`target/device-check/my-game.app`. Without `--out`, device and Simulator
+`target/rge-ios/device-check/my-game.app`. Without `--out`, device and Simulator
 exports replace each other. The `--release` flag changes the build
 profile only. The CLI has no App Store packaging step.
 
@@ -64,7 +64,7 @@ the install step.
 ```bash
 export IOS_SIGN_IDENTITY="your development identity"
 export IOS_PROVISIONING_PROFILE="path to your development profile"
-cargo rge ios --device --out target/device-check
+cargo rge ios --device --out target/rge-ios/device-check
 ```
 
 The CLI checks the profile against the bundle ID before compiling.
@@ -76,7 +76,7 @@ with the login keychain unlocked.
 ## Inspect the signature
 
 ```bash
-app=target/device-check/my-game.app
+app=target/rge-ios/device-check/my-game.app
 test -f "$app/embedded.mobileprovision" && echo "Profile present"
 codesign --verify --verbose "$app"
 codesign -d --entitlements :- "$app"
@@ -144,7 +144,7 @@ it matches just one entry.
 ```bash
 xcrun devicectl list devices
 export IOS_DEVICE="identifier from the list"
-cargo rge ios --device --out target/device-check --run
+cargo rge ios --device --out target/rge-ios/device-check --run
 ```
 
 Set `IOS_DEVICE` even with one device for this route. Without it the
@@ -159,7 +159,7 @@ of unsetting it.
 
 ```bash
 unset IOS_DEVICE
-cargo rge ios --device --out target/device-check --run
+cargo rge ios --device --out target/rge-ios/device-check --run
 ```
 
 You can also install the signed bundle through Xcode's Devices and
