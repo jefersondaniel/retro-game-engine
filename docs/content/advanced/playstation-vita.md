@@ -99,8 +99,8 @@ Run these commands from the folder containing both the archive and
 
 <!-- x-release-please-start-version -->
 ```sh
-tools=retro-game-engine-0.14.0
-tar -xzf v0.14.0.tar.gz
+tools=retro-game-engine-0.15.0
+tar -xzf v0.15.0.tar.gz
 ```
 
 Add these dependencies to `my-game/vita/Cargo.toml` after the
@@ -110,7 +110,7 @@ Add these dependencies to `my-game/vita/Cargo.toml` after the
 [dependencies]
 anyhow = "1"
 my-game = { path = ".." }
-rge-vita = "0.14.0"
+rge-vita = "0.15.0"
 ```
 <!-- x-release-please-end -->
 

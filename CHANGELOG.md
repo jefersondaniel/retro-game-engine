@@ -1,5 +1,60 @@
 # Changelog
 
+## [0.15.0](https://github.com/jefersondaniel/retro-game-engine/compare/v0.14.0...v0.15.0) (2027-01-02)
+
+
+### ⚠ BREAKING CHANGES
+
+* **net:** links speak version 2 of their protocol. A program with an earlier rge-net and one with this can't connect: both see the link end as incompatible.
+
+### Features
+
+* **net:** finish a link without losing messages, tell its path, share the name look-up ([#172](https://github.com/jefersondaniel/retro-game-engine/issues/172)) ([d6a69f1](https://github.com/jefersondaniel/retro-game-engine/commit/d6a69f1376c6a10a954837d90a8869d3f07cd255))
+
+
+### Bug Fixes
+
+* **vita:** destroy the graphics context before the program ends ([#169](https://github.com/jefersondaniel/retro-game-engine/issues/169)) ([0d409cb](https://github.com/jefersondaniel/retro-game-engine/commit/0d409cbb9a09855b6833e24798a525fb9a165f42))
+
+
+### Documentation
+
+* correct what the guides and the reference say wrongly ([#174](https://github.com/jefersondaniel/retro-game-engine/issues/174)) ([f6f197c](https://github.com/jefersondaniel/retro-game-engine/commit/f6f197c36201cb6b338db242b3c08aae961a39f9))
+* explain browser exports and troubleshooting under a subdirectory ([#199](https://github.com/jefersondaniel/retro-game-engine/issues/199)) ([1b820ac](https://github.com/jefersondaniel/retro-game-engine/commit/1b820ac0fa31f258a0647b82c6137fe363388739))
+* explain game dependencies and host responsibilities in crate READMEs ([#226](https://github.com/jefersondaniel/retro-game-engine/issues/226)) ([5dfca88](https://github.com/jefersondaniel/retro-game-engine/commit/5dfca88fd37595c04320b0c20738e3cef6dc8fa8))
+* explain game frames, startup settings, errors and logging ([#185](https://github.com/jefersondaniel/retro-game-engine/issues/185)) ([7056332](https://github.com/jefersondaniel/retro-game-engine/commit/70563325b0bb2267aa5a2a391d2e07673bb7a827))
+* explain host rendering, runtime services and save backends ([#225](https://github.com/jefersondaniel/retro-game-engine/issues/225)) ([42335b2](https://github.com/jefersondaniel/retro-game-engine/commit/42335b254d135a0645f7ecec921a3f45b9a2cfbd))
+* explain how to build, configure and distribute RetroArch cores ([#205](https://github.com/jefersondaniel/retro-game-engine/issues/205)) ([f2dda02](https://github.com/jefersondaniel/retro-game-engine/commit/f2dda02406e3e3cec1a23cdea76793b956a98e7b))
+* explain how to extend the engine and drive a game from a host ([#224](https://github.com/jefersondaniel/retro-game-engine/issues/224)) ([c6f862c](https://github.com/jefersondaniel/retro-game-engine/commit/c6f862ca1627601b955b8e10cc0f9a4ade8aea3f))
+* explain platform choices, portable projects and cargo rge builds ([#197](https://github.com/jefersondaniel/retro-game-engine/issues/197)) ([59efe88](https://github.com/jefersondaniel/retro-game-engine/commit/59efe88f7afc4d041f205cd1994b0fd4c869e142))
+* explain player content imports and large file reads ([#217](https://github.com/jefersondaniel/retro-game-engine/issues/217)) ([61b3793](https://github.com/jefersondaniel/retro-game-engine/commit/61b379382b27f9f386e766b8c8bcbfc9fb3d744d))
+* explain renderer and platform host crates ([#227](https://github.com/jefersondaniel/retro-game-engine/issues/227)) ([749bd1f](https://github.com/jefersondaniel/retro-game-engine/commit/749bd1f47fdbe1fd138e4ed4daac8bda8753c0cf))
+* explain Vita packaging and Allwinner hardware support ([#209](https://github.com/jefersondaniel/retro-game-engine/issues/209)) ([e895585](https://github.com/jefersondaniel/retro-game-engine/commit/e895585005900e1501e8fc1d38d58e87ce460981))
+* guide readers through the example gallery and check for merge conflicts ([#231](https://github.com/jefersondaniel/retro-game-engine/issues/231)) ([3606f69](https://github.com/jefersondaniel/retro-game-engine/commit/3606f69402f6718f29b616119bc0d69b81fa220a))
+* keep reference links in sync with engine releases ([#232](https://github.com/jefersondaniel/retro-game-engine/issues/232)) ([edea496](https://github.com/jefersondaniel/retro-game-engine/commit/edea4964ad61bf045314f94c37951ef5c4114df2))
+* organize game rules and teach fixed steps and rewind ([#221](https://github.com/jefersondaniel/retro-game-engine/issues/221)) ([2fd163e](https://github.com/jefersondaniel/retro-game-engine/commit/2fd163eec9eaa893d183699582bd1a9233ac81b7))
+* organize the API reference and explain viewport settings ([#228](https://github.com/jefersondaniel/retro-game-engine/issues/228)) ([843fa2e](https://github.com/jefersondaniel/retro-game-engine/commit/843fa2e394613fdd7b127df54a194dd9b3cebceb))
+* replace repeated reference setup with practical usage guidance ([#229](https://github.com/jefersondaniel/retro-game-engine/issues/229)) ([7755cd5](https://github.com/jefersondaniel/retro-game-engine/commit/7755cd5b9bd93d9e718c2856cf2bad1dce133ff2))
+* separate iOS Simulator setup from device signing ([#207](https://github.com/jefersondaniel/retro-game-engine/issues/207)) ([65a8765](https://github.com/jefersondaniel/retro-game-engine/commit/65a876522b98148172db0255dc6850aa5d69b65b))
+* teach Android packaging and testing with a playable game ([#201](https://github.com/jefersondaniel/retro-game-engine/issues/201)) ([994f137](https://github.com/jefersondaniel/retro-game-engine/commit/994f137bbb5d7463b539a4fe043fc6474d9260a0))
+* teach archive sources and dependent asset loaders ([#218](https://github.com/jefersondaniel/retro-game-engine/issues/218)) ([b887710](https://github.com/jefersondaniel/retro-game-engine/commit/b8877101aa0f1a9fbd810df8068091c0349d0470))
+* teach audio playback and saved volume controls ([#189](https://github.com/jefersondaniel/retro-game-engine/issues/189)) ([5667855](https://github.com/jefersondaniel/retro-game-engine/commit/5667855c8ecac407a9be612440817ee0df00c3f0))
+* teach bitmap fonts, fallback coverage and perspective meshes ([#212](https://github.com/jefersondaniel/retro-game-engine/issues/212)) ([6ed10ee](https://github.com/jefersondaniel/retro-game-engine/commit/6ed10ee00a897c66c9dd27af4aaec01e38252119))
+* teach bounded jobs, stale replies and worker failures ([#223](https://github.com/jefersondaniel/retro-game-engine/issues/223)) ([f4ce301](https://github.com/jefersondaniel/retro-game-engine/commit/f4ce3011c4f1225452d3878c7a472f6f2f282428))
+* teach desktop distribution and Windows packaging ([#206](https://github.com/jefersondaniel/retro-game-engine/issues/206)) ([7fa270d](https://github.com/jefersondaniel/retro-game-engine/commit/7fa270dcbcbd0d871ee7afe3a77ae23a89a82079))
+* teach file loading, loading screens and level cleanup ([#194](https://github.com/jefersondaniel/retro-game-engine/issues/194)) ([196bc57](https://github.com/jefersondaniel/retro-game-engine/commit/196bc575dcdd78377cbd8c8288edb1c1ee22123a))
+* teach font loading, score updates and text layout ([#187](https://github.com/jefersondaniel/retro-game-engine/issues/187)) ([1e09604](https://github.com/jefersondaniel/retro-game-engine/commit/1e096043dea6c57a0d5de2af734bbe416e25105a))
+* teach frame diagnosis, rendering costs and memory budgets ([#211](https://github.com/jefersondaniel/retro-game-engine/issues/211)) ([c5f7551](https://github.com/jefersondaniel/retro-game-engine/commit/c5f755199c6719e929be08896db922ad075a7689))
+* teach level validation and content index generation ([#220](https://github.com/jefersondaniel/retro-game-engine/issues/220)) ([ca996da](https://github.com/jefersondaniel/retro-game-engine/commit/ca996daf30817764a1eb6725b7ea34addaa2d3ab))
+* teach one finished game, from an empty folder to a copy to share ([#175](https://github.com/jefersondaniel/retro-game-engine/issues/175)) ([0f56cdf](https://github.com/jefersondaniel/retro-game-engine/commit/0f56cdfb422d6453723cadd519dd81e7c17b64d2))
+* teach overlapping voices and PCM stream buffering ([#214](https://github.com/jefersondaniel/retro-game-engine/issues/214)) ([96a5518](https://github.com/jefersondaniel/retro-game-engine/commit/96a5518a5889a4247e1568e04235ea46263012af))
+* teach playing over a network, from two windows to a real lobby ([#173](https://github.com/jefersondaniel/retro-game-engine/issues/173)) ([c536ef6](https://github.com/jefersondaniel/retro-game-engine/commit/c536ef6d43508715af12452623d4006cf29dcc03))
+* teach pointer dragging and ordered input recovery ([#191](https://github.com/jefersondaniel/retro-game-engine/issues/191)) ([504a5e7](https://github.com/jefersondaniel/retro-game-engine/commit/504a5e716a734fc55b21703c04bd53ecb98c4d9c))
+* teach projection, retained frames, palettes, blending and clipping ([#196](https://github.com/jefersondaniel/retro-game-engine/issues/196)) ([2476796](https://github.com/jefersondaniel/retro-game-engine/commit/2476796cca9219f40c50610d5eb9a7b1cdbb4033))
+* teach saving, migration, recovery and rewind ([#192](https://github.com/jefersondaniel/retro-game-engine/issues/192)) ([40dfb0c](https://github.com/jefersondaniel/retro-game-engine/commit/40dfb0c57e529146aa18c7cbd92ee8e639e673fd))
+* teach sprite animation, camera movement and item selection ([#195](https://github.com/jefersondaniel/retro-game-engine/issues/195)) ([2463556](https://github.com/jefersondaniel/retro-game-engine/commit/24635565979b29d6281b7124b3df2212e8483d92))
+* teach two-player input, saved bindings and controller vibration ([#190](https://github.com/jefersondaniel/retro-game-engine/issues/190)) ([48bb2cb](https://github.com/jefersondaniel/retro-game-engine/commit/48bb2cb12ee4afc90e311fb1efcebe82cb766949))
+
 ## [0.14.0](https://github.com/jefersondaniel/retro-game-engine/compare/v0.13.0...v0.14.0) (2027-01-01)
 
 
