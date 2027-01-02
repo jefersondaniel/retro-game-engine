@@ -1,190 +1,193 @@
 +++
 title = "Data-Driven Games"
+description = "Turn a text level into player, enemy and wall positions. Report a bad cell by file, row and column."
 weight = 20
 +++
 
-## Describe The Game In Files
+Move an enemy by editing one line in a file. In a data-driven game,
+your code defines movement and collisions. The file
+supplies the starting positions. A test checks those positions before
+you draw anything.
 
-As a game grows, writing every level, enemy, and animation in Rust gets
-slow: each change needs a rebuild, and only programmers can make them. A
-**data-driven** game describes its content in files instead (levels as
-JSON, enemy stats in a table, animations as lists of frames) and the Rust
-code becomes the rules that bring those files to life. Designers and
-players can then add content without touching code, and a game can even let
-players install new levels.
+Start with a copy of the [Quick Start](@/quick-start/_index.md)
+project. Keep its `Cargo.toml` and `src/main.rs`. Replace `src/lib.rs`
+with the two Rust blocks below. We'll use `cargo test --lib` so
+we can work without a launcher, pictures or sound.
 
-This page builds on [Your own file formats](@/advanced/custom-asset-pipelines.md),
-where a level names one map. A larger level could describe several
-resources and the places to use them in a single JSON file:
+## Describe a room {#describe-the-game-in-files}
 
-```json
-{
-  "name": "Castle",
-  "tileset": "tiles.png",
-  "music": "castle.ogg",
-  "tiles": [[1, 1, 1, 1], [0, 0, 2, 0]],
-  "enemies": [{ "kind": "bat", "x": 120.0, "y": 40.0 }]
-}
+Create `content/assets/levels/01.level` in the project folder. Save
+these two lines as plain UTF-8 text.
+
+```text
+P.#.
+.E..
 ```
 
-## Enemies And Animations As Data
+Read left to right, starting at the top. A dot leaves a cell empty,
+`#` blocks movement, `E` places an enemy and `P` marks the player's
+start. Each room has two rows of four cells and exactly one player.
+You can have several enemies or none. Spaces count as cells and
+are invalid. A final line break is fine. An extra blank row is an error.
 
-The level only says "a bat at (120, 40)". What a bat is lives in another
-file the game loads once:
+These are rules we chose for this game. If your editor exports a
+different format, change the reader and keep the same `Room`.
 
-```json
-{
-  "bat": {
-    "speed": 60.0,
-    "health": 2,
-    "sheet": "enemies.png",
-    "animations": {
-      "fly": { "frames": [[0, 0, 32, 32], [32, 0, 32, 32]], "seconds_per_frame": 0.1, "looping": true },
-      "hit": { "frames": [[64, 0, 32, 32]], "seconds_per_frame": 0.3, "looping": false }
-    }
-  }
-}
-```
+## Build the starting state
 
-The Rust side has one `Enemy` type that reads its numbers from that table,
-instead of one Rust type per enemy. Put the next two Rust blocks in
-the same module so they share the map import. Enable the `derive` feature
-of `serde` in your game's dependencies.
+Put this first in `src/lib.rs`. The reader works on bytes so the
+same function can check a file on disk today and a file delivered
+by the [asset system](@/concepts/assets-loading.md) later.
 
 <!-- BEGIN COMPILED: data-0 -->
 
 ```rust
-use std::collections::HashMap;
+use engine::prelude::*;
 
-#[derive(serde::Deserialize)]
-struct EnemyKind {
-    speed: f32,
-    health: u32,
-    sheet: String,
-    animations: HashMap<String, Animation>,
+#[derive(Debug, PartialEq)]
+struct Room {
+    player: (usize, usize),
+    enemies: Vec<(usize, usize)>,
+    walls: Vec<(usize, usize)>,
 }
 
-#[derive(serde::Deserialize)]
-struct Animation {
-    frames: Vec<[u32; 4]>, // x, y, width, height in the sheet
-    seconds_per_frame: f32,
-    looping: bool,
+fn build_room(path: &str, bytes: &[u8]) -> engine::Result<Room> {
+    let text = std::str::from_utf8(bytes)
+        .map_err(|e| anyhow::anyhow!("{path}: invalid UTF-8 at byte {}", e.valid_up_to() + 1))?;
+    let mut rows = text.lines();
+    let mut player = None;
+    let mut enemies = Vec::new();
+    let mut walls = Vec::new();
+    for y in 0..2 {
+        let row = y + 1;
+        let line = rows
+            .next()
+            .ok_or_else(|| anyhow::anyhow!("{path}: missing row {row}"))?;
+        let width = line.chars().count();
+        anyhow::ensure!(
+            width == 4,
+            "{path}: row {row}: expected 4 cells, got {width}"
+        );
+        for (x, cell) in line.chars().enumerate() {
+            let col = x + 1;
+            match cell {
+                '.' => {}
+                '#' => walls.push((x, y)),
+                'E' => enemies.push((x, y)),
+                'P' if player.is_none() => player = Some((x, y)),
+                'P' => anyhow::bail!("{path}: row {row}, column {col}: second player"),
+                _ => anyhow::bail!("{path}: row {row}, column {col}: unknown cell {cell:?}"),
+            }
+        }
+    }
+    anyhow::ensure!(rows.next().is_none(), "{path}: unexpected row 3");
+    Ok(Room {
+        player: player.ok_or_else(|| anyhow::anyhow!("{path}: missing player"))?,
+        enemies,
+        walls,
+    })
 }
 ```
 <!-- END COMPILED: data-0 -->
 
-At load time, turn each animation's rectangles into sprite regions once
-(`ctx.renderer.sprite_regions(&sheet, rects)`) and keep them with the
-animation. Playing an animation is then the timer from
-[Sprites and sprite sheets](@/concepts/atlases-sprites.md#animation), reading
-`seconds_per_frame` and `looping` from the data. Collision boxes and attack
-timings can be added to each frame the same way.
+The first cell is row 1, column 1 in an error message and `(0, 0)`
+in game coordinates. The wall at column 3 becomes `(2, 0)`. If you
+draw each cell 32 pixels wide, that wall starts 64 pixels from the
+left edge. Keep the positions in cells so changing the drawing
+size leaves the level intact.
 
-## Sounds By Name
+The reader collects positions in temporary variables. Only a
+complete room can reach the game. For example, a second `P` fails
+at that cell, but the reader has to finish both rows before it
+can tell you there was no player.
 
-Data files refer to sounds by name ("hit", "coin"), so the game keeps a
-small map from names to loaded sounds. Add this below the types above.
+## Check the file and the errors
+
+Append this test. The first half checks the actual file. The second
+half supplies broken rooms in memory so you can keep testing every
+error without editing seven files.
 
 <!-- BEGIN COMPILED: data-1 -->
 
 ```rust
-use engine::prelude::*;
+#[test]
+fn check_room() -> engine::Result<()> {
+    let path = "content/assets/levels/01.level";
+    let room = build_room(path, &std::fs::read(path)?)?;
+    assert_eq!(room.player, (0, 0));
+    assert_eq!(room.enemies, [(1, 1)]);
+    assert_eq!(room.walls, [(2, 0)]);
 
-struct SoundBank {
-    sounds: HashMap<String, Sound>,
-}
-
-impl SoundBank {
-    fn load(ctx: &mut FrameContext<'_>, names: &[&str]) -> Self {
-        let sounds = names
-            .iter()
-            .map(|name| {
-                (
-                    name.to_string(),
-                    ctx.assets.load_audio(&format!("game/sounds/{name}.ogg")),
-                )
-            })
-            .collect();
-        Self { sounds }
+    for (bytes, problem) in [
+        (&b"P...\n..?"[..], "row 2: expected 4 cells, got 3"),
+        (b"P...\n..?.", "row 2, column 3: unknown cell '?'"),
+        (b"P...\nP...", "row 2, column 1: second player"),
+        (b"....\n....", "missing player"),
+        (b"P...", "missing row 2"),
+        (b"P...\n....\n.", "unexpected row 3"),
+        (b"P.\xff.", "invalid UTF-8 at byte 3"),
+    ] {
+        let error = build_room("bad.level", bytes).unwrap_err();
+        assert_eq!(error.to_string(), format!("bad.level: {problem}"));
     }
-
-    fn play(&self, ctx: &mut FrameContext<'_>, name: &str) -> engine::Result<()> {
-        match self.sounds.get(name) {
-            Some(&sound) => ctx.audio.play(sound, PlayParams::default()).map(|_| ()),
-            None => {
-                engine::log::warn!("no sound named {name}");
-                Ok(())
-            }
-        }
-    }
+    Ok(())
 }
 ```
 <!-- END COMPILED: data-1 -->
 
-The same place can hold rules such as "at most three coin sounds at once" or
-"a new voice line stops the previous one", by keeping the `PlaybackHandle`s
-it started.
+From the project folder run
+
+```sh
+cargo test --lib check_room
+```
+
+Look for one passing test. If opening the file fails, check the
+folder names and make sure your editor didn't add `.txt`. Now
+replace the second line with `.E?.` and run again. Look for
+`content/assets/levels/01.level: row 2, column 3: unknown cell '?'`.
+If a row is short, fix its length first. The reader checks the width
+before interpreting any cells in that row.
+
+Try `..E.` instead. The file now passes validation, but the test
+expects the enemy at `(1, 1)` and gets `(2, 1)`. That difference
+tells you the edit changed the game state. Restore `.E..` and
+[build an index and load the room](@/advanced/content-tools.md).
 
 ## Levels Players Add
 
-Because levels are files, players can add their own. Put the built-in
-levels in your game's folder and let players drop theirs into
-`user://levels/`, one folder per level. A level menu lists both:
+For [player files](@/concepts/player-content.md), list `user://levels`
+separately and keep the prefix on the selected path. Check the file
+size before reading a whole file and bound the read for untrusted
+input. This example checks the grid **after** receiving all the bytes.
+See [Read a large file](@/advanced/large-files.md) for limited reads.
 
-```rust
-// When the menu opens: ask for the player's level folders.
-self.listing = Some(ctx.assets.list("user://levels"));
-
-// Later frames: each folder is one level.
-if let Some(handle) = self.listing {
-    let done = match ctx.assets.readiness(handle)? {
-        AssetReadiness::Loading => false,
-        AssetReadiness::Ready(listing) => {
-            for folder in listing.directories() {
-                self.menu.push(format!("user://levels/{}/level.json", folder.name));
-            }
-            true
-        }
-        AssetReadiness::Failed(error) if error.is::<AssetNotFound>() => true,
-        AssetReadiness::Failed(error) => anyhow::bail!("listing levels: {error:#}"),
-    };
-    if done {
-        ctx.assets.unload(handle)?;
-        self.listing = None;
-    }
-}
-```
-
-Picking a menu entry loads that path with `ctx.assets.load::<Level>(...)`,
-exactly like a built-in level; the level's tileset and music load from its
-own folder. [Assets and loading](@/concepts/assets-loading.md#player-content-user)
-explains where `user://` is on each platform and how browser players import
-folders. If your content comes packed in zip files, mount each one as a
-source ([Your own archives](@/concepts/assets-loading.md#your-own-archives-mounting-a-source)).
-
-Content made on Windows often mixes upper and lower case in file names; set
-`asset_path_case: AssetPathCase::Insensitive` in `config` so it loads on
-every platform.
-
-## Recolors From Data
-
-Retro content often stores sprites as indexed images with several palettes,
-for alternate costumes or enemy variants. Decode each picture once into an
-`IndexedImageData`, then make one palette variant per palette the data
-lists. Keep them in a map such as `(enemy kind, palette name) -> PaletteVariant`
-so two enemies of the same kind and color share one; see
-[Images and palettes](@/concepts/images-palettes.md).
+If a player submits a broken room, keep the current room and show
+the error in the menu. If a level also names another file, see
+[Your own file formats](@/advanced/custom-asset-pipelines.md) for
+how to request it beside the level.
 
 ## One Owner Per Screen
 
-A data-driven level creates many things: layers, sprites, sprite sheets, atlases, palette
-variants, sounds. Keep everything a level created in one struct, and free it
-all together when the player leaves, as the
-[Change screens](@/tutorials/release-a-scene.md) tutorial does. Keep the rules'
-state (positions, health, timers) apart from those engine IDs, so a level
-can be saved and restored ([Quick-save and rewind](@/advanced/state-snapshots.md)).
+Keep the room's positions separate from engine handles. A screen
+can own the sprites and sounds it creates for a room and release
+them together on exit. See [Change screens](@/tutorials/release-a-scene.md)
+for cleanup and [Quick-save and rewind](@/advanced/state-snapshots.md)
+for saving the positions.
 
-The [Custom Loader Sprite Sheet example](@/examples/custom-loader-sprite-sheet.md) reads
-sprite sheet data, the [Palette Sprite example](@/examples/palette-sprite.md)
-builds palette variants, and the [Platform Scene example](@/examples/platform-scene.md)
-combines layers, a HUD, input, and sound.
+### Enemies and animations as data
+
+If you add a second enemy type, give it a different cell symbol.
+Look up the [animation frames](@/concepts/sprite-animation.md) by
+type once and keep a separate frame timer for each enemy.
+
+### Sounds by name
+
+Let an enemy type name a sound such as `hit`. Check the name against
+a table of [loaded sounds](@/concepts/audio.md) when building the room
+so a spelling mistake surfaces before the first hit.
+
+### Recolors from data
+
+For enemies that differ only in color, pair the enemy type with a
+palette name. Share a [palette variant](@/concepts/images-palettes.md)
+between enemies with the same pair.

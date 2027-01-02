@@ -1476,6 +1476,24 @@
     "block": "loading-leave"
   },
   {
+    "page": "docs/content/advanced/content-tools.md",
+    "source": "docs/snippets/reference-core/src/tables.rs",
+    "anchor": "level-index",
+    "block": "level-index"
+  },
+  {
+    "page": "docs/content/advanced/content-tools.md",
+    "source": "docs/snippets/reference-core/src/tables.rs",
+    "anchor": "level-game",
+    "block": "level-game"
+  },
+  {
+    "page": "docs/content/advanced/content-tools.md",
+    "source": "docs/snippets/reference-core/src/tables.rs",
+    "anchor": "level-queue",
+    "block": "level-queue"
+  },
+  {
     "page": "docs/content/advanced/content-driven-games.md",
     "source": "docs/snippets/reference-core/src/tables.rs",
     "anchor": "data-0",

@@ -1,0 +1,2 @@
+# <size in bytes> <path>; written by cargo rge asset-index
+10 assets/levels/01.level
