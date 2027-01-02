@@ -112,16 +112,66 @@ pub fn snippet_outputs(root: &Path) -> Result<Vec<GeneratedFile>> {
                 .map_err(|e| format!("{}: {e}", path.display()))?,
         };
         let source = crate::snippets::extracted_anchor(&root.join(entry.source), &entry.anchor)?;
+        if source.trim().is_empty() {
+            return Err(format!(
+                "{}: empty snippet anchor {}",
+                entry.page, entry.anchor
+            ));
+        }
         pages.insert(
             path,
             crate::snippets::replace_markdown_block(&text, &entry.block, "rust", &source)?,
         );
+    }
+    // Walk the authored pages too. A page missing entirely from the manifest
+    // would otherwise never reach replace_markdown_block.
+    for dir in ["docs/content", "docs/reference"] {
+        if !root.join(dir).exists() {
+            continue;
+        }
+        for path in crate::validate::text_files(&root.join(dir))? {
+            if path.extension().is_some_and(|ext| ext == "md")
+                && !path.starts_with(root.join("docs/content/reference"))
+                && path != root.join("docs/reference/README.md")
+            {
+                check_mappings(root, &path, &seen)?;
+            }
+        }
+    }
+    let readme = root.join("crates/engine/README.md");
+    if readme.exists() {
+        check_mappings(root, &readme, &seen)?;
     }
     Ok(pages
         .into_iter()
         .map(|(path, contents)| GeneratedFile { path, contents })
         .collect())
 }
+
+fn check_mappings(
+    root: &Path,
+    path: &Path,
+    seen: &std::collections::BTreeSet<(String, String)>,
+) -> Result<()> {
+    let page = path
+        .strip_prefix(root)
+        .unwrap()
+        .to_string_lossy()
+        .replace('\\', "/");
+    let text = fs::read_to_string(path).map_err(|e| format!("{page}: {e}"))?;
+    for prefix in ["<!-- BEGIN COMPILED: ", "<!-- END COMPILED: "] {
+        for tail in text.split(prefix).skip(1) {
+            let (block, _) = tail
+                .split_once(" -->")
+                .ok_or_else(|| format!("{page}: malformed compiled marker"))?;
+            if !seen.contains(&(page.clone(), block.into())) {
+                return Err(format!("{page}: unmapped compiled block {block}"));
+            }
+        }
+    }
+    Ok(())
+}
+
 pub fn safe_relative(path: &str) -> Result<()> {
     if Path::new(path)
         .components()

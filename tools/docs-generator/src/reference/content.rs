@@ -568,14 +568,16 @@ fn section(catalog: &Catalog, c: &Construct, inventory: &Inventory) -> Result<St
     Ok(out)
 }
 fn index(catalog: &Catalog, inventory: &Inventory) -> Result<String> {
-    let mut out=String::from("+++\ntitle = \"Construct reference\"\ntemplate = \"index.html\"\n[extra]\ngenerated_by = \"docs-generator\"\n+++\n\nUse your browser's Find command to locate a type or member name. You can also [browse by subsystem](#by-subsystem). Each page begins with a guide and examples. The member tables combine information from the code with additional explanations. If you know what you want to do but do not know the API name, [find a task](@/concepts/_index.md).\n\n## Alphabetical index\n\n");
+    let mut out = include_str!("../../../../docs/reference/index.md")
+        .replace("{version}", env!("CARGO_PKG_VERSION"));
+    let mut alphabetical = String::new();
     let mut families: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
     for (symbol, c) in &inventory.constructs {
         let e = &catalog.exports[symbol];
         if e.audience != "game" {
             continue;
         }
-        out.push_str(&format!("- [`{symbol}`]({})", url(catalog, symbol)?));
+        alphabetical.push_str(&format!("- [`{symbol}`]({})", url(catalog, symbol)?));
         let members = c
             .members
             .iter()
@@ -595,10 +597,16 @@ fn index(catalog: &Catalog, inventory: &Inventory) -> Result<String> {
                 )
             })
             .collect::<Vec<_>>();
-        if !members.is_empty() {
-            out.push_str(&format!(": {}", members.join(", ")));
+        if members.len() > 5 {
+            alphabetical.push_str(&format!(
+                "\n\n  <details>\n  <summary>{symbol} · {} members</summary>\n\n  {}\n\n  </details>\n",
+                members.len(),
+                members.join(", ")
+            ));
+        } else if !members.is_empty() {
+            alphabetical.push_str(&format!(": {}", members.join(", ")));
         }
-        out.push('\n');
+        alphabetical.push('\n');
         families
             .entry(e.family.as_deref().unwrap())
             .or_default()
@@ -606,21 +614,38 @@ fn index(catalog: &Catalog, inventory: &Inventory) -> Result<String> {
     }
     out.push_str("\n## By subsystem\n\n");
     for (family, symbols) in families {
-        out.push_str(&format!("### {family}\n\n"));
-        for symbol in symbols {
-            out.push_str(&format!("- [`{symbol}`]({})\n", url(catalog, symbol)?));
-        }
-        out.push('\n');
+        out.push_str(&format!(
+            "### {family}\n\n{}\n\n",
+            symbols
+                .iter()
+                .map(|symbol| Ok(format!(
+                    "[`{}`]({})",
+                    symbol.trim_start_matches("engine::"),
+                    url(catalog, symbol)?
+                )))
+                .collect::<Result<Vec<_>>>()?
+                .join(", ")
+        ));
     }
-    out.push_str("## Other exports\n\nHost seams are classified separately from game operations. Dependency types retain their upstream documentation.\n\n");
-    for (symbol, e) in &catalog.exports {
-        if e.audience != "game" {
-            out.push_str(&format!(
-                "- [`{symbol}`]({}): {}. {}\n",
-                url(catalog, symbol)?,
-                e.audience,
-                e.reason.as_deref().unwrap_or("Dependency-owned API.")
-            ));
+    out.push_str("## Alphabetical index\n\nOpen a member list to find a field, method or variant. On the type's page, follow its name in the table for the full signature.\n\n");
+    out.push_str(&alphabetical);
+    out.push_str("\n## Other exports\n");
+    for (audience, title) in [
+        ("dependency", "Types from dependencies"),
+        ("host", "Host interfaces"),
+        ("hidden", "Internal symbols"),
+    ] {
+        out.push_str(&format!("\n### {title}\n\n"));
+        for (symbol, e) in &catalog.exports {
+            if e.audience == audience {
+                out.push_str(&format!(
+                    "- [`{symbol}`]({}) — {}\n",
+                    url(catalog, symbol)?,
+                    e.reason
+                        .as_deref()
+                        .unwrap_or("See the upstream documentation.")
+                ));
+            }
         }
     }
     Ok(out)

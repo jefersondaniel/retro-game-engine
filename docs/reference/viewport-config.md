@@ -2,22 +2,27 @@
 title = "ViewportConfig"
 +++
 
-`ViewportConfig` defines the renderer's logical coordinate size and how that content fits a physical output. It lets gameplay use a consistent coordinate system while windows and browser canvases change dimensions.
+Use `ViewportConfig` when a settings menu changes the size of the game
+area or how it fits the screen. The size is in game coordinates. A game
+can use 320 × 180 on both a small window and a large display.
 
-Letterbox preserves aspect ratio, IntegerScale prefers whole-number scaling with a fractional fallback when necessary, and Stretch fills the output independently on each axis. Runtime changes validate against backend limits and affect later pointer sampling, not the snapshot already supplied to this frame.
+At startup, [GameConfig](@/reference/game-config.md) supplies
+`internal_resolution` and `projection`. They default to 640 × 480 and
+`Letterbox`. During play, read the current pair with `ctx.renderer.viewport()`.
 
-## Use it
+## Change the size during play {#use-it}
 
-Change the renderer viewport during a callback. The physical output is still owned by the host; this helper does not resize a window.
-
-The checked example uses `use engine::prelude::*;`. Functions receiving
-`FrameContext`, layers or handles run inside an initialized game callback; the
-parameters identify setup supplied by the caller.
+Import `engine::prelude::*` and call `resize_logical(ctx)?` from
+`Game::frame` when the player accepts the setting. The host still controls
+the window size. On success, the renderer reports a size of 320 × 180 and
+an integer fit. The pointer position in this frame still belongs to the
+old layout. Wait for the next input sample before testing a click against
+the new one.
 
 <!-- BEGIN COMPILED: reference-viewport -->
 
 ```rust
-pub fn resize_logical(ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
+pub fn resize_logical(ctx: &mut FrameContext<'_>) -> engine::Result<()> {
     ctx.renderer
         .set_logical_viewport(ViewportConfig::integer_scale(uvec2(320, 180)))?;
     // Input was sampled before this callback; the next frame uses the new fit.

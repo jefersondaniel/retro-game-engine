@@ -217,6 +217,24 @@ fn duplicate_and_missing_snippet_mappings_fail() {
 }
 
 #[test]
+fn rejects_unmapped_page_and_empty_source() {
+    let root = TestRoot::new();
+    root.write(
+        "docs/reference/thing.md",
+        "<!-- BEGIN COMPILED: one -->\n<!-- END COMPILED: one -->",
+    );
+    assert!(snippet_outputs(&root.0).unwrap_err().contains("unmapped"));
+
+    let entry = json!({"page":"docs/reference/thing.md","source":"docs/snippets/sample.rs","anchor":"one","block":"one"});
+    root.write("docs/snippets/manifest.json", &json!([entry]).to_string());
+    root.write(
+        "docs/snippets/sample.rs",
+        "// ANCHOR: one\n  \n// ANCHOR_END: one",
+    );
+    assert!(snippet_outputs(&root.0).unwrap_err().contains("empty"));
+}
+
+#[test]
 fn synthetic_impl_trait_params_are_not_explicit_generics() {
     let params = json!([
         {"name":"T","kind":{"type":{"bounds":[],"default":null,"is_synthetic":false}}},

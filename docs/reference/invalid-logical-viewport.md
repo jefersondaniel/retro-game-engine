@@ -2,29 +2,40 @@
 title = "InvalidLogicalViewport"
 +++
 
-`InvalidLogicalViewport` reports a rejected logical size: zero dimensions or dimensions beyond the renderer's supported maximum. It makes bad viewport configuration distinguishable from unrelated renderer failures.
+Use `InvalidLogicalViewport` to explain why the renderer refused a
+size chosen in a settings menu. The renderer checks both dimensions
+before changing anything. A failed request leaves both the old size
+and the old [projection](@/reference/projection.md) in place.
 
-A rejected runtime change leaves the existing viewport active. Correct the requested logical dimensions rather than attempting to drive physical window resizing through this error. The displayed method details identify the exact payload fields for each cause.
+- `ZeroSize` means the width or height was zero. Ask for at least one
+  unit on each axis.
+- `ExceedsMaximum` includes the requested dimensions and the host's
+  limits. Read `ctx.renderer.max_logical_viewport_size()` for the current
+  limits when offering choices.
 
-## Use it
+## Keep the menu open on a bad size {#use-it}
 
-The example propagates an error with ?. A settings menu can instead downcast it and retain its previous viewport selection.
+Import `engine::prelude::*` and call `try_size` from `Game::frame`.
+Try `uvec2(0, 180)` to exercise the rejection path. After `?`, a
+`false` result means the menu should keep its previous selection.
+A `true` result installs the new size with letterboxing. Other errors
+go back to the caller.
 
-The checked example uses `use engine::prelude::*;`. Functions receiving
-`FrameContext`, layers or handles run inside an initialized game callback; the
-parameters identify setup supplied by the caller.
-
-<!-- BEGIN COMPILED: reference-viewport -->
+<!-- BEGIN COMPILED: try-viewport -->
 
 ```rust
-pub fn resize_logical(ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
-    ctx.renderer
-        .set_logical_viewport(ViewportConfig::integer_scale(uvec2(320, 180)))?;
-    // Input was sampled before this callback; the next frame uses the new fit.
-    Ok(())
+pub fn try_size(ctx: &mut FrameContext<'_>, size: UVec2) -> engine::Result<bool> {
+    match ctx
+        .renderer
+        .set_logical_viewport(ViewportConfig::letterbox(size))
+    {
+        Ok(()) => Ok(true),
+        Err(error) if error.is::<InvalidLogicalViewport>() => Ok(false),
+        Err(error) => Err(error),
+    }
 }
 ```
-<!-- END COMPILED: reference-viewport -->
+<!-- END COMPILED: try-viewport -->
 
 <!-- API: engine::InvalidLogicalViewport -->
 

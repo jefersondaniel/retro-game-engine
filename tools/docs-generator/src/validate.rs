@@ -208,7 +208,7 @@ fn public_source_files(root: &Path) -> Result<Vec<std::path::PathBuf>, String> {
     Ok(files)
 }
 
-fn text_files(directory: &Path) -> Result<Vec<std::path::PathBuf>, String> {
+pub(crate) fn text_files(directory: &Path) -> Result<Vec<std::path::PathBuf>, String> {
     let mut files = Vec::new();
     for entry in fs::read_dir(directory)
         .map_err(|error| format!("failed to read {}: {error}", directory.display()))?
