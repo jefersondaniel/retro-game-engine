@@ -1,198 +1,241 @@
 +++
-title = "Advanced Text"
+title = "Pixel fonts and missing characters"
 weight = 70
 +++
 
-## What This Page Adds
+Draw a sign from just two letters, then try a character the sign
+doesn't have. The same question comes up in a menu when a player's
+name contains a letter you didn't plan for.
 
-[Text and fonts](@/concepts/text-fonts.md) covers showing, measuring, and
-laying out text. This page covers using an artist's pixel font, how
-TrueType text stays sharp, and what to expect from large character sets.
+Choose a **bitmap font** when you want to place every dot yourself and
+know the alphabet in advance. For names or dialogue, start with a
+**TrueType font**. You can check which characters it covers and give
+it another font to try. If you only need a score, start with
+[loading a font and changing a label](@/concepts/text-fonts.md).
 
-| Font kind | Best for | How letters are drawn |
-|---|---|---|
-| TrueType | Menus, dialogue, many sizes, many languages | The engine draws each letter from its outline, at the size needed |
-| Bitmap | Pixel-art games with letters drawn by an artist | Copied exactly from the font's picture |
+## Bitmap fonts
 
-## Bitmap Fonts
+Open the 640 × 360 [Quick Start](@/quick-start/_index.md) game.
+In `src/lib.rs`, put this function below the imports. In `Course::new`,
+just after creating `world`, add `add_sign(ctx.renderer, world)?;`.
+Keep the character and launcher. The sign needs no extra files.
 
-A bitmap font is two things: a picture holding every letter, and a
-description saying where each letter is in the picture and how far to move
-before the next one. The most common description format is AngelCode BMFont
-(`.fnt`), which many font tools export. One line per letter looks like:
+<!-- BEGIN COMPILED: pixel-sign -->
+
+```rust
+pub fn add_sign(renderer: &mut engine::Renderer, layer: LayerId) -> engine::Result<ItemId> {
+    let id = BitmapFontPageId::new(0);
+    let rows = ["#.#.###", "#.#..#.", "###..#.", "#.#..#.", "#.#.###"];
+    let pixels = rows
+        .iter()
+        .flat_map(|row| row.bytes())
+        .flat_map(|dot| [255, 255, 255, if dot == b'#' { 255 } else { 0 }])
+        .collect();
+    let page = BitmapFontPageData::rgba(id, uvec2(7, 5), pixels)?;
+    let mut data = BitmapFontData::builder(BitmapFontMetrics::native_glyph_height_px(5))
+        .page(page)
+        .default_advance_px(4.0)
+        .space_advance_px(2.0);
+    for (letter, x) in [('H', 0), ('I', 4)] {
+        data = data.glyph(
+            BitmapGlyph::new(letter)
+                .page(id)
+                .source_rect(BitmapGlyphRect::xywh(x, 0, 3, 5)?)
+                .advance_px(4.0),
+        );
+    }
+    let font = renderer.create_bitmap_font(data.build()?)?;
+    renderer.create_text(
+        TextInit::new(font, layer)
+            .text("HI HI")
+            .font_size_px(40)
+            .options(TextOptions::default().filter(TextureFilter::Nearest))
+            .position(vec2(200.0, 32.0)),
+    )
+}
+```
+<!-- END COMPILED: pixel-sign -->
+
+Run `cargo run --features native`. Look above and to the right of the
+character for two white copies of HI. Use the top bar of the I to check
+the width and the middle bar of the H to check the height of a single dot.
+
+Here is the source picture enlarged as a grid. Each `#` is solid white
+and each dot is transparent. The middle column belongs to neither letter.
 
 ```text
-char id=65 x=0 y=0 width=8 height=8 xoffset=0 yoffset=0 xadvance=8 page=0
+x  0123456
+   #.#.###
+   #.#..#.
+   ###..#.
+   #.#..#.
+   #.#.###
 ```
 
-The engine does not read `.fnt` itself (formats vary too much). Your code
-reads the description and the picture, then builds a `BitmapFontData`. Each
-`.fnt` field has a matching builder call:
+A **glyph** is the picture for one character. The rectangle for I starts
+at column 4 and takes three columns. Its **advance** is the distance to
+the next starting point. Set it to four to leave one empty column after
+the letter. The space has no picture and advances by two.
 
-| `.fnt` field | Builder call |
+The font's native height is five. At size 40 each source dot spans eight
+game pixels. The four letters and one space take `(4 × 4 + 2) × 8 = 144`
+game pixels, including the final advance. That's the width to expect from
+`text_size`. For the difference between that width and the painted area,
+see [text layout](@/concepts/text-layout.md).
+
+Change the string to `"H?I"`. The missing question mark leaves a gap
+of four source pixels. The line now measures 96 game pixels. Change
+`default_advance_px` to 2 and measure again. Only the missing character's
+share should shrink. To draw a question mark, extend the picture and
+register its rectangle too. Bitmap fonts have no automatic TrueType fallback.
+
+## Bring your own sheet
+
+Your game reads the description file, if any. The engine takes decoded
+pixels and glyph records. For a text `.fnt` export, use this checklist
+when replacing the grid in `add_sign`.
+
+| Field | Where it goes |
 |---|---|
-| `id` (the character code) | `BitmapGlyph::new(char)` |
-| `x`, `y`, `width`, `height` | `.source_rect(BitmapGlyphRect::xywh(x, y, w, h)?)` |
-| `xoffset`, `yoffset` | `.offset_px(vec2(x, y))` |
-| `xadvance` | `.advance_px(a)` |
-| `page` | `.page(BitmapFontPageId::new(page))` |
-| `lineHeight` (in the `common` line) | `BitmapFontMetrics::native_glyph_height_px(...)` and `.line_gap_px(...)` |
+| `page` | Give each picture a distinct `BitmapFontPageId` and use that ID on its glyphs. |
+| `id` | Convert the character number to a Rust `char`. Check that the exporter uses Unicode. |
+| `x`, `y`, `width`, `height` | Pass the rectangle in page pixels to `BitmapGlyphRect::xywh`. Count from the top left. |
+| `xoffset`, `yoffset` | Use `offset_px` to move the ink relative to the pen. |
+| `xadvance` | Use `advance_px` to move the pen, even if the ink is narrower. |
+| `lineHeight` | Choose a native height and set `line_gap_px` to the remaining distance between rows. |
 
-A font with one 128 x 128 page and the letter A:
+For a blank space use `space_advance_px`. Check errors from `build`
+for duplicate letters, unknown page IDs and rectangles outside a page.
+If installation fails, compare **each** page's dimensions with
+`renderer.max_texture_size()`. The renderer won't split a font page.
+Export smaller pages and update the page IDs.
 
-```rust
-// `page_pixels`: the font picture's RGBA bytes, decoded from its PNG (for
-// example with the `png` crate, or inside your own loader).
-let page_id = BitmapFontPageId::new(0);
-let page = BitmapFontPageData::rgba(page_id, uvec2(128, 128), page_pixels)?;
+For colored letters, choose how the [page](@/reference/bitmap-font-page-data.md)
+stores its colors. An indexed picture holds a color number per pixel.
+`preserve_palette` converts those numbers to colors once. With
+`palette_lookup`, the same sign can use a different palette per text item.
+Supply every index used. With `MaskPolicy::Index0Transparent`, index zero
+stays clear even if the new palette gives it a color. Use `clear_palette`
+on a text mutation to return to the page's colors.
 
-let data = BitmapFontData::builder(
-    BitmapFontMetrics::native_glyph_height_px(8).line_gap_px(2.0),
-)
-.default_advance_px(8.0) // for characters the font lacks
-.space_advance_px(4.0)
-.page(page)
-.glyph(
-    BitmapGlyph::new('A')
-        .page(page_id)
-        .source_rect(BitmapGlyphRect::xywh(0, 0, 8, 8)?)
-        .advance_px(8.0),
-)
-// ... one .glyph(...) per character line in the .fnt file
-.build()?;
+You can mix these pages with RGBA pictures. Only lookup letters take the
+palette override. They always use nearest sampling and share a mask.
+Switching between lookup and RGBA letters splits the drawing into runs
+to preserve overlap order. If only the lookup letters need a small
+position correction, `palette_lookup_offset` moves them in layer units
+independent of the text scale.
 
-let font = ctx.renderer.create_bitmap_font(data)?;
-```
+## What text cannot do yet
 
-`build` checks the font: missing pages, rectangles outside the picture,
-duplicate characters. The resulting `Font` works exactly like a TrueType
-one, and `font_size_px` scales it: at its native height it is pixel-exact.
+A font can have every letter and still be unsuitable for a language.
+The engine lays out characters in order. It doesn't join letters into
+contextual forms or reorder a line for right-to-left reading. Test whole
+words as well as individual letters.
 
-Each font page must fit the device's maximum texture size
-(`ctx.renderer.max_texture_size()`, often 4096 or 2048 on older phones).
-Unlike ordinary images, font pages are not cut into tiles:
-`create_bitmap_font` returns an error for a page that is too large. Font
-tools can export several smaller pages instead of one big one; pages of
-1024 x 1024 or less work everywhere.
+For a single-line title, put these optional functions beside `add_sign`.
+`title_font` checks the primary font and parses the second only if needed.
+The error for an uncovered character is a choice this helper makes.
+Without the check the engine uses the primary font's missing glyph,
+which can be blank.
 
-Indexed (palette) font pictures are supported too, in two ways:
-
-- `BitmapFontColorMode::preserve_palette(mask)` turns the picture into colors
-  once, with its palette. Text draws the artist's colors, and the text color
-  tints them.
-- `BitmapFontColorMode::palette_lookup(mask)` keeps the picture's palette
-  indices and colors them as it draws, like a palette variant of a sprite.
-  The page's palette is the default, and each text item can choose another
-  with `.palette(...)`. Use it when one set of letters comes in several color
-  sets: one font holds them all, and text in different sets still draws
-  together.
+<!-- BEGIN COMPILED: covered-title -->
 
 ```rust
-// One font, letters drawn in white and in gold.
-let page = BitmapFontPageData::indexed(
-    page_id,
-    uvec2(width, height),
-    indices,
-    white_palette,
-    BitmapFontColorMode::palette_lookup(MaskPolicy::Index0Transparent),
-)?;
-// ... build `data` with this page and its glyphs, as above ...
-let font = ctx.renderer.create_bitmap_font(data)?;
-let name = ctx.renderer.create_text(TextInit::new(font, hud).text("PLAYER 1"))?;
-let score = ctx.renderer.create_text(
-    TextInit::new(font, hud).text("1000").palette(gold_palette),
-)?;
-// Back to the font's own palette later:
-ctx.renderer.update_text(score, TextMutation::new().clear_palette())?;
+pub fn title_font(bytes: &[u8], extra: &[u8], title: &str) -> engine::Result<TtfFontData> {
+    let main = TtfFontData::from_bytes(bytes)?;
+    if title.chars().all(|ch| main.has_glyph(ch)) {
+        return Ok(main);
+    }
+    let combined = main.with_fallback(&TtfFontData::from_bytes(extra)?);
+    if let Some(ch) = title.chars().find(|&ch| !combined.has_glyph(ch)) {
+        anyhow::bail!("Neither font covers {ch:?}");
+    }
+    Ok(combined)
+}
+
+pub fn compare_titles(
+    renderer: &mut engine::Renderer,
+    layer: LayerId,
+    bytes: &[u8],
+    extra: &[u8],
+) -> engine::Result<()> {
+    let title = "ff \u{FB00}"; // Two separate letters, then one double-f glyph.
+    let data = title_font(bytes, extra, title)?;
+    for (x, smoothing) in [
+        (200.0, FontSmoothing::AntiAliased),
+        (400.0, FontSmoothing::None),
+    ] {
+        let font = renderer.create_ttf_font(data.clone().smoothing(smoothing))?;
+        renderer.create_text(
+            TextInit::new(font, layer)
+                .text(title)
+                .font_size_px(40)
+                .position(vec2(x, 76.0)),
+        )?;
+    }
+    Ok(())
+}
 ```
+<!-- END COMPILED: covered-title -->
 
-A text palette must have a color for every index the font's letters use,
-and index 0 stays transparent under `MaskPolicy::Index0Transparent` whatever
-the palette says. Fonts without palette-lookup pages ignore a text item's
-palette.
+The first pair is two ordinary f characters from the supplied font.
+The escape `\u{FB00}` asks for **one** character, the double-f
+ligature (ﬀ). The engine won't combine two letters into it for you.
 
-One font can hold palette-lookup pages beside RGBA ones (`rgba` or
-`premultiplied_rgba`), for letters drawn as pixel art next to letters drawn
-in their own colors. Its palette-lookup pages share one mask. A text draws
-each letter from its own page, in the text's order, so where letters overlap
-the later one is on top whatever its page. The text's palette colors only
-the palette-lookup letters, and its filter (`TextOptions::filter`) applies
-only to the RGBA ones: palette-lookup pages are always sampled nearest. When
-the two kinds meet the pixel grid differently, `TextOptions::palette_lookup_offset`
-moves the palette-lookup letters by a fixed amount in layer units, whatever
-the text's scale:
+Choose a second TrueType font whose U+FB00 drawing has two stems joined
+by a crossbar. Check it in a font preview first. `has_glyph` tells you
+that the font maps a character to a glyph. It can't tell you what the
+artist drew. Put the file at `assets/fonts/extra.ttf`. In `Course::new`,
+after the sign, add three lines.
 
-```rust
-let options = TextOptions::default()
-    .filter(TextureFilter::Linear)
-    .palette_lookup_offset(vec2(0.375, 0.375));
-let title = ctx.renderer.create_text(
-    TextInit::new(mixed_font, hud).text("START").options(options),
-)?;
-```
+Use `compare_titles(ctx.renderer, world, main, extra)?;` with two
+byte slices. Define `main` with
+`let main = include_bytes!("../assets/fonts/kenney_pixel.ttf");`
+and `extra` with `let extra = include_bytes!("../assets/fonts/extra.ttf");`
+just above the call.
 
-Letters that switch kind mid-line split the line into one draw per run of
-one kind, so a font with a single kind of page batches exactly as before.
+Both files are compiled into the game. In each group, look for a gap
+between the first two letters and a continuous bar across the second
+pair. Compare the tops of the joined letters in the smoothed group on
+the left and the hard-edged group on the right. For a control, pass
+`main` twice. The supplied font lacks U+FB00, so the helper should
+report the missing ligature.
 
-## How TrueType Text Stays Sharp
+`with_fallback` searches in the order you add fonts. The first match wins.
+The main font sets line height, baseline and smoothing. Kerning, the
+spacing adjustment for a particular pair, applies only within one face.
+Check tall accents against the line above before choosing a line gap.
 
-Font sizes and positions are in game pixels. On a big or high-density
-screen, the engine draws TrueType letters at the screen's real resolution
-instead, so text looks sharp on a 4K monitor while your layout is unchanged.
-Line breaks and positions never move when the window size changes.
+## How TrueType text stays sharp
 
-`TextSnap::Always` (and `Auto`, the default) puts letters on whole screen
-pixels, which keeps still text crisp; `Never` lets sliding text move
-smoothly between pixels.
+Three settings affect different steps. Change one at a time.
 
-`TextSnap::WhenMinified` puts letters on whole pixels only while the game
-is drawn with fewer pixels than its game resolution, as on a small
-handheld screen, and leaves them exactly where you placed them otherwise.
-Drawn smaller, a letter between two pixels loses different rows and
-columns of its art depending on where it falls, so the same letter can
-look different twice in one word; snapped, every copy comes out the same.
-Use it for pixel-art text that must keep its exact sub-pixel place at full
-size.
+- **Position.** `TextSnap::Auto` currently acts like `Always`. It rounds
+  glyph origins after the layer and viewport transforms. Try `Never` for
+  fractional movement. `WhenMinified` rounds only when the output is
+  smaller than the logical viewport on at least one axis.
+- **Sampling.** In the sign, switch `Nearest` to `Linear` to compare
+  copying a source pixel with blending nearby pixels. Check the H's
+  crossbar at the same window size. Final
+  [screen scaling](@/concepts/viewport-projection.md) can also affect edges.
+- **Outline coverage.** TrueType uses the drawing resolution to prepare
+  glyphs. Layout stays in game units. Smoothing controls how much of an
+  edge pixel is filled when preparing the picture.
 
-## Hard Edges
+## Hard edges
 
-TrueType letters are smoothed: pixels on a letter's edge are partly
-transparent. For hard edges, as in older games and pixel-art text, turn
-smoothing off when you create the font:
+For a binary edge, call `.smoothing(FontSmoothing::None)` on the font
+data before installation. Coverage values of 128 or more out of 255
+become opaque and the rest transparent. Create two fonts to compare
+both settings on the same word. This setting has no effect on the
+hand-drawn sign.
 
-```rust
-let data = TtfFontData::from_bytes(bytes)?.smoothing(FontSmoothing::None);
-let font = ctx.renderer.create_ttf_font(data)?;
-```
+## Many new characters at once
 
-A pixel is then drawn fully when the letter covers at least half of it, and
-not at all otherwise. Smoothing belongs to the font: to draw one file both
-ways, create two fonts from it.
-
-## Many New Characters At Once
-
-The engine prepares each letter the first time it is shown, at most 128 new
-letters per frame, to keep frames smooth. Text with many characters not seen
-before, such as the first screen of Japanese or Chinese dialogue, can
-therefore appear over a few frames. If it must appear at once, create it on
-a loading screen first, placed off screen or fully transparent: visible
-text has its letters prepared even where it cannot be seen. Hidden text
-(`visible(false)`) prepares nothing, so it does not help here.
-
-## What Text Cannot Do Yet
-
-Each character is drawn as one letter shape, with kerning, from one font.
-That means no joined or reordered scripts (Arabic, Hebrew right-to-left,
-Devanagari, Thai) and no switching fonts or colors inside one text item. For
-a mixed-style line, use several text items side by side, placed with
-`measure_text`.
-
-A TrueType font can name fallback fonts with `TtfFontData::with_fallback`:
-a character the font lacks is drawn by the first fallback that has it, at
-the same size and on the same baseline, while lines keep the font's own
-height. A Latin font with a Japanese fallback writes a mixed line in one text
-item. Without one, a missing character draws the font's placeholder glyph or
-blank space, and the engine logs each one once, so you can see which ones
-your font needs.
-
-The [Text HUD example](@/examples/text-hud.md) shows the TrueType options.
+The engine limits new TrueType glyph rasters to 128 per frame. Repeated
+copies of an already prepared glyph at the same size can reuse it. A
+page of unfamiliar letters may take several frames to fill in. Try the
+actual text during loading at the intended size. Keep the item visible
+but off screen while preparing it. A hidden item skips that work.
+Compare the first showing with the second in the
+[text example](@/examples/text-hud.md) or your own menu.
