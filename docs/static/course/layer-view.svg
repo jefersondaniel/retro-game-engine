@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 310" font-family="sans-serif" font-size="18" fill="#19354b">
+<rect width="640" height="310" rx="12" fill="#f1f6fa"/>
+<defs>
+<g id="level">
+  <rect width="600" height="103" fill="#dae7ee"/>
+  <path d="M0 86L113 38 196 86 255 62 299 86 451 25 600 86V103H0Z" fill="#98c9c1"/>
+  <path d="M0 88H600" stroke="#226b62" stroke-width="5"/>
+  <circle cx="265" cy="66" r="13" fill="#ffc941" stroke="#955610" stroke-width="3"/>
+</g>
+<g id="window">
+  <rect width="320" height="103" stroke="#19354b" stroke-width="3" fill="none"/>
+  <rect width="92" height="31" fill="#19354b"/>
+  <text x="9" y="22" fill="white">Score 3</text>
+</g>
+</defs>
+<text x="20" y="25">Camera x = 0</text>
+<use href="#level" x="20" y="37"/><use href="#window" x="20" y="37"/>
+<text x="190" y="177">Camera x = 170</text>
+<use href="#level" x="20" y="190"/><use href="#window" x="190" y="190"/>
+</svg>

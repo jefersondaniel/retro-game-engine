@@ -1,195 +1,97 @@
 +++
-title = "Sprites And Sprite Sheets"
+title = "Draw, move and flip a sprite"
 weight = 50
 +++
 
-## What A Sprite Is
+A flag should stay planted when the wind changes. A walker should turn
+without sliding sideways. Both need the same decision. Which point on the
+picture should stay put when you flip it?
 
-A **sprite** is a picture on screen: a character, a coin, a tree, a
-bullet. You create it once with a picture, a layer, and a position, and it
-stays on screen, drawn every frame, until you destroy it. To move, flip, or
-animate it, you send it changes.
+## What a sprite is
 
-```rust
-// In new: load the picture, make a layer, put the sprite on screen.
-let image = ctx.assets.load_image("game/sprites/tree.png");
-let world = ctx.renderer.create_layer(LayerConfig::default())?;
-let tree = ctx.renderer.create_sprite(
-    SpriteSource::Image(image),
-    SpriteInit::new(world).position(vec2(160.0, 90.0)),
-)?;
+A sprite pairs a picture with a place on a layer. Create it once, keep
+the returned `ItemId` in your game and use that ID to move it. Two sprites
+can use the same image and stand in different places.
 
-// Later, in frame: move it.
-ctx.renderer.update_sprite(tree, SpriteMutation::new().position(vec2(170.0, 90.0)))?;
-```
+## Where a sprite's picture comes from
 
-`create_sprite` returns an `ItemId`; keep it in your game struct to change
-the sprite later. Sprites use nearest sampling by default. For a smoother
-scaled image on the GPU, choose `TextureFilter::Linear` with
-`ImageData::with_filter`. A fractional scale can still make pixel widths
-uneven.
+Start with a [loaded image](@/concepts/assets-loading.md) and a
+[layer](@/concepts/layers-transforms.md). Use a 64 × 64 picture here,
+such as `assets/tiles/coin_gold.png` from the course pack. For a clear
+test of facing, choose a picture with different left and right sides.
 
-## Where A Sprite's Picture Comes From
+Put these helpers beside your game type in `src/lib.rs`, with
+`use engine::prelude::*;`. Call `place_marker` once during setup.
+Pass its ID to `move_marker` in your frame callback when the position
+or facing changes. The last argument is true to mirror the original.
 
-A sprite shows one of three kinds of picture, its **source**:
-
-| Source | Use it for | Example |
-|---|---|---|
-| `SpriteSource::Image(image)` | One picture in its own file | A background, a single prop |
-| `SpriteSource::SpriteRegion(region)` | One picture out of a sprite sheet | Each frame of a walk animation |
-| `SpriteSource::PaletteVariant(variant)` | An indexed picture with a chosen palette | The same fighter in player 1 and player 2 colors ([Images and palettes](@/concepts/images-palettes.md)) |
-
-All three work the same way afterwards: the same position, scale, flips,
-layers, and effects.
-
-**How pictures reach the screen.** A picture is drawn by the graphics chip
-(GPU), from its own copy of the picture, called a **texture**. Sprites that
-are drawn one after another and use the same texture are drawn together in
-one request to the GPU, a **draw call**; switching textures starts a new
-one. A few dozen sprites never notice. With hundreds of small pictures,
-it pays to have them share a texture: the next page,
-[Sprite sheets and atlases](@/concepts/sprite-sheets-atlases.md), shows how.
-
-## Position, Size, Rotation, And Facing
-
-`SpriteInit` (when creating) and `SpriteMutation` (when changing) take the
-same settings:
-
-| Setting | Default | What it does |
-|---|---|---|
-| `position(vec2(x, y))` | `(0, 0)` | Where the sprite's origin goes, in game pixels from the top-left of the screen |
-| `origin(vec2(x, y))` | `(0, 0)`, the picture's top-left corner | The point of the picture placed at `position`, and the point it flips and rotates around |
-| `scale(vec2(x, y))`, `scale_uniform(s)` | `1` | Size multiplier: `2.0` doubles it |
-| `rotation(radians)` | `0` | Turns it clockwise around the origin |
-| `flip_h(true)`, `flip_v(true)` | off | Mirrors it left-right or upside down, around the origin |
-| `z(n)` | `0` | Which sprites in the same layer draw on top: higher is in front |
-| `visible(bool)` | `true` | Hides the sprite without destroying it; it keeps its place and costs nothing while hidden ([Hiding an item](@/concepts/typed-mutations-diagnostics.md#hiding-an-item)) |
-
-**Set the origin first** when a sprite flips or rotates. A character that
-should turn around in place needs its origin at its middle; a rotating
-propeller needs it at its center:
+<!-- BEGIN COMPILED: place-marker -->
 
 ```rust
-let propeller = ctx.renderer.create_sprite(
-    SpriteSource::Image(propeller_image),
-    SpriteInit::new(world)
-        .origin(vec2(16.0, 16.0))      // the center of a 32 x 32 picture
-        .position(vec2(200.0, 60.0)),  // so the center sits here
-)?;
-// Every frame, spin it: two full turns per second.
-self.angle += std::f32::consts::TAU * 2.0 * ctx.dt.as_secs_f32();
-ctx.renderer.update_sprite(propeller, SpriteMutation::new().rotation(self.angle))?;
+pub fn place_marker(
+    ctx: &mut FrameContext<'_>,
+    layer: LayerId,
+    image: Image,
+) -> engine::Result<ItemId> {
+    ctx.renderer.create_sprite(
+        SpriteSource::Image(image),
+        SpriteInit::new(layer)
+            .origin(vec2(32., 64.))
+            .position(vec2(160., 240.)),
+    )
+}
+pub fn move_marker(
+    ctx: &mut FrameContext<'_>,
+    item: ItemId,
+    feet: Vec2,
+    left: bool,
+) -> engine::Result<()> {
+    ctx.renderer
+        .update_sprite(item, SpriteMutation::new().position(feet).flip_h(left))
+}
 ```
+<!-- END COMPILED: place-marker -->
 
-To make a character face left, flip it: `flip_h(true)`. Drawing the art
-facing one way and flipping it saves half the pictures.
+## Position, size, rotation, and facing
 
-## Sprite Sheets
+![Two flags before and after a horizontal flip. With a corner origin the flag changes sides of the pin. With a bottom center origin the same box stays above it.](../../course/sprite-origin.svg)
 
-Game art usually comes as **sprite sheets**: one image holding many pictures,
-such as every pose of a character. Using one image for many sprites keeps
-the files tidy, and lets the engine draw them faster, since sprites that
-share an image can be drawn together
-([Sprite sheets and atlases](@/concepts/sprite-sheets-atlases.md) explains why,
-and what to do when your pictures come as separate files).
+The dot marks **position** on the layer. **Origin** says where to put
+that pin in the unscaled picture, measured right and down from its top
+left. The drawing shows the same flip with two choices of pin.
 
-To show one picture of a sheet, make a **sprite sheet** over the image, then
-a **sprite region** for each rectangle you need:
+- The default origin is (0, 0). A flip takes a picture extending
+  right of the pin and puts it to the left.
+- With (32, 64), the bottom middle stays at (160, 240). The box runs
+  from x = 128 to 192 and y = 176 to 240 in both directions.
+- For a wheel, use (32, 32) so the wheel turns around its center.
 
-```rust
-let image = ctx.assets.load_image("game/sprites/hero-sheet.png");
-let sheet = ctx.renderer.create_sprite_sheet(image)?;
-let idle = ctx.renderer.sprite_region(&sheet, SpriteRegionRect::new(0, 0, 64, 64)?)?;
-let walk_1 = ctx.renderer.sprite_region(&sheet, SpriteRegionRect::new(64, 0, 64, 64)?)?;
-let walk_2 = ctx.renderer.sprite_region(&sheet, SpriteRegionRect::new(128, 0, 64, 64)?)?;
+Try changing only `left` while keeping `feet` at (160, 240). If the
+picture still jumps, check the empty space around the drawing inside
+the image. The pin measures the whole rectangle, including that space.
 
-let hero = ctx.renderer.create_sprite(
-    SpriteSource::SpriteRegion(idle),
-    SpriteInit::new(world).position(vec2(100.0, 120.0)),
-)?;
-```
+## Sprite sheets
 
-`SpriteRegionRect::new(x, y, width, height)` is in the sheet's own pixels.
-You can create regions while the sheet is still loading. A rectangle that
-falls outside the image shows nothing; `ctx.renderer.sprite_region_error(region)?`
-says why.
-
-**Where the rectangles come from.** Art packs and tools ship a file listing
-every picture's rectangle: an XML file in many free packs, JSON from
-TexturePacker or Aseprite. For a few pictures you can copy the numbers by
-hand, as [Animate the walk](@/tutorials/animate-a-spritesheet.md) does.
-For many, read that file with your own loader and create all regions at once
-with `ctx.renderer.sprite_regions(&sheet, rects)`; the
-[Custom Loader Sprite Sheet example](@/examples/custom-loader-sprite-sheet.md) reads the XML
-file that comes with the bundled Kenney art.
+For one picture from a larger image, use
+`SpriteSource::SpriteRegion` in place of `SpriteSource::Image`. Measure
+the origin from the chosen rectangle's corner. See
+[how to group pictures](@/concepts/sprite-sheets-atlases.md).
 
 ## Animation
 
-An animation is switching the sprite's picture over time. The engine leaves
-the timing to you, so your game decides the speed, the order, and when to
-loop or stop:
+To walk in place, keep the pin and [change the picture on a timer](@/concepts/sprite-animation.md).
+Use matching foot positions across frames.
 
-```rust
-// In the game struct: `walk: Vec<SpriteRegion>`, `frame: usize`, `timer: f32`.
-const FRAME_TIME: f32 = 0.1; // ten pictures per second
+## Extra shapes: `local_transform` {#extra-shapes-local-transform}
 
-self.timer += ctx.dt.as_secs_f32();
-if self.timer >= FRAME_TIME {
-    self.timer -= FRAME_TIME;
-    self.frame = (self.frame + 1) % self.walk.len();
-    ctx.renderer.update_sprite(
-        self.hero,
-        SpriteMutation::new().source(SpriteSource::SpriteRegion(self.walk[self.frame])),
-    )?;
-}
-```
+To work out where a corner lands, subtract the origin first. Apply
+`local_transform` (for example a skew for a leaning shadow), then scale
+and flip, rotate in radians, and add the position. Positive rotation
+takes the right side down. The layer moves the result last. A translation
+inside `local_transform` moves even the pinned point before scaling.
 
-Only the picture changes; position, flips, and everything else stay as they
-were. A game with many animations usually stores each one as data (its
-frames, how long each lasts, whether it loops) and plays it with a small
-function like this one.
+## Removing sprites
 
-## Extra Shapes: `local_transform`
-
-Position, scale, flips, and rotation cover most needs. `local_transform`
-adds any other `Transform2D` close to the image, before those, for shapes
-they cannot make. The common one is **skew**, which slants an image like a
-parallelogram: `Transform2D::skew(vec2(k, 0.0))` moves each row sideways by
-`k` times its height.
-
-A shadow on the floor, made from the character's own frame: squash it
-vertically, flip it upside down, slant it away from the light, and make it
-dark and half transparent.
-
-```rust
-let shadow = ctx.renderer.create_sprite(
-    current_frame.clone(),
-    SpriteInit::new(floor_layer)
-        .origin(feet)                 // the shadow hangs from the feet
-        .position(vec2(x, ground_y))
-        .local_transform(Transform2D::skew(vec2(-0.6, 0.0)))
-        .scale(vec2(1.0, -0.3))       // flip and squash
-        .color_mod(Color::rgba(0.0, 0.0, 0.0, 0.5)),
-)?;
-```
-
-`local_transform` also gives a second, independent scale stage: content that
-describes "scale the image, then scale the character" keeps the first in
-`local_transform` and the second in `scale`. Meshes have the same option on
-`MeshInit` and `MeshMutation`.
-
-The full order the engine applies is: move the origin to (0, 0), apply
-`local_transform`, scale and flip, rotate, move to `position`, then apply the
-layer's transform ([Layers and camera](@/concepts/layers-transforms.md)).
-
-## Removing Sprites
-
-`ctx.renderer.destroy_item(id)` removes one sprite (or any other item). Destroying its layer
-removes every sprite on it, and destroying a sprite sheet removes the sprites
-that show its regions. [Freeing resources](@/concepts/resource-lifetime.md) explains
-when to free the images themselves.
-
-**Next:** [Sprite sheets and atlases](@/concepts/sprite-sheets-atlases.md)
-explains when many pictures should share a texture, and how. To see sprites working, compare
-[Bouncing Sprite](@/examples/bouncing-sprite.md) with
-[Sprite Animation](@/examples/sprite-animation.md).
+[Hide or remove the item](@/concepts/typed-mutations-diagnostics.md)
+when the player picks it up. Keep its game position separately for
+[box contact tests](@/concepts/layers-transforms.md#do-two-boxes-touch).

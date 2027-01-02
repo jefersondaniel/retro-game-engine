@@ -1,94 +1,69 @@
 +++
-title = "Changing Items"
+title = "Change, hide and remove items"
 weight = 80
 +++
 
-## Send Only What Changes
+A coin moves to the next pickup spot, disappears at the end of the
+round and comes back for a new round. Keep one sprite for all three
+steps. Remove it when you leave the level.
 
-Once a sprite, text, or mesh is on screen, you change it by sending a
-**mutation**: a list of the settings to change. Everything you leave out
-stays as it was.
+## Send only what changes
+
+Start with the `ItemId` returned when you [create a sprite](@/concepts/atlases-sprites.md).
+Store it alongside the coin's position in your game. Put this helper
+beside your game type in `src/lib.rs` with `use engine::prelude::*;`.
+
+<!-- BEGIN COMPILED: reveal-item -->
 
 ```rust
-// Move the player and turn it to face left; its picture, size, color,
-// and everything else are untouched.
-ctx.renderer.update_sprite(
-    self.player,
-    SpriteMutation::new()
-        .position(self.position)
-        .flip_h(true),
-)?;
+pub fn show_at(
+    ctx: &mut FrameContext<'_>,
+    id: ItemId,
+    position: Option<Vec2>,
+) -> engine::Result<()> {
+    let change = match position {
+        Some(p) => SpriteMutation::new().position(p).visible(true),
+        None => SpriteMutation::new().visible(false),
+    };
+    ctx.renderer.update_sprite(id, change)
+}
 ```
+<!-- END COMPILED: reveal-item -->
 
-Each kind of item has its own call and mutation type:
+Call `show_at` from the frame callback when the player collects a
+coin. Give it the frame context, the ID and `Some(next_position)` if
+another coin remains. Pass `None` after the last pickup. Start another
+round with the same ID and `Some(first_position)`.
 
-| Item | Create with | Change with |
+The list of changes is called a **mutation**. Here the picture, origin,
+scale and facing stay as they were. Showing and moving together keeps
+you from showing the coin at its old position for a frame.
+
+## What each kind of item can do
+
+Match the update to the call that created the ID.
+
+| Item | Method | Changes to pass |
 |---|---|---|
-| Sprite | `create_sprite(source, SpriteInit::new(layer)...)` | `update_sprite(id, SpriteMutation::new()...)` |
-| Text | `create_text(TextInit::new(font, layer)...)` | `update_text(id, TextMutation::new()...)` |
-| Mesh | `create_mesh(MeshInit::new(layer, source, geometry)...)` | `update_mesh(id, MeshMutation::new()...)` |
+| Sprite | `update_sprite` | `SpriteMutation` |
+| Text | `update_text` | `TextMutation` |
+| Mesh | `update_mesh` | `MeshMutation` |
 
-The `Init` builders and the `Mutation` builders have the same setting names,
-so what you learn for creating an item also works for changing it. Passing a
-text's ID to `update_sprite` is an error, which catches mix-ups early.
+An ID alone doesn't tell you which kind it names. Updating a sprite
+with an ID that no longer names a sprite returns an error. Pass the
+error back with `?` so you can find the failed update.
 
-Sending a change is cheap: it updates the engine's copy of the item, and the
-engine draws it at the end of the frame. You can send changes one by one,
-as they happen in your code; there is no need to collect them first.
+## Hiding an item
 
-Sending a value the item already has does nothing at all, so a game can
-resend every setting every frame without cost. A value that **does** change
-makes the engine rebuild the item's layer for the next frame, and changing
-a text's words, font, size or layout options also lays out its letters
-again. That is why things that change every frame, such as a moving
-character, are best kept on a layer of their own
-([What a layer costs](@/concepts/layers-transforms.md#what-a-layer-costs)).
+Try hiding the coin, moving it while hidden, then setting only
+`visible(true)`. Expect it at the new position with its original
+place in the drawing order. If it stays missing, check the layer.
+Both visibility settings must be true. Showing the layer again leaves
+individually hidden items hidden.
 
-## What Each Kind Of Item Can Do
-
-| Setting | Sprite | Text | Mesh |
-|---|---|---|---|
-| What it shows | `source`: an image, a sprite sheet region, or a palette variant | `text`, `font`, `font_size_px` | `source` and `geometry` (its triangles) |
-| Position, `z` | Yes | Yes | Yes |
-| Size | `scale`, `scale_uniform` | `scale`, `scale_uniform` (stretches the letters) | `scale`, `scale_uniform` |
-| Rotation, `origin` | Yes | No | Yes |
-| Mirror | `flip_h`, `flip_v` | A negative `scale` | A negative `scale` |
-| Extra transform | `local_transform` | No | `local_transform` |
-| Tint and fade | `color_mod` | `color` | `color_mod` |
-| Blend mode, clip, color effects | Yes | Yes | Yes |
-| Show or hide | `visible` | `visible` | `visible` |
-| Layout | | `align`, `max_width` (wrapping) through `options` | |
-
-`clear_clip()` and `clear_color_transform()` remove a clip or a color effect.
-[Sprites and sprite sheets](@/concepts/atlases-sprites.md),
-[Text and fonts](@/concepts/text-fonts.md), and [Meshes](@/concepts/meshes.md)
-explain each setting.
-
-## Hiding An Item
-
-`visible(false)` hides an item without destroying it, and `visible(true)`
-shows it again:
-
-```rust
-// A blinking "press start" prompt.
-let blink_on = (self.time * 2.0).fract() < 0.5;
-ctx.renderer.update_text(self.prompt, TextMutation::new().visible(blink_on))?;
-```
-
-A hidden item keeps its place in the draw order, so it reappears exactly
-where it was, in front of and behind the same items. While hidden it costs
-nothing to draw. Items can also start hidden:
-`SpriteInit::new(layer).visible(false)`.
-
-Hiding is the right tool when an item comes back: a blinking prompt, a
-menu cursor, or a pool of bullets or particles where some are in use each
-frame. Create the pool once, then show the items in use and hide the rest,
-so each item keeps its settings and its place in the draw order. Choose this
-for how it reads in your code: on a small layer, destroying and creating an
-item each frame costs about the same as hiding and showing one. To hide
-every item on a layer at once, such as a pause menu, use
-`set_layer_visible` ([Layers](@/concepts/layers-transforms.md#hiding-a-layer)).
-An item draws only while both it and its layer are visible.
+For a group of reusable sprites, keep their IDs in a list. These
+helpers use the course's `anyhow` dependency. Call the first when
+the active count changes and the second when pausing or resuming.
 
 <!-- BEGIN COMPILED: reference-visibility -->
 
@@ -118,41 +93,25 @@ pub fn show_pause_menu(
 ```
 <!-- END COMPILED: reference-visibility -->
 
-A hidden item does not keep its picture on the graphics chip (GPU): a
-picture not drawn for a while may be dropped and copied to the GPU again
-when the item shows. That upload can make the frame slow. Prewarm a
-large picture while the item is hidden. Pass the sprite's source and
-repeat the request every frame:
+The first helper assumes all active bullets come first. If a bullet
+in the middle disappears, swap its ID with the last active ID
+before reducing the count. Use that same active group for
+[contact tests](@/concepts/layers-transforms.md#do-two-boxes-touch).
+Hiding changes drawing. Your movement, timers and collision code
+still run if you call them.
 
-```rust
-// Every frame while the boss waits, hidden, behind the door.
-ctx.renderer.prewarm(&SpriteSource::Image(self.boss_image));
-```
+## Removing an item
 
-Hidden text prepares no letters either, so a long text shows over a few
-frames when it first appears; see
-[Many new characters at once](@/advanced/advanced-text.md#many-new-characters-at-once).
+Use `destroy_item` when you won't show the item again. Repeating
+the removal does nothing. Destroying the whole layer also removes its
+items, so discard their IDs together. See
+[resource lifetime](@/concepts/resource-lifetime.md) for the images
+those items used.
 
-Fading an item out with `color_mod` alpha `0.0` is different: the item
-still draws, invisibly, and still costs a draw.
+## Checking how drawing went
 
-## Removing An Item
-
-`ctx.renderer.destroy_item(id)` removes a sprite, text, or mesh. Removing an
-item that is already gone does nothing, so it is safe to call twice. After
-that, changing the ID returns an error.
-
-To clear many items at once, such as everything on a screen, destroy their
-layer: `ctx.renderer.destroy_layer(layer)` removes every item on it.
-
-## Checking How Drawing Went
-
-`ctx.render_stats` holds numbers about the last frame that was drawn, useful
-for performance checks: how many draw calls it took, how many images were
-sent to the graphics chip, how much graphics memory textures use.
-[Performance](@/advanced/batching-performance.md) explains what the numbers
-mean and what to do about them.
-
-**Next:** [Text and fonts](@/concepts/text-fonts.md) puts scores, menus, and
-dialogue on screen. The [Blend and Clip example](@/examples/blend-clip.md)
-changes items' blend modes and clips live.
+Compare `ctx.render_stats.layers_rebuilt` and `layers_reused` while
+moving the coin and while standing still. The numbers describe the
+last completed render attempt. A skipped frame can report zeros.
+See [performance](@/advanced/batching-performance.md) before drawing
+conclusions from a single frame.
