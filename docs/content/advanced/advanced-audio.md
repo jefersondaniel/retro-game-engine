@@ -77,7 +77,7 @@ and change the comparison to one. Capacity alone only reserves memory.
 Several copies of the same waveform starting together can add up to a
 much louder peak. The helper starts each at a quarter volume. Check the
 loudest burst with the music running too. If peaks flatten at the output
-limit, lower the effects group and repeat the same burst.
+limit, lower the helper's volume from `0.25` and repeat the same burst.
 
 ## Cues that must start on time
 
@@ -114,7 +114,7 @@ still takes memory, and a browser can stream an MP3 directly from its URL.
 | Platform | Pitch on streamed music | Loop point accuracy on streamed music |
 |---|---|---|
 | Desktop, Android, iOS, libretro | Yes | Mixer uses frame boundaries |
-| Browser | Ignored (plays at normal speed) | Checked once per frame. Seeking can add a further delay. |
+| Browser | Ignored (plays at normal speed) | The browser's media element loops whole files. The engine checks explicit loop regions once per game frame. Seeking can add a delay. |
 
 For a precise browser loop, use a resident sound such as a WAV within both
 limits. A short MP3 still streams. Give loop points in seconds when the
@@ -149,7 +149,8 @@ output of a private audio server without a listening test.
 | Streamed MP3 | 440 Hz | 0.201 s | 4.010–4.011 s over 4 intervals |
 
 The WAV doubled in pitch and ran twice as fast. The MP3 kept its
-original pitch and speed. The extra 10–11 ms per MP3 pass could include
+original pitch and speed. The MP3 looped as a whole file, so the engine's
+per-frame region check did not run for it. The extra 10–11 ms could include
 encoder padding or time spent restarting the loop. This test cannot
 separate those causes or predict timing in another browser.
 
