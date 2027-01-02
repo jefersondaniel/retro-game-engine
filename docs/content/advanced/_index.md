@@ -35,6 +35,7 @@ Networking is in beta.
 - [Find a slow frame](@/advanced/diagnose-performance.md) shows how to record and compare two runs.
 - [Fit a game into limited memory](@/advanced/memory.md) covers loading peaks and atlas limits.
 - [Read a large file](@/advanced/large-files.md) compares ranges, streams and memory mapping.
+- [Mount an archive](@/advanced/archive-source.md) gives files inside a pack their own paths.
 - [Draw more with less work](@/advanced/batching-performance.md) covers drawing work,
   grouping pictures and finding expensive changes.
 - [CPU rendering](@/advanced/cpu-renderer.md) explains the software

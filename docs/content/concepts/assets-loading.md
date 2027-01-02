@@ -219,176 +219,24 @@ run `cargo rge asset-index <dir>` after changing its files.
 
 ## Your Own Archives: Mounting A Source
 
-The engine reads no archive or compression format. If your game keeps
-content in zip files, packs, or a format of its own, your code opens the
-container and **mounts** it as a source. After that, every ordinary load
-works inside it, and files loaded from it find their dependencies in it too.
+A **source** answers requests for bytes. Mount one under the name
+`hill` and you can ask for `hill://map.bin` just like any other file.
+Your game decides how to find the bytes inside the archive.
 
-A source answers each request synchronously. It gets no `FrameContext`,
-and a slow read can hold up a browser frame. For a portable archive
-source, load the archive first and hand its bytes to the source. Taking
-a zip of levels the player
-added as an example:
-
-```text
- user://castle.zip ──load_binary──▶ bytes ──ZipPack::open──▶ mount("castle") ──▶ castle://level.json
-```
-
-```rust
-// 1. Load the zip like any file.
-self.zip = Some(ctx.assets.load_binary("user://castle.zip"));
-
-// 2. On a later frame, once it has loaded, take its bytes, open it, and mount it.
-if let Some(zip) = self.zip {
-    match ctx.assets.binary_status(zip)? {
-        ResourceStatus::Ready => {
-            let bytes = ctx.assets.take_binary(zip)?;
-            ctx.assets.unload_binary(zip)?;
-            self.zip = None;
-            ctx.assets.mount("castle", ZipPack::open(bytes)?)?;
-
-            // 3. Load from it like from anywhere else.
-            self.level = Some(ctx.assets.load::<Level>("castle://level.json"));
-        }
-        ResourceStatus::Failed => {
-            let error = ctx.assets.binary_error(zip)?;
-            anyhow::bail!("loading castle.zip: {error:?}");
-        }
-        _ => {}
-    }
-}
-```
-
-`ZipPack` is your type. It implements `AssetSource`, which has three required
-methods: `read(path)` returns a whole file, `probe(path)` describes one
-entry, and `list(dir)` lists a folder. `read` and `list` return
-`AssetNotFound` for a path the source does not have. Paths arrive without the `castle://`
-prefix. This one uses the [`zip`](https://crates.io/crates/zip) crate as a
-dependency of your game; this feature set reads ordinary zip files and also
-builds for the web:
-
-```toml
-zip = { version = "8", default-features = false, features = ["deflate-flate2"] }
-```
-
-```rust
-use std::collections::HashMap;
-use std::io::{Cursor, Read};
-use std::sync::Mutex;
-
-pub struct ZipPack {
-    /// The zip, still compressed, behind a lock: sources are shared between
-    /// load threads, and reading a zip entry needs `&mut`.
-    archive: Mutex<zip::ZipArchive<Cursor<Vec<u8>>>>,
-    /// Every file's path and size, read once from the zip's table of contents.
-    sizes: HashMap<String, u64>,
-}
-
-impl ZipPack {
-    pub fn open(bytes: Vec<u8>) -> anyhow::Result<Self> {
-        let mut archive = zip::ZipArchive::new(Cursor::new(bytes))?;
-        let mut sizes = HashMap::new();
-        for index in 0..archive.len() {
-            let entry = archive.by_index_raw(index)?; // the header only, no decompression
-            if entry.is_file() {
-                sizes.insert(entry.name().to_string(), entry.size());
-            }
-        }
-        Ok(Self { archive: Mutex::new(archive), sizes })
-    }
-}
-
-/// The last component of a path: entries are named like files in a folder.
-fn file_name(path: &str) -> &str {
-    path.rsplit('/').next().unwrap_or(path)
-}
-
-impl AssetSource for ZipPack {
-    fn read(&self, path: &str) -> anyhow::Result<Vec<u8>> {
-        let mut archive = self.archive.lock().unwrap();
-        // Decompresses this entry only. A missing entry is `AssetNotFound`,
-        // so loads from the pack can tell missing from broken.
-        let mut file = match archive.by_name(path) {
-            Err(zip::result::ZipError::FileNotFound) => return Err(AssetNotFound::new(path).into()),
-            entry => entry?,
-        };
-        let mut bytes = Vec::with_capacity(file.size() as usize);
-        file.read_to_end(&mut bytes)?;
-        Ok(bytes)
-    }
-
-    fn probe(&self, path: &str) -> anyhow::Result<Option<AssetEntry>> {
-        if let Some(&size) = self.sizes.get(path) {
-            return Ok(Some(AssetEntry::file(file_name(path), size)));
-        }
-        // Zips list files, not folders: a folder exists if a file is inside it.
-        let folder = format!("{path}/");
-        let is_folder = path.is_empty() || self.sizes.keys().any(|name| name.starts_with(&folder));
-        Ok(is_folder.then(|| AssetEntry::directory(file_name(path))))
-    }
-
-    fn list(&self, dir: &str) -> anyhow::Result<Vec<AssetEntry>> {
-        if !dir.is_empty() && !self.probe(dir)?.is_some_and(|entry| entry.is_directory()) {
-            return Err(AssetNotFound::new(dir).into());
-        }
-        let prefix = if dir.is_empty() { String::new() } else { format!("{dir}/") };
-        let mut entries: Vec<AssetEntry> = Vec::new();
-        for (name, &size) in &self.sizes {
-            let Some(rest) = name.strip_prefix(&prefix) else { continue };
-            match rest.split_once('/') {
-                None => entries.push(AssetEntry::file(rest, size)),
-                Some((folder, _)) if !entries.iter().any(|entry| entry.name == folder) => {
-                    entries.push(AssetEntry::directory(folder))
-                }
-                Some(_) => {}
-            }
-        }
-        Ok(entries)
-    }
-}
-```
-
-Some details:
-
-- **Memory.** The zip stays in memory, compressed, for as long as it is
-  mounted. Each `read` decompresses one entry. `ctx.assets.unmount("castle")`
-  removes the mount. Loads already started can keep the archive alive
-  until they finish. Split very large archives or ship them unpacked.
-- **Ranged reads.** A fourth method, `read_range(path, range)`, answers
-  `load_binary_range` and is optional: by default it calls `read` and answers
-  with the whole file, which is correct, and a game can
-  [use all of it](#reading-several-parts-of-one-file), but it reads the whole
-  file each time. Override it when your format can fetch just those bytes, such
-  as an uncompressed entry you can seek into, and answer with
-  `BinaryRange::new(range.start, bytes)`.
-- **Mapped reads.** A fifth, `read_mapped(path)`, answers `load_binary_mapped`
-  and is optional too: by default it calls `read`, and the game gets those
-  bytes in memory. A source keeping the file in memory already can return
-  them as `FileBytes::from(bytes)`.
-- **Speed.** Sources run on load threads (and on the browser's main thread),
-  so keep each call quick: build indexes in `open`, as above, not on every
-  call.
-- **Case.** With `AssetPathCase::Insensitive`, match names regardless of case
-  (for example, key `sizes` by the lowercased path).
-- **Names.** `user`, `app`, `http`, `https`, `file`, `data`, and `blob` cannot be
-  used as source names.
-
-Why the game loads the archive first: a source answers synchronously,
-while reading player files in a browser is asynchronous, so a source cannot
-reach into another source's files on every host. Loading the archive's bytes
-through `ctx.assets` works the same everywhere.
+[Mount an archive](@/advanced/archive-source.md) builds a source for two
+files, tests reads at the end of a file and explains how to replace a pack
+without reusing old handles.
 
 ## Your Own File Formats
 
-Level files, dialogue scripts, and sprite sheet descriptions are formats of
-your own. You can read them yourself from `load_binary` bytes, as above, or
-write a **loader**: a function that turns a file's bytes into your own Rust
-type. A registered loader runs in the background like the built-in ones,
-can ask for the files the format refers to (the tileset picture a level
-names), and makes `ctx.assets.load::<Level>("levels/1.json")` work.
-[Your own file formats](@/advanced/custom-asset-pipelines.md) shows how, and the
-[Custom Loader Sprite Sheet example](@/examples/custom-loader-sprite-sheet.md) is a complete
-one.
+A **loader** decides what the bytes mean. It can turn a level description
+into a Rust value and request the map it names. Use the same loader for
+loose files and for files inside an archive.
+
+[Write a loader](@/advanced/custom-asset-pipelines.md) follows the level
+and map through two separate requests. For a complete game that reads
+picture descriptions, see the
+[custom sprite sheet loader](@/examples/custom-loader-sprite-sheet.md).
 
 **Next:** [Saving data](@/concepts/saving-data.md) keeps settings and progress
 between sessions. [Freeing resources](@/concepts/resource-lifetime.md) explains

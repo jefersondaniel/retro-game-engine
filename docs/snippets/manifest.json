@@ -1822,5 +1822,35 @@
     "source": "docs/snippets/reference-audio-input/src/lib.rs",
     "anchor": "stereo_frames",
     "block": "stereo_frames"
+  },
+  {
+    "page": "docs/content/advanced/archive-source.md",
+    "source": "docs/snippets/reference-core/src/archive.rs",
+    "anchor": "tiny-pack",
+    "block": "tiny-pack"
+  },
+  {
+    "page": "docs/content/advanced/archive-source.md",
+    "source": "docs/snippets/reference-core/src/archive.rs",
+    "anchor": "pack-test",
+    "block": "pack-test"
+  },
+  {
+    "page": "docs/content/advanced/custom-asset-pipelines.md",
+    "source": "docs/snippets/reference-core/src/archive.rs",
+    "anchor": "pack-loader",
+    "block": "pack-loader"
+  },
+  {
+    "page": "docs/content/advanced/custom-asset-pipelines.md",
+    "source": "docs/snippets/reference-core/src/archive.rs",
+    "anchor": "pack-game",
+    "block": "pack-game"
+  },
+  {
+    "page": "docs/content/advanced/custom-asset-pipelines.md",
+    "source": "docs/snippets/reference-core/src/archive.rs",
+    "anchor": "pack-queue",
+    "block": "pack-queue"
   }
 ]
