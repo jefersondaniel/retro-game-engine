@@ -391,8 +391,8 @@ to start if there is no audio device.
 
 These steps give you a program and its content. They do not make
 an installer or check every library on another computer.
-[Windows builds](@/advanced/windows.md) covers making a Windows
-program, including from another operating system.
+Next, [test a movable folder on Linux or macOS](@/advanced/desktop.md)
+or [make a Windows zip](@/advanced/windows.md).
 
 ## What You Learned
 
