@@ -1,35 +1,39 @@
 +++
-title = "Libretro"
+title = "Configure and troubleshoot a core"
 weight = 120
 +++
 
-RetroArch and other libretro **frontends** play games packaged as
-**cores**: libraries the frontend loads and calls once per emulated frame,
-handing them controller input and taking their picture and sound. Your game
-becomes a core without code changes; the engine's libretro host connects
-the frontend's calls to your `Game`.
+Start with [a core and its content folder](@/tutorials/create-a-libretro-core.md).
+Use this guide to choose a renderer, fit a small screen and check controls
+and saves. If RetroArch cannot load the library itself,
+[check the build target](@/advanced/libretro-targets.md) first.
 
-Start with [Make a libretro core](@/tutorials/create-a-libretro-core.md) for a
-first build. This page covers packaging, what the frontend controls, and
-what to check when a core does not start.
+| Evidence | What was checked |
+|---|---|
+| Feature observed | RetroArch 1.22.2 (Flatpak) drew the timed lesson's opening menu on a virtual Linux display using Mesa OpenGL 4.6. |
+| Feature observed | A Linux test frontend using Mesa OpenGL ES 2 and 3 checked rendered pixels, RetroPad input, audio samples, graphics loss and Restart. |
+| Feature observed | A separate CPU test with the timed lesson wrote a best time beside the content. The menu frames matched after reset and reload. |
+| Run on hardware | Earlier RetroArch runs measured 1280×720 and 960×540 games on Cortex-A53 with Mali-450. Audio was heard on Cortex-A7 and Cortex-A53. |
+| Unsupported | Frontend save states, rewind and run-ahead. |
+
+The test frontend calls the library directly. It cannot tell you which
+driver RetroArch will pick or whether sound reaches the speakers.
 
 ## What Is Different In A Core
 
 | | In a core |
 |---|---|
 | Frame rate | 60 calls per emulated second, each with the same `dt`. `ctx.time.pacing()` is `Fixed { hz: 60 }`. Fast-forward and slow motion change the number of calls per real second. |
-| Controls | The RetroPad only; no keyboard (`ctx.input.capabilities().has_keyboard()` is false). The frontend maps the player's real devices onto it, so hide your own controls screen. |
+| Controls | RetroPad and frontend pointer input, no keyboard (`ctx.input.capabilities().has_keyboard()` is false). The frontend maps the player's real devices onto it, so hide your own controls screen. |
 | Window and scaling | The frontend's. The core draws your game at its game resolution, or with fewer pixels on a smaller screen (see [Output size](#output-size)), and the frontend scales it; fullscreen, cursor, and keep-screen-on requests do nothing. |
 | Screen orientation | The frontend's. A core cannot turn a phone's screen; RetroArch for Android follows the way the phone is held (with the phone's auto-rotate on) unless the player sets otherwise. See [Phones and screen orientation](#phones-and-screen-orientation). |
-| Saves | `ctx.storage` uses the frontend's save folder, falling back to the content folder when none is supplied. |
+| Saves | By default, `ctx.storage` uses the frontend's save folder, falling back to the content folder when none is supplied. |
 | Save states and rewind | Not supported by the core. |
 
 ## Packaging And Game Files
 
-Build your game library with a `libretro` Cargo feature forwarding to
-`engine/libretro` and `crate-type = ["cdylib", "rlib"]`. The existing
-`engine::run!(MyGame)` line provides everything the frontend calls. Build the
-library with `--features libretro` only, not together with `native`.
+If the same core works from a terminal and loses its images from a menu,
+check what the frontend opened.
 
 | Launch mode | Asset root |
 |---|---|
@@ -48,10 +52,28 @@ Flatpak build of RetroArch, must be allowed to see the game folder (see the
 tutorial's Flatpak command). Frontends that only allow file access through
 their own virtual file system are not supported yet.
 
-Files load on background threads, as on desktop, so a large file does not
-stall a frame.
+The core resolves the marker to its real path before taking its parent.
+A link to a marker in another folder therefore uses the original marker's
+folder. Keep a real marker with each copy of the assets.
 
 ## Graphics Drivers
+
+In RetroArch, set Settings > Drivers > Video to `gl` for OpenGL and
+restart the frontend. Then load the game and open Quick Menu > Core
+Options. These settings belong to the core.
+
+| Option | When a change takes effect |
+|---|---|
+| Renderer | Close content and load it again. Restart alone keeps the current renderer. |
+| Output size | Close content and reload. |
+| Output quality | While playing, on the OpenGL path. |
+
+For a comparison, choose **OpenGL**, reload and check the verbose log
+for `retro-game-engine GL context:`. Then choose **CPU** and reload the
+same scene. The core now sends pixels from memory without asking for
+a graphics context. Both paths require the frontend to accept the
+32-bit XRGB8888 pixel format. See [CPU rendering](@/advanced/cpu-renderer.md)
+for differences in texture filtering and speed.
 
 | Frontend context | Engine rendering path |
 |---|---|
@@ -60,16 +82,12 @@ stall a frame.
 | OpenGL ES 3.x | GLES2-compatible rendering with GLSL ES 1.00 |
 | Desktop OpenGL core profile | Unsupported |
 | Vulkan or Direct3D | Unsupported |
-| None of the above is offered | The CPU renderer, with no graphics context |
 
-In RetroArch, pick the `gl` video driver (Settings > Drivers > Video). The
-engine needs only the features of old OpenGL ES 2.0 hardware, so it runs on
-low-end handhelds too.
-
-When the frontend offers no OpenGL context the core draws on the processor
-instead, and says so on screen, since that is slower. The core option
-**Renderer** (Auto, OpenGL, CPU) chooses: see
-[The CPU renderer](@/advanced/cpu-renderer.md).
+**Auto** requests OpenGL. If the frontend rejects every request, the
+core asks it to show a “drawing on the CPU” message and continues on
+the CPU. Forced OpenGL fails in that case. If the frontend accepts a
+request but never creates the context, Auto can wait without drawing.
+Choose CPU explicitly to bypass that request.
 
 The core hands the frontend a picture of your game's shape. RetroArch
 scales it to the screen and adds its own borders; your
@@ -84,7 +102,7 @@ size**, read when content is loaded:
 
 | Value | The frame |
 |---|---|
-| Auto (default) | No more pixels than the screen shows, and never more than your game resolution |
+| Auto (default) | Fit the reported screen where available, up to game resolution. Otherwise use game resolution |
 | Game resolution | Always your game resolution, whatever the screen |
 | 1280, 1024, 768, 640, 512, 384 (longest side) | Your game resolution made smaller, keeping its shape, until its longest side is at most that many pixels |
 
@@ -92,7 +110,7 @@ Your game does not notice: its coordinates, its logical viewport and the
 pointer stay in game pixels, and sprites and text are drawn at the smaller
 size the way they are on a small window elsewhere.
 
-A frontend never tells a core how large the screen is. With OpenGL on Linux
+The core gets no screen dimensions from libretro. With OpenGL on Linux
 and Android, Auto asks the frontend's EGL surface while the game runs:
 a 1280x720 game on a 480x272 handheld is drawn at 480x270. Elsewhere
 (desktop frontends drawing through GLX or WGL, macOS, iOS) and on the CPU
@@ -101,19 +119,29 @@ Auto looks again after the frontend recreates its graphics and about once a
 second, so turning a phone or resizing a window is followed within a couple
 of seconds.
 
-This matters most on slow devices. The frontend allocates its picture for
-the largest frame the core announces, and older RetroArch builds round that
-up a lot: on a Mali-400 handheld with RetroArch 1.7.4, a 1280x720 game ran
-at 15 frames a second drawn whole, and at 60 drawn at the screen's 480x270.
-So on ARM devices Auto starts small, and when the screen turns out to be
-larger the core asks the frontend once for larger frames, which makes
-RetroArch restart its video driver; the game's graphics are rebuilt as in a
-[graphics reset](#resets-and-shutdown). A game that later grows its logical
-viewport past what was announced asks again the same way. If the frontend
-refuses, the core keeps drawing as large as it allowed, says so once in the
-log, and does not ask again for that game. A frontend that refuses to be
-told a new frame size is told once and not again; each frame still carries
-its own size.
+The window size can differ from the frame size. In the Flatpak trial,
+RetroArch opened a 1280×720 window. The core logged `the screen's size
+is unknown, drawing at the game's resolution`. It drew the scene at
+640×360 even with Smooth selected. The frame already matched the game's
+resolution, so there was no larger scene to draw.
+
+On Cortex-A7 with Mali-400 MP2, a 1280×720 game ran at 15 frames a
+second at full size in RetroArch 1.7.4. Drawing at 480×270 on the
+480×272 screen brought that to 60. Older frontends can round the
+largest frame size up substantially when reserving memory.
+
+Auto starts small only with OpenGL on ARM devices running Linux or
+Android. On the CPU, Auto starts at game resolution, so allow memory
+for a full frame even on a small screen.
+
+If the initial OpenGL frame is too small for the screen, the core
+requests a larger maximum. RetroArch can restart its video driver at
+that point, triggering a [graphics reset](#resets-and-shutdown).
+Growing the game's logical viewport can also trigger a request.
+If the frontend refuses, the core logs the refusal once and keeps
+drawing within the agreed limit. It stops asking for more space for
+that game. Even if the frontend refuses updates to the picture's shape,
+each frame carries its own dimensions.
 
 ### Output Quality
 
@@ -126,21 +154,21 @@ When the frame is smaller than your game resolution, the core option
 | Smooth (default) | Drawn at 1.5 times the frame on each side, then scaled down to it smoothly |
 | Sharp | Drawn at twice the frame on each side, then scaled down |
 
-The scene is never drawn larger than your game resolution, and the frontend
-gets the same frame whichever you choose. Drawn straight at a smaller size,
-pixel art keeps only some of its rows and columns, so strokes break, the
-same letter looks different in two places and slow scrolling shimmers;
-drawn larger and scaled down, every row and column counts. Smooth draws
-about 2.25 times the pixels of Fast and Sharp about 4 times: on a Mali-400
-handheld with a 480x272 screen, a 1280x720 game held 60 frames a second
-with Smooth nearly all the time, and dropped below it for half of a fight
-with Sharp. A change applies at once, without reloading.
+The scene never exceeds the game's resolution. Compare the same small
+letter in several places or watch a thin line as you scroll. At Fast,
+missing rows and columns can break up strokes. Smooth and Sharp sample
+more of the original picture while sending the same size frame to the
+frontend.
 
-It applies whatever chose the frame's size, Auto or a number, so if you
-lower Output size to make a slow device faster, set Output quality to Fast
-too. The CPU renderer always draws as Fast. If the graphics driver cannot
-make the larger picture, the core draws as Fast and says so in the log; a
-smaller one, Smooth after Sharp, is still tried.
+That extra work costs up to 2.25 times as many scene pixels for Smooth
+and four times as many for Sharp. On the same Cortex-A7 and Mali-400 MP2
+setup, Smooth held 60 frames a second almost all the time. Sharp dropped
+below 60 for half of a fight.
+
+For speed, try Fast before reducing Output size. The CPU renderer always
+uses Fast. If the graphics driver cannot allocate the larger image, the
+core logs the failure and draws at Fast. You can still try Smooth if
+Sharp failed.
 
 Text that must stay crisp drawn smaller can use `TextSnap::WhenMinified`:
 its letters land on whole pixels only while the game is drawn smaller than
@@ -156,15 +184,15 @@ phone is held. Held upright, a phone shows a landscape game at the top of the
 screen with black below, where RetroArch leaves room for its touch controls;
 turned sideways, with the phone's auto-rotate on, the game fills the screen.
 
-A player who wants RetroArch to stay in landscape whenever your core runs:
+To keep a game in landscape on a portrait phone, follow these steps.
 
-1. Loads the game.
-2. Sets Settings > Video > Output > Screen Orientation to `90 deg`.
-3. Saves it for this core only with Quick Menu > Overrides > Save Core
+1. Load the game.
+2. Set Settings > Video > Output > Screen Orientation to `90 deg`.
+3. Save it for this core only with Quick Menu > Overrides > Save Core
    Overrides. RetroArch writes the setting to
    `RetroArch/config/<core name>/<core name>.cfg` on the device's storage,
    where `<core name>` is the `title` in your `GameConfig`.
-4. Closes the game and loads it again. On Android, RetroArch applies this
+4. Close the game and load it again. On Android, RetroArch applies this
    setting when it starts a game, not when it is changed in the menu.
 
 From then on the game opens in landscape even with the phone held upright.
@@ -180,7 +208,7 @@ Two things to tell players:
 
 ## Loading The Game From The Frontend's Menu
 
-After Load Core, RetroArch's Load Content browser hides your `.rge` file.
+After Load Core, RetroArch's Load Content browser can hide your `.rge` file.
 It shows only files whose extension appears in the description (`.info`)
 files of the installed cores, and your core has none; the extension your
 core declares itself counts only when "Filter by current core" is on.
@@ -210,9 +238,12 @@ working, and `Game::on_graphics_reset` runs in case your game made anything
 of its own.
 
 **Soft reset** (Restart in RetroArch's menu) starts your game over.
-The host drops the old runtime, tries to finish pending storage writes
-for up to five seconds, and starts the game again. A failed or timed-out
-write can lose recent changes. Check important saves during play.
+The host first tries to finish pending storage writes for up to five
+seconds. It then creates the new session before dropping the old one.
+When `Game::new` runs, the old game's workers may still be running and
+the old game may still hold resources that only one session can use.
+A failed or timed-out write can lose recent changes. Check important
+saves during play.
 Saved data uses the frontend's save folder or, without one, the content
 folder.
 
@@ -226,22 +257,44 @@ can still process queued messages, so keep requests short and limit how
 many you send. A thread still running when the frontend unloads the core
 can crash the frontend.
 
+### Test a save across two kinds of restart
+
+Use the [finished timed lesson](@/tutorials/finish-the-game.md) for this
+check. The Quick Start game has no progress to save.
+
+1. Use a fresh save folder. Press RetroPad Start and follow the directions
+   to collect all eight coins. Wait for `Saved` and note the best time.
+2. Start another round and choose Quick Menu > Restart partway through.
+   Look for the opening menu with the same best time. The unfinished
+   round should be gone.
+3. Close content, then load the same marker with the same core. Compare
+   the record again. This checks a new session.
+
+If the record disappears, check the frontend's save directory and the
+game's `storage_id`. Changing the ID selects a different set of files.
+With no save directory, a read-only content folder leaves the default
+store nowhere to write. Give the frontend a writable save folder.
+Renaming a marker alone doesn't give the game a new storage ID.
+
 ## Input and audio
 
-RetroPad input maps to the engine's portable controller positions:
+These are the default RetroPad positions.
 
 | RetroPad | Engine control |
 |---|---|
 | D-pad | Directional input |
 | B / A / Y / X | PlayerButton A / B / X / Y (South / East / West / North) |
 | L / R | PlayerButton C / Z (left / right shoulder) |
+| L2 / R2 | Left / right trigger buttons |
+| Right analog stick | Right stick X and Y axes |
 | Select / Start | Select / Start |
 | Left analog stick | Directional input through the shared 0.35 deadzone |
 | L3 / R3 (stick clicks) | Left / right stick buttons, and also `SystemButton::Back` / `Menu` (the RetroPad has no system keys) |
 
-Each frontend port is one player and keeps its number: if player 2 unplugs,
-player 3 stays player 3. Mouse or touch pointer input works when the
-frontend provides it. Players map their keyboard or gamepad onto the
+The core polls enabled ports up to the game's player count. Each port
+keeps its number. Unplugging player 2 leaves player 3 in place.
+Only the first pointer on port 1 is read, even if the frontend reports
+several touches. Players map their keyboard or gamepad onto the
 RetroPad in the frontend's own menu; the core does not read the keyboard.
 
 `ctx.rumble` goes through the frontend's rumble interface, on the port of the
@@ -261,45 +314,8 @@ handheld), not a bare-metal console.
 
 ## Building For ARM Handhelds
 
-A core must be built for the CPU and operating system of the device that
-runs the frontend: a core built on an x86 PC does not load on an ARM Linux
-handheld. Add the Rust target, then build with a cross linker for it:
-
-```sh
-rustup target add aarch64-unknown-linux-gnu
-CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER=aarch64-linux-gnu-gcc \
-  cargo build --release --features libretro --lib \
-  --target aarch64-unknown-linux-gnu
-```
-
-The core is then in `target/aarch64-unknown-linux-gnu/release/`. Older
-32-bit devices use `thumbv7neon-unknown-linux-gnueabihf` with a matching
-`arm-linux-gnueabihf-gcc` linker:
-
-```sh
-rustup target add thumbv7neon-unknown-linux-gnueabihf
-CARGO_TARGET_THUMBV7NEON_UNKNOWN_LINUX_GNUEABIHF_LINKER=arm-linux-gnueabihf-gcc \
-  cargo build --release --features libretro --lib \
-  --target thumbv7neon-unknown-linux-gnueabihf
-```
-
-That target assumes NEON, the ARM vector instructions, and the 32 double
-registers that come with them. Arm lets chip makers leave NEON out of most
-32-bit cores, but nearly all chips in handhelds and boards include it. A few
-older ARMv7 chips do not, such as Nvidia's Tegra 2 and Marvell's Dove and
-Armada 370, and they have only 16 double registers. The NEON-free
-`armv7-unknown-linux-gnueabihf` target is not known to reach them either:
-both the code Rust builds for it and the standard library rustup installs
-for it use 32 double registers. No other way to build for those chips has
-been tried. The NEON target also compiles to Thumb-2 where
-`armv7-unknown-linux-gnueabihf` compiles to ARM mode; what that changes for
-speed has not been measured. The first Raspberry Pi and the Pi Zero are not ARMv7 at all but ARMv6, and need
-`arm-unknown-linux-gnueabihf`. (`cargo check` with the same `--target`
-checks the code without needing the linker.) These targets are Linux
-handhelds; Android builds of RetroArch need an Android target instead.
-
-A build that compiles has not yet been seen running: copy it to the device
-and play it in the frontend there.
+[Build a core for another device](@/advanced/libretro-targets.md) covers
+32-bit and 64-bit ARM, Linux linkers, Android builds and package checks.
 
 ## When A Core Does Not Start
 

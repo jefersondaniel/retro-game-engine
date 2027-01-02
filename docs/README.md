@@ -180,7 +180,8 @@ the affected path; do not hide API members to fit a budget.
 
 `content/tutorials/create-a-libretro-core.md` teaches the shared-game cdylib
 packaging workflow. `content/advanced/libretro.md` documents content roots,
-context compatibility, lifecycle, input/audio and ARM build requirements. Keep
+context compatibility, lifecycle, input and audio.
+`content/advanced/libretro-targets.md` covers ARM Linux and Android builds. Keep
 these aligned with `examples/libretro/README.md`; generated example support
 metadata is maintained through the ordinary generator workflow. Runtime reports
 must distinguish actual frontend/context evidence from cross-target checks.
