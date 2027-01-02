@@ -1,5 +1,11 @@
 [
   {
+    "page": "docs/content/tutorials/run-on-android.md",
+    "source": "docs/snippets/course/07/src/lib.rs",
+    "anchor": "touch-walk",
+    "block": "android-walk"
+  },
+  {
     "page": "docs/content/concepts/host-targets.md",
     "source": "docs/snippets/course/00/src/lib.rs",
     "anchor": "config-still",
