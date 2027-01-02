@@ -18,7 +18,8 @@ For everyday tasks, start with [How do I…](@/concepts/_index.md).
 | Problem | Guide |
 | --- | --- |
 | Movement or simulation changes with the frame rate | [Fixed simulation steps](@/advanced/time-and-simulation.md) |
-| Levels or characters should come from data files | [Data-driven games](@/advanced/content-driven-games.md) |
+| Build a room from a level file | [Data-driven games](@/advanced/content-driven-games.md) |
+| Find the first level in a content folder | [Index and load levels](@/advanced/content-tools.md) |
 | An older save needs to load in a newer build | [Keep old saves working](@/advanced/save-formats.md) |
 | I need to restore a game to an earlier state | [Quick-save and rewind](@/advanced/state-snapshots.md) |
 | A calculation takes too long for one frame | [Background work](@/concepts/background-work.md) |
