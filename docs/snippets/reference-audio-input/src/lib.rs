@@ -624,3 +624,68 @@ fn command_slides_across_frames_and_discards_incomplete_history() {
     assert!(!match_presses(&first, false, &mut recent));
     assert!(!match_presses(&[press(4, 601, Left)], false, &mut recent));
 }
+
+// ANCHOR: bounded_pickups
+use std::collections::VecDeque;
+
+pub fn play_pickup(
+    audio: &mut engine::Audio,
+    sound: Sound,
+    voices: &mut VecDeque<PlaybackHandle>,
+) -> anyhow::Result<()> {
+    voices.retain(|&voice| audio.playback_status(voice).is_alive());
+    if !audio.is_unlocked() || audio.sound_status(sound)? != ResourceStatus::Ready {
+        return Ok(());
+    }
+    if voices.len() == 3 {
+        if let Some(oldest) = voices.pop_front() {
+            audio.stop(oldest);
+        }
+    }
+    voices.push_back(audio.play(sound, PlayParams::default().volume(0.25))?);
+    Ok(())
+}
+// ANCHOR_END: bounded_pickups
+
+#[test]
+fn fourth_pickup_replaces_the_oldest_live_voice() -> anyhow::Result<()> {
+    let mut audio = engine::host::RuntimeBuilder::new()?.take_audio(AudioConfig::default())?;
+    let sound = audio.create_sound(SoundPayload::Pcm(decoded_pcm()?))?;
+    let mut voices = VecDeque::new();
+    for _ in 0..3 {
+        play_pickup(&mut audio, sound, &mut voices)?;
+    }
+    let first = voices[0];
+    let second = voices[1];
+    audio.pause(first)?;
+    play_pickup(&mut audio, sound, &mut voices)?;
+    assert_eq!(audio.playback_status(first), PlaybackStatus::Stopped);
+    assert_eq!(voices.len(), 3);
+    assert_eq!(voices[0], second);
+    audio.stop(voices[1]);
+    play_pickup(&mut audio, sound, &mut voices)?;
+    assert_eq!(voices.len(), 3);
+    assert_eq!(voices[0], second);
+    Ok(())
+}
+
+// ANCHOR: stereo_frames
+pub fn send_stereo(
+    audio: &mut engine::Audio,
+    stream: Sound,
+    pending: &[i16],
+) -> anyhow::Result<usize> {
+    let accepted_frames = audio.push_pcm(stream, pending)?;
+    Ok(accepted_frames * 2)
+}
+// ANCHOR_END: stereo_frames
+
+#[test]
+fn stereo_counts_pairs_and_rejects_half_a_frame() -> anyhow::Result<()> {
+    let mut audio = engine::host::RuntimeBuilder::new()?.take_audio(AudioConfig::default())?;
+    let stream = audio.create_pcm_stream(PcmStreamConfig::new(8_000, 2).buffer_frames(4))?;
+    assert_eq!(audio.pcm_stream_free_frames(stream)?, 4);
+    assert_eq!(send_stereo(&mut audio, stream, &[1, 2, 3, 4])?, 4);
+    assert!(send_stereo(&mut audio, stream, &[1, 2, 3]).is_err());
+    Ok(())
+}

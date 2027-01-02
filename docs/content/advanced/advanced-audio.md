@@ -3,12 +3,97 @@ title = "Advanced Audio"
 weight = 60
 +++
 
-## What This Page Adds
+A row of coins can trigger ten sounds in one game frame. Keep the score
+from all ten and play only the last three. Then choose which sounds can
+afford a late start and which belong in memory before play begins.
 
-[Audio](@/concepts/audio.md) covers playing sounds, volume, looping, groups,
-and generated sound. This page covers what comes up as a game's sound grows:
-which files to use and how the engine plays them, limits on overlapping
-sounds, cues that must start on time, and how platforms differ.
+Start with the pickup in [Play effects and music](@/concepts/audio.md).
+If your game creates samples itself, go to
+[Fill a PCM stream](@/advanced/pcm-streams.md).
+
+## Limiting overlapping sounds
+
+A `Sound` identifies the recording. Each call to `play` gives you a
+handle for one performance of it, called a voice. Turning down a group
+changes how loud its voices are together. It leaves every voice running.
+
+Put this helper beside your game in `src/lib.rs`. It keeps a queue with
+the oldest request at the front. Use the same prelude imports as the
+pickup example.
+
+<!-- BEGIN COMPILED: bounded_pickups -->
+
+```rust
+use std::collections::VecDeque;
+
+pub fn play_pickup(
+    audio: &mut engine::Audio,
+    sound: Sound,
+    voices: &mut VecDeque<PlaybackHandle>,
+) -> anyhow::Result<()> {
+    voices.retain(|&voice| audio.playback_status(voice).is_alive());
+    if !audio.is_unlocked() || audio.sound_status(sound)? != ResourceStatus::Ready {
+        return Ok(());
+    }
+    if voices.len() == 3 {
+        if let Some(oldest) = voices.pop_front() {
+            audio.stop(oldest);
+        }
+    }
+    voices.push_back(audio.play(sound, PlayParams::default().volume(0.25))?);
+    Ok(())
+}
+```
+<!-- END COMPILED: bounded_pickups -->
+
+Add a field `voices: VecDeque<PlaybackHandle>` and initialize it with
+`VecDeque::with_capacity(3)` in `new`. Only this helper should add to
+the queue. Where you collect each coin, replace the old sound call with
+`play_pickup(ctx.audio, self.ping, &mut self.voices)?`. Keep scoring
+outside the helper. If playback errors should leave the game running,
+log the error as in the original pickup helper instead of propagating it.
+
+Try four calls in one frame after the file is ready and audio is unlocked.
+Inspect the handles immediately after each call. Assuming successful starts
+and no finishes, label them in order of arrival.
+
+| Request | Handles kept | What changed |
+|---|---|---|
+| A, B, C | A, B, C | Three copies can overlap |
+| D | B, C, D | A was stopped before D started |
+| E after C finishes | B, D, E | Removing C made room without cutting off B |
+
+A paused A still counts. Otherwise resuming paused sounds could break the
+limit. A queued voice counts too. A stopped handle can stay in the queue
+until the next pickup, so use [playback status](@/reference/playback-status.md)
+to check an individual voice. Dropping a handle alone lets playback continue.
+
+The order matters. Stopping first keeps the limit even during the switch.
+If the replacement fails, the old sound is already gone. For a voice line
+that must finish, skip the new request while the queue is full instead.
+For characters who may interrupt themselves, use one queue per character
+and change the comparison to one. Capacity alone only reserves memory.
+
+Several copies of the same waveform starting together can add up to a
+much louder peak. The helper starts each at a quarter volume. Check the
+loudest burst with the music running too. If peaks flatten at the output
+limit, lower the effects group and repeat the same burst.
+
+## Cues that must start on time
+
+The helper skips a late pickup. For a cue you need to keep, check
+`sound_error` first so a broken file cannot leave you waiting forever.
+Wait for both `ResourceStatus::Ready` and `is_unlocked()`, then request
+playback once and save its handle. See the
+[music startup example](@/concepts/audio.md#sounds-that-are-still-loading).
+A browser drops a one-shot requested while locked. A loop can wait for
+unlock and start after the scene that requested it. Stop that handle when
+leaving the scene.
+
+Even a ready sound has to reach the output device. There is no scheduled
+start at an exact sample. Drive the score and animation from game time.
+For a short cue that must repeat cleanly, compare the two playback paths
+below before choosing the file.
 
 ## Short Sounds And Long Music
 
@@ -28,7 +113,7 @@ still takes memory, and a browser can stream an MP3 directly from its URL.
 
 | Platform | Pitch on streamed music | Loop point accuracy on streamed music |
 |---|---|---|
-| Desktop, Android, iOS, RetroArch | Yes | Exact |
+| Desktop, Android, iOS, libretro | Yes | Mixer uses frame boundaries |
 | Browser | Ignored (plays at normal speed) | Checked once per frame. Seeking can add a further delay. |
 
 For a precise browser loop, use a resident sound such as a WAV within both
@@ -44,86 +129,33 @@ installing, with at most 8 installs pending. A streamed file supplied
 as bytes is limited to 16 MiB. Unload sounds you have finished with.
 The byte limit does not apply to an MP3 streamed directly from a URL.
 
-## Cues That Must Start On Time
+### Compare two versions of one loop
 
-Playing a sound that is still loading can start it late. A one-shot effect
-requested before browser audio unlocks is dropped. For music or a voice
-line that goes with an animation, check both the sound and the host:
+Make a four-second WAV at 48,000 Hz with a 440 Hz tone for the first
+0.2 seconds and silence for the rest. Encode a copy as a 128 kb/s MP3.
+Use each file in turn as the music in the same scene.
+Insert `.pitch(2.0)` after `.looped()` in the
+[volume menu](@/concepts/audio-settings.md) before the group setting.
+Press Right once to unlock audio. Measure from the start of each
+pulse to the start of the next so startup time stays out of the result.
 
-```rust
-// In frame, until the music has started:
-if self.music_playback.is_none() {
-    if let Some(error) = ctx.audio.sound_error(self.music)? {
-        anyhow::bail!("music failed to load: {error}");
-    }
-    if ctx.audio.sound_status(self.music)? == ResourceStatus::Ready
-        && ctx.audio.is_unlocked()
-    {
-        self.music_playback = Some(ctx.audio.play(self.music, PlayParams::default().looped())?);
-    }
-}
-```
+Here are two 22-second recordings of web release builds in an unmuted
+headless browser on one x86-64 Linux computer. The test measured the
+output of a private audio server without a listening test.
 
-Even then, `play` starts the sound as soon as the device can, not on an
-exact sample: there is no scheduled start.
+| File | Pulse frequency | Pulse duration | Time between starts |
+|---|---|---|---|
+| Resident WAV | 880 Hz | 0.101 s | 2.000 s for all 10 intervals |
+| Streamed MP3 | 440 Hz | 0.201 s | 4.010–4.011 s over 4 intervals |
 
-## Limiting Overlapping Sounds
-
-Separate plays of a sound file can overlap. Many quick pickups can make
-a loud burst, and a character who speaks twice quickly can talk over
-itself. Games usually want rules such as "at most three
-of this sound at once" or "a new voice line stops the previous one". Keep
-the `PlaybackHandle`s you started and decide before each `play`:
-
-```rust
-use std::collections::VecDeque;
-
-/// Plays a sound with at most `limit` copies at once; the oldest stops.
-struct LimitedSound {
-    sound: Sound,
-    limit: usize,
-    playing: VecDeque<PlaybackHandle>,
-}
-
-impl LimitedSound {
-    fn play(&mut self, ctx: &mut FrameContext<'_>, params: PlayParams) -> anyhow::Result<()> {
-        // Forget playbacks that already ended.
-        self.playing
-            .retain(|&handle| ctx.audio.playback_status(handle).is_alive());
-        if self.limit == 0 {
-            return Ok(());
-        }
-        if self.playing.len() >= self.limit {
-            if let Some(oldest) = self.playing.pop_front() {
-                ctx.audio.stop(oldest);
-            }
-        }
-        self.playing.push_back(ctx.audio.play(self.sound, params)?);
-        Ok(())
-    }
-}
-```
-
-A "one voice line per character" rule is the same with a limit of 1, one
-`LimitedSound` per character.
-
-Use these rules for what the player hears, not for game logic: when a sound
-ends depends on the platform's audio device.
-
-## Generated Sound: Timing
-
-A [PCM stream](@/concepts/audio.md#game-fed-pcm-streams) plays samples your
-game pushes. Keep its buffer longer than your slowest frame: a game that
-pushes once per frame at 60 frames per second needs more than about 17 ms,
-and 0.1 s leaves room for slow frames. In a browser, pushed samples are
-scheduled about 0.15 s ahead, so a pause in the page longer than that leaves
-a gap, and pausing the stream drops what was already scheduled. If computing
-the samples is expensive, do it in a [background worker](@/concepts/background-work.md)
-and push the results from `frame`.
+The WAV doubled in pitch and ran twice as fast. The MP3 kept its
+original pitch and speed. The extra 10–11 ms per MP3 pass could include
+encoder padding or time spent restarting the loop. This test cannot
+separate those causes or predict timing in another browser.
 
 ## Known Limits
 
-These apply on desktop, Android, iOS and RetroArch, where the engine decodes
+These apply on desktop, Android, iOS and libretro, where the engine decodes
 OGG and MP3 itself; in a browser, the browser decodes them.
 
 - **OGG Vorbis plays in mono and stereo only.** A file with more channels
@@ -131,30 +163,25 @@ OGG and MP3 itself; in a browser, the browser decodes them.
   mono and stereo": when it loads, if the file begins with its Vorbis
   header, as ordinary files do; otherwise when the engine opens it, so a
   short sound ends failed and a long, streamed one fails when it plays.
-  Earlier versions loaded a short one and played only its first two
-  channels (front left and centre), and refused a long one. Re-encode it to
-  stereo: `ffmpeg -i in.ogg -ac 2 -c:a libvorbis out.ogg`.
+  Re-encode it to stereo.
 - **One rare stereo OGG layout decodes wrongly, without an error.** The
   decoder undoes a stereo file's channel coupling in the wrong order when
-  the file declares two coupling steps. No encoder tested writes that
-  (libvorbis and FFmpeg's own encoder, at several settings; 167 stereo
-  files from varied sources all declare one step). If a stereo OGG sounds
-  wrong only in this engine, re-encode it with libvorbis.
+  the file declares two coupling steps. If stereo playback sounds
+  wrong, try a fresh export with one coupling step.
 - **Streamed MP3 trusts its length header.** A long MP3 whose Xing or Info
-  header states fewer frames than it holds ends early. Rewrite the header
-  with `ffmpeg -i in.mp3 -c copy out.mp3`, or re-encode it.
+  header states fewer frames than it holds ends early. Rebuild the length
+  header or re-encode the track.
 - **A streamed sound with a loop region of a few frames is mostly
   silence.** Each loop reaches the mixer as a separate piece of a few
   frames, and only a few pieces arrive each time the mixer fills its buffer.
   Keep such a sound short enough to be loaded whole, or play its samples
-  through a [PCM stream](@/concepts/audio.md#game-fed-pcm-streams).
+  through a [PCM stream](@/advanced/pcm-streams.md).
 - **Some OGG loops read the file from the start on each loop.** That happens
   when the loop starts in a later stream of a file made of several joined
   streams, or anywhere in a file whose first stream has a damaged page, or
   that has bytes before its first page. The loop is correct but costs more
   the further into the track it starts. A loop that starts in an intact
-  first stream still jumps straight there. Re-encode such a file to one
-  clean stream: `ffmpeg -i in.ogg -c:a libvorbis out.ogg`.
+  first stream still jumps straight there. Export a single clean stream.
 - **The engine does not limit the memory the OGG decoder asks for when it
   opens a file.** A crafted header can declare tables of tens of MiB, and a
   failed allocation ends the program; the limit on decoded sound memory
