@@ -89,7 +89,7 @@ Two other hosts have no `cargo rge` packaging command.
 | Host | What has been tried | What still needs a check |
 | --- | --- | --- |
 | [Experimental Vita host](@/advanced/playstation-vita.md) | Games ran in an emulator. | A run on physical hardware |
-| Allwinner | Two Cortex-A7 systems without a GPU ran games with CPU rendering. One test covered two gamepads and returning to the system menu. The other covered built-in controls and a rotated screen. | Display, controls and audio on other systems, even if they use the same CPU |
+| [Allwinner](@/advanced/allwinner.md) | Two Cortex-A7 systems without a GPU ran games with CPU rendering. One test covered two gamepads and returning to the system menu. The other covered built-in controls and a rotated screen. | Display, controls and audio on other systems, even if they use the same CPU |
 
 ## What Behaves Differently
 

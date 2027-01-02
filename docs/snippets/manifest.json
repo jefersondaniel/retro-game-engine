@@ -1,5 +1,11 @@
 [
   {
+    "page": "docs/content/advanced/vita-package.md",
+    "source": "docs/snippets/course/00/examples/vita.rs",
+    "anchor": "vita-launcher",
+    "block": "vita-launcher"
+  },
+  {
     "page": "docs/content/advanced/desktop.md",
     "source": "docs/tutorial-assets/src/icon.rs",
     "anchor": "icon-bytes",

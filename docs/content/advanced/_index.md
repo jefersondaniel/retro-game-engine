@@ -60,7 +60,8 @@ Look up [cargo rge options and output folders](@/advanced/cli.md).
 | Android | [Install on a phone](@/tutorials/run-on-android.md) | [Packaging and lifecycle](@/advanced/android.md) |
 | iOS | [Build for iOS](@/advanced/ios.md) | [Platform differences](@/concepts/host-targets.md) |
 | RetroArch | [Open a game as a core](@/tutorials/create-a-libretro-core.md) | [Core settings and behavior](@/advanced/libretro.md) · [Other devices](@/advanced/libretro-targets.md) |
-| PlayStation Vita | [Experimental host](@/advanced/playstation-vita.md) | [Platform differences](@/concepts/host-targets.md) |
+| PlayStation Vita | [Experimental host](@/advanced/playstation-vita.md) | [Package your Vita game](@/advanced/vita-package.md) |
+| Allwinner | [Systems without a GPU](@/advanced/allwinner.md) | [CPU rendering](@/advanced/cpu-renderer.md) |
 
 A successful build establishes that the code compiled. Check the guide
 for what has run on a device, in a simulator or in an emulator.

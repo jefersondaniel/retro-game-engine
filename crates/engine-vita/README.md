@@ -1,39 +1,30 @@
 # rge-vita
 
-The PlayStation Vita host of [rge-engine](https://crates.io/crates/rge-engine), a
-portable 2D game engine. A game written for the engine runs on the console with no
-change to its code.
+Use this host to package a game written with
+[rge-engine](https://crates.io/crates/rge-engine) for PlayStation Vita.
+**The host is in beta.** Its API can change. Games have run in an
+emulator only. Installation and play on a console remain untested.
 
-**This crate is in beta.** It has been tested in the Vita3K emulator, and never on a real
-console. Its API can still change.
+Keep your game in its library. Create a separate binary package that
+depends on the game and on `rge-vita` at the same version as
+`rge-engine`. In Rust the host library is named `engine_vita`.
+Its entry points are available only when targeting Vita.
 
-A game's Vita program is a small package beside the game. It depends on this crate, in
-the version of your `rge-engine`, and calls it from `main`. The library is called
-`engine_vita`:
+- Call `engine_vita::run` with your game type to read assets from
+  the installed package.
+- Choose `engine_vita::run_from` to supply a directory on the memory
+  card instead. Put every required file there. Missing files do not
+  fall back to the package.
 
-```rust,ignore
-#[cfg(target_os = "vita")]
-fn main() -> anyhow::Result<()> {
-    engine_vita::run::<my_game::MyGame>()
-}
-
-#[cfg(not(target_os = "vita"))]
-fn main() {
-    eprintln!("this program is for the PlayStation Vita");
-}
-```
-
-`engine_vita::run_from::<MyGame>("ux0:data/my-game")` reads the game's files from a
-folder on the memory card in place of the package.
-
-The crate is empty for every other target. Building for the console takes
-[VitaSDK](https://vitasdk.org), a nightly Rust and a script from the engine's
-repository, which also makes the package: the
-[PlayStation Vita guide](https://jefersondaniel.com/retro-game-engine/advanced/playstation-vita/)
-has the steps.
+Follow [Package your Vita game](https://jefersondaniel.com/retro-game-engine/advanced/vita-package/)
+for the launcher, SDK, nightly Rust toolchain and matching source
+archive. Its build script makes a VPK. The
+[experimental host guide](https://jefersondaniel.com/retro-game-engine/advanced/playstation-vita/)
+covers emulator setup, controls and startup errors.
 
 ## Licence
 
-MIT or Apache-2.0, at your choice. A finished Vita program also contains
-pthread-embedded, which VitaSDK provides under the GNU LGPL: the guide says what that
-asks of you.
+MIT or Apache-2.0, at your choice. The finished program also includes
+pthread-embedded under the GNU LGPL. Before sharing it, check the
+source and relinking instructions in `THIRD-PARTY-NOTICES.txt` inside
+the VPK and provide the materials players need to relink it.
