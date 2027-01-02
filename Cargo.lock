@@ -278,7 +278,7 @@ dependencies = [
 
 [[package]]
 name = "background-worker"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "anyhow",
  "rge-engine",
@@ -320,7 +320,7 @@ checksum = "3b5a669bcc736fea33ebf6dd91582933f8a3a409fec6b08e0a36d401736a86a6"
 
 [[package]]
 name = "bitmap-font-mugen"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "anyhow",
  "rge-engine",
@@ -328,7 +328,7 @@ dependencies = [
 
 [[package]]
 name = "blend-clip"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "anyhow",
  "rge-engine",
@@ -363,7 +363,7 @@ dependencies = [
 
 [[package]]
 name = "bouncing-sprite"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "anyhow",
  "rge-engine",
@@ -604,7 +604,7 @@ checksum = "e0921b3876b3a1df8a1c9f912e7f94342458022c2e84288015893d83c4d62a79"
 
 [[package]]
 name = "clear-color"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "anyhow",
  "rge-engine",
@@ -721,7 +721,7 @@ dependencies = [
 
 [[package]]
 name = "course-00"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "anyhow",
  "rge-engine",
@@ -729,7 +729,7 @@ dependencies = [
 
 [[package]]
 name = "course-01"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "anyhow",
  "rge-engine",
@@ -737,7 +737,7 @@ dependencies = [
 
 [[package]]
 name = "course-02"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "anyhow",
  "rge-engine",
@@ -745,7 +745,7 @@ dependencies = [
 
 [[package]]
 name = "course-03"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "anyhow",
  "rge-engine",
@@ -753,7 +753,7 @@ dependencies = [
 
 [[package]]
 name = "course-04"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "anyhow",
  "rge-engine",
@@ -761,7 +761,7 @@ dependencies = [
 
 [[package]]
 name = "course-05"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "anyhow",
  "rge-engine",
@@ -769,7 +769,7 @@ dependencies = [
 
 [[package]]
 name = "course-06"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "anyhow",
  "rge-engine",
@@ -777,7 +777,7 @@ dependencies = [
 
 [[package]]
 name = "course-07"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "anyhow",
  "rge-engine",
@@ -913,7 +913,7 @@ checksum = "f27ae1dd37df86211c42e150270f82743308803d90a6f6e6651cd730d5e1732f"
 
 [[package]]
 name = "custom-loader-sprite-sheet"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "anyhow",
  "quick-xml 0.38.4",
@@ -1002,7 +1002,7 @@ dependencies = [
 
 [[package]]
 name = "docs-generator"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -1425,7 +1425,7 @@ dependencies = [
 
 [[package]]
 name = "host-conformance"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "anyhow",
  "rge-engine",
@@ -1795,7 +1795,7 @@ checksum = "bbd2bcb4c963f2ddae06a2efc7e9f3591312473c50c6685e1f298068316e66fe"
 
 [[package]]
 name = "learning-paths-snippet"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "anyhow",
  "rge-engine",
@@ -1876,7 +1876,7 @@ checksum = "0ceec5bc11778974d1bcb055b18002eba7f4b3518b6a0081b3af5f21666da9ad"
 
 [[package]]
 name = "logical-viewport"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "anyhow",
  "rge-engine",
@@ -1930,7 +1930,7 @@ dependencies = [
 
 [[package]]
 name = "mesh-basics"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "anyhow",
  "rge-engine",
@@ -2526,7 +2526,7 @@ dependencies = [
 
 [[package]]
 name = "palette-sprite"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "anyhow",
  "rge-engine",
@@ -2534,7 +2534,7 @@ dependencies = [
 
 [[package]]
 name = "pcm-stream"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "anyhow",
  "rge-engine",
@@ -2596,7 +2596,7 @@ checksum = "b4596b6d070b27117e987119b4dac604f3c58cfb0b191112e24771b2faeac1a6"
 
 [[package]]
 name = "platform-scene"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "anyhow",
  "rge-engine",
@@ -2861,7 +2861,7 @@ dependencies = [
 
 [[package]]
 name = "reference-audio-input-snippet"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "anyhow",
  "rge-engine",
@@ -2869,7 +2869,7 @@ dependencies = [
 
 [[package]]
 name = "reference-core-snippet"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "anyhow",
  "rge-engine",
@@ -2893,7 +2893,7 @@ dependencies = [
 
 [[package]]
 name = "rge-audio"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "anyhow",
  "platform-scene",
@@ -2904,7 +2904,7 @@ dependencies = [
 
 [[package]]
 name = "rge-cli"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "anyhow",
  "axum",
@@ -2921,7 +2921,7 @@ dependencies = [
 
 [[package]]
 name = "rge-core"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "ab_glyph_rasterizer",
  "anyhow",
@@ -2939,7 +2939,7 @@ dependencies = [
 
 [[package]]
 name = "rge-engine"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "anyhow",
  "rge-core",
@@ -2950,7 +2950,7 @@ dependencies = [
 
 [[package]]
 name = "rge-files"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "memmap2",
  "rge-core",
@@ -2958,7 +2958,7 @@ dependencies = [
 
 [[package]]
 name = "rge-gl"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "anyhow",
  "rge-core",
@@ -2967,7 +2967,7 @@ dependencies = [
 
 [[package]]
 name = "rge-glow"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "anyhow",
  "glow",
@@ -2978,7 +2978,7 @@ dependencies = [
 
 [[package]]
 name = "rge-libretro"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "anyhow",
  "glow",
@@ -2994,7 +2994,7 @@ dependencies = [
 
 [[package]]
 name = "rge-native"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "anyhow",
  "clear-color",
@@ -3024,7 +3024,7 @@ dependencies = [
 
 [[package]]
 name = "rge-net"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "bytes",
  "js-sys",
@@ -3043,7 +3043,7 @@ dependencies = [
 
 [[package]]
 name = "rge-soft"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "anyhow",
  "rge-core",
@@ -3051,7 +3051,7 @@ dependencies = [
 
 [[package]]
 name = "rge-sunxi"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "anyhow",
  "clear-color",
@@ -3065,7 +3065,7 @@ dependencies = [
 
 [[package]]
 name = "rge-vita"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "anyhow",
  "background-worker",
@@ -3089,7 +3089,7 @@ dependencies = [
 
 [[package]]
 name = "rge-wasm"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "anyhow",
  "js-sys",
@@ -3742,7 +3742,7 @@ dependencies = [
 
 [[package]]
 name = "sprite-animation"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "anyhow",
  "rge-engine",
@@ -3919,7 +3919,7 @@ dependencies = [
 
 [[package]]
 name = "text-hud"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "anyhow",
  "rge-engine",
@@ -4200,7 +4200,7 @@ checksum = "d2df906b07856748fa3f6e0ad0cbaa047052d4a7dd609e231c4f72cee8c36f31"
 
 [[package]]
 name = "two-player-link"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "anyhow",
  "rge-engine",
