@@ -76,14 +76,7 @@ for what has run on a device, in a simulator or in an emulator.
 
 ## Extend The Engine
 
-If your game needs to read a file format of its own, start with
-[writing an asset loader](@/advanced/custom-asset-pipelines.md).
-
-If you are working on a host, first read
-[the game lifecycle](@/concepts/game-lifecycle.md),
-[the frame context](@/concepts/frame-context.md) and
-[the platform comparison](@/concepts/host-targets.md).
-The [API index](@/reference/_index.md) lists the public types.
-
-These pages cover the game side of a host. There is no complete
-host-writing tutorial here yet.
+[Choose where to extend the engine](@/advanced/extend.md) before changing
+a launcher. A [loader](@/advanced/custom-asset-pipelines.md) may be enough.
+For a new platform, [drive a game in a test](@/advanced/writing-a-host.md)
+and [check the host on its target](@/advanced/host-verification.md).
