@@ -215,6 +215,14 @@ pub fn rows() -> &'static [CoverageRow] {
             status: "compiled snippet + prose/API checked",
         },
         CoverageRow {
+            guide: "guide Background Workers",
+            feature: "Bounded jobs, stale results and worker failures",
+            page: "/advanced/jobs-and-workers/",
+            example: "concept docs",
+            snippet: "reference-core/src/workers.rs::preview-test",
+            status: "compiled snippet + prose/API checked",
+        },
+        CoverageRow {
             guide: "guide §3.11",
             feature: "Advanced audio guidance",
             page: "/advanced/advanced-audio/",

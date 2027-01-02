@@ -4,11 +4,19 @@ title = "JobPool"
 generated_by = "docs-generator"
 +++
 
-A `Job` is stateless background work with one input and one output, such as parsing a level file or decompressing data. A `JobPool` runs one kind of job on several workers, sends each submitted job to the least busy one, and returns results tagged with the `JobId` that `submit` returned. Results arrive between frames and in no particular order.
-
-A job's own error is its result and does not stop the pool. If a worker panics, the jobs queued on it finish with an error and the pool keeps using its other workers. Register jobs with `WorkerRegistry::add_job` and start a pool with `ctx.workers.pool::<MyJob>(size)`; every pool member counts toward [`MAX_WORKERS`](@/reference/worker-limits.md).
+A `JobPool` runs independent calls to the same `Job`. Use it when
+each input has one answer and the next call needs no state from the
+last one. A pool sends each job to the least busy available worker.
+Keep the returned `JobId` to match replies across frames. Different
+workers can finish in either order.
 
 ## Define A Job
+
+In your game's `Cargo.toml`, add
+`serde = { version = "1", features = ["derive"] }` under `[dependencies]`.
+Put both blocks in a module with `use engine::prelude::*;`. This job
+measures a text map with one ASCII character per tile. Invalid UTF-8
+fails just that job.
 
 <!-- BEGIN COMPILED: job-define -->
 
@@ -19,7 +27,7 @@ pub struct LevelSummary {
     pub height: usize,
 }
 
-/// Measures a text level file, one row per line, off the game thread.
+/// Measures rows in bytes. Use one ASCII character per tile.
 pub struct MeasureLevel;
 
 impl Job for MeasureLevel {
@@ -27,7 +35,7 @@ impl Job for MeasureLevel {
     type Input = Vec<u8>;
     type Output = LevelSummary;
 
-    fn run(file: Vec<u8>) -> anyhow::Result<LevelSummary> {
+    fn run(file: Vec<u8>) -> engine::Result<LevelSummary> {
         let text = std::str::from_utf8(&file)?;
         let width = text.lines().map(str::len).max().unwrap_or(0);
         Ok(LevelSummary {
@@ -41,33 +49,53 @@ impl Job for MeasureLevel {
 
 ## Submit And Collect
 
+Call `registry.add_job::<MeasureLevel>()` in `Game::workers`. In
+`Game::new`, keep `ctx.workers.pool::<MeasureLevel>(2)?` and
+`Preview::default()` on the game. Collect each frame and select on
+changes. If `select` returns `Ok(false)`, retry the newest selection
+later. This sample caps pending jobs at two.
+
 <!-- BEGIN COMPILED: job-use -->
 
 ```rust
-pub fn start_level_pool(ctx: &mut FrameContext<'_>) -> Result<JobPool<MeasureLevel>, WorkerError> {
-    // Register it first, in Game::workers: `registry.add_job::<MeasureLevel>()`.
-    ctx.workers.pool::<MeasureLevel>(2)
+#[derive(Default)]
+pub struct Preview {
+    wanted: Option<JobId>,
+    pub shown: Option<Result<LevelSummary, String>>,
 }
 
-pub fn measure_levels(
-    pool: &mut JobPool<MeasureLevel>,
-    files: Vec<Vec<u8>>,
-) -> Result<Vec<JobId>, WorkerError> {
-    files.into_iter().map(|file| pool.submit(file)).collect()
-}
+impl Preview {
+    pub fn select(
+        &mut self,
+        pool: &mut JobPool<MeasureLevel>,
+        file: Vec<u8>,
+    ) -> Result<bool, WorkerError> {
+        self.wanted = None;
+        self.shown = None;
+        if pool.pending() >= 2 {
+            return Ok(false);
+        }
+        self.wanted = Some(pool.submit(file)?);
+        Ok(true)
+    }
 
-pub fn finished_levels(pool: &mut JobPool<MeasureLevel>) -> Vec<(JobId, LevelSummary)> {
-    let mut levels = Vec::new();
-    for (id, result) in pool.finished() {
-        match result {
-            Ok(summary) => levels.push((id, summary)),
-            Err(reason) => eprintln!("level {id:?} could not be measured: {reason}"),
+    pub fn collect(&mut self, pool: &mut JobPool<MeasureLevel>) {
+        for (id, result) in pool.finished() {
+            if self.wanted == Some(id) {
+                self.shown = Some(result);
+                self.wanted = None;
+            }
         }
     }
-    levels
 }
 ```
 <!-- END COMPILED: job-use -->
+
+A failed pool member leaves its unanswered jobs with errors.
+Drain `finished()` to see them. Other members keep working.
+`size()` includes failed members. If all fail, `submit` returns
+`WorkerError::Failed`. Drop the pool before replacing it and forget
+its IDs. [Run the preview test](@/advanced/jobs-and-workers.md#test-overload-and-failure).
 
 <a id="api-engine-3a-3aJob"></a>
 

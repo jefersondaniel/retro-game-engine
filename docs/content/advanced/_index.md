@@ -24,6 +24,7 @@ For everyday tasks, start with [How do I…](@/concepts/_index.md).
 | An older save needs to load in a newer build | [Keep old saves working](@/advanced/save-formats.md) |
 | I need to restore a game to an earlier state | [Quick-save and rewind](@/advanced/state-snapshots.md) |
 | A calculation takes too long for one frame | [Background work](@/concepts/background-work.md) |
+| A reply arrives after the player changes selection | [Jobs and workers](@/advanced/jobs-and-workers.md) |
 | Two players need to see the same world | [Keeping two games in step](@/advanced/networked-games.md) |
 
 For a first connection, read [Networking](@/concepts/networking.md).

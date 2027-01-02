@@ -12,7 +12,8 @@ round and a return visit before giving someone the link.
 | Artifact checked | Course release under `play/`, including the coin image and its index entry |
 | Feature observed | In a headless browser on one Linux computer, Enter unlocked Web Audio and the best time stayed in IndexedDB after a reload. |
 | Feature observed | In a separate local test under `/workers/`, the physics worker was running and Space made the balls jump. |
-| Untested | Audible sound and the fallback when workers cannot start |
+| Feature observed | With `Worker` unavailable at page load, the [bouncing balls example ran on the page thread](@/concepts/background-work.md#where-workers-run) and responded to Space. |
+| Untested | Audible sound and fallback after a worker fails to boot |
 
 Start with [the preview server](@/advanced/web.md#putting-it-online)
 and the course game. Open `http://127.0.0.1:8000/play/` in one tab.

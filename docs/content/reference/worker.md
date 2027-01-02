@@ -4,17 +4,24 @@ title = "Worker"
 generated_by = "docs-generator"
 +++
 
-A `Worker` is background logic with its own state, such as a physics server, a pathfinder, or a file processor. It runs on a thread on desktop, phones and libretro, and normally in a
-Web Worker in the browser. The browser can fall back to the main thread.
-A worker receives its own state and messages, without a `FrameContext`.
-For portable file access, load the data in the game and send it to the
-worker.
-
-Messages are any `serde` types that are `Send + 'static` ([`WorkerMessage`](#api-engine-3a-3aWorkerMessage)): derive `Serialize` and `Deserialize`. The browser encodes them, because a Web Worker runs its own copy of the game with its own memory. Desktop and libretro move them without encoding.
+A `Worker` owns state between messages. Use one when the next
+calculation depends on the last, like the positions below. The game
+keeps a handle and draws a copy of the result. The worker has no
+`FrameContext`. Load any files in the game and send the data it needs.
 
 ## Define A Worker
 
-`NAME` identifies the worker on every host, including inside a Web Worker. `start` builds it from the `Start` message; `receive` handles one `In` message at a time and sends any number of `Out` messages through the [`Outbox`](#api-engine-3a-3aOutbox). An error or a panic stops the worker.
+Add `serde = { version = "1", features = ["derive"] }` under
+`[dependencies]` in the game's `Cargo.toml`. Put this block in a module
+with `use engine::prelude::*;`. Derive both traits for each custom
+message, including types nested inside a vector. Use owned data that
+can move between threads (`Send + 'static`).
+
+Register `PhysicsServer` in `Game::workers` and spawn it with the
+initial bodies in `Game::new`. Give each worker and job a unique,
+stable `NAME`. The browser uses it to find the right code.
+`start` runs once. Each `receive` handles one input and can send
+zero or more replies.
 
 <!-- BEGIN COMPILED: worker-define -->
 
@@ -46,11 +53,14 @@ impl Worker for PhysicsServer {
     type In = Step;
     type Out = Snapshot;
 
-    fn start(bodies: Vec<Body>, _out: &mut Outbox<Snapshot>) -> anyhow::Result<Self> {
+    fn start(bodies: Vec<Body>, _out: &mut Outbox<Snapshot>) -> engine::Result<Self> {
         Ok(Self { bodies })
     }
 
-    fn receive(&mut self, step: Step, out: &mut Outbox<Snapshot>) -> anyhow::Result<()> {
+    fn receive(&mut self, step: Step, out: &mut Outbox<Snapshot>) -> engine::Result<()> {
+        if !step.dt.is_finite() || step.dt < 0.0 {
+            return Err(std::io::Error::other("invalid step duration").into());
+        }
         for body in &mut self.bodies {
             body.position += body.velocity * step.dt;
         }
@@ -62,6 +72,11 @@ impl Worker for PhysicsServer {
 }
 ```
 <!-- END COMPILED: worker-define -->
+
+An error from either method stops the worker. Here a negative step
+leaves the handle in `WorkerStatus::Failed` once the host collects
+the failure. Check [the failure test](@/advanced/jobs-and-workers.md#test-overload-and-failure)
+or [send a valid step](@/reference/worker-handle.md).
 
 <a id="api-engine-3a-3aWorker"></a>
 
