@@ -188,10 +188,8 @@ pub fn large_content_config() -> GameConfig {
 // ANCHOR_END: reference-texture-budget-config
 
 // ANCHOR: reference-texture-budget-loading
-/// One frame of a loading screen. Nothing moves behind it, so slow frames
-/// go unnoticed: upload up to 64 MiB per frame until the next scene's
-/// pictures are on the GPU, then go back to the game's usual budget.
-/// Returns true when the scene can start.
+/// Temporarily allow more upload work per loading frame.
+/// Returns true when the renderer has caught up.
 pub fn loading_screen_frame(
     ctx: &mut FrameContext<'_>,
     next_scene: &[SpriteSource],
@@ -902,3 +900,20 @@ pub fn previous_render(ctx: &FrameContext<'_>) -> engine::RenderStats {
     stats
 }
 // ANCHOR_END: reference-stats
+
+// ANCHOR: admit-picture
+pub fn cache_picture(
+    ctx: &mut FrameContext<'_>,
+    atlas: Atlas,
+    pixels: ImageData,
+) -> engine::Result<Option<Image>> {
+    let limit = 8 * 1024 * 1024;
+    match ctx.renderer.try_create_image_in(atlas, pixels, limit)? {
+        engine::AtlasAdmission::Created(image) => {
+            ctx.renderer.prewarm(&SpriteSource::Image(image));
+            Ok(Some(image))
+        }
+        engine::AtlasAdmission::Full(_pixels) => Ok(None),
+    }
+}
+// ANCHOR_END: admit-picture

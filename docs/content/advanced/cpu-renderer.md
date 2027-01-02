@@ -114,6 +114,10 @@ screen under `culled_items`, where OpenGL can count them among
 `primitive_counts`. Do not write game logic that waits for a number of draw
 calls.
 
+[Record a slow frame](@/advanced/diagnose-performance.md) on a native host
+and compare render time at two resolutions. Keep the scene and window
+size fixed. Include drawing buffers in your [memory budget](@/advanced/memory.md).
+
 ## How Fast It Is
 
 It depends mostly on how many pixels your game draws, less on how many

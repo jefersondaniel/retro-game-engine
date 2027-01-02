@@ -32,7 +32,9 @@ Networking is in beta.
 
 ## Speed And Quality
 
-- [Performance](@/advanced/batching-performance.md) covers drawing work,
+- [Find a slow frame](@/advanced/diagnose-performance.md) shows how to record and compare two runs.
+- [Fit a game into limited memory](@/advanced/memory.md) covers loading peaks and atlas limits.
+- [Draw more with less work](@/advanced/batching-performance.md) covers drawing work,
   grouping pictures and finding expensive changes.
 - [CPU rendering](@/advanced/cpu-renderer.md) explains the software
   renderer and where you can use it.

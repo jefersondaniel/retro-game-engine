@@ -67,7 +67,7 @@ Already know some Rust?
 - [Read a controller or a finger on the screen](@/concepts/input.md).
 - [Keep a score between visits](@/concepts/saving-data.md).
 - [Find out why a file did not load](@/concepts/assets-loading.md).
-- [Improve a slow scene](@/advanced/batching-performance.md).
+- [Improve a slow scene](@/advanced/diagnose-performance.md).
 - [Connect two players](@/concepts/networking.md). Networking is in beta.
 
 [Browse all tasks](@/concepts/_index.md) or

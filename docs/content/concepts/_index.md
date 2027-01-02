@@ -60,7 +60,7 @@ If you are building your first game, follow the
 | Leave a trail, freeze a picture or fade the game picture | [Keep and repeat frames](@/concepts/frame-images.md) |
 | Clip a picture, make it glow or change its color | [Blending and clipping](@/concepts/blending-clipping.md) |
 | Draw a shape made of triangles | [Meshes](@/concepts/meshes.md) |
-| Find out why a scene is slow | [Performance](@/advanced/batching-performance.md) |
+| Find out why a scene is slow | [Performance](@/advanced/diagnose-performance.md) |
 
 ## Bigger Games
 
