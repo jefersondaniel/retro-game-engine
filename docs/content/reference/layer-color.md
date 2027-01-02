@@ -12,10 +12,6 @@ Identity multiplies by white and adds nothing, and every layer starts there. Mul
 
 Each constructor names an effect, and the builder methods set the two parts directly. Set a color on every layer to fade a whole screen; the clear color is separate.
 
-The checked example uses `use engine::prelude::*;`. Functions receiving
-`FrameContext`, layers or handles run inside an initialized game callback; the
-parameters identify setup supplied by the caller.
-
 <!-- BEGIN COMPILED: reference-layer-color -->
 
 ```rust

@@ -10,11 +10,7 @@ White text therefore preserves the page's colors. A tint affects every glyph usi
 
 ## Use it
 
-This complete pure-data builder creates one glyph from a one-pixel indexed page. A real helper supplies its parsed pages and glyphs through the same API.
-
-The checked example uses `use engine::prelude::*;`. Functions receiving
-`FrameContext`, layers or handles run inside an initialized game callback; the
-parameters identify setup supplied by the caller.
+Use a white glyph with `MultiplyTextColor` so the text color supplies its tint. White text keeps the original palette colors.
 
 <!-- BEGIN COMPILED: reference-bitmap-font -->
 

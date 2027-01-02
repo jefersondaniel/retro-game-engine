@@ -8,11 +8,7 @@ The native height must be nonzero and the line gap finite. Specify them in sourc
 
 ## Use it
 
-This complete pure-data builder creates one glyph from a one-pixel indexed page. A real helper supplies its parsed pages and glyphs through the same API.
-
-The checked example uses `use engine::prelude::*;`. Functions receiving
-`FrameContext`, layers or handles run inside an initialized game callback; the
-parameters identify setup supplied by the caller.
+Set the native height to one pixel for this one-pixel glyph. The extra pixel of line gap separates successive lines.
 
 <!-- BEGIN COMPILED: reference-bitmap-font -->
 

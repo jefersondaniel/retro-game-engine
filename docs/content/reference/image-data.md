@@ -10,11 +10,7 @@ The checked constructor requires nonzero dimensions and exactly width × height 
 
 ## Use it
 
-The example shows this data or handle in its owner workflow. Retain source handles if your scene must later release or recolor them.
-
-The checked example uses `use engine::prelude::*;`. Functions receiving
-`FrameContext`, layers or handles run inside an initialized game callback; the
-parameters identify setup supplied by the caller.
+Supply four bytes per pixel in red, green, blue, alpha order. Here `create_image` turns one opaque orange pixel into a drawable image.
 
 <!-- BEGIN COMPILED: reference-image-data -->
 

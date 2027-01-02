@@ -15,13 +15,9 @@ works like `Nearest`, because palette indices cannot be averaged.
 
 ## Use it
 
-The function waits for pixels loaded with `ctx.assets.load::<ImageData>`,
+Call the function each frame until it returns an image or an error. It checks the pixels requested with `ctx.assets.load::<ImageData>`,
 shrinks them only if this device needs it, and creates the image. Shrinking
 a large picture takes a moment, so call it on a loading screen.
-
-The checked example uses `use engine::prelude::*;`. Functions receiving
-`FrameContext`, layers or handles run inside an initialized game callback; the
-parameters identify setup supplied by the caller.
 
 <!-- BEGIN COMPILED: reference-shrink-filter -->
 

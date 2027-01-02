@@ -515,6 +515,24 @@ pub fn find_in_folders(
 }
 // ANCHOR_END: reference-asset-not-found
 
+// ANCHOR: reference-binary-asset-data
+pub fn strip_header(mut bytes: Vec<u8>) -> engine::Result<engine::BinaryAssetData> {
+    anyhow::ensure!(bytes.len() >= 4, "missing header");
+    bytes.drain(..4);
+    Ok(engine::BinaryAssetData::new(bytes))
+}
+// ANCHOR_END: reference-binary-asset-data
+
+// ANCHOR: reference-read-seek
+pub fn signature(reader: &mut impl engine::ReadSeek) -> std::io::Result<[u8; 4]> {
+    reader.rewind()?;
+    let mut header = [0; 4];
+    reader.read_exact(&mut header)?;
+    reader.rewind()?;
+    Ok(header)
+}
+// ANCHOR_END: reference-read-seek
+
 // ANCHOR: reference-loader
 pub struct Caption(pub String);
 impl Asset for Caption {}
@@ -817,6 +835,11 @@ fn memory_pack_lists_children_and_reports_missing_paths() -> anyhow::Result<()> 
 }
 
 // ANCHOR: reference-asset-queries
+pub fn file_size(probe: &AssetProbe) -> Option<u64> {
+    let entry = probe.entry()?;
+    (entry.kind == AssetEntryKind::File).then_some(entry.size)
+}
+
 /// Builds a level menu from the packs players put in `user://levels/`:
 /// one folder per pack, each with a `level.pak` whose first 64 bytes hold
 /// its title and author. Requests those bytes. Some sources read the whole pack.

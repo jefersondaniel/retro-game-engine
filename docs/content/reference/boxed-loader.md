@@ -10,11 +10,7 @@ Construct it from a loader value; startup rejects duplicate extension/output reg
 
 ## Use it
 
-The boxed loader list is the bridge from your concrete loader implementation to runtime registration.
-
-The checked example uses `use engine::prelude::*;`. Functions receiving
-`FrameContext`, layers or handles run inside an initialized game callback; the
-parameters identify setup supplied by the caller.
+Wrap each loader in `BoxedLoader::new` and return the list from `Game::loaders`.
 
 <!-- BEGIN COMPILED: reference-loader -->
 

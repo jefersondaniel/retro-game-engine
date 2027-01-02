@@ -12,10 +12,6 @@ Consume it inside loading code and return pure parsed data. A loader should not 
 
 The loader reads the stream into a string using std::io::Read. Binary formats can seek or read bounded records instead.
 
-The checked example uses `use engine::prelude::*;`. Functions receiving
-`FrameContext`, layers or handles run inside an initialized game callback; the
-parameters identify setup supplied by the caller.
-
 <!-- BEGIN COMPILED: reference-loader -->
 
 ```rust

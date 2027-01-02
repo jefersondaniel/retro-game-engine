@@ -11,11 +11,7 @@ Indexed conversion applies the declared masking/color policy and validates palet
 
 ## Use it
 
-This complete pure-data builder creates one glyph from a one-pixel indexed page. A real helper supplies its parsed pages and glyphs through the same API.
-
-The checked example uses `use engine::prelude::*;`. Functions receiving
-`FrameContext`, layers or handles run inside an initialized game callback; the
-parameters identify setup supplied by the caller.
+Pass one index per pixel to `indexed`. The single byte here selects white, the second color in the palette.
 
 <!-- BEGIN COMPILED: reference-bitmap-font -->
 

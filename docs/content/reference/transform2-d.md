@@ -12,10 +12,6 @@ The engine uses y-down coordinates and radians for rotation. Translation, scale,
 
 The camera helper translates a layer left by 32 logical units. Its items retain their own local positions.
 
-The checked example uses `use engine::prelude::*;`. Functions receiving
-`FrameContext`, layers or handles run inside an initialized game callback; the
-parameters identify setup supplied by the caller.
-
 <!-- BEGIN COMPILED: reference-draw-state -->
 
 ```rust

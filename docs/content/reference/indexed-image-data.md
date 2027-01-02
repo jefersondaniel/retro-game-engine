@@ -12,11 +12,7 @@ Construction checks nonzero dimensions and buffer length. Palette-index bounds a
 
 ## Use it
 
-The example shows this data or handle in its owner workflow. Retain source handles if your scene must later release or recolor them.
-
-The checked example uses `use engine::prelude::*;`. Functions receiving
-`FrameContext`, layers or handles run inside an initialized game callback; the
-parameters identify setup supplied by the caller.
+Give `new` the width, height and one palette index per pixel. The two bytes here describe a single row.
 
 <!-- BEGIN COMPILED: reference-palette -->
 

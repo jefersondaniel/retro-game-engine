@@ -10,11 +10,7 @@ Use Renderer::palette_variant to obtain a drawable variant. Unloading the indexe
 
 ## Use it
 
-The example shows this data or handle in its owner workflow. Retain source handles if your scene must later release or recolor them.
-
-The checked example uses `use engine::prelude::*;`. Functions receiving
-`FrameContext`, layers or handles run inside an initialized game callback; the
-parameters identify setup supplied by the caller.
+Keep the indexed image so you can reuse the same two pixels with another palette. Give the sprite the resulting variant.
 
 <!-- BEGIN COMPILED: reference-palette -->
 

@@ -10,11 +10,7 @@ The item clip combines with the layer clip. A local clip follows the retained it
 
 ## Use it
 
-The helper composes the setting with existing retained state. Apply sprite updates only to sprite ItemIds; other item types have their own mutation builders.
-
-The checked example uses `use engine::prelude::*;`. Functions receiving
-`FrameContext`, layers or handles run inside an initialized game callback; the
-parameters identify setup supplied by the caller.
+Use `ItemClip::screen` to keep the opening fixed while the sprite moves behind it. Pass a sprite ID to `highlight`.
 
 <!-- BEGIN COMPILED: reference-draw-state -->
 

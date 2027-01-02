@@ -10,11 +10,7 @@ Atlas regions cannot repeat because sampling beyond the region could select neig
 
 ## Use it
 
-The triangle uses a complete image with clamped UVs. Supply an existing layer and image from this runtime; the helper returns a retained ItemId.
-
-The checked example uses `use engine::prelude::*;`. Functions receiving
-`FrameContext`, layers or handles run inside an initialized game callback; the
-parameters identify setup supplied by the caller.
+Choose `ClampToEdge` for both axes so coordinates outside the image use the nearest edge color.
 
 <!-- BEGIN COMPILED: reference-mesh -->
 

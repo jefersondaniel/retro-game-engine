@@ -403,9 +403,9 @@
   },
   {
     "page": "docs/reference/run.md",
-    "source": "docs/snippets/reference-core/src/lib.rs",
-    "anchor": "reference-lifecycle",
-    "block": "reference-lifecycle"
+    "source": "docs/snippets/course/00/examples/blank.rs",
+    "anchor": "blank-game",
+    "block": "blank-game"
   },
   {
     "page": "docs/reference/assets.md",
@@ -446,8 +446,8 @@
   {
     "page": "docs/reference/binary-asset-data.md",
     "source": "docs/snippets/reference-core/src/lib.rs",
-    "anchor": "reference-binary",
-    "block": "reference-binary"
+    "anchor": "reference-binary-asset-data",
+    "block": "reference-binary-asset-data"
   },
   {
     "page": "docs/reference/binary-asset-mapped.md",
@@ -500,8 +500,8 @@
   {
     "page": "docs/reference/read-seek.md",
     "source": "docs/snippets/reference-core/src/lib.rs",
-    "anchor": "reference-loader",
-    "block": "reference-loader"
+    "anchor": "reference-read-seek",
+    "block": "reference-read-seek"
   },
   {
     "page": "docs/reference/asset-load-failed.md",

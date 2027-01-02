@@ -12,10 +12,6 @@ A failed handle holds it in place of `AssetLoadFailed`, with `path` as the game 
 
 The example takes a large font from `app://`, so the browser downloads it only when a screen needs it, and falls back to a copy compiled into the game where the host has no program files. The example returns any other error to its caller. A missing file, a network failure or a read error can all cause that.
 
-The checked example uses `use engine::prelude::*;`. Functions receiving
-`FrameContext`, layers or handles run inside an initialized game callback; the
-parameters identify setup supplied by the caller.
-
 <!-- BEGIN COMPILED: reference-asset-source-unavailable -->
 
 ```rust

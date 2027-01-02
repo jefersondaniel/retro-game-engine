@@ -12,13 +12,16 @@ Entry names keep the case the source stores, which matters under `AssetPathCase:
 
 ## Use it
 
-The checked example uses `use engine::prelude::*;`. Functions receiving
-`FrameContext`, layers or handles run inside an initialized game callback; the
-parameters identify setup supplied by the caller.
+Pass a ready probe to `file_size` to get the size of a file in bytes. To find all the level packs instead, start a folder scan and call `poll` each frame while the listing loads.
 
 <!-- BEGIN COMPILED: reference-asset-queries -->
 
 ```rust
+pub fn file_size(probe: &AssetProbe) -> Option<u64> {
+    let entry = probe.entry()?;
+    (entry.kind == AssetEntryKind::File).then_some(entry.size)
+}
+
 /// Builds a level menu from the packs players put in `user://levels/`:
 /// one folder per pack, each with a `level.pak` whose first 64 bytes hold
 /// its title and author. Requests those bytes. Some sources read the whole pack.

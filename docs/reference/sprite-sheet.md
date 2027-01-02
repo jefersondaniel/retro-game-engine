@@ -2,17 +2,13 @@
 title = "SpriteSheet"
 +++
 
-`SpriteSheet` names rectangles of one image that already holds many pictures, such as an animation strip, a tileset or a TexturePacker export. Its `SpriteRegion`s share that image's texture, so their sprites batch. It does not pack images (that is `Atlas`), parse a sheet file format, or play animations.
+`SpriteSheet` names rectangles of one image that already holds many pictures, such as an animation strip, a tileset or a collection of icons. Its `SpriteRegion`s share that image's texture, so their sprites batch. It does not pack images (that is `Atlas`), parse a sheet file format, or play animations.
 
 A sprite sheet may be created before its image is ready. Regions wait for dimensions to become available and then validate their bounds. Destroying the sheet removes its regions and dependent items; the source image has its own unload operation, which also removes the sheet. A sheet over an image packed in an `Atlas` works the same, and its regions batch with the atlas's other images.
 
 ## Use it
 
 The example makes a sprite sheet over an image and names one rectangle of it as a sprite region, ready to use as a sprite's source. Keep the handles your scene owns, so it can free them when it ends.
-
-The checked example uses `use engine::prelude::*;`. Functions receiving
-`FrameContext`, layers or handles run inside an initialized game callback; the
-parameters identify setup supplied by the caller.
 
 <!-- BEGIN COMPILED: reference-sprite-sheet -->
 

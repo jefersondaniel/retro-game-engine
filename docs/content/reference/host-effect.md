@@ -10,11 +10,7 @@ Append effects to `FrameContext::host_effects` during `frame` or `on_graphics_re
 
 ## Use it
 
-Use a system action to enqueue a quit request. The game remains independent of the host's window lifecycle.
-
-The checked example uses `use engine::prelude::*;`. Functions receiving
-`FrameContext`, layers or handles run inside an initialized game callback; the
-parameters identify setup supplied by the caller.
+When the player presses Back, push `RequestQuit` into `ctx.host_effects`. The host decides how to handle the request.
 
 <!-- BEGIN COMPILED: reference-lifecycle -->
 

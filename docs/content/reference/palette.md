@@ -14,11 +14,7 @@ Cloning a palette is cheap: clones share their colors. Build each palette once a
 
 ## Use it
 
-The example shows this data or handle in its owner workflow. Retain source handles if your scene must later release or recolor them.
-
-The checked example uses `use engine::prelude::*;`. Functions receiving
-`FrameContext`, layers or handles run inside an initialized game callback; the
-parameters identify setup supplied by the caller.
+Put colors in the order the image expects. Here index one selects white and the mask hides index zero.
 
 <!-- BEGIN COMPILED: reference-palette -->
 

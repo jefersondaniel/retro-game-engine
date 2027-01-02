@@ -10,10 +10,6 @@ Generic `Handle<T>` values expose pure data through `get` or `readiness`. Dedica
 
 Retain the handle returned by `request_pixels` and call `inspect_pixels` on later frames. Do not resubmit or reconstruct a scene on every Ready poll.
 
-The checked example uses `use engine::prelude::*;`. Functions receiving
-`FrameContext`, layers or handles run inside an initialized game callback; the
-parameters identify setup supplied by the caller.
-
 <!-- BEGIN COMPILED: reference-assets -->
 
 ```rust

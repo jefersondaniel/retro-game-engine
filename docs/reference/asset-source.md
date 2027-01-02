@@ -16,10 +16,6 @@ For example, with the PNG bytes in `bytes`, call
 `load_from_pack(ctx, MemoryPack { files: [("title.png".to_owned(), bytes)].into_iter().collect() })?`.
 The returned image can still be loading.
 
-The checked example uses `use engine::prelude::*;`. Functions receiving
-`FrameContext`, layers or handles run inside an initialized game callback; the
-parameters identify setup supplied by the caller.
-
 <!-- BEGIN COMPILED: reference-asset-source -->
 
 ```rust

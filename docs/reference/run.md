@@ -8,37 +8,38 @@ Invoke it with your game type in the shared library and in the thin native launc
 
 ## Use it
 
-After this Game implementation, use `engine::run!(ReferenceGame);` in your game's entry point. Follow Quick Start for the exact library/native wrapper layout.
+Put `engine::run!` at the top level of your desktop program and pass it the type that implements `Game`.
 
-The checked example uses `use engine::prelude::*;`. Functions receiving
-`FrameContext`, layers or handles run inside an initialized game callback; the
-parameters identify setup supplied by the caller.
-
-<!-- BEGIN COMPILED: reference-lifecycle -->
+<!-- BEGIN COMPILED: blank-game -->
 
 ```rust
-pub struct ReferenceGame;
-impl Game for ReferenceGame {
+use engine::prelude::*;
+
+pub struct Course;
+
+impl Game for Course {
     fn config() -> GameConfig {
         GameConfig {
-            title: "Reference",
-            internal_resolution: uvec2(320, 180),
+            title: "Collect the coins",
+            internal_resolution: uvec2(640, 360),
+            render_resolution: RenderResolution::Logical,
             ..GameConfig::default()
         }
     }
+
     fn new(ctx: &mut FrameContext<'_>) -> anyhow::Result<Self> {
-        ctx.renderer.set_clear_color(Color::rgb(0.1, 0.15, 0.2));
+        ctx.renderer.set_clear_color(Color::rgb(0.55, 0.78, 0.95));
         Ok(Self)
     }
-    fn frame(&mut self, ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
-        if ctx.input.system().back().pressed() {
-            ctx.host_effects.push(engine::HostEffect::RequestQuit);
-        }
+
+    fn frame(&mut self, _ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
         Ok(())
     }
 }
+
+engine::run!(Course);
 ```
-<!-- END COMPILED: reference-lifecycle -->
+<!-- END COMPILED: blank-game -->
 
 <!-- API: engine::run -->
 

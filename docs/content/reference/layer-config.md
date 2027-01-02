@@ -10,11 +10,7 @@ The default priority is zero. Configure distinct priorities for clear groups suc
 
 ## Use it
 
-Import engine::prelude::* and call the helper with resources from the current runtime. Keep the handles your scene owns for explicit cleanup.
-
-The checked example uses `use engine::prelude::*;`. Functions receiving
-`FrameContext`, layers or handles run inside an initialized game callback; the
-parameters identify setup supplied by the caller.
+Set the priority when creating the layer. Use a higher priority than zero for a second layer that should draw above this flag.
 
 <!-- BEGIN COMPILED: reference-sprite -->
 

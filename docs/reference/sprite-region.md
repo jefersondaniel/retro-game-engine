@@ -8,11 +8,7 @@ Its state lives with Renderer, not in methods on the copied handle. Use sprite_r
 
 ## Use it
 
-Import engine::prelude::* and call the helper with resources from the current runtime. Keep the handles your scene owns for explicit cleanup.
-
-The checked example uses `use engine::prelude::*;`. Functions receiving
-`FrameContext`, layers or handles run inside an initialized game callback; the
-parameters identify setup supplied by the caller.
+Ask the sheet for a region and keep the result for your sprite. Check the region again if the image was still loading when you created it.
 
 <!-- BEGIN COMPILED: reference-sprite-sheet -->
 

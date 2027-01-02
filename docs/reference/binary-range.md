@@ -14,10 +14,6 @@ A game's own `AssetSource` builds one in `read_range`. `new` takes bytes and the
 
 The example reads parts of one big file and fetches again only when the last read did not reach the part it needs. On a server that ignores `Range`, every part after the first comes from memory.
 
-The checked example uses `use engine::prelude::*;`. Functions receiving
-`FrameContext`, layers or handles run inside an initialized game callback; the
-parameters identify setup supplied by the caller.
-
 <!-- BEGIN COMPILED: reference-binary-range -->
 
 ```rust

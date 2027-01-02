@@ -22,11 +22,7 @@ upload again when next drawn. `RenderStats` shows the effect:
 
 ## Use it
 
-Raise both for a desktop game with large pictures:
-
-The checked example uses `use engine::prelude::*;`. Functions receiving
-`FrameContext`, layers or handles run inside an initialized game callback; the
-parameters identify setup supplied by the caller.
+Set both the upload and memory limits in `GameConfig` when a desktop game needs larger pictures.
 
 <!-- BEGIN COMPILED: reference-texture-budget-config -->
 

@@ -10,11 +10,7 @@ Calling update_sprite on an ID belonging to another item kind is an error. destr
 
 ## Use it
 
-Import engine::prelude::* and call the helper with resources from the current runtime. Keep the handles your scene owns for explicit cleanup.
-
-The checked example uses `use engine::prelude::*;`. Functions receiving
-`FrameContext`, layers or handles run inside an initialized game callback; the
-parameters identify setup supplied by the caller.
+Save the ID returned by `create_sprite`. Pass it to `update_sprite` to flip that same flag or change its drawing order.
 
 <!-- BEGIN COMPILED: reference-sprite -->
 

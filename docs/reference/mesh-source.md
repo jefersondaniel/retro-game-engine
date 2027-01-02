@@ -8,11 +8,7 @@ Atlas-region meshes use region-relative UVs within zero to one and cannot repeat
 
 ## Use it
 
-The triangle uses a complete image with clamped UVs. Supply an existing layer and image from this runtime; the helper returns a retained ItemId.
-
-The checked example uses `use engine::prelude::*;`. Functions receiving
-`FrameContext`, layers or handles run inside an initialized game callback; the
-parameters identify setup supplied by the caller.
+Choose `MeshSource::Image` to map the triangle’s texture coordinates across the full image.
 
 <!-- BEGIN COMPILED: reference-mesh -->
 

@@ -8,11 +8,7 @@ Parsing runs on a host load pump, not through renderer or audio callbacks. Reque
 
 ## Use it
 
-CaptionLoader parses a small text payload. Return the boxed list from Game::loaders; application format meaning belongs in this implementation.
-
-The checked example uses `use engine::prelude::*;`. Functions receiving
-`FrameContext`, layers or handles run inside an initialized game callback; the
-parameters identify setup supplied by the caller.
+Register `CaptionLoader` by returning `game_loaders()` from `Game::loaders`. It reads each `.caption` file as UTF-8 text.
 
 <!-- BEGIN COMPILED: reference-loader -->
 

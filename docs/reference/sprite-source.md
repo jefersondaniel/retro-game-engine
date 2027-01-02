@@ -8,11 +8,7 @@ Switching source is the basic mechanism for frame animation and palette swaps. I
 
 ## Use it
 
-Import engine::prelude::* and call the helper with resources from the current runtime. Keep the handles your scene owns for explicit cleanup.
-
-The checked example uses `use engine::prelude::*;`. Functions receiving
-`FrameContext`, layers or handles run inside an initialized game callback; the
-parameters identify setup supplied by the caller.
+Choose `SpriteSource::Image` to draw the whole flag. For a single frame from a strip, use a sprite region instead.
 
 <!-- BEGIN COMPILED: reference-sprite -->
 

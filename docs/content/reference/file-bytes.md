@@ -4,7 +4,7 @@ title = "FileBytes"
 generated_by = "docs-generator"
 +++
 
-`FileBytes` is a whole file as `Assets::take_binary_mapped` hands it over after `load_binary_mapped`. Where the platform can map the file, it is a read-only memory mapping: the system reads the bytes in when the game touches them and can drop them again when memory runs short, so a big file kept for a whole level does not count as the game's memory. Elsewhere it is the buffer the read filled, moved in without a copy. `is_mapped()` says which.
+`FileBytes` is a whole file as `Assets::take_binary_mapped` hands it over after `load_binary_mapped`. Where the platform can map the file, it is a read-only memory mapping: the system reads the bytes in when the game touches them and can drop them again when memory runs short, so the entire file need not stay in physical memory. Elsewhere it is the buffer the read filled, moved in without a copy. `is_mapped()` says which.
 
 It reads as a `&[u8]`. Cloning shares the bytes, it can move to other threads, and the mapping is released when the last clone drops.
 
@@ -13,10 +13,6 @@ Desktop, iOS, RetroArch, `user://` and an APK asset stored uncompressed map. A c
 ## Use it
 
 The example keeps a level's archive for as long as the level runs, and logs when it had to come into memory.
-
-The checked example uses `use engine::prelude::*;`. Functions receiving
-`FrameContext`, layers or handles run inside an initialized game callback; the
-parameters identify setup supplied by the caller.
 
 <!-- BEGIN COMPILED: reference-file-bytes -->
 

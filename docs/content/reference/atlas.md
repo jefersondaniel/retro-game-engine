@@ -18,10 +18,6 @@ Group images that are used and freed together: one atlas per level, screen or ch
 
 The GPU may still be drawing earlier frames from a page, and writing into such a page makes tile-based GPUs copy it whole. The engine prefers an idle or new page. An ordinary insert can reuse a busy page when four busy pages already have room. Inserts with a byte limit avoid that fallback. `AtlasMemory::idle_free_bytes` is the room they can take now. An atlas whose images come and go during play, with pages freed whole to stay within a budget, can ask for smaller pages with `Renderer::create_atlas_with(AtlasConfig { page_size })`: each page then frees less at a time and costs less to copy.
 
-The checked example uses `use engine::prelude::*;`. Functions receiving
-`FrameContext`, layers or handles run inside an initialized game callback; the
-parameters identify setup supplied by the caller.
-
 <!-- BEGIN COMPILED: reference-atlas -->
 
 ```rust

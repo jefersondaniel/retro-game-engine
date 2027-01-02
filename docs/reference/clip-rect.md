@@ -8,11 +8,7 @@ The constructor rejects nonfinite coordinates and nonpositive dimensions. A tran
 
 ## Use it
 
-The helper composes the setting with existing retained state. Apply sprite updates only to sprite ItemIds; other item types have their own mutation builders.
-
-The checked example uses `use engine::prelude::*;`. Functions receiving
-`FrameContext`, layers or handles run inside an initialized game callback; the
-parameters identify setup supplied by the caller.
+Give `xywh` the left edge, top edge, width and height. Here the sprite can draw only inside a 160 by 90 rectangle at the top left of the screen.
 
 <!-- BEGIN COMPILED: reference-draw-state -->
 

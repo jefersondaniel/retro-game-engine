@@ -8,11 +8,7 @@ Resource handles and item IDs are scoped to this owner. Methods validate type, o
 
 ## Use it
 
-Call this helper from Game::new or a scene-construction phase. Keep the returned FlagResources in game-owned scene state for later mutation and cleanup.
-
-The checked example uses `use engine::prelude::*;`. Functions receiving
-`FrameContext`, layers or handles run inside an initialized game callback; the
-parameters identify setup supplied by the caller.
+Call `create_flag` once when the scene starts. Save the returned handles so you can change the sprite and release its resources later.
 
 <!-- BEGIN COMPILED: reference-sprite -->
 
