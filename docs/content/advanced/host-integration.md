@@ -173,12 +173,10 @@ versions of the engine and every other dependency, including the
 
 A **host** is the part of the engine that runs a game on one platform: it
 opens the window, reads input, drives frames, plays audio, and reads files.
-The engine ships hosts for desktop, browsers, Android, iOS, and libretro, and
-games never deal with them: `engine::run!` picks the right one. The
-[Reference](@/reference/_index.md) still lists host-only types, such as
-those in `engine::host`, because the engine exports them for its own hosts.
-Supporting a new platform means writing a new host as part of the engine,
-which its
-[contributor guide](https://github.com/jefersondaniel/retro-game-engine/blob/main/CONTRIBUTING.md#writing-a-host-for-a-new-platform)
-covers. [Platforms](@/concepts/host-targets.md) describes what games can
-rely on from every host.
+The engine ships hosts for desktop, browsers, Android, iOS, and libretro.
+For those builds, `engine::run!` selects the host. See
+[Platforms](@/concepts/host-targets.md) for what each one provides.
+
+If you need to control the frame loop yourself, first
+[choose where to extend the engine](@/advanced/extend.md), then
+[try a host without a window](@/advanced/writing-a-host.md).

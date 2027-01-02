@@ -1,5 +1,17 @@
 [
   {
+    "page": "docs/content/advanced/writing-a-host.md",
+    "source": "docs/snippets/reference-core/tests/host.rs",
+    "anchor": "host-probe",
+    "block": "host-probe"
+  },
+  {
+    "page": "docs/content/advanced/writing-a-host.md",
+    "source": "docs/snippets/reference-core/tests/host.rs",
+    "anchor": "host-loop",
+    "block": "host-loop"
+  },
+  {
     "page": "docs/content/advanced/diagnose-performance.md",
     "source": "docs/snippets/course/00/examples/layers.rs",
     "anchor": "layer-trial",
