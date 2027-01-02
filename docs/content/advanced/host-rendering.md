@@ -85,9 +85,12 @@ references while keeping space for next time.
 Once that works, a backend that caches geometry can use
 `begin_render_frame` with a persistent `RunList`. A run is a group
 of draws the renderer hands over together. Compare its key and stamp
-with the cached copy. For changed runs, `extract_run_into` appends to
-your sink and returns a transform to apply when drawing. Clear a
-reused vector before refilling it. Finish with `extract_prewarm_into`.
+with the cached copy to decide whether to reuse the geometry.
+For new or changed geometry, `extract_run_into` appends to your sink.
+Clear a reused vector before refilling it. On every draw, even when
+reusing geometry, apply the current `RenderRun::transform` and
+`RenderRun::color`. A layer can scroll or fade without changing its
+run's key or stamp. Finish with `extract_prewarm_into`.
 Compare the same moving scene on both paths before relying on reuse.
 
 If the GPU reads texture pages after submission, report submissions
