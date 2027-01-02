@@ -1302,6 +1302,48 @@
     "block": "reference-mesh-vertices"
   },
   {
+    "page": "docs/content/concepts/atlases-sprites.md",
+    "source": "docs/snippets/reference-core/src/drawing.rs",
+    "anchor": "place-marker",
+    "block": "place-marker"
+  },
+  {
+    "page": "docs/content/concepts/sprite-animation.md",
+    "source": "docs/snippets/reference-core/src/drawing.rs",
+    "anchor": "walk-pair",
+    "block": "walk-pair"
+  },
+  {
+    "page": "docs/content/concepts/sprite-animation.md",
+    "source": "docs/snippets/reference-core/src/drawing.rs",
+    "anchor": "play-strip",
+    "block": "play-strip"
+  },
+  {
+    "page": "docs/content/concepts/layers-transforms.md",
+    "source": "docs/snippets/reference-core/src/drawing.rs",
+    "anchor": "follow-view",
+    "block": "follow-view"
+  },
+  {
+    "page": "docs/content/concepts/layers-transforms.md",
+    "source": "docs/snippets/reference-core/src/drawing.rs",
+    "anchor": "select-box",
+    "block": "select-box"
+  },
+  {
+    "page": "docs/content/concepts/layers-transforms.md",
+    "source": "docs/snippets/reference-core/src/drawing.rs",
+    "anchor": "boxes-touch",
+    "block": "boxes-touch"
+  },
+  {
+    "page": "docs/content/concepts/typed-mutations-diagnostics.md",
+    "source": "docs/snippets/reference-core/src/drawing.rs",
+    "anchor": "reveal-item",
+    "block": "reveal-item"
+  },
+  {
     "page": "docs/content/concepts/typed-mutations-diagnostics.md",
     "source": "docs/snippets/reference-core/src/lib.rs",
     "anchor": "reference-visibility",

@@ -31,8 +31,10 @@ If you are building your first game, follow the
 | I want to… | Read |
 | --- | --- |
 | Put a picture on screen, turn it or flip it | [Sprites](@/concepts/atlases-sprites.md) |
+| Play, pause or restart a walk | [Animate a sprite sheet](@/concepts/sprite-animation.md) |
 | Cut pictures from a sheet or group several files | [Sprite sheets and atlases](@/concepts/sprite-sheets-atlases.md) |
 | Change a character's colors | [Images and palettes](@/concepts/images-palettes.md) |
+| Pick a box after zooming or test two boxes for contact | [Coordinates and selection](@/concepts/layers-transforms.md#coordinates) |
 | Scroll the world and keep the score still | [Layers and camera](@/concepts/layers-transforms.md) |
 | Move, hide or change an item I already made | [Changing items](@/concepts/typed-mutations-diagnostics.md) |
 | Show a score or diagnose a missing font | [Draw a score and load a font](@/concepts/text-fonts.md) |

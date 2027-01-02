@@ -6,6 +6,8 @@
 
 use engine::prelude::*;
 
+mod drawing;
+pub use drawing::*;
 mod storage;
 #[allow(dead_code)]
 mod tables;

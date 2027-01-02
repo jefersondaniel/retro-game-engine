@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 286" font-family="sans-serif" font-size="18" fill="#19354b">
+<rect width="640" height="286" rx="12" fill="#f1f6fa"/>
+<defs>
+<g id="flag">
+  <rect width="80" height="80" fill="#d6eee9" stroke="#328076" stroke-dasharray="5 3"/>
+  <path d="M40 75V6" stroke="#19354b" stroke-width="5"/>
+  <path d="M42 7H76L64 21 76 35H42Z" fill="#006e67"/>
+</g>
+<circle id="pin" r="6" fill="#bc361c" stroke="white" stroke-width="2"/>
+</defs>
+<g text-anchor="middle" font-weight="bold">
+  <text x="310" y="30">Original</text><text x="525" y="30">Flipped</text>
+</g>
+<text x="20" y="83">Top left</text><text x="20" y="108">(0, 0)</text>
+<text x="20" y="204">Bottom center</text><text x="20" y="229">(32, 64)</text>
+<path d="M20 151H620" stroke="#b0c4cf"/>
+<use href="#flag" x="310" y="50"/><use href="#pin" x="310" y="50"/>
+<use href="#flag" transform="translate(525 50) scale(-1 1)"/><use href="#pin" x="525" y="50"/>
+<use href="#flag" x="270" y="177"/><use href="#pin" x="310" y="257"/>
+<use href="#flag" transform="translate(565 177) scale(-1 1)"/><use href="#pin" x="525" y="257"/>
+</svg>
