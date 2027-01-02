@@ -22,6 +22,8 @@ If you are building your first game, follow the
 | Join or switch pads | [Connect and assign controllers](@/concepts/gamepads.md) |
 | Save or reset a binding | [Let players choose their keys](@/concepts/rebind-controls.md) |
 | Give one player feedback | [Add controller vibration](@/concepts/rumble.md) |
+| Drag a character with a mouse or finger | [Read the mouse and touch screen](@/concepts/pointer-touch.md) |
+| Match quick presses and handle overflow | [Read ordered input](@/concepts/input-events.md) |
 | Understand a word used in the guide | [Glossary](@/concepts/glossary.md) |
 
 ## Drawing

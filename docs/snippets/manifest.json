@@ -666,10 +666,22 @@
     "block": "read-buttons"
   },
   {
-    "page": "docs/content/concepts/input.md",
+    "page": "docs/content/concepts/input-events.md",
     "source": "docs/snippets/reference-audio-input/src/lib.rs",
     "anchor": "sequence-check",
     "block": "sequence-check"
+  },
+  {
+    "page": "docs/content/concepts/pointer-touch.md",
+    "source": "docs/snippets/reference-audio-input/src/lib.rs",
+    "anchor": "drag-character",
+    "block": "drag-character"
+  },
+  {
+    "page": "docs/content/concepts/pointer-touch.md",
+    "source": "docs/snippets/reference-audio-input/src/lib.rs",
+    "anchor": "drag-frame",
+    "block": "drag-frame"
   },
   {
     "page": "docs/content/concepts/input.md",

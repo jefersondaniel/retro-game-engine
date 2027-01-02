@@ -170,13 +170,30 @@ pub fn read_buttons(ctx: &FrameContext<'_>, x: &mut f32, jumps: &mut u32) {
 // ANCHOR_END: read-buttons
 
 // ANCHOR: sequence-check
-pub fn fireball(
+pub fn command(
     ctx: &FrameContext<'_>,
     recent: &mut Vec<(PlayerButton, std::time::Duration)>,
 ) -> bool {
+    match_presses(
+        ctx.input.control_events(),
+        ctx.input.control_events_overflowed(),
+        recent,
+    )
+}
+
+fn match_presses(
+    events: &[ControlEvent],
+    overflowed: bool,
+    recent: &mut Vec<(PlayerButton, std::time::Duration)>,
+) -> bool {
     use std::time::Duration;
-    const MOVE: [PlayerButton; 3] = [PlayerButton::Down, PlayerButton::Right, PlayerButton::A];
-    for event in ctx.input.control_events() {
+    const MOVE: [PlayerButton; 3] = [PlayerButton::Left, PlayerButton::A, PlayerButton::Left];
+    if overflowed {
+        recent.clear();
+        return false;
+    }
+    let mut matched = false;
+    for event in events {
         if let ControlEventKind::Player {
             player: PlayerId::P1,
             button,
@@ -184,15 +201,20 @@ pub fn fireball(
         } = event.kind
         {
             recent.push((button, event.time));
+            if recent.len() == 3 {
+                let elapsed = event.time.saturating_sub(recent[0].1);
+                if elapsed <= Duration::from_millis(500)
+                    && recent.iter().map(|(button, _)| *button).eq(MOVE)
+                {
+                    matched = true;
+                    recent.clear();
+                } else {
+                    recent.remove(0);
+                }
+            }
         }
     }
-    let now = ctx.input.sample_time();
-    recent.retain(|(_, time)| now.saturating_sub(*time) < Duration::from_millis(300));
-    if recent.iter().map(|(button, _)| *button).eq(MOVE) {
-        recent.clear();
-        return true;
-    }
-    false
+    matched
 }
 // ANCHOR_END: sequence-check
 
@@ -515,3 +537,90 @@ pub fn input_limits() -> (usize, usize, usize, usize) {
     )
 }
 // ANCHOR_END: input_limits
+
+// ANCHOR: drag-character
+pub struct Drag {
+    pub position: Vec2,
+    grab: Option<Vec2>,
+}
+
+impl Drag {
+    pub fn new() -> Self {
+        Self {
+            position: vec2(96.0, 168.0),
+            grab: None,
+        }
+    }
+
+    pub fn update(&mut self, point: Option<Vec2>, button: engine::ButtonState) {
+        let Some(point) = point.filter(|_| button.is_down()) else {
+            self.grab = None;
+            return;
+        };
+        if button.pressed() {
+            let offset = point - self.position;
+            let hit = (-64.0..64.0).contains(&offset.x) && (0.0..128.0).contains(&offset.y);
+            self.grab = hit.then_some(offset);
+        }
+        if let Some(offset) = self.grab {
+            self.position = point - offset;
+        }
+    }
+}
+// ANCHOR_END: drag-character
+
+// ANCHOR: drag-frame
+pub fn move_character(
+    ctx: &mut FrameContext<'_>,
+    character: ItemId,
+    drag: &mut Drag,
+) -> anyhow::Result<()> {
+    let pointer = ctx.input.pointer();
+    drag.update(pointer.position(), pointer.primary());
+    ctx.renderer
+        .update_sprite(character, SpriteMutation::new().position(drag.position))
+}
+// ANCHOR_END: drag-frame
+
+#[test]
+fn drag_keeps_offset_and_requires_a_fresh_hit_after_leaving() {
+    use engine::ButtonState;
+    let mut drag = Drag::new();
+    let press = ButtonState::from_down_transition(false, true);
+    let hold = ButtonState::from_down_transition(true, true);
+    drag.update(Some(vec2(160.0, 200.0)), press);
+    drag.update(Some(vec2(100.0, 200.0)), hold);
+    assert_eq!(drag.position, vec2(96.0, 168.0));
+    drag.update(None, ButtonState::default());
+    drag.update(Some(vec2(32.0, 168.0)), press);
+    drag.update(Some(vec2(232.0, 208.0)), hold);
+    assert_eq!(drag.position, vec2(296.0, 208.0));
+    drag.update(None, hold);
+    drag.update(Some(vec2(300.0, 220.0)), hold);
+    assert_eq!(drag.position, vec2(296.0, 208.0));
+}
+
+#[test]
+fn command_slides_across_frames_and_discards_incomplete_history() {
+    use PlayerButton::{Left, A};
+    let press = |sequence, ms, button| ControlEvent {
+        sequence,
+        time: std::time::Duration::from_millis(ms),
+        kind: ControlEventKind::Player {
+            player: PlayerId::P1,
+            button,
+            down: true,
+        },
+    };
+    let first = [press(1, 0, A), press(2, 100, Left), press(3, 250, A)];
+    let last = [press(4, 600, Left)];
+    let mut recent = Vec::new();
+    assert!(!match_presses(&first, false, &mut recent));
+    assert!(match_presses(&last, false, &mut recent));
+    assert!(recent.is_empty());
+    assert!(!match_presses(&first, false, &mut recent));
+    assert!(!match_presses(&last, true, &mut recent));
+    assert!(recent.is_empty());
+    assert!(!match_presses(&first, false, &mut recent));
+    assert!(!match_presses(&[press(4, 601, Left)], false, &mut recent));
+}

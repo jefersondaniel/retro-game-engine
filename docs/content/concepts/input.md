@@ -121,7 +121,7 @@ Every button reads as a `ButtonState` with three views:
 - `pressed()` is true when it went down since the previous frame;
 - `released()` is true when it went up since the previous frame.
 
-If the host sees both ends of a tap between frames, it reads as pressed
+If the host records both ends of a player button tap between frames, it reads as pressed
 and released while not down. A pad polled once per frame can miss a tap
 between samples. Check `pressed()` for actions such as jumping, and
 `is_down()` for things that last, such as walking.
@@ -174,76 +174,10 @@ For a key that should work even when unbound, read
 
 ## Read Events
 
-Events come in two lists, one per level, so you only ever see the kind you
-asked for:
-
-- `ctx.input.control_events()` lists `ControlEvent`s: player and system
-  button changes, after bindings. Gameplay reads this one.
-- `ctx.input.device_events()` lists `DeviceEvent`s: keys, pad buttons, and
-  pads connecting or leaving, before bindings. Controls screens read this
-  one.
-
-Each event has a `time` on the clock of `ctx.input.sample_time()` and a
-`sequence` number from one counter shared by both lists. A device event is
-numbered just before the control events it caused. With P1 bound to the
-arrow keys and F1 unbound, pressing Right and then F1 produces:
-
-```text
-device_events():   #41 Key { key: ArrowRight, down: true }    #43 Key { key: F1, down: true }
-control_events():  #42 Player { player: P1, button: Right, down: true }   ← caused by #41
-```
-
-Most games read one list and never look at the other. Code that needs both,
-such as a replay recorder, merges them by `sequence` to get the true order.
-Each list keeps up to `MAX_INPUT_EVENTS` (512) events per frame;
-`control_events_overflowed()` and `device_events_overflowed()` say when one
-was cut short. Use `is_down()` for the final state if events were lost.
-
-**A special move from control events.** Keep an empty `Vec` in your
-game and pass it to this helper each frame. A true result means P1's
-press events in the last 300 ms were exactly Down, Right and A, in that order.
-Use a pad or bind the two missing directions first.
-
-Event order can differ from physical press order. When a controller
-poll finds several buttons newly down, the engine reports them in
-`PlayerButton::ALL` order. If one poll first detects both a down-right
-diagonal and A, it reports Down, Right, then A. That can trigger the
-move even if the player pressed all three together.
-
-<!-- BEGIN COMPILED: sequence-check -->
-
-```rust
-pub fn fireball(
-    ctx: &FrameContext<'_>,
-    recent: &mut Vec<(PlayerButton, std::time::Duration)>,
-) -> bool {
-    use std::time::Duration;
-    const MOVE: [PlayerButton; 3] = [PlayerButton::Down, PlayerButton::Right, PlayerButton::A];
-    for event in ctx.input.control_events() {
-        if let ControlEventKind::Player {
-            player: PlayerId::P1,
-            button,
-            down: true,
-        } = event.kind
-        {
-            recent.push((button, event.time));
-        }
-    }
-    let now = ctx.input.sample_time();
-    recent.retain(|(_, time)| now.saturating_sub(*time) < Duration::from_millis(300));
-    if recent.iter().map(|(button, _)| *button).eq(MOVE) {
-        recent.clear();
-        return true;
-    }
-    false
-}
-```
-<!-- END COMPILED: sequence-check -->
-
-State could not do this reliably: if all three presses land in one frame,
-`pressed()` is true for all three buttons and their order is lost. A real
-game would also match the end of the list and tolerate extra presses in
-between.
+[Read ordered input](@/concepts/input-events.md) shows how to match three
+press events in sequence and recover when events are lost. Use
+`control_events()` for player and system buttons or `device_events()`
+for keys and controllers. Neither list includes pointer changes.
 
 ## Change Bindings While Running
 
@@ -264,6 +198,10 @@ libretro, L3 and R3 on any port are Back and Menu.
 The **pointer** is the mouse on desktop and in browsers, and the first finger
 on phones. Use it for clickable menus, aiming, dragging, or on-screen touch
 buttons. Its position is in game-screen pixels, whatever the window size.
+A fast click or touch can fall entirely between samples and disappear.
+[Read the mouse and touch screen](@/concepts/pointer-touch.md) shows how
+to drag a character and what to do about missed taps.
+
 Call this helper from `frame` to track a position while holding the button.
 
 <!-- BEGIN COMPILED: held-pointer -->
@@ -308,7 +246,7 @@ second, independently of the screen. A frame can then run zero, one, or
 several steps, and a button press must count in exactly one of them: keep it
 until the next step uses it, and do not repeat it in the steps after.
 [Fixed-step simulation](@/advanced/time-and-simulation.md#keep-presses-until-a-step-uses-them)
-shows the code. Games that also need the exact order and timing of presses
+shows the code. Games that also need the order and timing of recorded events
 inside a frame feed [control events](#read-events) into their steps.
 
 **Next:** [Sprites and sprite sheets](@/concepts/atlases-sprites.md) shows

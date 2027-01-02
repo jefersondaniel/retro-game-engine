@@ -48,6 +48,9 @@ The camera makes no difference to these numbers. The pointer
 uses positions in the picture on screen. That is also where the
 controls will be drawn.
 
+If a quick tap does nothing, hold until the screen changes. The engine
+can miss [a tap between samples](@/concepts/pointer-touch.md#when-a-tap-disappears).
+
 ## Walk While A Finger Is Down
 
 Find `direction`. Add this block at the start of the function,
