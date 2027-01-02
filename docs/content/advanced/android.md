@@ -207,7 +207,7 @@ large packs. Repeating `--no-compress` replaces that list.
   graphics context survives. If Android ends the process, the next
   launch creates a new game. Save important progress during play.
 - **Input:** the first finger down is the pointer, and its primary button is
-  held until that finger lifts. The Back and Menu keys arrive as
+  held until that finger lifts. The host maps Back and Menu key events it receives to
   `SystemButton::Back` and `SystemButton::Menu`.
 - **Controllers:** each pad takes the first free slot and keeps it while
   connected. By default slot 0 drives player 1, slot 1 drives player 2
@@ -224,10 +224,14 @@ large packs. Repeating `--no-compress` replaces that list.
 
 ## Policies your game owns
 
-- **Back.** The Back gesture or button does not close the app; your game
-  sees it as `ctx.input.system().back()`. Go back one screen, and on the
-  title screen push `engine::HostEffect::RequestQuit` onto
-  `ctx.host_effects` if you want Back there to quit.
+- **Back.** Provide an on-screen way back. The host relies on
+  `KEYCODE_BACK` for `ctx.input.system().back()`. On Android 16 or newer,
+  [Android stops sending that key by default](https://developer.android.com/about/versions/16/behavior-changes-16#predictive-back)
+  to apps targeting API 36 or higher. The CLI targets the newest installed
+  SDK platform and the generated manifest does not opt out of predictive
+  back. Installing a newer SDK can therefore change Back behavior when
+  you rebuild. This conclusion comes from the code and Android's documented
+  change. It has not been verified on a device.
 - **Touch controls.** There is no on-screen gamepad. Design for the pointer, or
   draw your own touch buttons and read the pointer position.
 - **Quitting** ends the app process, and the next launch starts fresh.

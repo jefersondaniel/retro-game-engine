@@ -103,7 +103,7 @@ themselves. Each has an API that lets the same code handle all of them:
 | The host supplies no keyboard input | Libretro | Read player buttons, not keys; hide keyboard hints when `ctx.input.capabilities().has_keyboard()` is false ([Input](@/concepts/input.md)) |
 | The player remaps controls in the frontend | Libretro | Hide your own controls screen when `ctx.input.capabilities().host_remaps_controls()` is true |
 | 60 frames per emulated second | Libretro | `ctx.time.pacing()` is `Fixed`. Run one simulation step per frame, even during fast-forward ([The frame context](@/concepts/frame-context.md#time-dates-and-frame-pacing)) |
-| A Back button | Android, L3 in a libretro frontend, or a key bound to `SystemButton::Back` | Read `ctx.input.system().back()`. Your game decides what to do. |
+| A Back button | [Android when it delivers the key](@/advanced/android.md#policies-your-game-owns), L3 in a libretro frontend, or a key bound to `SystemButton::Back` | Read `ctx.input.system().back()`. Your game decides what to do. |
 | Touch instead of a mouse | Android, iOS | The first finger is the pointer: `ctx.input.pointer()` |
 | Extended-profile controller input has only been type-checked | iOS | Offer touch controls. Check the controller on a device before depending on it. |
 | Apps should not quit themselves | iOS | Do not show a Quit option there |

@@ -191,9 +191,9 @@ also trigger its old command.
 ## System, Pointer, And Text
 
 `ctx.input.system()` exposes host-level Back and Menu buttons separately from a
-player's Start and Select buttons. On Android, the system Back and Menu keys
-arrive here; the app does not close on Back unless the game requests quit. On
-libretro, L3 and R3 on any port are Back and Menu.
+player's Start and Select buttons. The Android host maps Back and Menu
+key events here when it receives them. [Android can handle Back itself](@/advanced/android.md#policies-your-game-owns).
+On libretro, L3 and R3 on any port are Back and Menu.
 
 The **pointer** is the mouse on desktop and in browsers, and the first finger
 on phones. Use it for clickable menus, aiming, dragging, or on-screen touch

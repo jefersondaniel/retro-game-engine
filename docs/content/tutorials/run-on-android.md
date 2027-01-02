@@ -148,9 +148,11 @@ Slide up off the ground to stop. The bottom 64 rows of the 640 × 360
 picture count even when your finger misses the letters. The camera
 moves the scenery while the touch areas stay put.
 
-Tap **MENU** to return to the title. Start again and try Android Back
-during play. This game sends both actions to the title. Use Home for
-the next test so you leave the round intact.
+Tap **MENU** to return to the title. Android Back only does the same
+if the game receives it. On Android 16 or newer, apps targeting API 36
+or higher [do not receive that key by default](@/advanced/android.md#policies-your-game-owns).
+This follows from the code and Android documentation and has not been
+checked on a device. Start another round and use Home for the next test.
 
 ## Check a pause and a fresh start separately
 
