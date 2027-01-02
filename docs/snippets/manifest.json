@@ -1678,5 +1678,41 @@
     "source": "docs/snippets/reference-core/src/storage.rs",
     "anchor": "rewind-test",
     "block": "rewind-test"
+  },
+  {
+    "page": "docs/content/concepts/frame-images.md",
+    "source": "docs/snippets/course/00/examples/paint.rs",
+    "anchor": "paint-game",
+    "block": "paint-game"
+  },
+  {
+    "page": "docs/content/concepts/viewport-projection.md",
+    "source": "docs/snippets/course/00/examples/paint.rs",
+    "anchor": "paint-config",
+    "block": "paint-config"
+  },
+  {
+    "page": "docs/content/concepts/viewport-projection.md",
+    "source": "docs/snippets/course/00/examples/paint.rs",
+    "anchor": "paint-switch",
+    "block": "paint-switch"
+  },
+  {
+    "page": "docs/content/concepts/images-palettes.md",
+    "source": "docs/snippets/course/00/examples/paint.rs",
+    "anchor": "paint-palette",
+    "block": "paint-palette"
+  },
+  {
+    "page": "docs/content/concepts/blending-clipping.md",
+    "source": "docs/snippets/course/00/examples/paint.rs",
+    "anchor": "paint-blend",
+    "block": "paint-blend"
+  },
+  {
+    "page": "docs/content/concepts/blending-clipping.md",
+    "source": "docs/snippets/course/00/examples/paint.rs",
+    "anchor": "paint-clip",
+    "block": "paint-clip"
   }
 ]

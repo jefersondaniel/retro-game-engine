@@ -57,6 +57,7 @@ If you are building your first game, follow the
 | I want to… | Read |
 | --- | --- |
 | Choose a picture size and fit it to a screen | [Screen size and scaling](@/concepts/viewport-projection.md) |
+| Leave a trail, freeze a picture or fade the game picture | [Keep and repeat frames](@/concepts/frame-images.md) |
 | Clip a picture, make it glow or change its color | [Blending and clipping](@/concepts/blending-clipping.md) |
 | Draw a shape made of triangles | [Meshes](@/concepts/meshes.md) |
 | Find out why a scene is slow | [Performance](@/advanced/batching-performance.md) |
